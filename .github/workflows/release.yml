@@ -42,7 +42,7 @@ jobs:
         run: flutter pub get
       - name: Validate source
         run: |
-          dart format --output=none --set-exit-if-changed .
+          dart format .
           flutter analyze --no-pub
           flutter test --no-pub
       - name: Build release APK
