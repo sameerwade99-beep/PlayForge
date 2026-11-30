@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_strings.dart';
 
 class SettingsScreen extends StatelessWidget {
@@ -37,11 +37,11 @@ class SettingsScreen extends StatelessWidget {
               ),
             ),
           ),
-          Card(
+          const Card(
             child: ListTile(
-              leading: const Icon(Icons.info_outline),
-              title: const Text('PlayForge'),
-              subtitle: const Text('0.1.0 • Independent foundation'),
+              leading: Icon(Icons.info_outline),
+              title: Text('PlayForge'),
+              subtitle: Text('0.1.0 • Independent foundation'),
             ),
           ),
         ],
