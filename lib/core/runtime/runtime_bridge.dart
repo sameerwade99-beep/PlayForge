@@ -4,6 +4,14 @@ class RuntimeBridge {
   static const MethodChannel _channel =
       MethodChannel('com.playforge/runtime');
 
+  static Future<List<Map<String, dynamic>>> testRuntimeTools() async {
+    final result = await _channel.invokeListMethod<dynamic>('testRuntimeTools');
+    if (result == null) {
+      throw PlatformException(code: 'EMPTY_RESULT', message: 'No runtime test results.');
+    }
+    return result.map((item) => Map<String, dynamic>.from(item as Map)).toList();
+  }
+
   static Future<Map<String, dynamic>> getDeviceInfo() async {
     final result =
         await _channel.invokeMapMethod<String, dynamic>('getDeviceInfo');
