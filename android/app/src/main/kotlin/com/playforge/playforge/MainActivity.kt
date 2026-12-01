@@ -10,6 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.zip.ZipInputStream
+import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.playforge/runtime"
@@ -45,9 +46,45 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }.start()
+                    "testBox64" -> Thread {
+                        val test = testBox64Execution()
+                        runOnUiThread { result.success(test) }
+                    }.start()
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun testBox64Execution(): Map<String, Any> {
+        val binary = File(filesDir, "runtimes/box64/bin/box64")
+        if (!binary.isFile || binary.length() == 0L) {
+            return mapOf("status" to "not-installed", "message" to "Box64 executable is not installed. Install the package first.")
+        }
+        val outputFile = File(cacheDir, "box64-version-output.txt")
+        try {
+            val process = ProcessBuilder(binary.absolutePath, "--version")
+                .directory(binary.parentFile)
+                .redirectErrorStream(true)
+                .redirectOutput(outputFile)
+                .start()
+            if (!process.waitFor(20, TimeUnit.SECONDS)) {
+                process.destroyForcibly()
+                process.waitFor()
+                val output = if (outputFile.exists()) outputFile.readText().take(4000) else ""
+                return mapOf("status" to "timeout", "exitCode" to -1, "output" to output,
+                    "path" to binary.absolutePath, "message" to "Box64 did not finish --version within 20 seconds.")
+            }
+            val exitCode = process.exitValue()
+            val output = if (outputFile.exists()) outputFile.readText().take(4000) else ""
+            return mapOf("status" to if (exitCode == 0) "success" else "failed",
+                "exitCode" to exitCode, "output" to output, "path" to binary.absolutePath,
+                "message" to if (exitCode == 0) "Box64 executed successfully and returned exit code 0." else "Box64 started but returned a non-zero exit code.")
+        } catch (error: Exception) {
+            return mapOf("status" to "failed", "exitCode" to -1, "output" to "",
+                "path" to binary.absolutePath, "message" to error.javaClass.simpleName + ": " + (error.message ?: "Unknown execution error"))
+        } finally {
+            outputFile.delete()
+        }
     }
 
     private fun installBox64Package(): Map<String, String> {
