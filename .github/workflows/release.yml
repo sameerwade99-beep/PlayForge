@@ -39,6 +39,19 @@ jobs:
             rm -f android/README.md
             flutter create --platforms=android --org com.playforge .
           fi
+      - name: Persist generated Android platform scaffold
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          if [ -d android ] && [ -f android/settings.gradle ] || [ -f android/settings.gradle.kts ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android/
+            if ! git diff --cached --quiet; then
+              git commit -m "chore(android): persist Flutter Android scaffold"
+              git push origin HEAD:main
+            fi
+          fi
       - name: Install dependencies
         run: flutter pub get
       - name: Validate source
