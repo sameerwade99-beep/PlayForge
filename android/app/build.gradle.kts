@@ -36,6 +36,17 @@ android {
         }
     }
 
+    val previewPassword = System.getenv("PLAYFORGE_KEYSTORE_PASSWORD")
+    if (!previewPassword.isNullOrEmpty()) {
+        signingConfigs.getByName("debug").apply {
+            storeFile = file("${System.getProperty("user.home")}/.android/playforge-preview.p12")
+            storeType = "PKCS12"
+            storePassword = previewPassword
+            keyAlias = "playforge"
+            keyPassword = previewPassword
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.
