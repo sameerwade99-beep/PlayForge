@@ -15,6 +15,8 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
   Map<String, dynamic>? _box64Result;
   bool _loading = false;
   bool _installingBox64 = false;
+  bool _testingBox64 = false;
+  Map<String, dynamic>? _box64TestResult;
   String? _error;
 
   String t(String ar, String en) => AppStrings.text(widget.locale, ar, en);
@@ -54,6 +56,24 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     }
   }
 
+  Future<void> _testBox64() async {
+    setState(() {
+      _testingBox64 = true;
+      _error = null;
+      _box64TestResult = null;
+    });
+    try {
+      final result = await RuntimeBridge.testBox64();
+      if (!mounted) return;
+      setState(() => _box64TestResult = result);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _testingBox64 = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.all(18),
@@ -87,6 +107,38 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               onTap: _installingBox64 ? null : _installBox64,
             ),
           ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text(t('اختبار تشغيل Box64', 'Test Box64 execution')),
+              subtitle: Text(t(
+                'تشغيل Box64 بالأمر --version والتحقق من نتيجة التنفيذ',
+                'Run Box64 with --version and inspect the execution result',
+              )),
+              trailing: _testingBox64
+                  ? const SizedBox(width: 22, height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.play_arrow),
+              onTap: _testingBox64 ? null : _testBox64,
+            ),
+          ),
+          if (_box64TestResult != null)
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  _box64TestResult!['status'] == 'success'
+                      ? Icons.check_circle
+                      : Icons.error_outline,
+                  color: _box64TestResult!['status'] == 'success'
+                      ? Colors.green
+                      : Colors.red,
+                ),
+                title: Text(t('نتيجة اختبار Box64', 'Box64 test result')),
+                subtitle: SelectableText(
+                  "${_box64TestResult!['message']}\nStatus: ${_box64TestResult!['status']}\nExit code: ${_box64TestResult!['exitCode']}\n${_box64TestResult!['output'] ?? ''}",
+                ),
+              ),
+            ),
           if (_box64Result != null)
             Card(
               child: ListTile(
@@ -130,17 +182,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               t('بيئة مستقلة لكل لعبة', 'Isolated environment per game')),
           _item(Icons.speed, t('الأداء', 'Performance'),
               t('ملفات إعدادات لكل لعبة', 'Per-game configuration profiles')),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.info_outline, color: Colors.amber),
-              title: Text(t('اختبار تشغيل Box64 لم يكتمل بعد',
-                  'Box64 execution test is not complete yet')),
-              subtitle: Text(t(
-                'هذه الخطوة تثبت الملفات وتتحقق من SHA-256 فقط. لم نثبت بعد أن Android يسمح بتشغيل الملف التنفيذي.',
-                'This step installs files and verifies SHA-256 only. Android execution permission has not yet been proven.',
-              )),
-            ),
-          ),
+
         ],
       );
 
