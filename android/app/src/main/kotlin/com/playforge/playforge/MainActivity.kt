@@ -56,9 +56,12 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun testBox64Execution(): Map<String, Any> {
-        val binary = File(filesDir, "runtimes/box64/bin/box64")
+        val binary = File(applicationInfo.nativeLibraryDir, "libbox64.so")
         if (!binary.isFile || binary.length() == 0L) {
-            return mapOf("status" to "not-installed", "message" to "Box64 executable is not installed. Install the package first.")
+            return mapOf(
+                "status" to "not-packaged",
+                "message" to "The executable Box64 runtime is not bundled in this app build. Install the latest PlayForge preview APK."
+            )
         }
         val outputFile = File(cacheDir, "box64-version-output.txt")
         try {
@@ -78,7 +81,7 @@ class MainActivity : FlutterActivity() {
             val output = if (outputFile.exists()) outputFile.readText().take(4000) else ""
             return mapOf("status" to if (exitCode == 0) "success" else "failed",
                 "exitCode" to exitCode, "output" to output, "path" to binary.absolutePath,
-                "message" to if (exitCode == 0) "Box64 executed successfully and returned exit code 0." else "Box64 started but returned a non-zero exit code.")
+                "message" to if (exitCode == 0) "Box64 executed successfully from Android nativeLibraryDir and returned exit code 0." else "Box64 started but returned a non-zero exit code.")
         } catch (error: Exception) {
             return mapOf("status" to "failed", "exitCode" to -1, "output" to "",
                 "path" to binary.absolutePath, "message" to error.javaClass.simpleName + ": " + (error.message ?: "Unknown execution error"))
