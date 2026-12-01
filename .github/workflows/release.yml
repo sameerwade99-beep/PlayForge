@@ -85,10 +85,28 @@ jobs:
           dart format .
           flutter analyze --no-pub
           flutter test --no-pub
+      - name: Restore permanent preview signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" || { echo "::error::Permanent signing secrets are missing"; exit 1; }
+          umask 077
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/playforge-preview.p12"
+          keytool -list -keystore "$HOME/.android/playforge-preview.p12" -storepass:env KEYSTORE_PASSWORD -alias playforge
       - name: Build installable debug preview APK
+        env:
+          PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           flutter build apk --debug --build-name "${{ inputs.build_name }}" --build-number "${{ inputs.build_number }}"
           cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
+      - name: Verify APK signing certificate
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs PlayForge-preview.apk
       - name: Publish APK as GitHub pre-release asset
         env:
           GH_TOKEN: ${{ github.token }}
@@ -99,7 +117,7 @@ jobs:
         run: |
           TAG="preview-${BUILD_NAME}-${BUILD_NUMBER}"
           TITLE="PlayForge ${BUILD_NAME} (${BUILD_NUMBER}) - Preview"
-          NOTES="Installable debug preview for testing only. This is not a production-signed release and is not intended for updating a future production installation.\n\nCommit: ${TARGET_SHA}"
+          NOTES="Installable debug preview for testing only. Signed with the permanent PlayForge preview key; future previews must use the same key.\n\nCommit: ${TARGET_SHA}"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" PlayForge-preview.apk --clobber
           else
