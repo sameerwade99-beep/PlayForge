@@ -18,6 +18,24 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
   bool _testingBox64 = false;
   Map<String, dynamic>? _box64TestResult;
   String? _error;
+  bool _testingTools = false;
+  List<Map<String, dynamic>> _toolResults = [];
+
+  Future<void> _testTools() async {
+    setState(() {
+      _testingTools = true;
+      _error = null;
+      _toolResults = [];
+    });
+    try {
+      final results = await RuntimeBridge.testRuntimeTools();
+      if (mounted) setState(() => _toolResults = results);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _testingTools = false);
+    }
+  }
 
   String t(String ar, String en) => AppStrings.text(widget.locale, ar, en);
 
@@ -122,6 +140,24 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               onTap: _testingBox64 ? null : _testBox64,
             ),
           ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text(t('اختبار PRoot وZstandard', 'Test PRoot and Zstandard')),
+              subtitle: Text(t('فحص تشغيل الأدوات وإصداراتها', 'Check tool execution and versions')),
+              trailing: _testingTools
+                  ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.play_arrow),
+              onTap: _testingTools ? null : _testTools,
+            ),
+          ),
+          for (final result in _toolResults)
+            Card(
+              child: ListTile(
+                title: Text(result['name'].toString()),
+                subtitle: SelectableText("${result['status']} | Exit: ${result['exitCode']}\n${result['output']}"),
+              ),
+            ),
           if (_box64TestResult != null)
             Card(
               child: ListTile(
