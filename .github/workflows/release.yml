@@ -65,6 +65,19 @@ jobs:
           chmod 755 android/app/src/main/jniLibs/arm64-v8a/libbox64.so
           test -s android/app/src/main/jniLibs/arm64-v8a/libbox64.so
           file android/app/src/main/jniLibs/arm64-v8a/libbox64.so
+      - name: Bundle verified Android runtime tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/android-tools-arm64-1/playforge-android-arm64-tools.zip -o /tmp/playforge-tools.zip
+          echo "1e45cb7a739841f64a494458a0fe85687484b87390422a9efc724e74e4adaad8  /tmp/playforge-tools.zip" | sha256sum -c -
+          DEST=android/app/src/main/jniLibs/arm64-v8a
+          unzip -p /tmp/playforge-tools.zip proot/root/bin/proot > "$DEST/libproot.so"
+          unzip -p /tmp/playforge-tools.zip bin/zstd > "$DEST/libzstdtool.so"
+          chmod 755 "$DEST/libproot.so" "$DEST/libzstdtool.so"
+          test -s "$DEST/libproot.so"
+          test -s "$DEST/libzstdtool.so"
+          file "$DEST/libproot.so" "$DEST/libzstdtool.so"
       - name: Install dependencies
         run: flutter pub get
       - name: Validate source
