@@ -100,7 +100,7 @@ class MainActivity : FlutterActivity() {
         ZipInputStream(archive.inputStream()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                val normalized = entry.name.replace('\\\\', '/')
+                val normalized = entry.name.replace('\\', '/')
                 if (normalized.startsWith("/") || normalized.split('/').any { it == ".." }) {
                     throw SecurityException("Unsafe path in Box64 package.")
                 }
