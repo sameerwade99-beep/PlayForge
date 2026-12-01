@@ -52,6 +52,19 @@ jobs:
               git push origin HEAD:main
             fi
           fi
+      - name: Bundle verified Box64 executable in Android native library directory
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUNTIME_URL="https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/box64-android-50da984f1/playforge-box64-android-arm64.zip"
+          EXPECTED_SHA256="26046d8757de761a00b40d8d176ec38a7cf5b6a22faf8592b657171964de1976"
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          curl --fail --location --retry 3 "$RUNTIME_URL" -o /tmp/playforge-box64.zip
+          echo "$EXPECTED_SHA256  /tmp/playforge-box64.zip" | sha256sum --check -
+          unzip -p /tmp/playforge-box64.zip bin/box64 > android/app/src/main/jniLibs/arm64-v8a/libbox64.so
+          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libbox64.so
+          test -s android/app/src/main/jniLibs/arm64-v8a/libbox64.so
+          file android/app/src/main/jniLibs/arm64-v8a/libbox64.so
       - name: Install dependencies
         run: flutter pub get
       - name: Validate source
