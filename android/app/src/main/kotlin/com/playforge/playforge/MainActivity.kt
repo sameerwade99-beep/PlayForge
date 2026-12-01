@@ -46,6 +46,10 @@ class MainActivity : FlutterActivity() {
                             }
                         }
                     }.start()
+                    "testRuntimeTools" -> Thread {
+                        val tests = listOf("libproot.so", "libzstdtool.so").map { name -> testTool(name) }
+                        runOnUiThread { result.success(tests) }
+                    }.start()
                     "testBox64" -> Thread {
                         val test = testBox64Execution()
                         runOnUiThread { result.success(test) }
@@ -53,6 +57,26 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun testTool(name: String): Map<String, Any> {
+        val binary = File(applicationInfo.nativeLibraryDir, name)
+        val output = File.createTempFile("runtime-test-", ".txt", cacheDir)
+        try {
+            val process = ProcessBuilder(binary.absolutePath, "--version")
+                .redirectErrorStream(true).redirectOutput(output).start()
+            val finished = process.waitFor(20, TimeUnit.SECONDS)
+            if (!finished) process.destroyForcibly()
+            val code = if (finished) process.exitValue() else -1
+            return mapOf("name" to name, "exitCode" to code,
+                "status" to if (code == 0) "success" else "failed",
+                "output" to output.readText().take(4000))
+        } catch (error: Exception) {
+            return mapOf("name" to name, "status" to "failed", "exitCode" to -1,
+                "output" to error.toString())
+        } finally {
+            output.delete()
+        }
     }
 
     private fun testBox64Execution(): Map<String, Any> {
