@@ -16,6 +16,17 @@ class RuntimeBridge {
     return result;
   }
 
+  static Future<Map<String, dynamic>> testBox64() async {
+    final result = await _channel.invokeMapMethod<String, dynamic>('testBox64');
+    if (result == null) {
+      throw PlatformException(
+        code: 'EMPTY_RESULT',
+        message: 'Box64 execution test returned no result.',
+      );
+    }
+    return result;
+  }
+
   static Future<Map<String, dynamic>> installBox64() async {
     final result =
         await _channel.invokeMapMethod<String, dynamic>('installBox64');
