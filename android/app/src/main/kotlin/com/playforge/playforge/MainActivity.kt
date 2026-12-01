@@ -13,8 +13,8 @@ import java.util.zip.ZipInputStream
 
 class MainActivity : FlutterActivity() {
     private val channelName = "com.playforge/runtime"
-    private val box64Url = "https://github.com/sameerwade99-beep/PlayForge/releases/download/runtime-box64-android-50da984f1/playforge-box64-android-arm64.zip"
-    private val box64Sha256 = "25fbc0b0be467be390fa87b8da4eb85f2a9afafc56ed53a18083ffc6965cb022"
+    private val box64Url = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/box64-android-50da984f1/playforge-box64-android-arm64.zip"
+    private val box64Sha256 = "26046d8757de761a00b40d8d176ec38a7cf5b6a22faf8592b657171964de1976"
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
