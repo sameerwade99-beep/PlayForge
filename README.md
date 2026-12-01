@@ -4,22 +4,23 @@ PlayForge is an independent Android project exploring Windows-game compatibility
 
 ## Current stage
 
-This repository starts with the Flutter application foundation and cloud-build workflows. It is **not yet a Windows game runner**. Box64, Wine, graphics translation, game-store handoff, container management, and controller/input integration are future engineering milestones.
+This repository contains the Flutter application foundation and cloud-build workflows. It is **not yet a Windows game runner**. Box64, Wine, graphics translation, game-store integration, container management, and controller/input integration remain future engineering milestones.
 
-## Build
+## Build and preview
 
-The project is configured for GitHub Actions:
-
-- Push to `main` or `develop` runs formatting, analysis, tests, and a debug APK build.
-- `workflow_dispatch` in **PlayForge Android Release** produces an unsigned release APK artifact.
+- Push to `main` or `develop` runs formatting checks, analysis, tests, and Android debug APK build validation.
+- Run **PlayForge Android Preview** manually from GitHub Actions to build an installable debug-preview APK and publish it as a GitHub pre-release asset.
+- Preview APKs are for testing only. They are debug-signed and must not be treated as production releases or used to validate seamless upgrades.
+- GitHub Release assets are used for preview delivery instead of Actions Artifacts, avoiding the Actions artifact-storage quota.
 
 See [Cloud Build](docs/CLOUD_BUILD.md) and [Architecture](ARCHITECTURE.md).
 
 ## Project principles
 
 - Keep PlayForge independent from previous projects.
-- Preserve one Android application identity and signing certificate across updates.
-- Increase `versionCode` for every update.
+- Finalize one Android application ID and retain it across releases.
+- Protect one production signing key and use it for every production update.
+- Increase `versionCode` for every production update.
 - Never delete user game data or settings during an update.
 - Test upgrade installation on a real Android device.
 - Do not promise compatibility with every Windows game.
