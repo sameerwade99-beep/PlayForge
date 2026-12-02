@@ -73,6 +73,10 @@ jobs:
           echo "1e45cb7a739841f64a494458a0fe85687484b87390422a9efc724e74e4adaad8  /tmp/playforge-tools.zip" | sha256sum -c -
           DEST=android/app/src/main/jniLibs/arm64-v8a
           unzip -p /tmp/playforge-tools.zip proot/root/bin/proot > "$DEST/libproot.so"
+          unzip -p /tmp/playforge-tools.zip proot/root/libexec/proot/loader > "$DEST/libproot-loader.so"
+          test -s "$DEST/libproot-loader.so"
+          chmod 755 "$DEST/libproot-loader.so"
+          file "$DEST/libproot-loader.so"
           unzip -p /tmp/playforge-tools.zip bin/zstd > "$DEST/libzstdtool.so"
           chmod 755 "$DEST/libproot.so" "$DEST/libzstdtool.so"
           test -s "$DEST/libproot.so"
