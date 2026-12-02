@@ -96,7 +96,58 @@ jobs:
           for LIB in libtalloc.so libandroid-shmem.so; do
             install -m755 "$(readlink -f "$PREFIX/lib/$LIB")" "$DEST/$LIB"
           done
+          sudo apt-get update
+          sudo apt-get install -y patchelf
+          patchelf --replace-needed libtalloc.so.2 libtalloc.so "$DEST/libproot-termux.so"
+          patchelf --set-soname libtalloc.so "$DEST/libtalloc.so"
           readelf -d "$DEST/libproot-termux.so"
+          if patchelf --print-needed "$DEST/libproot-termux.so" | grep -q '^libtalloc.so.2
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Validate source
+        run: |
+          dart format .
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Restore permanent preview signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" || { echo "::error::Permanent signing secrets are missing"; exit 1; }
+          umask 077
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/playforge-preview.p12"
+          keytool -list -keystore "$HOME/.android/playforge-preview.p12" -storepass:env KEYSTORE_PASSWORD -alias playforge
+      - name: Build installable debug preview APK
+        env:
+          PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          flutter build apk --debug --build-name "${{ inputs.build_name }}" --build-number "${{ inputs.build_number }}"
+          cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
+      - name: Verify APK signing certificate
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs PlayForge-preview.apk
+      - name: Publish APK as GitHub pre-release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NAME: ${{ inputs.build_name }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          TARGET_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          TAG="preview-${BUILD_NAME}-${BUILD_NUMBER}"
+          TITLE="PlayForge ${BUILD_NAME} (${BUILD_NUMBER}) - Preview"
+          NOTES="Installable debug preview for testing only. Signed with the permanent PlayForge preview key; future previews must use the same key.\n\nCommit: ${TARGET_SHA}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" PlayForge-preview.apk --clobber
+          else
+            gh release create "$TAG" PlayForge-preview.apk --title "$TITLE" --notes "$NOTES" --prerelease
+          fi
+; then exit 1; fi
       - name: Install dependencies
         run: flutter pub get
       - name: Validate source
