@@ -203,7 +203,34 @@ class MainActivity : FlutterActivity() {
             // Only the pinned, SHA-256 verified release archive is accepted.
             runTool(File(applicationInfo.nativeLibraryDir, "libzstdtool.so").absolutePath,
                 "-d", "-f", archive.absolutePath, "-o", tar.absolutePath)
-            runTool("/system/bin/tar", "-xf", tar.absolutePath, "-C", stage.absolutePath)
+            // Android may deny hard links even within the app sandbox.
+            // Repair only explicitly reported hard-link failures in the pinned archive.
+            try {
+                runTool("/system/bin/tar", "-xf", tar.absolutePath, "-C", stage.absolutePath)
+            } catch (error: IllegalStateException) {
+                val lines = log.readLines().filter { it.isNotBlank() }
+                val pattern = Regex("^tar: can't link '([^']+)' -> '([^']+)': Permission denied$")
+                val failures = lines.mapNotNull { pattern.matchEntire(it) }
+                check(failures.isNotEmpty() && lines.all { pattern.matches(it) || it == "tar: had errors" }) {
+                    error.message ?: "Unexpected tar failure"
+                }
+                fun safeFile(path: String): File {
+                    check(!path.startsWith("/") && path.split('/').none { it == ".." })
+                    val file = File(stage, path)
+                    check(file.canonicalPath.startsWith(stage.canonicalPath + "/"))
+                    return file
+                }
+                for (failure in failures) {
+                    val first = safeFile(failure.groupValues[1])
+                    val second = safeFile(failure.groupValues[2])
+                    val source = if (first.isFile && !second.exists()) first else if (second.isFile && !first.exists()) second else error("Cannot resolve hard link")
+                    val target = if (source == first) second else first
+                    check(!java.nio.file.Files.isSymbolicLink(source.toPath()) && !java.nio.file.Files.isSymbolicLink(target.toPath()))
+                    source.copyTo(target, overwrite = false)
+                    android.system.Os.chmod(target.absolutePath, android.system.Os.stat(source.absolutePath).st_mode and 511)
+                    check(target.length() == source.length())
+                }
+            }
             check(File(stage, "usr/lib/wine/wine64").isFile) { "Wine loader missing after extraction" }
             check(File(stage, "usr/lib/x86_64-linux-gnu/wine/x86_64-unix/ntdll.so").isFile) { "Wine ntdll.so missing" }
             check(stage.renameTo(root)) { "Cannot publish extracted rootfs" }
