@@ -36,6 +36,14 @@ class MainActivity : FlutterActivity() {
                             "packageName" to packageName
                         )
                     )
+                    "downloadWine" -> Thread {
+                        try {
+                            val info = downloadWine()
+                            runOnUiThread { result.success(info) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("WINE_DOWNLOAD_FAILED", error.message, null) }
+                        }
+                    }.start()
                     "installBox64" -> Thread {
                         try {
                             val installed = installBox64Package()
@@ -146,6 +154,56 @@ class MainActivity : FlutterActivity() {
         } finally {
             outputFile.delete()
         }
+    }
+
+    @Synchronized
+    private fun downloadWine(): Map<String, Any> {
+        val dir = File(filesDir, "runtimes/wine")
+        check(dir.isDirectory || dir.mkdirs()) { "Cannot create Wine directory" }
+        val target = File(dir, "debian12-amd64.tar.zst")
+        val expected = "cab8f793ed9dbc9e6ad69d54f1bf9bdfa69ff88f55f4b5556ae871bbb44a6364"
+        val size = 251176461L
+        fun hash(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!target.isFile || target.length() != size || hash(target) != expected) {
+            check(dir.usableSpace > size + 100000000L) { "Insufficient storage for Wine archive" }
+            val temp = File.createTempFile("wine-", ".part", dir)
+            val connection = URL("https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/wine-bookworm-amd64-4/playforge-wine-debian12-amd64.tar.zst").openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 20000
+                connection.readTimeout = 60000
+                check(connection.responseCode == 200) { "Wine download HTTP " + connection.responseCode }
+                connection.inputStream.use { input ->
+                    temp.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        var total = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            check(total <= size) { "Wine archive exceeds expected size" }
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+                check(temp.length() == size && hash(temp) == expected) { "Wine archive checksum mismatch" }
+                check(temp.renameTo(target)) { "Cannot save verified Wine archive" }
+            } finally {
+                connection.disconnect()
+                temp.delete()
+            }
+        }
+        return mapOf("status" to "verified-download", "path" to target.absolutePath, "sha256" to expected, "message" to "Wine archive verified. Extraction and execution not yet tested.")
     }
 
     private fun installBox64Package(): Map<String, String> {
