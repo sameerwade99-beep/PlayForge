@@ -118,6 +118,8 @@ class MainActivity : FlutterActivity() {
             Triple("runtimes/x11/x11-arm64.tar.zst", 632605646L, "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83")
         )
         val lines = mutableListOf("READ ONLY — no runtime execution")
+        val packageInfo = packageManager.getPackageInfo(packageName, 0)
+        lines.add("APK version: ${packageInfo.versionName} (${if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()})")
         val base = filesDir.canonicalFile
         for ((relative, size, expected) in entries) {
             val file = File(base, relative)
@@ -197,6 +199,7 @@ class MainActivity : FlutterActivity() {
             var errors = 0
             val examples = mutableListOf<String>()
             val referencePaths = mutableSetOf<String>()
+            val referenceHashes = mutableMapOf<String, MutableList<String>>()
             assets.open("reference/$name.jsonl").bufferedReader().useLines { rows ->
                 rows.forEach { row ->
                     try {
@@ -225,7 +228,10 @@ class MainActivity : FlutterActivity() {
                                     }
                                 }
                                 val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-                                if (actual == item.getString("sha256") && file.length() == item.getLong("size")) matched++
+                                if (actual == item.getString("sha256") && file.length() == item.getLong("size")) {
+                                    matched++
+                                    referenceHashes.getOrPut(actual) { mutableListOf() }.add(path)
+                                }
                                 else {
                                     different++
                                     if (examples.size < 8) examples.add("different: $path")
@@ -269,6 +275,8 @@ class MainActivity : FlutterActivity() {
                                     }
                                     val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
                                     lines.add("$name unlisted regular file: $relativePath size=${stat.st_size} mode=${(stat.st_mode and 511).toString(8)} links=${stat.st_nlink} SHA256=$hash")
+                                    val candidates = referenceHashes[hash].orEmpty()
+                                    lines.add("$name extra content matches: $relativePath -> " + if (candidates.isEmpty()) "none" else candidates.take(8).joinToString(", "))
                                 } else {
                                     lines.add("$name unlisted regular file: $relativePath hash skipped (size or redirected path)")
                                 }
