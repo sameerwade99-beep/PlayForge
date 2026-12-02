@@ -191,6 +191,7 @@ class MainActivity : FlutterActivity() {
                 put("HOME", home.absolutePath)
                 put("WINEPREFIX", File(home, "prefix").absolutePath)
                 put("WINEDLLPATH", unix.absolutePath)
+                put("BOX64_EMULATED_LIBS", "libc.so.6:libpthread.so.0:libdl.so.2:libm.so.6: librt.so.1:libresolv.so.2".replace(" ", ""))
                 put("BOX64_LD_LIBRARY_PATH", listOf(libs, unix, File(root, "lib/x86_64-linux-gnu")).joinToString(":") { it.absolutePath })
                 put("BOX64_LOG", "1")
             }
@@ -201,7 +202,7 @@ class MainActivity : FlutterActivity() {
                 val output = log.inputStream().use { input -> input.bufferedReader().let { reader -> val chars = CharArray(16384); val n = reader.read(chars); if (n > 0) String(chars, 0, n) else "" } }
                 val success = exit == 0 && Regex("wine-[0-9]").containsMatchIn(output)
                 return mapOf("status" to if (success) "success" else "failed",
-                    "message" to "Wine direct Box64 test | Exit: " + exit + "\n" + output)
+                    "message" to "Wine guest glibc diagnostic | Exit: " + exit + "\n" + output)
             } finally {
                 if (process.isAlive) process.destroyForcibly()
             }
