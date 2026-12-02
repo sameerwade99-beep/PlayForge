@@ -4,6 +4,14 @@ class RuntimeBridge {
   static const MethodChannel _channel =
       MethodChannel('com.playforge/runtime');
 
+  static Future<Map<String, dynamic>> extractWine() async {
+    final result = await _channel.invokeMapMethod<String, dynamic>('extractWine');
+    if (result == null) {
+      throw PlatformException(code: 'EMPTY_RESULT', message: 'No extraction result.');
+    }
+    return result;
+  }
+
   static Future<Map<String, dynamic>> downloadWine() async {
     final result = await _channel.invokeMapMethod<String, dynamic>('downloadWine');
     if (result == null) {
