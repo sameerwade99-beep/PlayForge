@@ -21,6 +21,11 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
+                // Security hold: no native runtime execution or installation until reviewed.
+                if (call.method != "getDeviceInfo") {
+                    result.error("SECURITY_REVIEW", "Runtime operations suspended pending investigation of Android security warning.", null)
+                    return@setMethodCallHandler
+                }
                 when (call.method) {
                     "getDeviceInfo" -> result.success(
                         mapOf(
