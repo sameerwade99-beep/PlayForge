@@ -22,11 +22,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
   List<Map<String, dynamic>> _toolResults = [];
 
   bool _downloadingWine = false;
+  String? _wineOperation;
   Map<String, dynamic>? _wineResult;
 
   Future<void> _downloadWine({bool extract = false, bool test = false}) async {
     setState(() {
       _downloadingWine = true;
+      _wineOperation = test ? "test" : extract ? "extract" : "download";
       _error = null;
       _wineResult = null;
     });
@@ -36,7 +38,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() => _downloadingWine = false);
+      if (mounted) setState(() { _downloadingWine = false; _wineOperation = null; });
     }
   }
 
@@ -236,7 +238,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               leading: const Icon(Icons.window),
               title: Text(t('تنزيل Wine وDebian 12', 'Download Wine and Debian 12')),
               subtitle: Text(t('حزمة 251 ميغابايت مع التحقق من سلامتها', '251 MB checksum-verified archive')),
-              trailing: _downloadingWine
+              trailing: _wineOperation == "download"
                   ? const CircularProgressIndicator()
                   : const Icon(Icons.download),
               onTap: _downloadingWine ? null : () => _downloadWine(),
@@ -247,6 +249,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               leading: const Icon(Icons.inventory_2),
               title: Text(t('استخراج Wine وDebian', 'Extract Wine and Debian')),
               subtitle: Text(t('استخدام الحزمة المحفوظة دون إعادة تنزيل', 'Reuse the verified local archive')),
+              trailing: _wineOperation == 'extract' ? const CircularProgressIndicator() : null,
               onTap: _downloadingWine ? null : () => _downloadWine(extract: true),
             ),
           ),
@@ -254,7 +257,8 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             child: ListTile(
               leading: const Icon(Icons.play_circle_outline),
               title: Text(t('اختبار تشغيل Wine', 'Test Wine execution')),
-              subtitle: Text(t('تشغيل wine --version عبر Box64', 'Run wine --version via Box64')),
+              subtitle: Text(t('اختبار WineServer وتهيئة Windows وقد يستغرق عدة دقائق', 'Test WineServer and initialize Windows; may take several minutes')),
+              trailing: _wineOperation == 'test' ? const CircularProgressIndicator() : null,
               onTap: _downloadingWine ? null : () => _downloadWine(test: true),
             ),
           ),
