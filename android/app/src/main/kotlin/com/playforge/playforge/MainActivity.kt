@@ -214,6 +214,7 @@ class MainActivity : FlutterActivity() {
         val log = File.createTempFile("linux-wine-", ".log", cacheDir)
         fun runStage(label: String, vararg args: String): Pair<Int, String> {
             val builder = ProcessBuilder(listOf(File(native, "libproot.so").absolutePath,
+                "-v", if (label.startsWith("Windows CMD")) "3" else "0",
                 "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", guest.absolutePath + ":/mnt",
                 "-b", home.absolutePath + ":/root", "-w", "/root") + args.toList())
                 .redirectErrorStream(true).redirectOutput(log)
@@ -232,7 +233,11 @@ class MainActivity : FlutterActivity() {
             val process = builder.start()
             try {
                 val done = process.waitFor(180, TimeUnit.SECONDS)
-                return Pair(if (done) process.exitValue() else -1, label + "\n" + log.readText().take(16000))
+                val output = if (label.startsWith("Windows CMD")) {
+                    val relevant = log.useLines { lines -> lines.filter { it.contains("ENOSYS", true) || it.contains("not implemented", true) || it.contains("syscall", true) || it.contains("prefix", true) || it.contains("PLAYFORGE_WINDOWS_OK") }.fold(java.util.ArrayDeque<String>()) { queue, line -> if (queue.size >= 100) queue.removeFirst(); queue.addLast(line); queue } }
+                    relevant.joinToString("\n").takeLast(14000)
+                } else log.readText().take(16000)
+                return Pair(if (done) process.exitValue() else -1, label + "\n" + output)
             } finally { if (process.isAlive) process.destroyForcibly() }
         }
         try {
