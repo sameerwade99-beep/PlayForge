@@ -184,6 +184,59 @@ class MainActivity : FlutterActivity() {
             lines.add("$relative: files=$regular directories=$directories symlinks=$links absoluteLinks=$absoluteLinks executable=$executable special=$special errors=$errors")
         }
         lines.add("Inventory only: absolute Linux links may be legitimate. No extracted-file hash comparison performed.")
+        for ((name, relative) in listOf("linux-host" to "runtimes/linux-host/rootfs-arm64", "wine" to "runtimes/wine/rootfs-bookworm-4", "x11" to "runtimes/x11/rootfs-arm64")) {
+            val root = File(base, relative)
+            if (root.canonicalPath != root.absolutePath || !root.isDirectory) {
+                lines.add("$name reference comparison: root missing or redirected")
+                continue
+            }
+            var matched = 0
+            var missing = 0
+            var different = 0
+            var skipped = 0
+            var errors = 0
+            val examples = mutableListOf<String>()
+            assets.open("reference/$name.jsonl").bufferedReader().useLines { rows ->
+                rows.forEach { row ->
+                    try {
+                        val item = org.json.JSONObject(row)
+                        val path = item.getString("path").removePrefix("./")
+                        if (path.startsWith("/") || path.split('/').any { it == ".." || it.isEmpty() }) {
+                            skipped++
+                        } else {
+                            val file = File(root, path)
+                            if (file.canonicalPath != file.absolutePath) {
+                                skipped++
+                            } else if (!file.exists()) {
+                                missing++
+                                if (examples.size < 8) examples.add("missing: $path")
+                            } else if (!android.system.OsConstants.S_ISREG(android.system.Os.lstat(file.absolutePath).st_mode)) {
+                                skipped++
+                            } else {
+                                val digest = MessageDigest.getInstance("SHA-256")
+                                file.inputStream().use { input ->
+                                    val buffer = ByteArray(65536)
+                                    while (true) {
+                                        val count = input.read(buffer)
+                                        if (count < 0) break
+                                        digest.update(buffer, 0, count)
+                                    }
+                                }
+                                val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                                if (actual == item.getString("sha256") && file.length() == item.getLong("size")) matched++
+                                else {
+                                    different++
+                                    if (examples.size < 8) examples.add("different: $path")
+                                }
+                            }
+                        }
+                    } catch (error: Exception) { errors++ }
+                }
+            }
+            lines.add("$name reference comparison: matched=$matched missing=$missing different=$different skipped=$skipped errors=$errors")
+            lines.addAll(examples)
+        }
+        lines.add("Regular archive files only; extra files, links and runtime safety are not verified.")
         lines.add("Archive matches do not establish extracted file integrity or safety.")
         return mapOf("status" to "audit complete", "message" to lines.joinToString("\n"))
     }
