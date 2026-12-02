@@ -36,6 +36,14 @@ class MainActivity : FlutterActivity() {
                             "packageName" to packageName
                         )
                     )
+                    "testWine" -> Thread {
+                        try {
+                            val info = testWine()
+                            runOnUiThread { result.success(info) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("WINE_TEST_FAILED", error.toString(), null) }
+                        }
+                    }.start()
                     "extractWine" -> Thread {
                         try {
                             val info = extractWine()
@@ -161,6 +169,44 @@ class MainActivity : FlutterActivity() {
                 "path" to binary.absolutePath, "message" to error.javaClass.simpleName + ": " + (error.message ?: "Unknown execution error"))
         } finally {
             outputFile.delete()
+        }
+    }
+
+    @Synchronized
+    private fun testWine(): Map<String, Any> {
+        val dir = File(filesDir, "runtimes/wine")
+        val root = File(dir, "rootfs-bookworm-4")
+        val wine = File(root, "usr/lib/wine/wine64")
+        check(File(dir, "rootfs-bookworm-4.complete").isFile && wine.isFile) { "Extract Wine first" }
+        val libs = File(root, "usr/lib/x86_64-linux-gnu")
+        val unix = File(libs, "wine/x86_64-unix")
+        check(File(unix, "ntdll.so").isFile) { "Wine ntdll.so missing" }
+        val home = File(dir, "test-home")
+        check(home.isDirectory || home.mkdirs())
+        val log = File.createTempFile("wine-test-", ".log", cacheDir)
+        try {
+            val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libbox64.so").absolutePath,
+                wine.absolutePath, "--version").directory(root).redirectErrorStream(true).redirectOutput(log)
+            builder.environment().apply {
+                put("HOME", home.absolutePath)
+                put("WINEPREFIX", File(home, "prefix").absolutePath)
+                put("WINEDLLPATH", unix.absolutePath)
+                put("BOX64_LD_LIBRARY_PATH", listOf(libs, unix, File(root, "lib/x86_64-linux-gnu")).joinToString(":") { it.absolutePath })
+                put("BOX64_LOG", "1")
+            }
+            val process = builder.start()
+            try {
+                val finished = process.waitFor(60, TimeUnit.SECONDS)
+                val exit = if (finished) process.exitValue() else -1
+                val output = log.inputStream().use { input -> input.bufferedReader().let { reader -> val chars = CharArray(16384); val n = reader.read(chars); if (n > 0) String(chars, 0, n) else "" } }
+                val success = exit == 0 && Regex("wine-[0-9]").containsMatchIn(output)
+                return mapOf("status" to if (success) "success" else "failed",
+                    "message" to "Wine direct Box64 test | Exit: " + exit + "\n" + output)
+            } finally {
+                if (process.isAlive) process.destroyForcibly()
+            }
+        } finally {
+            log.delete()
         }
     }
 
