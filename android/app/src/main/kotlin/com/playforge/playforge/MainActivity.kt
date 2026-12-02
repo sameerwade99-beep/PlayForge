@@ -142,6 +142,48 @@ class MainActivity : FlutterActivity() {
             val file = File(base, relative)
             lines.add("$relative: " + if (file.canonicalPath == file.absolutePath && file.isFile) "present" else "missing or redirected")
         }
+        // Read-only inventory: never follow symbolic links or open special files.
+        for (relative in listOf("runtimes/linux-host/rootfs-arm64", "runtimes/wine/rootfs-bookworm-4", "runtimes/x11/rootfs-arm64")) {
+            val root = File(base, relative)
+            if (root.canonicalPath != root.absolutePath || !root.isDirectory) {
+                lines.add("$relative: missing or redirected")
+                continue
+            }
+            var regular = 0L
+            var directories = 0L
+            var links = 0L
+            var absoluteLinks = 0L
+            var special = 0L
+            var errors = 0L
+            var executable = 0L
+            val pending = java.util.ArrayDeque<File>()
+            pending.add(root)
+            while (!pending.isEmpty()) {
+                val entry = pending.removeLast()
+                try {
+                    val stat = android.system.Os.lstat(entry.absolutePath)
+                    val mode = stat.st_mode
+                    when {
+                        android.system.OsConstants.S_ISLNK(mode) -> {
+                            links++
+                            if (android.system.Os.readlink(entry.absolutePath).startsWith("/")) absoluteLinks++
+                        }
+                        android.system.OsConstants.S_ISDIR(mode) -> {
+                            directories++
+                            val children = entry.listFiles()
+                            if (children == null) errors++ else children.forEach { pending.add(it) }
+                        }
+                        android.system.OsConstants.S_ISREG(mode) -> {
+                            regular++
+                            if ((mode and 73) != 0) executable++
+                        }
+                        else -> special++
+                    }
+                } catch (error: Exception) { errors++ }
+            }
+            lines.add("$relative: files=$regular directories=$directories symlinks=$links absoluteLinks=$absoluteLinks executable=$executable special=$special errors=$errors")
+        }
+        lines.add("Inventory only: absolute Linux links may be legitimate. No extracted-file hash comparison performed.")
         lines.add("Archive matches do not establish extracted file integrity or safety.")
         return mapOf("status" to "audit complete", "message" to lines.joinToString("\n"))
     }
