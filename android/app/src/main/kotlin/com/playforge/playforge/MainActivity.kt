@@ -196,11 +196,13 @@ class MainActivity : FlutterActivity() {
             var skipped = 0
             var errors = 0
             val examples = mutableListOf<String>()
+            val referencePaths = mutableSetOf<String>()
             assets.open("reference/$name.jsonl").bufferedReader().useLines { rows ->
                 rows.forEach { row ->
                     try {
                         val item = org.json.JSONObject(row)
                         val path = item.getString("path").removePrefix("./")
+                        referencePaths.add(path)
                         if (path.startsWith("/") || path.split('/').any { it == ".." || it.isEmpty() }) {
                             skipped++
                         } else {
@@ -235,6 +237,28 @@ class MainActivity : FlutterActivity() {
             }
             lines.add("$name reference comparison: matched=$matched missing=$missing different=$different skipped=$skipped errors=$errors")
             lines.addAll(examples)
+            val pending = java.util.ArrayDeque<File>()
+            pending.add(root)
+            var extra = 0
+            var inventoryErrors = 0
+            while (!pending.isEmpty()) {
+                val entry = pending.removeLast()
+                try {
+                    val mode = android.system.Os.lstat(entry.absolutePath).st_mode
+                    if (android.system.OsConstants.S_ISDIR(mode)) {
+                        val children = entry.listFiles()
+                        if (children == null) inventoryErrors++ else children.forEach { pending.add(it) }
+                    } else if (android.system.OsConstants.S_ISREG(mode)) {
+                        val relativePath = entry.relativeTo(root).invariantSeparatorsPath
+                        if (!referencePaths.contains(relativePath)) {
+                            extra++
+                            if (extra <= 30) lines.add("$name unlisted regular file: $relativePath")
+                        }
+                    }
+                } catch (error: Exception) { inventoryErrors++ }
+            }
+            lines.add("$name unlisted regular files=$extra inventoryErrors=$inventoryErrors (may include archive hard links)")
+
         }
         lines.add("Regular archive files only; extra files, links and runtime safety are not verified.")
         lines.add("Archive matches do not establish extracted file integrity or safety.")
