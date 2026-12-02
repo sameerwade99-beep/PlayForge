@@ -71,7 +71,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                     "testRuntimeTools" -> Thread {
-                        val tests = listOf("libproot.so", "libzstdtool.so").map { name -> testTool(name) } + testX86Guest()
+                        val tests = listOf("libproot.so", "libzstdtool.so").map { name -> testTool(name) } + testX86Guest() + testProotExecution()
                         runOnUiThread { result.success(tests) }
                     }.start()
                     "testBox64" -> Thread {
@@ -115,6 +115,28 @@ class MainActivity : FlutterActivity() {
             guest.delete()
             output.delete()
         }
+    }
+
+    private fun testProotExecution(): Map<String, Any> {
+        val log = File.createTempFile("proot-exec-", ".log", cacheDir)
+        try {
+            val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libproot.so").absolutePath,
+                "-r", "/", "-w", "/", "/system/bin/sh", "-c", "echo PLAYFORGE_PROOT_OK")
+                .redirectErrorStream(true).redirectOutput(log)
+            builder.environment()["PROOT_TMP_DIR"] = cacheDir.absolutePath
+            builder.environment()["PROOT_NO_SECCOMP"] = "1"
+            val process = builder.start()
+            try {
+                val finished = process.waitFor(30, TimeUnit.SECONDS)
+                val code = if (finished) process.exitValue() else -1
+                val output = log.readText().take(4000)
+                return mapOf("name" to "PRoot actual execution", "exitCode" to code,
+                    "status" to if (code == 0 && output.contains("PLAYFORGE_PROOT_OK")) "success" else "failed",
+                    "output" to output)
+            } finally { if (process.isAlive) process.destroyForcibly() }
+        } catch (error: Exception) {
+            return mapOf("name" to "PRoot actual execution", "exitCode" to -1, "status" to "failed", "output" to error.toString())
+        } finally { log.delete() }
     }
 
     private fun testTool(name: String): Map<String, Any> {
