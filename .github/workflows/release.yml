@@ -55,6 +55,32 @@ jobs:
       - name: Remove experimental native runtime payloads during security hold
         run: |
           rm -f android/app/src/main/jniLibs/arm64-v8a/libbox64.so android/app/src/main/jniLibs/arm64-v8a/libproot.so android/app/src/main/jniLibs/arm64-v8a/libproot-loader.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux-loader.so android/app/src/main/jniLibs/arm64-v8a/libzstdtool.so android/app/src/main/jniLibs/arm64-v8a/libtalloc.so android/app/src/main/jniLibs/arm64-v8a/libandroid-shmem.so
+      - name: Generate pinned reference manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets/reference
+          while read -r name asset sha; do
+            curl --fail --location --retry 3 "https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/$asset" -o "$RUNNER_TEMP/reference.tar.zst"
+            echo "$sha  $RUNNER_TEMP/reference.tar.zst" | sha256sum -c -
+            zstd -dc "$RUNNER_TEMP/reference.tar.zst" | python3 -c '
+          import tarfile, sys, hashlib, json
+          archive = tarfile.open(fileobj=sys.stdin.buffer, mode="r|")
+          for m in archive:
+              if not m.isfile():
+                  continue
+              h = hashlib.sha256()
+              with archive.extractfile(m) as f:
+                  for block in iter(lambda: f.read(1048576), b""):
+                      h.update(block)
+              print(json.dumps(dict(path=m.name, sha256=h.hexdigest(), size=m.size)))
+          ' > "android/app/src/main/assets/reference/$name.jsonl"
+            rm "$RUNNER_TEMP/reference.tar.zst"
+          done <<'REFERENCES'
+          linux-host linux-host-bookworm-46834219456/playforge-debian12-arm64.tar.zst 0a1543bfcad585f18d7eeb275125cb7269e344760f8332cfb42c2986b41294f6
+          wine wine-bookworm-amd64-4/playforge-wine-debian12-amd64.tar.zst cab8f793ed9dbc9e6ad69d54f1bf9bdfa69ff88f55f4b5556ae871bbb44a6364
+          x11 x11-bookworm-46874101068/playforge-x11-arm64.tar.zst fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83
+          REFERENCES
       - name: Install dependencies
         run: flutter pub get
       - name: Validate source
