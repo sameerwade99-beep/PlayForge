@@ -291,6 +291,12 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               title: Text(_wineResult!['status'].toString()),
               subtitle: SelectableText(_wineResult!['message'].toString()),
             )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.security),
+            title: Text(t('فحص سلامة الحزم دون تشغيلها', 'Read-only runtime integrity audit')),
+            trailing: _x11Operation == 'auditRuntime' ? const CircularProgressIndicator() : null,
+            onTap: _x11Operation != null ? null : () => _x11('auditRuntime'),
+          )),
           for (final operation in ['downloadX11', 'extractX11', 'testX11'])
             Card(child: ListTile(
               leading: const Icon(Icons.window),
