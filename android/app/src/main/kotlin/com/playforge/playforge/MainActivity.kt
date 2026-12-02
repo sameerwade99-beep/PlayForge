@@ -183,7 +183,7 @@ class MainActivity : FlutterActivity() {
             }
             lines.add("$relative: files=$regular directories=$directories symlinks=$links absoluteLinks=$absoluteLinks executable=$executable special=$special errors=$errors")
         }
-        lines.add("Inventory only: absolute Linux links may be legitimate. No extracted-file hash comparison performed.")
+        lines.add("Inventory stage: absolute Linux links may be legitimate. Reference comparison follows.")
         for ((name, relative) in listOf("linux-host" to "runtimes/linux-host/rootfs-arm64", "wine" to "runtimes/wine/rootfs-bookworm-4", "x11" to "runtimes/x11/rootfs-arm64")) {
             val root = File(base, relative)
             if (root.canonicalPath != root.absolutePath || !root.isDirectory) {
@@ -252,7 +252,27 @@ class MainActivity : FlutterActivity() {
                         val relativePath = entry.relativeTo(root).invariantSeparatorsPath
                         if (!referencePaths.contains(relativePath)) {
                             extra++
-                            if (extra <= 30) lines.add("$name unlisted regular file: $relativePath")
+                            if (extra <= 30) {
+                                val stat = android.system.Os.lstat(entry.absolutePath)
+                                val digest = MessageDigest.getInstance("SHA-256")
+                                if (entry.canonicalPath == entry.absolutePath && stat.st_size <= 67108864L) {
+                                    entry.inputStream().use { input ->
+                                        val buffer = ByteArray(65536)
+                                        var remaining = stat.st_size
+                                        while (remaining > 0) {
+                                            val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                                            check(count > 0) { "Unexpected end of extra file" }
+                                            digest.update(buffer, 0, count)
+                                            remaining -= count
+                                        }
+                                        check(input.read() == -1) { "Extra file changed during audit" }
+                                    }
+                                    val hash = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                                    lines.add("$name unlisted regular file: $relativePath size=${stat.st_size} mode=${(stat.st_mode and 511).toString(8)} links=${stat.st_nlink} SHA256=$hash")
+                                } else {
+                                    lines.add("$name unlisted regular file: $relativePath hash skipped (size or redirected path)")
+                                }
+                            }
                         }
                     }
                 } catch (error: Exception) { inventoryErrors++ }
@@ -260,7 +280,7 @@ class MainActivity : FlutterActivity() {
             lines.add("$name unlisted regular files=$extra inventoryErrors=$inventoryErrors (may include archive hard links)")
 
         }
-        lines.add("Regular archive files only; extra files, links and runtime safety are not verified.")
+        lines.add("Regular archive files compared; extra-file hashes are diagnostic only. Links and runtime safety are not verified.")
         lines.add("Archive matches do not establish extracted file integrity or safety.")
         return mapOf("status" to "audit complete", "message" to lines.joinToString("\n"))
     }
