@@ -157,6 +157,8 @@ class MainActivity : FlutterActivity() {
             var absoluteLinks = 0L
             var lexicalEscapes = 0L
             val linkExamples = mutableListOf<String>()
+            val linkTargets = mutableMapOf<String, String>()
+            val entryTypes = mutableMapOf<String, Int>()
             var special = 0L
             var errors = 0L
             var executable = 0L
@@ -167,12 +169,15 @@ class MainActivity : FlutterActivity() {
                 try {
                     val stat = android.system.Os.lstat(entry.absolutePath)
                     val mode = stat.st_mode
+                    val guestPath = entry.absolutePath.removePrefix(root.absolutePath).trimStart('/')
+                    entryTypes[guestPath] = mode
                     when {
                         android.system.OsConstants.S_ISLNK(mode) -> {
                             links++
                             val target = android.system.Os.readlink(entry.absolutePath)
                             if (target.startsWith("/")) absoluteLinks++
                             val relativeEntry = entry.absolutePath.removePrefix(root.absolutePath + "/")
+                            linkTargets[relativeEntry] = target
                             val components = java.util.ArrayDeque<String>()
                             if (!target.startsWith("/")) {
                                 relativeEntry.substringBeforeLast("/", "").split("/").filter { it.isNotEmpty() }.forEach { components.addLast(it) }
@@ -206,6 +211,42 @@ class MainActivity : FlutterActivity() {
             lines.add("$relative: files=$regular directories=$directories symlinks=$links absoluteLinks=$absoluteLinks executable=$executable special=$special errors=$errors")
             lines.add("$relative: lexical root escapes=$lexicalEscapes (guest-root interpretation; no link traversal)")
             linkExamples.forEach { lines.add("lexical escape example: $it") }
+            val outcomes = mutableMapOf<String, Int>()
+            val chainExamples = mutableListOf<String>()
+            for ((source, target) in linkTargets) {
+                val resolved = java.util.ArrayDeque<String>()
+                val todo = java.util.ArrayDeque<String>()
+                if (!target.startsWith("/")) source.substringBeforeLast("/", "").split("/").filter { it.isNotEmpty() }.forEach { resolved.addLast(it) }
+                target.split("/").forEach { todo.addLast(it) }
+                var hops = 1
+                var outcome = "resolved"
+                while (todo.isNotEmpty()) {
+                    val part = todo.removeFirst()
+                    if (part.isEmpty() || part == ".") continue
+                    if (part == "..") {
+                        if (resolved.isEmpty()) { outcome = "root-clamp"; break }
+                        resolved.removeLast()
+                        continue
+                    }
+                    val candidate = (resolved.toList() + part).joinToString("/")
+                    val next = linkTargets[candidate]
+                    if (next != null) {
+                        if (++hops > 40) { outcome = "hop-limit"; break }
+                        if (next.startsWith("/")) resolved.clear()
+                        next.split("/").asReversed().forEach { todo.addFirst(it) }
+                    } else {
+                        val type = entryTypes[candidate]
+                        if (type == null) { outcome = "missing-target"; break }
+                        if (todo.isNotEmpty() && !android.system.OsConstants.S_ISDIR(type)) { outcome = "not-directory"; break }
+                        resolved.addLast(part)
+                    }
+                }
+                outcomes[outcome] = (outcomes[outcome] ?: 0) + 1
+                if (outcome != "resolved" && chainExamples.size < 20) chainExamples.add("$source -> $target: $outcome")
+            }
+            lines.add("$relative: virtual link chain audit: " + outcomes.toSortedMap().entries.joinToString(" ") { "${it.key}=${it.value}" })
+            chainExamples.forEach { lines.add("virtual link example: $it") }
+            lines.add("Virtual inventory only; missing targets may require guest mounts. No filesystem link traversal.")
         }
         lines.add("Inventory stage: absolute Linux links may be legitimate. Reference comparison follows.")
         for ((name, relative) in listOf("linux-host" to "runtimes/linux-host/rootfs-arm64", "wine" to "runtimes/wine/rootfs-bookworm-4", "x11" to "runtimes/x11/rootfs-arm64")) {
