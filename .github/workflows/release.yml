@@ -52,56 +52,9 @@ jobs:
               git push origin HEAD:main
             fi
           fi
-      - name: Bundle verified Box64 executable in Android native library directory
-        shell: bash
+      - name: Remove experimental native runtime payloads during security hold
         run: |
-          set -euo pipefail
-          RUNTIME_URL="https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/box64-android-50da984f1/playforge-box64-android-arm64.zip"
-          EXPECTED_SHA256="26046d8757de761a00b40d8d176ec38a7cf5b6a22faf8592b657171964de1976"
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          curl --fail --location --retry 3 "$RUNTIME_URL" -o /tmp/playforge-box64.zip
-          echo "$EXPECTED_SHA256  /tmp/playforge-box64.zip" | sha256sum --check -
-          unzip -p /tmp/playforge-box64.zip bin/box64 > android/app/src/main/jniLibs/arm64-v8a/libbox64.so
-          chmod 755 android/app/src/main/jniLibs/arm64-v8a/libbox64.so
-          test -s android/app/src/main/jniLibs/arm64-v8a/libbox64.so
-          file android/app/src/main/jniLibs/arm64-v8a/libbox64.so
-      - name: Bundle verified Android runtime tools
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/android-tools-arm64-1/playforge-android-arm64-tools.zip -o /tmp/playforge-tools.zip
-          echo "1e45cb7a739841f64a494458a0fe85687484b87390422a9efc724e74e4adaad8  /tmp/playforge-tools.zip" | sha256sum -c -
-          DEST=android/app/src/main/jniLibs/arm64-v8a
-          unzip -p /tmp/playforge-tools.zip proot/root/bin/proot > "$DEST/libproot.so"
-          unzip -p /tmp/playforge-tools.zip proot/root/libexec/proot/loader > "$DEST/libproot-loader.so"
-          test -s "$DEST/libproot-loader.so"
-          chmod 755 "$DEST/libproot-loader.so"
-          file "$DEST/libproot-loader.so"
-          unzip -p /tmp/playforge-tools.zip bin/zstd > "$DEST/libzstdtool.so"
-          chmod 755 "$DEST/libproot.so" "$DEST/libzstdtool.so"
-          test -s "$DEST/libproot.so"
-          test -s "$DEST/libzstdtool.so"
-          file "$DEST/libproot.so" "$DEST/libzstdtool.so"
-      - name: Bundle alternative Termux PRoot candidate
-        run: |
-          set -euxo pipefail
-          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/termux-proot-candidate-46851724493/termux-proot-candidate.tar.gz -o /tmp/termux-proot.tar.gz
-          echo "84401fd9e1430dd0bfa8fe582052a234059f069829e781a20aff1a98be991fc4  /tmp/termux-proot.tar.gz" | sha256sum -c -
-          mkdir -p /tmp/termux-proot
-          tar -xzf /tmp/termux-proot.tar.gz -C /tmp/termux-proot
-          PREFIX=/tmp/termux-proot/data/data/com.termux/files/usr
-          DEST=android/app/src/main/jniLibs/arm64-v8a
-          install -m755 "$PREFIX/bin/proot" "$DEST/libproot-termux.so"
-          install -m755 "$PREFIX/libexec/proot/loader" "$DEST/libproot-termux-loader.so"
-          for LIB in libtalloc.so libandroid-shmem.so; do
-            install -m755 "$(readlink -f "$PREFIX/lib/$LIB")" "$DEST/$LIB"
-          done
-          sudo apt-get update
-          sudo apt-get install -y patchelf
-          patchelf --replace-needed libtalloc.so.2 libtalloc.so "$DEST/libproot-termux.so"
-          patchelf --set-soname libtalloc.so "$DEST/libtalloc.so"
-          readelf -d "$DEST/libproot-termux.so"
-          if patchelf --print-needed "$DEST/libproot-termux.so" | grep -Fxq libtalloc.so.2; then exit 1; fi
+          rm -f android/app/src/main/jniLibs/arm64-v8a/libbox64.so android/app/src/main/jniLibs/arm64-v8a/libproot.so android/app/src/main/jniLibs/arm64-v8a/libproot-loader.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux-loader.so android/app/src/main/jniLibs/arm64-v8a/libzstdtool.so android/app/src/main/jniLibs/arm64-v8a/libtalloc.so android/app/src/main/jniLibs/arm64-v8a/libandroid-shmem.so
       - name: Install dependencies
         run: flutter pub get
       - name: Validate source
