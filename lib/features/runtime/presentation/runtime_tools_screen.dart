@@ -21,6 +21,25 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
   bool _testingTools = false;
   List<Map<String, dynamic>> _toolResults = [];
 
+  bool _downloadingWine = false;
+  Map<String, dynamic>? _wineResult;
+
+  Future<void> _downloadWine() async {
+    setState(() {
+      _downloadingWine = true;
+      _error = null;
+      _wineResult = null;
+    });
+    try {
+      final result = await RuntimeBridge.downloadWine();
+      if (mounted) setState(() => _wineResult = result);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _downloadingWine = false);
+    }
+  }
+
   Future<void> _testTools() async {
     setState(() {
       _testingTools = true;
@@ -212,8 +231,22 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                 _deviceInfo!['filesDir']?.toString() ?? '-'),
           ],
           const SizedBox(height: 12),
-          _item(Icons.window, 'Wine',
-              t('طبقة توافق لتطبيقات Windows', 'Windows compatibility layer')),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.window),
+              title: Text(t('تنزيل Wine وDebian 12', 'Download Wine and Debian 12')),
+              subtitle: Text(t('حزمة 251 ميغابايت مع التحقق من سلامتها', '251 MB checksum-verified archive')),
+              trailing: _downloadingWine
+                  ? const CircularProgressIndicator()
+                  : const Icon(Icons.download),
+              onTap: _downloadingWine ? null : _downloadWine,
+            ),
+          ),
+          if (_wineResult != null)
+            Card(child: ListTile(
+              title: Text(_wineResult!['status'].toString()),
+              subtitle: SelectableText(_wineResult!['message'].toString()),
+            )),
           _item(Icons.inventory_2, t('الحاويات', 'Containers'),
               t('بيئة مستقلة لكل لعبة', 'Isolated environment per game')),
           _item(Icons.speed, t('الأداء', 'Performance'),
