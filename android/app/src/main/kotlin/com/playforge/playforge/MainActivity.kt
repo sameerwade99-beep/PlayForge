@@ -240,26 +240,7 @@ class MainActivity : FlutterActivity() {
             val process = builder.start()
             try {
                 val done = process.waitFor(180, TimeUnit.SECONDS)
-                val output = if (label.startsWith("Windows CMD")) {
-                    val relevant = log.useLines { lines -> lines.filter { it.contains("ENOSYS", true) || it.contains("not implemented", true) || it.contains("sysexit", true) && (it.contains("ffffffda", true) || it.contains("-38") || it.contains("ffffffffffffffda", true)) || it.contains("syscall", true) || it.contains("prefix", true) || it.contains("PLAYFORGE_WINDOWS_OK") }.fold(java.util.ArrayDeque<String>()) { queue, line -> if (queue.size >= 100) queue.removeFirst(); queue.addLast(line); queue } }
-                    val context = log.useLines { lines ->
-                        val ring = java.util.ArrayDeque<String>()
-                        val captured = java.util.ArrayDeque<String>()
-                        var remaining = 0
-                        lines.forEach { line ->
-                            if (line.contains("/root/prefix") && line.contains("translate(")) {
-                                ring.forEach { captured.addLast(it) }
-                                remaining = 35
-                            }
-                            if (remaining > 0) { captured.addLast(line); remaining-- }
-                            while (captured.size > 90) captured.removeFirst()
-                            if (ring.size >= 12) ring.removeFirst()
-                            ring.addLast(line)
-                        }
-                        captured.joinToString("\n")
-                    }
-                    relevant.joinToString("\n").takeLast(5000) + "\nPrefix syscall context:\n" + context.takeLast(11000)
-                } else log.readText().take(16000)
+                val output = log.readText().takeLast(18000)
                 return Pair(if (done) process.exitValue() else -1, label + "\n" + output)
             } finally { if (process.isAlive) process.destroyForcibly() }
         }
@@ -278,6 +259,14 @@ class MainActivity : FlutterActivity() {
                 "ls -ld /root /root/prefix; stat /root/prefix; touch /root/prefix/.playforge-probe && rm /root/prefix/.playforge-probe && echo PLAYFORGE_FS_OK; cd /root/prefix && pwd && echo PLAYFORGE_CHDIR_OK")
             val serverTest = runStage("WineServer version", "/usr/bin/env", "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu", "/usr/local/bin/box64", "/mnt/usr/lib/wine/" + server.name, "--version")
             if (serverTest.first != 0) return mapOf("status" to "failed", "message" to serverTest.second + "\nExit: " + serverTest.first)
+            val inventory = runStage("Wine runtime inventory", "/bin/sh", "-c",
+                "ls -l /usr/lib/wine /mnt/usr/lib/wine; ls -l /mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-windows/cmd.exe /mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-windows/wineboot.exe; ls -la /root/prefix")
+            val boot = runStage("Wineboot initialization", "/usr/bin/env",
+                "BOX64_LOG=1", "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
+                "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
+                "WINEPREFIX=/root/prefix", "WINEDEBUG=-all",
+                "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64", "wineboot.exe", "-u")
+            if (boot.first != 0) return mapOf("status" to "failed", "message" to serverTest.second + "\n" + inventory.second + "\n" + boot.second + "\nExit: " + boot.first)
             val cmd = runStage("Windows CMD / prefix initialization", "/usr/bin/env",
                 "BOX64_LOG=1",
                 "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
@@ -289,7 +278,7 @@ class MainActivity : FlutterActivity() {
             val ready = File(prefix, "system.reg").isFile && File(prefix, "drive_c/windows/system32/cmd.exe").isFile
             val success = cmd.first == 0 && cmd.second.lineSequence().any { it.trim() == "PLAYFORGE_WINDOWS_OK" } && ready
             return mapOf("status" to if (success) "success" else "failed",
-                "message" to "Linux and Wine version passed\nPrefix files ready: " + ready + "\n" + fs.second + "\n" + cmd.second + "\nExit: " + cmd.first)
+                "message" to "Linux and Wine version passed\nPrefix files ready: " + ready + "\n" + fs.second + "\n" + serverTest.second + "\n" + boot.second + "\n" + cmd.second + "\nExit: " + cmd.first)
         } finally { log.delete() }
     }
 
