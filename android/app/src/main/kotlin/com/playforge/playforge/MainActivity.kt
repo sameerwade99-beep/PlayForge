@@ -211,12 +211,14 @@ class MainActivity : FlutterActivity() {
         check(home.isDirectory || home.mkdirs())
         val prefixDir = File(home, "prefix")
         check(prefixDir.isDirectory || prefixDir.mkdirs()) { "Cannot create persistent prefix directory" }
+        val wineTmp = File(home, "wine-tmp")
+        check(wineTmp.isDirectory || wineTmp.mkdirs())
         val log = File.createTempFile("linux-wine-", ".log", cacheDir)
         fun runStage(label: String, vararg args: String): Pair<Int, String> {
             val builder = ProcessBuilder(listOf(File(native, "libproot-termux.so").absolutePath,
                 "-v", if (label.startsWith("Windows CMD")) "3" else "0",
                 "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", guest.absolutePath + ":/mnt",
-                "-b", home.absolutePath + ":/root", "-w", if (label.startsWith("Windows CMD")) "/root/prefix" else "/root") + args.toList())
+                "-b", home.absolutePath + ":/root", "-b", wineTmp.absolutePath + ":/tmp", "-w", if (label.startsWith("Windows CMD")) "/root/prefix" else "/root") + args.toList())
                 .redirectErrorStream(true).redirectOutput(log)
             builder.environment().apply {
                 put("LD_LIBRARY_PATH", native.absolutePath)
@@ -225,6 +227,10 @@ class MainActivity : FlutterActivity() {
                 put("PROOT_TMP_DIR", cacheDir.absolutePath)
                 put("PROOT_NO_SECCOMP", "1")
                 put("HOME", "/root")
+                put("TMPDIR", "/tmp")
+                put("TMP", "/tmp")
+                put("TEMP", "/tmp")
+                remove("XDG_RUNTIME_DIR")
                 put("PATH", "/usr/local/bin:/usr/bin:/bin")
                 put("BOX64_PATH", "/mnt/usr/lib/wine:/mnt/usr/bin:/usr/local/bin")
                 put("WINESERVER", "/mnt/usr/lib/wine/wineserver64")
