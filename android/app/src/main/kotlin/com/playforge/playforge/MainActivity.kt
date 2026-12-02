@@ -207,6 +207,7 @@ class MainActivity : FlutterActivity() {
             extractLinuxHost()
         }
         val native = File(applicationInfo.nativeLibraryDir)
+        val server = listOf("wineserver64", "wineserver").map { File(guest, "usr/lib/wine/$it") }.firstOrNull { it.isFile } ?: error("Wine server missing from extracted runtime")
         val home = File(filesDir, "runtimes/linux-host/test-home")
         check(home.isDirectory || home.mkdirs())
         val prefixDir = File(home, "prefix")
@@ -216,8 +217,8 @@ class MainActivity : FlutterActivity() {
         val log = File.createTempFile("linux-wine-", ".log", cacheDir)
         fun runStage(label: String, vararg args: String): Pair<Int, String> {
             val builder = ProcessBuilder(listOf(File(native, "libproot-termux.so").absolutePath,
-                "-v", if (label.startsWith("Windows CMD")) "3" else "0",
-                "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", guest.absolutePath + ":/mnt",
+                "-v", "0",
+                "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", guest.absolutePath + ":/mnt", "-b", File(guest, "usr/lib/wine").absolutePath + ":/usr/lib/wine",
                 "-b", home.absolutePath + ":/root", "-b", wineTmp.absolutePath + ":/tmp", "-w", if (label.startsWith("Windows CMD")) "/root/prefix" else "/root") + args.toList())
                 .redirectErrorStream(true).redirectOutput(log)
             builder.environment().apply {
@@ -233,7 +234,7 @@ class MainActivity : FlutterActivity() {
                 remove("XDG_RUNTIME_DIR")
                 put("PATH", "/usr/local/bin:/usr/bin:/bin")
                 put("BOX64_PATH", "/mnt/usr/lib/wine:/mnt/usr/bin:/usr/local/bin")
-                put("WINESERVER", "/mnt/usr/lib/wine/wineserver64")
+                put("WINESERVER", "/mnt/usr/lib/wine/" + server.name)
                 put("WINEARCH", "win64")
             }
             val process = builder.start()
@@ -275,6 +276,8 @@ class MainActivity : FlutterActivity() {
                 return mapOf("status" to "failed", "message" to wine.second + "\nExit: " + wine.first)
             val fs = runStage("Prefix filesystem diagnostic", "/bin/sh", "-c",
                 "ls -ld /root /root/prefix; stat /root/prefix; touch /root/prefix/.playforge-probe && rm /root/prefix/.playforge-probe && echo PLAYFORGE_FS_OK; cd /root/prefix && pwd && echo PLAYFORGE_CHDIR_OK")
+            val serverTest = runStage("WineServer version", "/usr/bin/env", "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu", "/usr/local/bin/box64", "/mnt/usr/lib/wine/" + server.name, "--version")
+            if (serverTest.first != 0) return mapOf("status" to "failed", "message" to serverTest.second + "\nExit: " + serverTest.first)
             val cmd = runStage("Windows CMD / prefix initialization", "/usr/bin/env",
                 "BOX64_LOG=1",
                 "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
