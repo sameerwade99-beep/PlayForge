@@ -199,40 +199,177 @@ class MainActivity : FlutterActivity() {
 
     @Synchronized
     private fun testWine(): Map<String, Any> {
-        val dir = File(filesDir, "runtimes/wine")
-        val root = File(dir, "rootfs-bookworm-4")
-        val wine = File(root, "usr/lib/wine/wine64")
-        check(File(dir, "rootfs-bookworm-4.complete").isFile && wine.isFile) { "Extract Wine first" }
-        val libs = File(root, "usr/lib/x86_64-linux-gnu")
-        val unix = File(libs, "wine/x86_64-unix")
-        check(File(unix, "ntdll.so").isFile) { "Wine ntdll.so missing" }
-        val home = File(dir, "test-home")
+        val guest = File(filesDir, "runtimes/wine/rootfs-bookworm-4")
+        check(File(guest, "usr/lib/wine/wine64").isFile) { "Extract existing Wine first" }
+        val host = File(filesDir, "runtimes/linux-host/rootfs-arm64")
+        if (!File(host.parentFile, "rootfs-arm64.complete").isFile) {
+            downloadLinuxHost()
+            extractLinuxHost()
+        }
+        val native = File(applicationInfo.nativeLibraryDir)
+        val home = File(filesDir, "runtimes/linux-host/test-home")
         check(home.isDirectory || home.mkdirs())
-        val log = File.createTempFile("wine-test-", ".log", cacheDir)
-        try {
-            val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libbox64.so").absolutePath,
-                wine.absolutePath, "--version").directory(root).redirectErrorStream(true).redirectOutput(log)
+        val log = File.createTempFile("linux-wine-", ".log", cacheDir)
+        fun runStage(label: String, vararg args: String): Pair<Int, String> {
+            val builder = ProcessBuilder(listOf(File(native, "libproot.so").absolutePath,
+                "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", guest.absolutePath + ":/mnt",
+                "-b", home.absolutePath + ":/root", "-w", "/root") + args.toList())
+                .redirectErrorStream(true).redirectOutput(log)
             builder.environment().apply {
-                put("HOME", home.absolutePath)
-                put("WINEPREFIX", File(home, "prefix").absolutePath)
-                put("WINEDLLPATH", unix.absolutePath)
-                put("BOX64_EMULATED_LIBS", "libc.so.6:libpthread.so.0:libdl.so.2:libm.so.6: librt.so.1:libresolv.so.2".replace(" ", ""))
-                put("BOX64_LD_LIBRARY_PATH", listOf(libs, unix, File(root, "lib/x86_64-linux-gnu")).joinToString(":") { it.absolutePath })
-                put("BOX64_LOG", "1")
+                remove("LD_LIBRARY_PATH")
+                remove("BOX64_EMULATED_LIBS")
+                put("PROOT_LOADER", File(native, "libproot-loader.so").absolutePath)
+                put("PROOT_TMP_DIR", cacheDir.absolutePath)
+                put("PROOT_NO_SECCOMP", "1")
+                put("HOME", "/root")
+                put("PATH", "/usr/local/bin:/usr/bin:/bin")
             }
             val process = builder.start()
             try {
-                val finished = process.waitFor(60, TimeUnit.SECONDS)
-                val exit = if (finished) process.exitValue() else -1
-                val output = log.inputStream().use { input -> input.bufferedReader().let { reader -> val chars = CharArray(16384); val n = reader.read(chars); if (n > 0) String(chars, 0, n) else "" } }
-                val success = exit == 0 && Regex("wine-[0-9]").containsMatchIn(output)
-                return mapOf("status" to if (success) "success" else "failed",
-                    "message" to "Wine guest glibc diagnostic | Exit: " + exit + "\n" + output)
+                val done = process.waitFor(90, TimeUnit.SECONDS)
+                return Pair(if (done) process.exitValue() else -1, label + "\n" + log.readText().take(16000))
+            } finally { if (process.isAlive) process.destroyForcibly() }
+        }
+        try {
+            val shell = runStage("Debian ARM64 shell", "/bin/sh", "-c", "echo PLAYFORGE_LINUX_OK")
+            if (shell.first != 0 || !shell.second.contains("PLAYFORGE_LINUX_OK")) return mapOf("status" to "failed", "message" to shell.second + "\nExit: " + shell.first)
+            val box = runStage("Linux Box64", "/usr/local/bin/box64", "--version")
+            if (box.first != 0) return mapOf("status" to "failed", "message" to box.second + "\nExit: " + box.first)
+            val wine = runStage("Linux Box64 Wine", "/usr/bin/env", "BOX64_LOG=1",
+                "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
+                "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
+                "WINEPREFIX=/root/prefix", "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64", "--version")
+            return mapOf("status" to if (wine.first == 0 && Regex("wine-[0-9]").containsMatchIn(wine.second)) "success" else "failed",
+                "message" to shell.second + "\n" + box.second + "\n" + wine.second + "\nExit: " + wine.first)
+        } finally { log.delete() }
+    }
+
+    @Synchronized
+    private fun downloadLinuxHost(): Map<String, Any> {
+        val dir = File(filesDir, "runtimes/linux-host")
+        check(dir.isDirectory || dir.mkdirs()) { "Cannot create Linux host directory" }
+        val target = File(dir, "debian12-arm64.tar.zst")
+        val expected = "0a1543bfcad585f18d7eeb275125cb7269e344760f8332cfb42c2986b41294f6"
+        val size = 598917274L
+        fun hash(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!target.isFile || target.length() != size || hash(target) != expected) {
+            check(dir.usableSpace > size + 100000000L) { "Insufficient storage for Linux host archive" }
+            val temp = File.createTempFile("host-", ".part", dir)
+            val connection = URL("https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/linux-host-bookworm-46834219456/playforge-debian12-arm64.tar.zst").openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 20000
+                connection.readTimeout = 60000
+                check(connection.responseCode == 200) { "Linux host download HTTP " + connection.responseCode }
+                connection.inputStream.use { input ->
+                    temp.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        var total = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            check(total <= size) { "Linux host archive exceeds expected size" }
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+                check(temp.length() == size && hash(temp) == expected) { "Linux host archive checksum mismatch" }
+                check(temp.renameTo(target)) { "Cannot save verified Linux host archive" }
+            } finally {
+                connection.disconnect()
+                temp.delete()
+            }
+        }
+        return mapOf("status" to "verified-download", "path" to target.absolutePath, "sha256" to expected, "message" to "Linux host archive verified. Extraction and execution not yet tested.")
+    }
+
+    @Synchronized
+    private fun extractLinuxHost(): Map<String, Any> {
+        val dir = File(filesDir, "runtimes/linux-host")
+        val archive = File(dir, "debian12-arm64.tar.zst")
+        check(archive.isFile && archive.length() == 598917274L) { "Download Linux host first" }
+        val digest = MessageDigest.getInstance("SHA-256")
+        archive.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        check(digest.digest().joinToString("") { "%02x".format(it) } ==
+            "0a1543bfcad585f18d7eeb275125cb7269e344760f8332cfb42c2986b41294f6") { "Linux host archive checksum mismatch" }
+        val root = File(dir, "rootfs-arm64")
+        val marker = File(dir, "rootfs-arm64.complete")
+        if (marker.isFile && File(root, "usr/local/bin/box64").isFile) {
+            return mapOf("status" to "extracted", "message" to "Existing verified rootfs retained. Linux host execution not tested.")
+        }
+        check(!root.exists()) { "Existing incomplete rootfs retained; inspection required" }
+        check(dir.usableSpace > 6000000000L) { "At least 6 GB free storage required" }
+        val stage = java.nio.file.Files.createTempDirectory(dir.toPath(), "extract-").toFile()
+        val tar = File.createTempFile("host-", ".tar", dir)
+        val log = File.createTempFile("host-extract-", ".log", cacheDir)
+        fun runTool(vararg args: String) {
+            val process = ProcessBuilder(*args).redirectErrorStream(true).redirectOutput(log).start()
+            try {
+                check(process.waitFor(600, TimeUnit.SECONDS)) { "Extraction tool timed out" }
+                check(process.exitValue() == 0) { "Extraction tool failed: " + log.inputStream().bufferedReader().use { it.readText().take(3000) } }
             } finally {
                 if (process.isAlive) process.destroyForcibly()
             }
+        }
+        try {
+            // Only the pinned, SHA-256 verified release archive is accepted.
+            runTool(File(applicationInfo.nativeLibraryDir, "libzstdtool.so").absolutePath,
+                "-d", "-f", archive.absolutePath, "-o", tar.absolutePath)
+            // Android may deny hard links even within the app sandbox.
+            // Repair only explicitly reported hard-link failures in the pinned archive.
+            try {
+                runTool("/system/bin/tar", "-xf", tar.absolutePath, "-C", stage.absolutePath)
+            } catch (error: IllegalStateException) {
+                val lines = log.readLines().filter { it.isNotBlank() }
+                val pattern = Regex("^tar: can't link '([^']+)' -> '([^']+)': Permission denied$")
+                val failures = lines.mapNotNull { pattern.matchEntire(it) }
+                check(failures.isNotEmpty() && lines.all { pattern.matches(it) || it == "tar: had errors" }) {
+                    error.message ?: "Unexpected tar failure"
+                }
+                fun safeFile(path: String): File {
+                    check(!path.startsWith("/") && path.split('/').none { it == ".." })
+                    val file = File(stage, path)
+                    check(file.canonicalPath.startsWith(stage.canonicalPath + "/"))
+                    return file
+                }
+                for (failure in failures) {
+                    val first = safeFile(failure.groupValues[1])
+                    val second = safeFile(failure.groupValues[2])
+                    val source = if (first.isFile && !second.exists()) first else if (second.isFile && !first.exists()) second else error("Cannot resolve hard link")
+                    val target = if (source == first) second else first
+                    check(!java.nio.file.Files.isSymbolicLink(source.toPath()) && !java.nio.file.Files.isSymbolicLink(target.toPath()))
+                    source.copyTo(target, overwrite = false)
+                    android.system.Os.chmod(target.absolutePath, android.system.Os.stat(source.absolutePath).st_mode and 511)
+                    check(target.length() == source.length())
+                }
+            }
+            check(File(stage, "usr/local/bin/box64").isFile) { "Linux host loader missing after extraction" }
+            check(File(stage, "usr/lib/aarch64-linux-gnu/libc.so.6").isFile) { "Linux host ntdll.so missing" }
+            check(stage.renameTo(root)) { "Cannot publish extracted rootfs" }
+            marker.writeText("verified archive extracted")
+            return mapOf("status" to "extracted", "message" to "Debian and Linux host extracted. Execution not yet tested.", "path" to root.absolutePath)
         } finally {
+            tar.delete()
             log.delete()
+            // Do not recursively follow symlinks in a failed rootfs.
         }
     }
 
