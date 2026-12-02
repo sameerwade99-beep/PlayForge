@@ -10,7 +10,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '1'
+        default: '41'
 
 permissions:
   contents: write
@@ -66,7 +66,11 @@ jobs:
             zstd -dc "$RUNNER_TEMP/reference.tar.zst" | python3 -c '
           import tarfile, sys, hashlib, json
           archive = tarfile.open(fileobj=sys.stdin.buffer, mode="r|")
+          links = open(sys.argv[1], "w", encoding="utf-8")
           for m in archive:
+              if m.issym() or m.islnk():
+                  print(json.dumps(dict(path=m.name, kind="symlink" if m.issym() else "hardlink", target=m.linkname)), file=links)
+                  continue
               if not m.isfile():
                   continue
               h = hashlib.sha256()
@@ -74,7 +78,7 @@ jobs:
                   for block in iter(lambda: f.read(1048576), b""):
                       h.update(block)
               print(json.dumps(dict(path=m.name, sha256=h.hexdigest(), size=m.size)))
-          ' > "android/app/src/main/assets/reference/$name.jsonl"
+          ' "android/app/src/main/assets/reference/$name.links.jsonl" > "android/app/src/main/assets/reference/$name.jsonl"
             rm "$RUNNER_TEMP/reference.tar.zst"
           done <<'REFERENCES'
           linux-host linux-host-bookworm-46834219456/playforge-debian12-arm64.tar.zst 0a1543bfcad585f18d7eeb275125cb7269e344760f8332cfb42c2986b41294f6
