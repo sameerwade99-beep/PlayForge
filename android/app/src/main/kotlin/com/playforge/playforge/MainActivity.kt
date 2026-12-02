@@ -223,10 +223,13 @@ class MainActivity : FlutterActivity() {
                 put("PROOT_NO_SECCOMP", "1")
                 put("HOME", "/root")
                 put("PATH", "/usr/local/bin:/usr/bin:/bin")
+                put("BOX64_PATH", "/mnt/usr/lib/wine:/mnt/usr/bin:/usr/local/bin")
+                put("WINESERVER", "/mnt/usr/lib/wine/wineserver64")
+                put("WINEARCH", "win64")
             }
             val process = builder.start()
             try {
-                val done = process.waitFor(90, TimeUnit.SECONDS)
+                val done = process.waitFor(180, TimeUnit.SECONDS)
                 return Pair(if (done) process.exitValue() else -1, label + "\n" + log.readText().take(16000))
             } finally { if (process.isAlive) process.destroyForcibly() }
         }
@@ -239,8 +242,20 @@ class MainActivity : FlutterActivity() {
                 "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
                 "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
                 "WINEPREFIX=/root/prefix", "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64", "--version")
-            return mapOf("status" to if (wine.first == 0 && Regex("wine-[0-9]").containsMatchIn(wine.second)) "success" else "failed",
-                "message" to shell.second + "\n" + box.second + "\n" + wine.second + "\nExit: " + wine.first)
+            if (wine.first != 0 || !Regex("wine-[0-9]").containsMatchIn(wine.second))
+                return mapOf("status" to "failed", "message" to wine.second + "\nExit: " + wine.first)
+            val cmd = runStage("Windows CMD / prefix initialization", "/usr/bin/env",
+                "BOX64_LOG=1",
+                "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
+                "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
+                "WINEPREFIX=/root/prefix", "WINEDEBUG=-all",
+                "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64",
+                "cmd.exe", "/c", "echo PLAYFORGE_WINDOWS_OK")
+            val prefix = File(home, "prefix")
+            val ready = File(prefix, "system.reg").isFile && File(prefix, "drive_c/windows/system32/cmd.exe").isFile
+            val success = cmd.first == 0 && cmd.second.lineSequence().any { it.trim() == "PLAYFORGE_WINDOWS_OK" } && ready
+            return mapOf("status" to if (success) "success" else "failed",
+                "message" to "Linux and Wine version passed\nPrefix files ready: " + ready + "\n" + cmd.second + "\nExit: " + cmd.first)
         } finally { log.delete() }
     }
 
