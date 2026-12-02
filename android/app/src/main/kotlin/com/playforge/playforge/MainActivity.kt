@@ -123,6 +123,9 @@ class MainActivity : FlutterActivity() {
             val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libproot.so").absolutePath,
                 "-r", "/", "-w", "/", "/system/bin/sh", "-c", "echo PLAYFORGE_PROOT_OK")
                 .redirectErrorStream(true).redirectOutput(log)
+            val loader = File(applicationInfo.nativeLibraryDir, "libproot-loader.so")
+            check(loader.isFile) { "PRoot loader missing from APK" }
+            builder.environment()["PROOT_LOADER"] = loader.absolutePath
             builder.environment()["PROOT_TMP_DIR"] = cacheDir.absolutePath
             builder.environment()["PROOT_NO_SECCOMP"] = "1"
             val process = builder.start()
