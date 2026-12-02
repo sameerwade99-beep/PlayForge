@@ -101,7 +101,7 @@ jobs:
           patchelf --replace-needed libtalloc.so.2 libtalloc.so "$DEST/libproot-termux.so"
           patchelf --set-soname libtalloc.so "$DEST/libtalloc.so"
           readelf -d "$DEST/libproot-termux.so"
-          if patchelf --print-needed "$DEST/libproot-termux.so" | grep -q '^libtalloc.so.2
+          if patchelf --print-needed "$DEST/libproot-termux.so" | grep -Fxq libtalloc.so.2; then exit 1; fi
       - name: Install dependencies
         run: flutter pub get
       - name: Validate source
