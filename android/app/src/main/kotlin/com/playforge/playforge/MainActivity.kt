@@ -214,12 +214,16 @@ class MainActivity : FlutterActivity() {
         check(prefixDir.isDirectory || prefixDir.mkdirs()) { "Cannot create persistent prefix directory" }
         val wineTmp = File(home, "wine-tmp")
         check(wineTmp.isDirectory || wineTmp.mkdirs())
+        val wrapper = File(home, "playforge-wineserver")
+        wrapper.writeText("#!/bin/sh\nexec /usr/local/bin/box64 /mnt/usr/lib/wine/wineserver64 \"\$@\"\n")
+        check(wrapper.setExecutable(true, true))
+        check(server.name == "wineserver64") { "Expected x86-64 WineServer binary" }
         val log = File.createTempFile("linux-wine-", ".log", cacheDir)
         fun runStage(label: String, vararg args: String): Pair<Int, String> {
             val builder = ProcessBuilder(listOf(File(native, "libproot-termux.so").absolutePath,
                 "-v", "0",
-                "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", guest.absolutePath + ":/mnt", "-b", File(guest, "usr/lib/wine").absolutePath + ":/usr/lib/wine",
-                "-b", home.absolutePath + ":/root", "-b", wineTmp.absolutePath + ":/tmp", "-w", if (label.startsWith("Windows CMD")) "/root/prefix" else "/root") + args.toList())
+                "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", "/sys", "-b", guest.absolutePath + ":/mnt", "-b", File(guest, "usr/lib/wine").absolutePath + ":/usr/lib/wine",
+                "-b", home.absolutePath + ":/root", "-b", wrapper.absolutePath + ":/usr/lib/wine/wineserver64", "-b", wineTmp.absolutePath + ":/tmp", "-w", if (label.startsWith("Windows CMD")) "/root/prefix" else "/root") + args.toList())
                 .redirectErrorStream(true).redirectOutput(log)
             builder.environment().apply {
                 put("LD_LIBRARY_PATH", native.absolutePath)
@@ -234,7 +238,7 @@ class MainActivity : FlutterActivity() {
                 remove("XDG_RUNTIME_DIR")
                 put("PATH", "/usr/local/bin:/usr/bin:/bin")
                 put("BOX64_PATH", "/mnt/usr/lib/wine:/mnt/usr/bin:/usr/local/bin")
-                put("WINESERVER", "/mnt/usr/lib/wine/" + server.name)
+                put("WINESERVER", "/root/playforge-wineserver")
                 put("WINEARCH", "win64")
             }
             val process = builder.start()
@@ -259,6 +263,8 @@ class MainActivity : FlutterActivity() {
                 "ls -ld /root /root/prefix; stat /root/prefix; touch /root/prefix/.playforge-probe && rm /root/prefix/.playforge-probe && echo PLAYFORGE_FS_OK; cd /root/prefix && pwd && echo PLAYFORGE_CHDIR_OK")
             val serverTest = runStage("WineServer version", "/usr/bin/env", "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu", "/usr/local/bin/box64", "/mnt/usr/lib/wine/" + server.name, "--version")
             if (serverTest.first != 0) return mapOf("status" to "failed", "message" to serverTest.second + "\nExit: " + serverTest.first)
+            val wrapperTest = runStage("WineServer wrapper", "/bin/sh", "/usr/lib/wine/wineserver64", "--version")
+            if (wrapperTest.first != 0) return mapOf("status" to "failed", "message" to wrapperTest.second + "\nExit: " + wrapperTest.first)
             val inventory = runStage("Wine runtime inventory", "/bin/sh", "-c",
                 "ls -l /usr/lib/wine /mnt/usr/lib/wine; ls -l /mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-windows/cmd.exe /mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-windows/wineboot.exe; ls -la /root/prefix")
             val boot = runStage("Wineboot initialization", "/usr/bin/env",
