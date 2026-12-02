@@ -209,6 +209,8 @@ class MainActivity : FlutterActivity() {
         val native = File(applicationInfo.nativeLibraryDir)
         val home = File(filesDir, "runtimes/linux-host/test-home")
         check(home.isDirectory || home.mkdirs())
+        val prefixDir = File(home, "prefix")
+        check(prefixDir.isDirectory || prefixDir.mkdirs()) { "Cannot create persistent prefix directory" }
         val log = File.createTempFile("linux-wine-", ".log", cacheDir)
         fun runStage(label: String, vararg args: String): Pair<Int, String> {
             val builder = ProcessBuilder(listOf(File(native, "libproot.so").absolutePath,
@@ -244,18 +246,20 @@ class MainActivity : FlutterActivity() {
                 "WINEPREFIX=/root/prefix", "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64", "--version")
             if (wine.first != 0 || !Regex("wine-[0-9]").containsMatchIn(wine.second))
                 return mapOf("status" to "failed", "message" to wine.second + "\nExit: " + wine.first)
+            val fs = runStage("Prefix filesystem diagnostic", "/bin/sh", "-c",
+                "ls -ld /root /root/prefix; stat /root/prefix; touch /root/prefix/.playforge-probe && rm /root/prefix/.playforge-probe && echo PLAYFORGE_FS_OK")
             val cmd = runStage("Windows CMD / prefix initialization", "/usr/bin/env",
                 "BOX64_LOG=1",
                 "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
                 "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
-                "WINEPREFIX=/root/prefix", "WINEDEBUG=-all",
+                "WINEPREFIX=/root/prefix", "WINEDEBUG=+server",
                 "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64",
                 "cmd.exe", "/c", "echo PLAYFORGE_WINDOWS_OK")
             val prefix = File(home, "prefix")
             val ready = File(prefix, "system.reg").isFile && File(prefix, "drive_c/windows/system32/cmd.exe").isFile
             val success = cmd.first == 0 && cmd.second.lineSequence().any { it.trim() == "PLAYFORGE_WINDOWS_OK" } && ready
             return mapOf("status" to if (success) "success" else "failed",
-                "message" to "Linux and Wine version passed\nPrefix files ready: " + ready + "\n" + cmd.second + "\nExit: " + cmd.first)
+                "message" to "Linux and Wine version passed\nPrefix files ready: " + ready + "\n" + fs.second + "\n" + cmd.second + "\nExit: " + cmd.first)
         } finally { log.delete() }
     }
 
