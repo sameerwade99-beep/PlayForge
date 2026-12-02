@@ -38,7 +38,12 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() { _downloadingWine = false; _wineOperation = null; });
+      if (mounted) {
+        setState(() {
+          _downloadingWine = false;
+          _wineOperation = null;
+        });
+      }
     }
   }
 
