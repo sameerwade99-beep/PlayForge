@@ -36,6 +36,14 @@ class MainActivity : FlutterActivity() {
                             "packageName" to packageName
                         )
                     )
+                    "extractWine" -> Thread {
+                        try {
+                            val info = extractWine()
+                            runOnUiThread { result.success(info) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("WINE_EXTRACT_FAILED", error.message, null) }
+                        }
+                    }.start()
                     "downloadWine" -> Thread {
                         try {
                             val info = downloadWine()
@@ -153,6 +161,58 @@ class MainActivity : FlutterActivity() {
                 "path" to binary.absolutePath, "message" to error.javaClass.simpleName + ": " + (error.message ?: "Unknown execution error"))
         } finally {
             outputFile.delete()
+        }
+    }
+
+    @Synchronized
+    private fun extractWine(): Map<String, Any> {
+        val dir = File(filesDir, "runtimes/wine")
+        val archive = File(dir, "debian12-amd64.tar.zst")
+        check(archive.isFile && archive.length() == 251176461L) { "Download Wine first" }
+        val digest = MessageDigest.getInstance("SHA-256")
+        archive.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        check(digest.digest().joinToString("") { "%02x".format(it) } ==
+            "cab8f793ed9dbc9e6ad69d54f1bf9bdfa69ff88f55f4b5556ae871bbb44a6364") { "Wine archive checksum mismatch" }
+        val root = File(dir, "rootfs-bookworm-4")
+        val marker = File(dir, "rootfs-bookworm-4.complete")
+        if (marker.isFile && File(root, "usr/lib/wine/wine64").isFile) {
+            return mapOf("status" to "extracted", "message" to "Existing verified rootfs retained. Wine execution not tested.")
+        }
+        check(!root.exists()) { "Existing incomplete rootfs retained; inspection required" }
+        check(dir.usableSpace > 3500000000L) { "At least 3.5 GB free storage required" }
+        val stage = java.nio.file.Files.createTempDirectory(dir.toPath(), "extract-").toFile()
+        val tar = File.createTempFile("wine-", ".tar", dir)
+        val log = File.createTempFile("wine-extract-", ".log", cacheDir)
+        fun runTool(vararg args: String) {
+            val process = ProcessBuilder(*args).redirectErrorStream(true).redirectOutput(log).start()
+            try {
+                check(process.waitFor(600, TimeUnit.SECONDS)) { "Extraction tool timed out" }
+                check(process.exitValue() == 0) { "Extraction tool failed: " + log.inputStream().bufferedReader().use { it.readText().take(3000) } }
+            } finally {
+                if (process.isAlive) process.destroyForcibly()
+            }
+        }
+        try {
+            // Only the pinned, SHA-256 verified release archive is accepted.
+            runTool(File(applicationInfo.nativeLibraryDir, "libzstdtool.so").absolutePath,
+                "-d", "-f", archive.absolutePath, "-o", tar.absolutePath)
+            runTool("/system/bin/tar", "-xf", tar.absolutePath, "-C", stage.absolutePath)
+            check(File(stage, "usr/lib/wine/wine64").isFile) { "Wine loader missing after extraction" }
+            check(File(stage, "usr/lib/x86_64-linux-gnu/wine/x86_64-unix/ntdll.so").isFile) { "Wine ntdll.so missing" }
+            check(stage.renameTo(root)) { "Cannot publish extracted rootfs" }
+            marker.writeText("verified archive extracted")
+            return mapOf("status" to "extracted", "message" to "Debian and Wine extracted. Execution not yet tested.", "path" to root.absolutePath)
+        } finally {
+            tar.delete()
+            log.delete()
+            // Do not recursively follow symlinks in a failed rootfs.
         }
     }
 
