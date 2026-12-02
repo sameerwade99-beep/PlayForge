@@ -36,6 +36,18 @@ class MainActivity : FlutterActivity() {
                             "packageName" to packageName
                         )
                     )
+                    "downloadX11", "extractX11", "testX11" -> Thread {
+                        try {
+                            val info = when (call.method) {
+                                "downloadX11" -> downloadX11()
+                                "extractX11" -> extractX11()
+                                else -> testX11()
+                            }
+                            runOnUiThread { result.success(info) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("X11_FAILED", error.toString(), null) }
+                        }
+                    }.start()
                     "testWine" -> Thread {
                         try {
                             val info = testWine()
@@ -194,6 +206,168 @@ class MainActivity : FlutterActivity() {
                 "path" to binary.absolutePath, "message" to error.javaClass.simpleName + ": " + (error.message ?: "Unknown execution error"))
         } finally {
             outputFile.delete()
+        }
+    }
+
+    @Synchronized
+    private fun downloadX11(): Map<String, Any> {
+        val dir = File(filesDir, "runtimes/x11")
+        check(dir.isDirectory || dir.mkdirs()) { "Cannot create X11 directory" }
+        val target = File(dir, "x11-arm64.tar.zst")
+        val expected = "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83"
+        val size = 632605646L
+        fun hash(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    digest.update(buffer, 0, n)
+                }
+            }
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        }
+        if (!target.isFile || target.length() != size || hash(target) != expected) {
+            check(dir.usableSpace > size + 100000000L) { "Insufficient storage for X11 archive" }
+            val temp = File.createTempFile("host-", ".part", dir)
+            val connection = URL("https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/x11-bookworm-46874101068/playforge-x11-arm64.tar.zst").openConnection() as HttpURLConnection
+            try {
+                connection.connectTimeout = 20000
+                connection.readTimeout = 60000
+                check(connection.responseCode == 200) { "X11 download HTTP " + connection.responseCode }
+                connection.inputStream.use { input ->
+                    temp.outputStream().use { output ->
+                        val buffer = ByteArray(65536)
+                        var total = 0L
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            total += n
+                            check(total <= size) { "X11 archive exceeds expected size" }
+                            output.write(buffer, 0, n)
+                        }
+                    }
+                }
+                check(temp.length() == size && hash(temp) == expected) { "X11 archive checksum mismatch" }
+                check(temp.renameTo(target)) { "Cannot save verified X11 archive" }
+            } finally {
+                connection.disconnect()
+                temp.delete()
+            }
+        }
+        return mapOf("status" to "verified-download", "path" to target.absolutePath, "sha256" to expected, "message" to "X11 archive verified. Extraction and execution not yet tested.")
+    }
+
+    @Synchronized
+    private fun extractX11(): Map<String, Any> {
+        val dir = File(filesDir, "runtimes/x11")
+        val archive = File(dir, "x11-arm64.tar.zst")
+        check(archive.isFile && archive.length() == 632605646L) { "Download X11 first" }
+        val digest = MessageDigest.getInstance("SHA-256")
+        archive.inputStream().use { input ->
+            val buffer = ByteArray(65536)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        check(digest.digest().joinToString("") { "%02x".format(it) } ==
+            "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83") { "X11 archive checksum mismatch" }
+        val root = File(dir, "rootfs-arm64")
+        val marker = File(dir, "rootfs-arm64.complete")
+        if (marker.isFile && File(root, "usr/bin/Xvfb").isFile) {
+            return mapOf("status" to "extracted", "message" to "Existing verified rootfs retained. X11 execution not tested.")
+        }
+        check(!root.exists()) { "Existing incomplete rootfs retained; inspection required" }
+        check(dir.usableSpace > 6000000000L) { "At least 6 GB free storage required" }
+        val stage = java.nio.file.Files.createTempDirectory(dir.toPath(), "extract-").toFile()
+        val tar = File.createTempFile("host-", ".tar", dir)
+        val log = File.createTempFile("host-extract-", ".log", cacheDir)
+        fun runTool(vararg args: String) {
+            val process = ProcessBuilder(*args).redirectErrorStream(true).redirectOutput(log).start()
+            try {
+                check(process.waitFor(600, TimeUnit.SECONDS)) { "Extraction tool timed out" }
+                check(process.exitValue() == 0) { "Extraction tool failed: " + log.inputStream().bufferedReader().use { it.readText().take(3000) } }
+            } finally {
+                if (process.isAlive) process.destroyForcibly()
+            }
+        }
+        try {
+            // Only the pinned, SHA-256 verified release archive is accepted.
+            runTool(File(applicationInfo.nativeLibraryDir, "libzstdtool.so").absolutePath,
+                "-d", "-f", archive.absolutePath, "-o", tar.absolutePath)
+            // Android may deny hard links even within the app sandbox.
+            // Repair only explicitly reported hard-link failures in the pinned archive.
+            try {
+                runTool("/system/bin/tar", "-xf", tar.absolutePath, "-C", stage.absolutePath)
+            } catch (error: IllegalStateException) {
+                val lines = log.readLines().filter { it.isNotBlank() }
+                val pattern = Regex("^tar: can't link '([^']+)' -> '([^']+)': Permission denied$")
+                val failures = lines.mapNotNull { pattern.matchEntire(it) }
+                check(failures.isNotEmpty() && lines.all { pattern.matches(it) || it == "tar: had errors" }) {
+                    error.message ?: "Unexpected tar failure"
+                }
+                fun safeFile(path: String): File {
+                    check(!path.startsWith("/") && path.split('/').none { it == ".." })
+                    val file = File(stage, path)
+                    check(file.canonicalPath.startsWith(stage.canonicalPath + "/"))
+                    return file
+                }
+                for (failure in failures) {
+                    val first = safeFile(failure.groupValues[1])
+                    val second = safeFile(failure.groupValues[2])
+                    val source = if (first.isFile && !second.exists()) first else if (second.isFile && !first.exists()) second else error("Cannot resolve hard link")
+                    val target = if (source == first) second else first
+                    check(!java.nio.file.Files.isSymbolicLink(source.toPath()) && !java.nio.file.Files.isSymbolicLink(target.toPath()))
+                    source.copyTo(target, overwrite = false)
+                    android.system.Os.chmod(target.absolutePath, android.system.Os.stat(source.absolutePath).st_mode and 511)
+                    check(target.length() == source.length())
+                }
+            }
+            check(File(stage, "usr/bin/Xvfb").isFile) { "X11 loader missing after extraction" }
+            check(File(stage, "usr/lib/aarch64-linux-gnu/libc.so.6").isFile) { "X11 ntdll.so missing" }
+            check(stage.renameTo(root)) { "Cannot publish extracted rootfs" }
+            marker.writeText("verified archive extracted")
+            return mapOf("status" to "extracted", "message" to "X11 extracted. Execution not yet tested.", "path" to root.absolutePath)
+        } finally {
+            tar.delete()
+            log.delete()
+            // Do not recursively follow symlinks in a failed rootfs.
+        }
+    }
+
+    @Synchronized
+    private fun testX11(): Map<String, Any> {
+        val root = File(filesDir, "runtimes/x11/rootfs-arm64")
+        check(File(root.parentFile, "rootfs-arm64.complete").isFile) { "Extract X11 first" }
+        val native = File(applicationInfo.nativeLibraryDir)
+        val tmp = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "x11-").toFile()
+        val log = File.createTempFile("x11-test-", ".log", cacheDir)
+        val script = "mkdir -p /tmp/.X11-unix; Xvfb :91 -screen 0 1280x720x24 -nolisten tcp >/tmp/display.log 2>&1 & pid=\$!; trap 'kill \$pid 2>/dev/null || true' EXIT; for i in \$(seq 1 20); do if DISPLAY=:91 xdpyinfo >/dev/null 2>&1; then DISPLAY=:91 xdpyinfo | grep dimensions; echo PLAYFORGE_X11_OK; exit 0; fi; sleep 1; done; cat /tmp/display.log; exit 1"
+        val builder = ProcessBuilder(File(native, "libproot-termux.so").absolutePath,
+            "-r", root.absolutePath, "-b", "/dev", "-b", "/proc", "-b", "/sys", "-b", tmp.absolutePath + ":/tmp", "-w", "/", "/bin/sh", "-c", script)
+            .redirectErrorStream(true).redirectOutput(log)
+        builder.environment().apply {
+            put("LD_LIBRARY_PATH", native.absolutePath)
+            put("PROOT_LOADER", File(native, "libproot-termux-loader.so").absolutePath)
+            put("PROOT_TMP_DIR", cacheDir.absolutePath)
+            put("PROOT_NO_SECCOMP", "1")
+            put("PATH", "/usr/bin:/bin")
+            put("HOME", "/root")
+            put("TMPDIR", "/tmp")
+        }
+        val process = builder.start()
+        try {
+            val done = process.waitFor(60, TimeUnit.SECONDS)
+            val code = if (done) process.exitValue() else -1
+            val output = log.readText().takeLast(12000)
+            return mapOf("status" to if (code == 0 && output.contains("PLAYFORGE_X11_OK")) "success" else "failed",
+                "message" to output + "\nExit: " + code)
+        } finally {
+            if (process.isAlive) process.destroyForcibly()
+            log.delete()
         }
     }
 
