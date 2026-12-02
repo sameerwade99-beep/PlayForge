@@ -47,7 +47,7 @@ class MainActivity : FlutterActivity() {
                         }
                     }.start()
                     "testRuntimeTools" -> Thread {
-                        val tests = listOf("libproot.so", "libzstdtool.so").map { name -> testTool(name) }
+                        val tests = listOf("libproot.so", "libzstdtool.so").map { name -> testTool(name) } + testX86Guest()
                         runOnUiThread { result.success(tests) }
                     }.start()
                     "testBox64" -> Thread {
@@ -57,6 +57,37 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    // Minimal static Linux x86-64 ELF: exit(42), no external libraries.
+    private fun testX86Guest(): Map<String, Any> {
+        val guest = File.createTempFile("x86-guest-", ".elf", cacheDir)
+        val output = File.createTempFile("x86-output-", ".txt", cacheDir)
+        try {
+            val code = byteArrayOf(0xb8.toByte(), 60, 0, 0, 0, 0xbf.toByte(), 42, 0, 0, 0, 0x0f, 0x05)
+            val elf = java.nio.ByteBuffer.allocate(120 + code.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            elf.put(byteArrayOf(0x7f, 69, 76, 70, 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+            elf.putShort(2).putShort(62).putInt(1).putLong(0x400078L)
+            elf.putLong(64).putLong(0).putInt(0).putShort(64).putShort(56)
+            elf.putShort(1).putShort(0).putShort(0).putShort(0)
+            elf.putInt(1).putInt(5).putLong(0).putLong(0x400000L).putLong(0x400000L)
+            elf.putLong(elf.capacity().toLong()).putLong(elf.capacity().toLong()).putLong(4096)
+            elf.put(code)
+            guest.writeBytes(elf.array())
+            val process = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libbox64.so").absolutePath, guest.absolutePath)
+                .redirectErrorStream(true).redirectOutput(output).start()
+            val finished = process.waitFor(20, TimeUnit.SECONDS)
+            if (!finished) process.destroyForcibly()
+            val exit = if (finished) process.exitValue() else -1
+            return mapOf("name" to "x86_64 guest (expected exit 42)", "exitCode" to exit,
+                "status" to if (exit == 42) "success" else "failed",
+                "output" to output.readText().take(4000))
+        } catch (error: Exception) {
+            return mapOf("name" to "x86_64 guest", "exitCode" to -1, "status" to "failed", "output" to error.toString())
+        } finally {
+            guest.delete()
+            output.delete()
+        }
     }
 
     private fun testTool(name: String): Map<String, Any> {
