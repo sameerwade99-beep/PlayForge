@@ -74,6 +74,9 @@ class MainActivity : FlutterActivity() {
             elf.putLong(elf.capacity().toLong()).putLong(elf.capacity().toLong()).putLong(4096)
             elf.put(code)
             guest.writeBytes(elf.array())
+            if (!guest.setExecutable(true, true) || !guest.canExecute()) {
+                throw IllegalStateException("Guest executable permission could not be set")
+            }
             val process = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libbox64.so").absolutePath, guest.absolutePath)
                 .redirectErrorStream(true).redirectOutput(output).start()
             val finished = process.waitFor(20, TimeUnit.SECONDS)
