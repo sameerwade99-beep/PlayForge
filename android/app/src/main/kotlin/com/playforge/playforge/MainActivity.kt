@@ -155,6 +155,8 @@ class MainActivity : FlutterActivity() {
             var directories = 0L
             var links = 0L
             var absoluteLinks = 0L
+            var lexicalEscapes = 0L
+            val linkExamples = mutableListOf<String>()
             var special = 0L
             var errors = 0L
             var executable = 0L
@@ -168,7 +170,25 @@ class MainActivity : FlutterActivity() {
                     when {
                         android.system.OsConstants.S_ISLNK(mode) -> {
                             links++
-                            if (android.system.Os.readlink(entry.absolutePath).startsWith("/")) absoluteLinks++
+                            val target = android.system.Os.readlink(entry.absolutePath)
+                            if (target.startsWith("/")) absoluteLinks++
+                            val relativeEntry = entry.absolutePath.removePrefix(root.absolutePath + "/")
+                            val components = java.util.ArrayDeque<String>()
+                            if (!target.startsWith("/")) {
+                                relativeEntry.substringBeforeLast("/", "").split("/").filter { it.isNotEmpty() }.forEach { components.addLast(it) }
+                            }
+                            var escapes = false
+                            for (part in target.split("/")) {
+                                when (part) {
+                                    "", "." -> Unit
+                                    ".." -> if (components.isEmpty()) escapes = true else components.removeLast()
+                                    else -> components.addLast(part)
+                                }
+                            }
+                            if (escapes) {
+                                lexicalEscapes++
+                                if (linkExamples.size < 20) linkExamples.add("$relativeEntry -> $target")
+                            }
                         }
                         android.system.OsConstants.S_ISDIR(mode) -> {
                             directories++
@@ -184,6 +204,8 @@ class MainActivity : FlutterActivity() {
                 } catch (error: Exception) { errors++ }
             }
             lines.add("$relative: files=$regular directories=$directories symlinks=$links absoluteLinks=$absoluteLinks executable=$executable special=$special errors=$errors")
+            lines.add("$relative: lexical root escapes=$lexicalEscapes (guest-root interpretation; no link traversal)")
+            linkExamples.forEach { lines.add("lexical escape example: $it") }
         }
         lines.add("Inventory stage: absolute Linux links may be legitimate. Reference comparison follows.")
         for ((name, relative) in listOf("linux-host" to "runtimes/linux-host/rootfs-arm64", "wine" to "runtimes/wine/rootfs-bookworm-4", "x11" to "runtimes/x11/rootfs-arm64")) {
