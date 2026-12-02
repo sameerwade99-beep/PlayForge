@@ -216,7 +216,7 @@ class MainActivity : FlutterActivity() {
             val builder = ProcessBuilder(listOf(File(native, "libproot.so").absolutePath,
                 "-v", if (label.startsWith("Windows CMD")) "3" else "0",
                 "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", guest.absolutePath + ":/mnt",
-                "-b", home.absolutePath + ":/root", "-w", "/root") + args.toList())
+                "-b", home.absolutePath + ":/root", "-w", if (label.startsWith("Windows CMD")) "/root/prefix" else "/root") + args.toList())
                 .redirectErrorStream(true).redirectOutput(log)
             builder.environment().apply {
                 remove("LD_LIBRARY_PATH")
@@ -268,7 +268,7 @@ class MainActivity : FlutterActivity() {
             if (wine.first != 0 || !Regex("wine-[0-9]").containsMatchIn(wine.second))
                 return mapOf("status" to "failed", "message" to wine.second + "\nExit: " + wine.first)
             val fs = runStage("Prefix filesystem diagnostic", "/bin/sh", "-c",
-                "ls -ld /root /root/prefix; stat /root/prefix; touch /root/prefix/.playforge-probe && rm /root/prefix/.playforge-probe && echo PLAYFORGE_FS_OK")
+                "ls -ld /root /root/prefix; stat /root/prefix; touch /root/prefix/.playforge-probe && rm /root/prefix/.playforge-probe && echo PLAYFORGE_FS_OK; cd /root/prefix && pwd && echo PLAYFORGE_CHDIR_OK")
             val cmd = runStage("Windows CMD / prefix initialization", "/usr/bin/env",
                 "BOX64_LOG=1",
                 "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
