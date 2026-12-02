@@ -21,6 +21,17 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
+                if (call.method == "auditRuntime") {
+                    Thread {
+                        try {
+                            val report = auditRuntime()
+                            runOnUiThread { result.success(report) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("AUDIT_FAILED", error.toString(), null) }
+                        }
+                    }.start()
+                    return@setMethodCallHandler
+                }
                 // Security hold: no native runtime execution or installation until reviewed.
                 if (call.method != "getDeviceInfo") {
                     result.error("SECURITY_REVIEW", "Runtime operations suspended pending investigation of Android security warning.", null)
@@ -98,6 +109,41 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun auditRuntime(): Map<String, Any> {
+        val entries = listOf(
+            Triple("runtimes/linux-host/debian12-arm64.tar.zst", 598917274L, "0a1543bfcad585f18d7eeb275125cb7269e344760f8332cfb42c2986b41294f6"),
+            Triple("runtimes/wine/debian12-amd64.tar.zst", 251176461L, "cab8f793ed9dbc9e6ad69d54f1bf9bdfa69ff88f55f4b5556ae871bbb44a6364"),
+            Triple("runtimes/x11/x11-arm64.tar.zst", 632605646L, "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83")
+        )
+        val lines = mutableListOf("READ ONLY — no runtime execution")
+        val base = filesDir.canonicalFile
+        for ((relative, size, expected) in entries) {
+            val file = File(base, relative)
+            if (file.canonicalPath != File(base, relative).absolutePath || !file.isFile) {
+                lines.add("$relative: missing or redirected")
+                continue
+            }
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            lines.add("$relative: " + if (file.length() == size && actual == expected) "MATCH" else "MISMATCH")
+            lines.add("SHA256: $actual")
+        }
+        for (relative in listOf("runtimes/linux-host/rootfs-arm64.complete", "runtimes/wine/rootfs-bookworm-4.complete", "runtimes/x11/rootfs-arm64.complete")) {
+            val file = File(base, relative)
+            lines.add("$relative: " + if (file.canonicalPath == file.absolutePath && file.isFile) "present" else "missing or redirected")
+        }
+        lines.add("Archive matches do not establish extracted file integrity or safety.")
+        return mapOf("status" to "audit complete", "message" to lines.joinToString("\n"))
     }
 
     // Minimal static Linux x86-64 ELF: exit(42), no external libraries.
