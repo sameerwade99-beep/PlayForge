@@ -47,6 +47,25 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     }
   }
 
+  String? _x11Operation;
+  Map<String, dynamic>? _x11Result;
+
+  Future<void> _x11(String operation) async {
+    setState(() {
+      _x11Operation = operation;
+      _x11Result = null;
+      _error = null;
+    });
+    try {
+      final result = await RuntimeBridge.x11(operation);
+      if (mounted) setState(() => _x11Result = result);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _x11Operation = null);
+    }
+  }
+
   Future<void> _testTools() async {
     setState(() {
       _testingTools = true;
@@ -271,6 +290,18 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             Card(child: ListTile(
               title: Text(_wineResult!['status'].toString()),
               subtitle: SelectableText(_wineResult!['message'].toString()),
+            )),
+          for (final operation in ['downloadX11', 'extractX11', 'testX11'])
+            Card(child: ListTile(
+              leading: const Icon(Icons.window),
+              title: Text(operation == 'downloadX11' ? t('تنزيل X11 (633 ميغابايت)', 'Download X11 (633 MB)') : operation == 'extractX11' ? t('استخراج X11', 'Extract X11') : t('اختبار خادم X11', 'Test X11 server')),
+              trailing: _x11Operation == operation ? const CircularProgressIndicator() : null,
+              onTap: _x11Operation != null || _downloadingWine ? null : () => _x11(operation),
+            )),
+          if (_x11Result != null)
+            Card(child: ListTile(
+              title: Text(_x11Result!['status'].toString()),
+              subtitle: SelectableText(_x11Result!['message'].toString()),
             )),
           _item(Icons.inventory_2, t('الحاويات', 'Containers'),
               t('بيئة مستقلة لكل لعبة', 'Isolated environment per game')),
