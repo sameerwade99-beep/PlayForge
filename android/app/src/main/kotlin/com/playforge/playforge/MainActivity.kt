@@ -213,15 +213,15 @@ class MainActivity : FlutterActivity() {
         check(prefixDir.isDirectory || prefixDir.mkdirs()) { "Cannot create persistent prefix directory" }
         val log = File.createTempFile("linux-wine-", ".log", cacheDir)
         fun runStage(label: String, vararg args: String): Pair<Int, String> {
-            val builder = ProcessBuilder(listOf(File(native, "libproot.so").absolutePath,
+            val builder = ProcessBuilder(listOf(File(native, "libproot-termux.so").absolutePath,
                 "-v", if (label.startsWith("Windows CMD")) "3" else "0",
                 "-r", host.absolutePath, "-b", "/dev", "-b", "/proc", "-b", guest.absolutePath + ":/mnt",
                 "-b", home.absolutePath + ":/root", "-w", if (label.startsWith("Windows CMD")) "/root/prefix" else "/root") + args.toList())
                 .redirectErrorStream(true).redirectOutput(log)
             builder.environment().apply {
-                remove("LD_LIBRARY_PATH")
+                put("LD_LIBRARY_PATH", native.absolutePath)
                 remove("BOX64_EMULATED_LIBS")
-                put("PROOT_LOADER", File(native, "libproot-loader.so").absolutePath)
+                put("PROOT_LOADER", File(native, "libproot-termux-loader.so").absolutePath)
                 put("PROOT_TMP_DIR", cacheDir.absolutePath)
                 put("PROOT_NO_SECCOMP", "1")
                 put("HOME", "/root")
