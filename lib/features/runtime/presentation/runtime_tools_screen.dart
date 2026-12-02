@@ -24,14 +24,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
   bool _downloadingWine = false;
   Map<String, dynamic>? _wineResult;
 
-  Future<void> _downloadWine({bool extract = false}) async {
+  Future<void> _downloadWine({bool extract = false, bool test = false}) async {
     setState(() {
       _downloadingWine = true;
       _error = null;
       _wineResult = null;
     });
     try {
-      final result = extract ? await RuntimeBridge.extractWine() : await RuntimeBridge.downloadWine();
+      final result = test ? await RuntimeBridge.testWine() : extract ? await RuntimeBridge.extractWine() : await RuntimeBridge.downloadWine();
       if (mounted) setState(() => _wineResult = result);
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
@@ -248,6 +248,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               title: Text(t('استخراج Wine وDebian', 'Extract Wine and Debian')),
               subtitle: Text(t('استخدام الحزمة المحفوظة دون إعادة تنزيل', 'Reuse the verified local archive')),
               onTap: _downloadingWine ? null : () => _downloadWine(extract: true),
+            ),
+          ),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text(t('اختبار تشغيل Wine', 'Test Wine execution')),
+              subtitle: Text(t('تشغيل wine --version عبر Box64', 'Run wine --version via Box64')),
+              onTap: _downloadingWine ? null : () => _downloadWine(test: true),
             ),
           ),
           if (_wineResult != null)
