@@ -234,8 +234,24 @@ class MainActivity : FlutterActivity() {
             try {
                 val done = process.waitFor(180, TimeUnit.SECONDS)
                 val output = if (label.startsWith("Windows CMD")) {
-                    val relevant = log.useLines { lines -> lines.filter { it.contains("ENOSYS", true) || it.contains("not implemented", true) || it.contains("syscall", true) || it.contains("prefix", true) || it.contains("PLAYFORGE_WINDOWS_OK") }.fold(java.util.ArrayDeque<String>()) { queue, line -> if (queue.size >= 100) queue.removeFirst(); queue.addLast(line); queue } }
-                    relevant.joinToString("\n").takeLast(14000)
+                    val relevant = log.useLines { lines -> lines.filter { it.contains("ENOSYS", true) || it.contains("not implemented", true) || it.contains("sysexit", true) && (it.contains("ffffffda", true) || it.contains("-38") || it.contains("ffffffffffffffda", true)) || it.contains("syscall", true) || it.contains("prefix", true) || it.contains("PLAYFORGE_WINDOWS_OK") }.fold(java.util.ArrayDeque<String>()) { queue, line -> if (queue.size >= 100) queue.removeFirst(); queue.addLast(line); queue } }
+                    val context = log.useLines { lines ->
+                        val ring = java.util.ArrayDeque<String>()
+                        val captured = java.util.ArrayDeque<String>()
+                        var remaining = 0
+                        lines.forEach { line ->
+                            if (line.contains("/root/prefix") && line.contains("translate(")) {
+                                ring.forEach { captured.addLast(it) }
+                                remaining = 35
+                            }
+                            if (remaining > 0) { captured.addLast(line); remaining-- }
+                            while (captured.size > 90) captured.removeFirst()
+                            if (ring.size >= 12) ring.removeFirst()
+                            ring.addLast(line)
+                        }
+                        captured.joinToString("\n")
+                    }
+                    relevant.joinToString("\n").takeLast(5000) + "\nPrefix syscall context:\n" + context.takeLast(11000)
                 } else log.readText().take(16000)
                 return Pair(if (done) process.exitValue() else -1, label + "\n" + output)
             } finally { if (process.isAlive) process.destroyForcibly() }
