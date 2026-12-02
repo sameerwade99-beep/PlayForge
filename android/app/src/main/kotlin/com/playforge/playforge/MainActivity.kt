@@ -244,7 +244,8 @@ class MainActivity : FlutterActivity() {
             val process = builder.start()
             try {
                 val done = process.waitFor(180, TimeUnit.SECONDS)
-                val output = log.readText().takeLast(18000)
+                val markerFound = log.useLines { lines -> lines.any { it.trim() == "PLAYFORGE_WINDOWS_OK" } }
+                val output = (if (markerFound) "PLAYFORGE_WINDOWS_OK\n" else "") + log.readText().takeLast(18000)
                 return Pair(if (done) process.exitValue() else -1, label + "\n" + output)
             } finally { if (process.isAlive) process.destroyForcibly() }
         }
@@ -277,7 +278,7 @@ class MainActivity : FlutterActivity() {
                 "BOX64_LOG=1",
                 "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
                 "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
-                "WINEPREFIX=/root/prefix", "WINEDEBUG=+server",
+                "WINEPREFIX=/root/prefix", "WINEDEBUG=-all",
                 "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64",
                 "cmd.exe", "/c", "echo PLAYFORGE_WINDOWS_OK")
             val prefix = File(home, "prefix")
