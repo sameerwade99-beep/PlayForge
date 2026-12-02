@@ -211,6 +211,59 @@ class MainActivity : FlutterActivity() {
             lines.add("$relative: files=$regular directories=$directories symlinks=$links absoluteLinks=$absoluteLinks executable=$executable special=$special errors=$errors")
             lines.add("$relative: lexical root escapes=$lexicalEscapes (guest-root interpretation; no link traversal)")
             linkExamples.forEach { lines.add("lexical escape example: $it") }
+            val referenceName = when {
+                relative.contains("linux-host") -> "linux-host"
+                relative.contains("wine") -> "wine"
+                else -> "x11"
+            }
+            val expectedLinks = mutableMapOf<String, String>()
+            var hardLinks = 0
+            var hardSameInode = 0
+            var hardSeparate = 0
+            var hardMissingOrInvalid = 0
+            var referenceErrors = 0
+            try {
+                assets.open("reference/$referenceName.links.jsonl").bufferedReader().useLines { rows ->
+                    rows.forEach { row ->
+                        try {
+                            val item = org.json.JSONObject(row)
+                            val path = item.getString("path").removePrefix("./")
+                            val target = item.getString("target")
+                            fun valid(p: String) = p.isNotEmpty() && !p.startsWith("/") && p.split('/').none { it == ".." || it == "." || it.isEmpty() }
+                            check(valid(path))
+                            when (item.getString("kind")) {
+                                "symlink" -> check(expectedLinks.put(path, target) == null)
+                                "hardlink" -> {
+                                    hardLinks++
+                                    val destination = target.removePrefix("./")
+                                    if (!valid(destination) || entryTypes[path]?.let { android.system.OsConstants.S_ISREG(it) } != true ||
+                                        entryTypes[destination]?.let { android.system.OsConstants.S_ISREG(it) } != true) {
+                                        hardMissingOrInvalid++
+                                    } else {
+                                        val a = File(root, path)
+                                        val b = File(root, destination)
+                                        if (a.canonicalPath != a.absolutePath || b.canonicalPath != b.absolutePath) {
+                                            hardMissingOrInvalid++
+                                        } else {
+                                            val sa = android.system.Os.lstat(a.absolutePath)
+                                            val sb = android.system.Os.lstat(b.absolutePath)
+                                            if (sa.st_dev == sb.st_dev && sa.st_ino == sb.st_ino) hardSameInode++ else hardSeparate++
+                                            lines.add("$referenceName archive hardlink: $path -> $destination")
+                                        }
+                                    }
+                                }
+                                else -> referenceErrors++
+                            }
+                        } catch (error: Exception) { referenceErrors++ }
+                    }
+                }
+            } catch (error: Exception) { referenceErrors++ }
+            val missingLinks = expectedLinks.keys - linkTargets.keys
+            val extraLinks = linkTargets.keys - expectedLinks.keys
+            val changedLinks = expectedLinks.keys.intersect(linkTargets.keys).filter { expectedLinks[it] != linkTargets[it] }
+            lines.add("$referenceName archive symlink comparison: expected=${expectedLinks.size} matched=${expectedLinks.size - missingLinks.size - changedLinks.size} missing=${missingLinks.size} extra=${extraLinks.size} different=${changedLinks.size} errors=$referenceErrors")
+            (missingLinks + extraLinks + changedLinks).take(20).forEach { lines.add("archive symlink difference: $it") }
+            lines.add("$referenceName archive hardlink comparison: expected=$hardLinks sameInode=$hardSameInode separateInode=$hardSeparate missingOrInvalid=$hardMissingOrInvalid errors=$referenceErrors (separate inode content not verified here)")
             val outcomes = mutableMapOf<String, Int>()
             val chainExamples = mutableListOf<String>()
             for ((source, target) in linkTargets) {
@@ -351,7 +404,7 @@ class MainActivity : FlutterActivity() {
             lines.add("$name unlisted regular files=$extra inventoryErrors=$inventoryErrors (may include archive hard links)")
 
         }
-        lines.add("Regular archive files compared; extra-file hashes are diagnostic only. Links and runtime safety are not verified.")
+        lines.add("Regular archive files compared; extra-file hashes are diagnostic only. Link metadata comparison is diagnostic only; runtime safety is not verified.")
         lines.add("Archive matches do not establish extracted file integrity or safety.")
         return mapOf("status" to "audit complete", "message" to lines.joinToString("\n"))
     }
