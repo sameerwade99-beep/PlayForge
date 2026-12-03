@@ -244,6 +244,8 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                 style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             _detail(t('اختبار NDK', 'NDK probe'),
                 _deviceInfo!['nativeProbe']?.toString() ?? '-'),
+            _detail(t('اختبار العملية الأصلية', 'Native process probe'),
+                _deviceInfo!['processProbe']?.toString() ?? '-'),
             _detail(t('الشركة', 'Manufacturer'),
                 _deviceInfo!['manufacturer']?.toString() ?? '-'),
             _detail(t('الجهاز', 'Model'), _deviceInfo!['model']?.toString() ?? '-'),
