@@ -14,6 +14,20 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
   Map<String, dynamic>? _deviceInfo;
   Map<String, dynamic>? _box64Result;
   bool _loading = false;
+  bool _testingDebian = false;
+  String? _debianResult;
+
+  Future<void> _testDebian() async {
+    setState(() { _testingDebian = true; _debianResult = null; });
+    try {
+      final result = await RuntimeBridge.testDebianProbe();
+      if (mounted) setState(() => _debianResult = result);
+    } catch (error) {
+      if (mounted) setState(() => _debianResult = error.toString());
+    } finally {
+      if (mounted) setState(() => _testingDebian = false);
+    }
+  }
   bool _installingBox64 = false;
   bool _testingBox64 = false;
   Map<String, dynamic>? _box64TestResult;
@@ -144,6 +158,15 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Text(t('بيئة التشغيل', 'Runtime environment'),
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text(t('اختبار تشغيل Debian 12', 'Debian 12 execution probe')),
+              subtitle: SelectableText(_debianResult ?? t('اختبار البيئة الموجودة دون إعادة تنزيل', 'Test existing rootfs without downloading')),
+              trailing: _testingDebian ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+              onTap: _testingDebian ? null : _testDebian,
+            ),
+          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.phone_android),
