@@ -1,0 +1,50 @@
+name: PlayForge Box64 Android Static Audit
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download existing experimental package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download runtime-box64-android-50da984f1 --repo "$GITHUB_REPOSITORY" --pattern playforge-box64-android-arm64.zip
+          sha256sum playforge-box64-android-arm64.zip
+      - name: Inspect archive without executing runtime
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          sha256sum playforge-box64-android-arm64.zip > audit/SHA256SUMS
+          unzip -t playforge-box64-android-arm64.zip
+          unzip -p playforge-box64-android-arm64.zip manifest.json > audit/manifest.json
+          unzip -p playforge-box64-android-arm64.zip bin/box64 > audit/box64.bin
+          sha256sum audit/box64.bin >> audit/SHA256SUMS
+          file audit/box64.bin | tee audit/file.txt
+          readelf -W -h -l -d -V audit/box64.bin > audit/elf.txt
+          cat audit/elf.txt
+          python3 - <<'PY' | tee audit/alignment.txt
+          import json, subprocess
+          m = json.load(open('audit/manifest.json'))
+          assert m['upstreamCommit'] == '50da984f1445908a92de56e2bee93ef6148464d2'
+          assert m['architecture'] == 'arm64-v8a' and m['target'] == 'android'
+          h = subprocess.check_output(['readelf','-Wh','audit/box64.bin'], text=True)
+          p = subprocess.check_output(['readelf','-Wl','audit/box64.bin'], text=True)
+          assert 'AArch64' in h and 'ELF64' in h and '/system/bin/linker64' in p
+          loads = [l.split() for l in p.splitlines() if l.strip().startswith('LOAD ')]
+          assert loads
+          for page in (4096, 16384):
+              ok = all(int(l[-1],16) >= page and (int(l[1],16)-int(l[2],16)) % page == 0 for l in loads)
+              print(f'ELF page alignment {page}: {"PASS" if ok else "FAIL"}')
+          print('Static inspection only; Android execution and dependency resolution not tested.')
+          PY
+          rm audit/box64.bin
+      - name: Preserve audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: box64-android-static-audit
+          path: audit/
