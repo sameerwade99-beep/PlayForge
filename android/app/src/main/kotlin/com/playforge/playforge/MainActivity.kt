@@ -453,7 +453,7 @@ class MainActivity : FlutterActivity() {
             check(loader.isFile) { "PRoot loader missing from APK" }
             builder.environment()["PROOT_LOADER"] = loader.absolutePath
             builder.environment()["PROOT_TMP_DIR"] = cacheDir.absolutePath
-            builder.environment()["PROOT_NO_SECCOMP"] = "1"
+            builder.environment().remove("PROOT_NO_SECCOMP")
             val process = builder.start()
             try {
                 val finished = process.waitFor(30, TimeUnit.SECONDS)
@@ -667,7 +667,7 @@ class MainActivity : FlutterActivity() {
             put("LD_LIBRARY_PATH", native.absolutePath)
             put("PROOT_LOADER", File(native, "libproot-termux-loader.so").absolutePath)
             put("PROOT_TMP_DIR", cacheDir.absolutePath)
-            put("PROOT_NO_SECCOMP", "1")
+            remove("PROOT_NO_SECCOMP")
             put("PATH", "/usr/bin:/bin")
             put("HOME", "/root")
             put("TMPDIR", "/tmp")
@@ -718,7 +718,7 @@ class MainActivity : FlutterActivity() {
                 remove("BOX64_EMULATED_LIBS")
                 put("PROOT_LOADER", File(native, "libproot-termux-loader.so").absolutePath)
                 put("PROOT_TMP_DIR", cacheDir.absolutePath)
-                put("PROOT_NO_SECCOMP", "1")
+                remove("PROOT_NO_SECCOMP")
                 put("HOME", "/root")
                 put("TMPDIR", "/tmp")
                 put("TMP", "/tmp")
