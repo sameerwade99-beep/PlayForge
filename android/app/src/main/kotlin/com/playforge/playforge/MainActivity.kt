@@ -23,6 +23,27 @@ class MainActivity : FlutterActivity() {
         "PLAYFORGE_ANDROID_NATIVE_FAILED: ${error.message}"
     }
 
+    private fun processProbeResult(): String {
+        var process: Process? = null
+        return try {
+            val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_process_probe.so")
+            val child = ProcessBuilder(executable.absolutePath).redirectErrorStream(true).start()
+            process = child
+            if (!child.waitFor(2, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                "PLAYFORGE_ANDROID_PROCESS_TIMEOUT"
+            } else {
+                val output = child.inputStream.bufferedReader().use { it.readText() }.trim()
+                if (child.exitValue() == 0 && output == "PLAYFORGE_ANDROID_PROCESS_OK") output
+                else "PLAYFORGE_ANDROID_PROCESS_FAILED: exit=${child.exitValue()} output=$output"
+            }
+        } catch (error: Exception) {
+            "PLAYFORGE_ANDROID_PROCESS_FAILED: ${error.message}"
+        } finally {
+            process?.destroy()
+        }
+    }
+
     private val channelName = "com.playforge/runtime"
     private val box64Url = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/box64-android-50da984f1/playforge-box64-android-arm64.zip"
     private val box64Sha256 = "26046d8757de761a00b40d8d176ec38a7cf5b6a22faf8592b657171964de1976"
@@ -51,6 +72,7 @@ class MainActivity : FlutterActivity() {
                     "getDeviceInfo" -> result.success(
                         mapOf(
                             "nativeProbe" to probeResult(),
+                            "processProbe" to processProbeResult(),
                             "manufacturer" to Build.MANUFACTURER,
                             "model" to Build.MODEL,
                             "device" to Build.DEVICE,
