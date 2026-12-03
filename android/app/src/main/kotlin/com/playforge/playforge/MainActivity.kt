@@ -44,6 +44,28 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun box64VersionProbe(): String {
+        var process: Process? = null
+        return try {
+            val executable = File(applicationInfo.nativeLibraryDir, "libbox64.so")
+            val child = ProcessBuilder(executable.absolutePath, "--version").redirectErrorStream(true).start()
+            process = child
+            if (!child.waitFor(3, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                "PLAYFORGE_BOX64_VERSION_TIMEOUT"
+            } else {
+                val output = child.inputStream.bufferedReader().use { it.readText() }.trim()
+                if (child.exitValue() == 0 && output.contains("box64", ignoreCase = true))
+                    "PLAYFORGE_BOX64_VERSION_OK: $output"
+                else "PLAYFORGE_BOX64_VERSION_FAILED: exit=${child.exitValue()} output=$output"
+            }
+        } catch (error: Exception) {
+            "PLAYFORGE_BOX64_VERSION_FAILED: ${error.message}"
+        } finally {
+            process?.destroy()
+        }
+    }
+
     private val channelName = "com.playforge/runtime"
     private val box64Url = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/box64-android-50da984f1/playforge-box64-android-arm64.zip"
     private val box64Sha256 = "26046d8757de761a00b40d8d176ec38a7cf5b6a22faf8592b657171964de1976"
@@ -73,6 +95,7 @@ class MainActivity : FlutterActivity() {
                         mapOf(
                             "nativeProbe" to probeResult(),
                             "processProbe" to processProbeResult(),
+                            "box64VersionProbe" to box64VersionProbe(),
                             "manufacturer" to Build.MANUFACTURER,
                             "model" to Build.MODEL,
                             "device" to Build.DEVICE,
