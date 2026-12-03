@@ -246,6 +246,8 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                 _deviceInfo!['nativeProbe']?.toString() ?? '-'),
             _detail(t('اختبار العملية الأصلية', 'Native process probe'),
                 _deviceInfo!['processProbe']?.toString() ?? '-'),
+            _detail(t('اختبار إصدار Box64', 'Box64 version probe'),
+                _deviceInfo!['box64VersionProbe']?.toString() ?? '-'),
             _detail(t('الشركة', 'Manufacturer'),
                 _deviceInfo!['manufacturer']?.toString() ?? '-'),
             _detail(t('الجهاز', 'Model'), _deviceInfo!['model']?.toString() ?? '-'),
