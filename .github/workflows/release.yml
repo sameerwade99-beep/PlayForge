@@ -146,8 +146,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/previous-preview"
           gh release download preview-0.1.0-43 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
-          grep -E '^Signer #[0-9]+ certificate SHA-256 digest:' "$RUNNER_TEMP/new-certs.txt" | sort > "$RUNNER_TEMP/new-digests.txt"
-          grep -E '^Signer #[0-9]+ certificate SHA-256 digest:' "$RUNNER_TEMP/old-certs.txt" | sort > "$RUNNER_TEMP/old-digests.txt"
+          sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
+          sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
+          test -s "$RUNNER_TEMP/old-digests.txt"
+          test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           echo "Preview signing certificate matches build 43"
       - name: Publish APK as GitHub pre-release asset
