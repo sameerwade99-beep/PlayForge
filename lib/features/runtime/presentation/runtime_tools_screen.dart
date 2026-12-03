@@ -14,6 +14,21 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
   Map<String, dynamic>? _deviceInfo;
   Map<String, dynamic>? _box64Result;
   bool _loading = false;
+  bool _testingX86 = false;
+  String? _x86Result;
+
+  Future<void> _testX86() async {
+    setState(() { _testingX86 = true; _x86Result = null; });
+    try {
+      final result = await RuntimeBridge.testX86Probe();
+      if (mounted) setState(() => _x86Result = "${result['status']} | Exit: ${result['exitCode']}\n${result['output']}");
+    } catch (error) {
+      if (mounted) setState(() => _x86Result = error.toString());
+    } finally {
+      if (mounted) setState(() => _testingX86 = false);
+    }
+  }
+
   bool _testingDebian = false;
   String? _debianResult;
 
@@ -158,6 +173,15 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Text(t('بيئة التشغيل', 'Runtime environment'),
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text(t('اختبار تنفيذ x86_64', 'x86_64 execution probe')),
+              subtitle: SelectableText(_x86Result ?? t('برنامج تشخيصي ثابت — رمز الخروج المتوقع 42', 'Fixed diagnostic — expected exit 42')),
+              trailing: _testingX86 ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+              onTap: _testingX86 ? null : _testX86,
+            ),
+          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.play_circle_outline),
