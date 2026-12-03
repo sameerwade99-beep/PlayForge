@@ -1,0 +1,26 @@
+name: Android NDK native smoke test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build harmless ARM64 native probe
+        run: |
+          set -euo pipefail
+          NDK=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          test -n "$NDK"
+          TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cat > probe.c <<'EOF'
+          #include <stdio.h>
+          int main(void) { puts("PLAYFORGE_ANDROID_NATIVE_OK"); return 0; }
+          EOF
+          "$TOOL/aarch64-linux-android31-clang" -fPIE -pie -Wl,-z,max-page-size=16384 probe.c -o probe
+          "$TOOL/llvm-readelf" -h -l -d probe | tee probe-elf.txt
+          grep -q AArch64 probe-elf.txt
+          grep -q /system/bin/linker64 probe-elf.txt
+          cat probe-elf.txt >> "$GITHUB_STEP_SUMMARY"
+          echo 'Compilation and ELF inspection only; execution on Android is not tested.' >> "$GITHUB_STEP_SUMMARY"
