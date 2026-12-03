@@ -44,6 +44,32 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun prootVersionProbe(): String {
+        var process: Process? = null
+        return try {
+            val native = File(applicationInfo.nativeLibraryDir)
+            val builder = ProcessBuilder(File(native, "libproot.so").absolutePath, "--version").redirectErrorStream(true)
+            builder.environment()["PROOT_LOADER"] = File(native, "libproot-loader.so").absolutePath
+            builder.environment()["PROOT_TMP_DIR"] = cacheDir.absolutePath
+            builder.environment().remove("PROOT_NO_SECCOMP")
+            val child = builder.start()
+            process = child
+            if (!child.waitFor(3, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                "PLAYFORGE_PROOT_VERSION_TIMEOUT"
+            } else {
+                val output = child.inputStream.bufferedReader().use { it.readText() }.trim()
+                if (child.exitValue() == 0 && output.contains("proot", ignoreCase = true))
+                    "PLAYFORGE_PROOT_VERSION_OK: $output"
+                else "PLAYFORGE_PROOT_VERSION_FAILED: exit=${child.exitValue()} output=$output"
+            }
+        } catch (error: Exception) {
+            "PLAYFORGE_PROOT_VERSION_FAILED: ${error.message}"
+        } finally {
+            process?.destroy()
+        }
+    }
+
     private fun box64VersionProbe(): String {
         var process: Process? = null
         return try {
@@ -96,6 +122,7 @@ class MainActivity : FlutterActivity() {
                             "nativeProbe" to probeResult(),
                             "processProbe" to processProbeResult(),
                             "box64VersionProbe" to box64VersionProbe(),
+                            "prootVersionProbe" to prootVersionProbe(),
                             "manufacturer" to Build.MANUFACTURER,
                             "model" to Build.MODEL,
                             "device" to Build.DEVICE,
