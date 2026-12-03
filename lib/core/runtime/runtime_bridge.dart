@@ -4,6 +4,14 @@ class RuntimeBridge {
   static const MethodChannel _channel =
       MethodChannel('com.playforge/runtime');
 
+  static Future<Map<String, dynamic>> testX86Probe() async {
+    final result = await _channel.invokeMapMethod<String, dynamic>('testX86Probe');
+    if (result == null) {
+      throw PlatformException(code: 'EMPTY_RESULT', message: 'No x86 probe result.');
+    }
+    return result;
+  }
+
   static Future<String> testDebianProbe() async {
     return await _channel.invokeMethod<String>('testDebianProbe') ?? 'EMPTY_RESULT';
   }
