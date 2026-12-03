@@ -111,6 +111,17 @@ class MainActivity : FlutterActivity() {
                     }.start()
                     return@setMethodCallHandler
                 }
+                if (call.method == "testX86Probe") {
+                    Thread {
+                        try {
+                            val report = testX86Guest()
+                            runOnUiThread { result.success(report) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("X86_PROBE_FAILED", error.toString(), null) }
+                        }
+                    }.start()
+                    return@setMethodCallHandler
+                }
                 if (call.method == "testDebianProbe") {
                     Thread {
                         val report = testDebianProbe()
