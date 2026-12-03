@@ -21,11 +21,17 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     setState(() { _testingX86 = true; _x86Result = null; });
     try {
       final result = await RuntimeBridge.testX86Probe();
-      if (mounted) setState(() => _x86Result = "${result['status']} | Exit: ${result['exitCode']}\n${result['output']}");
+      if (mounted) {
+        setState(() => _x86Result = "${result['status']} | Exit: ${result['exitCode']}\n${result['output']}");
+      }
     } catch (error) {
-      if (mounted) setState(() => _x86Result = error.toString());
+      if (mounted) {
+        setState(() => _x86Result = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _testingX86 = false);
+      if (mounted) {
+        setState(() => _testingX86 = false);
+      }
     }
   }
 
@@ -36,11 +42,17 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     setState(() { _testingDebian = true; _debianResult = null; });
     try {
       final result = await RuntimeBridge.testDebianProbe();
-      if (mounted) setState(() => _debianResult = result);
+      if (mounted) {
+        setState(() => _debianResult = result);
+      }
     } catch (error) {
-      if (mounted) setState(() => _debianResult = error.toString());
+      if (mounted) {
+        setState(() => _debianResult = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _testingDebian = false);
+      if (mounted) {
+        setState(() => _testingDebian = false);
+      }
     }
   }
   bool _installingBox64 = false;
@@ -63,9 +75,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     });
     try {
       final result = test ? await RuntimeBridge.testWine() : extract ? await RuntimeBridge.extractWine() : await RuntimeBridge.downloadWine();
-      if (mounted) setState(() => _wineResult = result);
+      if (mounted) {
+        setState(() => _wineResult = result);
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = error.toString());
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -87,11 +103,17 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     });
     try {
       final result = await RuntimeBridge.x11(operation);
-      if (mounted) setState(() => _x11Result = result);
+      if (mounted) {
+        setState(() => _x11Result = result);
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _x11Operation = null);
+      if (mounted) {
+        setState(() => _x11Operation = null);
+      }
     }
   }
 
@@ -103,11 +125,17 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
     });
     try {
       final results = await RuntimeBridge.testRuntimeTools();
-      if (mounted) setState(() => _toolResults = results);
+      if (mounted) {
+        setState(() => _toolResults = results);
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _testingTools = false);
+      if (mounted) {
+        setState(() => _testingTools = false);
+      }
     }
   }
 
@@ -126,7 +154,9 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
       if (!mounted) return;
       setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -144,7 +174,9 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
       if (!mounted) return;
       setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() => _installingBox64 = false);
+      if (mounted) {
+        setState(() => _installingBox64 = false);
+      }
     }
   }
 
@@ -162,7 +194,9 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
       if (!mounted) return;
       setState(() => _error = error.toString());
     } finally {
-      if (mounted) setState(() => _testingBox64 = false);
+      if (mounted) {
+        setState(() => _testingBox64 = false);
+      }
     }
   }
 
