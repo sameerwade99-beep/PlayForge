@@ -1,0 +1,33 @@
+name: Android runtime compatibility and policy report
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect Android manifest and runtime launch paths
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' | tee policy-report.txt
+          import pathlib, xml.etree.ElementTree as ET
+          ns='{http://schemas.android.com/apk/res/android}'
+          root=ET.parse('android/app/src/main/AndroidManifest.xml').getroot()
+          print('Manifest permissions:')
+          for p in root.findall('uses-permission'):
+              print(p.get(ns+'name'))
+          print('Application attributes:',root.find('application').attrib)
+          for p in pathlib.Path('android/app/src/main').rglob('*.kt'):
+              for i,line in enumerate(p.read_text().splitlines(),1):
+                  if any(x in line for x in ('ProcessBuilder','Runtime.getRuntime','nativeLibraryDir','SECURITY_REVIEW','System.loadLibrary','setExecutable','PROOT_NO_SECCOMP')):
+                      print(f'{p}:{i}: {line.strip()}')
+          print('Static report only; no runtime execution or policy changes.')
+          PY
+          cat policy-report.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify security hold remains present
+        run: |
+          grep -q SECURITY_REVIEW android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt
+          grep -q libbox64.so .github/workflows/release.yml
+          echo 'Security hold retained' >> "$GITHUB_STEP_SUMMARY"
