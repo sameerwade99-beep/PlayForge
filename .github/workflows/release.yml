@@ -10,7 +10,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '44'
+        default: '45'
 
 concurrency:
   group: playforge-preview-publish
@@ -136,7 +136,7 @@ jobs:
                       assert "assets/reference/" + name + suffix in names
               print("Security hold payload exclusion and reference assets verified")
           PY
-      - name: Verify APK signing certificate against preview 43
+      - name: Verify APK signing certificate against preview 44
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -144,14 +144,27 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-43 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-44 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
           test -s "$RUNNER_TEMP/old-digests.txt"
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 43"
+          echo "Preview signing certificate matches build 44"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
+          "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
+          python3 - "$RUNNER_TEMP/old-badging.txt" "$RUNNER_TEMP/new-badging.txt" <<'PY'
+          import re, sys
+          def info(path):
+              line = next(l for l in open(path) if l.startswith("package:"))
+              return re.search(r"name='([^']+)'", line)[1], int(re.search(r"versionCode='([0-9]+)'", line)[1])
+          old, new = map(info, sys.argv[1:])
+          assert old[0] == new[0], "Application ID mismatch"
+          assert new[1] > old[1], "Version code must increase"
+          print("Application ID and upgrade version verified:", old, new)
+          PY
       - name: Publish APK as GitHub pre-release asset
         env:
           GH_TOKEN: ${{ github.token }}
