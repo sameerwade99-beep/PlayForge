@@ -10,7 +10,11 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '41'
+        default: '42'
+
+concurrency:
+  group: playforge-preview-publish
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -22,6 +26,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Reject obsolete or reused preview numbers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | sed -nE 's/^preview-[0-9.]+-([0-9]+)$/\1/p' | sort -n | tail -1)
+          test "$BUILD_NUMBER" -gt "${latest:-41}"
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
@@ -126,7 +139,8 @@ jobs:
           TITLE="PlayForge ${BUILD_NAME} (${BUILD_NUMBER}) - Preview"
           NOTES="Installable debug preview for testing only. Signed with the permanent PlayForge preview key; future previews must use the same key.\n\nCommit: ${TARGET_SHA}"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" PlayForge-preview.apk --clobber
+            echo "::error::Preview tag already exists; use a new build number"
+            exit 1
           else
             gh release create "$TAG" PlayForge-preview.apk --title "$TITLE" --notes "$NOTES" --prerelease
           fi
