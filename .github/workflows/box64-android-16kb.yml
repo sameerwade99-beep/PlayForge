@@ -1,0 +1,129 @@
+name: PlayForge Box64 Android 16KB Candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      box64_commit:
+        description: Upstream Box64 commit to build (40-character SHA)
+        required: true
+        default: 50da984f1445908a92de56e2bee93ef6148464d2
+
+permissions:
+  contents: read
+
+concurrency:
+  group: playforge-box64-android-16kb
+  cancel-in-progress: false
+
+jobs:
+  build-box64:
+    name: Build Box64 for Android ARM64
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout PlayForge
+        uses: actions/checkout@v4
+
+      - name: Validate upstream revision
+        env:
+          BOX64_COMMIT: ${{ inputs.box64_commit }}
+        run: |
+          if ! [[ "$BOX64_COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "box64_commit must be a full 40-character commit SHA"
+            exit 1
+          fi
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake make git python3 p7zip-full zip wget unzip file binutils
+
+      - name: Install Android NDK
+        run: |
+          wget -q https://dl.google.com/android/repository/android-ndk-r26b-linux.zip
+          unzip -q android-ndk-r26b-linux.zip
+          echo "ANDROID_NDK_HOME=$PWD/android-ndk-r26b" >> "$GITHUB_ENV"
+          echo "$PWD/android-ndk-r26b/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
+
+      - name: Prepare Android system headers and libraries
+        run: |
+          git clone https://github.com/termux/termux-docker.git
+          git -C termux-docker checkout 148b93d989cbc572719e050135b3e13f115f2a8e~1
+          sudo cp -rf termux-docker/system/arm /system
+          sudo chown -R "$(whoami):$(whoami)" /system
+          sudo chmod 755 -R /system
+
+      - name: Checkout pinned Box64 source
+        env:
+          BOX64_COMMIT: ${{ inputs.box64_commit }}
+        run: |
+          git clone https://github.com/ptitSeb/box64.git box64-src
+          git -C box64-src checkout "$BOX64_COMMIT"
+          echo "BOX64_SHORT_SHA=$(git -C box64-src rev-parse --short HEAD)" >> "$GITHUB_ENV"
+          echo "BOX64_FULL_SHA=$(git -C box64-src rev-parse HEAD)" >> "$GITHUB_ENV"
+
+      - name: Configure and build Box64
+        working-directory: box64-src
+        run: |
+          cmake -S . -B build \
+            -DCMAKE_C_COMPILER="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang" \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+            -DANDROID=1 \
+            -DARM_DYNAREC=1 \
+            -DBAD_SIGNAL=1 \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DHAVE_TRACE=0 \
+            -DZYDIS3=0 \
+            -DSTATICBUILD=0 \
+            -DCI=0
+          cmake --build build --parallel 2
+
+      - name: Package and inspect Android Box64
+        run: |
+          mkdir -p package/bin
+          install -m 0755 box64-src/build/box64 package/bin/box64
+          cat > package/manifest.json <<EOF
+          {
+            "name": "PlayForge Box64",
+            "component": "box64",
+            "target": "android",
+            "architecture": "arm64-v8a",
+            "upstream": "https://github.com/ptitSeb/box64",
+            "upstreamCommit": "$BOX64_FULL_SHA",
+            "buildProfile": "ANDROID + ARM_DYNAREC + BAD_SIGNAL",
+            "status": "experimental-unintegrated"
+          }
+          EOF
+          file package/bin/box64
+          readelf -h package/bin/box64
+          readelf -l package/bin/box64 | grep -E 'interpreter|LOAD' || true
+          (cd package && zip -r ../playforge-box64-android-arm64.zip .)
+          test -s playforge-box64-android-arm64.zip
+
+      - name: Enforce ELF alignment and inspect dependencies
+        run: |
+          set -euo pipefail
+          readelf -W -h -l -d package/bin/box64 | tee elf-report.txt
+          python3 - <<'PY'
+          import subprocess
+          p = subprocess.check_output(['readelf','-Wl','package/bin/box64'], text=True)
+          h = subprocess.check_output(['readelf','-Wh','package/bin/box64'], text=True)
+          assert 'AArch64' in h and 'ELF64' in h and '/system/bin/linker64' in p
+          loads = [l.split() for l in p.splitlines() if l.strip().startswith('LOAD ')]
+          assert loads
+          for page in (4096, 16384):
+              ok = all(int(l[-1],16) >= page and (int(l[1],16)-int(l[2],16)) % page == 0 for l in loads)
+              print(f'ELF page alignment {page}: {"PASS" if ok else "FAIL"}')
+              if not ok:
+                  raise SystemExit(1)
+          PY
+          unzip -t playforge-box64-android-arm64.zip
+          sha256sum playforge-box64-android-arm64.zip | tee SHA256SUMS
+      - name: Preserve report in job summary
+        if: always()
+        run: |
+          {
+            echo '## Android 16KB candidate — static validation only'
+            echo '~~~text'
+            cat elf-report.txt SHA256SUMS 2>/dev/null || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
