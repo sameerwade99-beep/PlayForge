@@ -42,9 +42,17 @@ jobs:
           print('Static inspection only; Android execution and dependency resolution not tested.')
           PY
           rm audit/box64.bin
-      - name: Preserve audit report
+      - name: Preserve audit report in job summary
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: box64-android-static-audit
-          path: audit/
+        run: |
+          {
+            echo '## Box64 Android static audit'
+            for f in audit/alignment.txt audit/SHA256SUMS audit/file.txt audit/manifest.json audit/elf.txt; do
+              if [ -f "$f" ]; then
+                echo "### $f"
+                echo '~~~text'
+                cat "$f"
+                echo '~~~'
+              fi
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
