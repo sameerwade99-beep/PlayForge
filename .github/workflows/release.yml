@@ -10,7 +10,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '42'
+        default: '43'
 
 concurrency:
   group: playforge-preview-publish
@@ -122,6 +122,20 @@ jobs:
         run: |
           flutter build apk --debug --build-name "${{ inputs.build_name }}" --build-number "${{ inputs.build_number }}"
           cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
+      - name: Verify security hold APK contents
+        run: |
+          python3 - <<'PY'
+          import zipfile, re
+          with zipfile.ZipFile("PlayForge-preview.apk") as apk:
+              names = apk.namelist()
+              forbidden = [n for n in names if n.startswith("lib/") and re.search(r"(proot|box64|zstdtool|talloc|android-shmem)", n, re.I)]
+              if forbidden:
+                  raise SystemExit("Unexpected runtime payload: " + repr(forbidden))
+              for name in ("linux-host", "wine", "x11"):
+                  for suffix in (".jsonl", ".links.jsonl"):
+                      assert "assets/reference/" + name + suffix in names
+              print("Security hold payload exclusion and reference assets verified")
+          PY
       - name: Verify APK signing certificate
         run: |
           set -euo pipefail
