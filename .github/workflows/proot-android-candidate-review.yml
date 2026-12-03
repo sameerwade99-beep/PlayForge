@@ -1,0 +1,26 @@
+name: Android PRoot candidate review
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify pinned Android PRoot tools and inspect ELF
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/android-tools-arm64-1/playforge-android-arm64-tools.zip -o tools.zip
+          echo '1e45cb7a739841f64a494458a0fe85687484b87390422a9efc724e74e4adaad8  tools.zip' | sha256sum -c -
+          unzip -t tools.zip
+          unzip -p tools.zip proot/root/bin/proot > proot.elf
+          unzip -p tools.zip proot/root/libexec/proot/loader > loader.elf
+          for f in proot.elf loader.elf; do
+            test -s "$f"
+            readelf -W -h -l -d "$f" > "$f.txt"
+            grep -q AArch64 "$f.txt"
+            grep -q ELF64 "$f.txt"
+            sha256sum "$f"
+            cat "$f.txt" >> "$GITHUB_STEP_SUMMARY"
+          done
+          echo 'Static review only. No candidate execution or Android security policy changes.' >> "$GITHUB_STEP_SUMMARY"
