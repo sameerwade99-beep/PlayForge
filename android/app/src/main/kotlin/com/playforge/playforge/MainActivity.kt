@@ -111,7 +111,14 @@ class MainActivity : FlutterActivity() {
                     }.start()
                     return@setMethodCallHandler
                 }
-                // Security hold: no native runtime execution or installation until reviewed.
+                if (call.method == "testDebianProbe") {
+                    Thread {
+                        val report = testDebianProbe()
+                        runOnUiThread { result.success(report) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
+                // Security hold: other runtime operations remain suspended.
                 if (call.method != "getDeviceInfo") {
                     result.error("SECURITY_REVIEW", "Runtime operations suspended pending investigation of Android security warning.", null)
                     return@setMethodCallHandler
@@ -523,6 +530,46 @@ class MainActivity : FlutterActivity() {
         } finally {
             guest.delete()
             output.delete()
+        }
+    }
+
+    private fun testDebianProbe(): String {
+        val root = File(filesDir, "runtimes/linux-host/rootfs-arm64")
+        if (!root.isDirectory || !File(root.parentFile, "rootfs-arm64.complete").isFile)
+            return "PLAYFORGE_DEBIAN_NOT_READY"
+        val native = File(applicationInfo.nativeLibraryDir)
+        var log: File? = null
+        var child: Process? = null
+        return try {
+            val outputFile = File.createTempFile("debian-probe-", ".log", cacheDir)
+            log = outputFile
+            val builder = ProcessBuilder(File(native, "libproot.so").absolutePath,
+                "-r", root.absolutePath, "-w", "/", "/bin/sh", "-c",
+                "set -e; /bin/true; /bin/uname -m; /bin/cat /etc/debian_version; echo PLAYFORGE_DEBIAN_OK")
+                .redirectErrorStream(true).redirectOutput(outputFile)
+            builder.environment()["PROOT_LOADER"] = File(native, "libproot-loader.so").absolutePath
+            builder.environment()["PROOT_TMP_DIR"] = cacheDir.absolutePath
+            builder.environment().remove("PROOT_NO_SECCOMP")
+            builder.environment()["PATH"] = "/usr/bin:/bin"
+            val process = builder.start()
+            child = process
+            if (!process.waitFor(20, TimeUnit.SECONDS)) {
+                "PLAYFORGE_DEBIAN_TIMEOUT"
+            } else {
+                val output = outputFile.inputStream().bufferedReader().use { reader ->
+                    val chars = CharArray(4096)
+                    val count = reader.read(chars)
+                    if (count > 0) String(chars, 0, count) else ""
+                }
+                if (process.exitValue() == 0 && output.lineSequence().any { it.trim() == "PLAYFORGE_DEBIAN_OK" })
+                    output
+                else "PLAYFORGE_DEBIAN_FAILED: exit=${process.exitValue()}\n$output"
+            }
+        } catch (error: Exception) {
+            "PLAYFORGE_DEBIAN_FAILED: ${error.message}"
+        } finally {
+            child?.let { if (it.isAlive) it.destroyForcibly() }
+            log?.delete()
         }
     }
 
