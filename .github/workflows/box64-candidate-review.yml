@@ -1,0 +1,38 @@
+name: Box64 candidate provenance review
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify published candidate and ELF dependencies
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download runtime-box64-android-16kb-50da984f1-47208100134-1 --repo "$GITHUB_REPOSITORY" --pattern playforge-box64-android-arm64.zip --pattern provenance.txt
+          echo '319e023af5dd76535d450d4177e58b0dedbcb4d8af2420d1500ef30f4aa30b30  playforge-box64-android-arm64.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile,json,pathlib
+          with zipfile.ZipFile('playforge-box64-android-arm64.zip') as z:
+              assert z.testzip() is None
+              m=json.loads(z.read('manifest.json'))
+              assert m['upstreamCommit']=='50da984f1445908a92de56e2bee93ef6148464d2'
+              assert m['architecture']=='arm64-v8a'
+              pathlib.Path('candidate.elf').write_bytes(z.read('bin/box64'))
+              print(json.dumps(m,indent=2))
+          PY
+          readelf -W -h -l -d candidate.elf > report.txt
+          python3 - <<'PY'
+          import re,pathlib
+          s=pathlib.Path('report.txt').read_text()
+          assert 'AArch64' in s and 'ELF64' in s
+          assert '/system/bin/linker64' in s
+          assert set(re.findall(r'Shared library: \[([^\]]+)\]',s)) == {'libc.so','libm.so','libdl.so'}
+          assert '(RPATH)' not in s and '(RUNPATH)' not in s
+          print('Direct dependency allowlist verified')
+          PY
+          cat provenance.txt report.txt >> "$GITHUB_STEP_SUMMARY"
+          echo 'Static review only; source safety and runtime-loaded dependencies remain unverified.' >> "$GITHUB_STEP_SUMMARY"
