@@ -1,0 +1,31 @@
+name: PlayForge Android Device Probe Preparation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify saved Android candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download runtime-box64-android-16kb-50da984f1-47208100134-1 --repo "$GITHUB_REPOSITORY" --pattern playforge-box64-android-arm64.zip --pattern SHA256SUMS
+          sha256sum -c SHA256SUMS
+          echo '319e023af5dd76535d450d4177e58b0dedbcb4d8af2420d1500ef30f4aa30b30  playforge-box64-android-arm64.zip' | sha256sum -c -
+          unzip -t playforge-box64-android-arm64.zip
+      - name: Prepare device diagnostic checklist
+        run: |
+          {
+            echo '## Android device prerequisites'
+            echo 'Run these read-only commands in Termux on the target device:'
+            echo '~~~sh'
+            echo 'getprop ro.build.version.sdk'
+            echo 'getprop ro.product.cpu.abilist'
+            echo 'getconf PAGE_SIZE'
+            echo 'uname -m'
+            echo '~~~'
+            echo 'No native runtime executed. No APK modified. Device execution remains pending.'
+          } >> "$GITHUB_STEP_SUMMARY"
