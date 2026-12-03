@@ -13,6 +13,16 @@ import java.util.zip.ZipInputStream
 import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
+    private external fun nativeProbe(): String
+    private fun probeResult(): String = try {
+        System.loadLibrary("playforge_probe")
+        nativeProbe()
+    } catch (error: LinkageError) {
+        "PLAYFORGE_ANDROID_NATIVE_FAILED: ${error.message}"
+    } catch (error: Exception) {
+        "PLAYFORGE_ANDROID_NATIVE_FAILED: ${error.message}"
+    }
+
     private val channelName = "com.playforge/runtime"
     private val box64Url = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/box64-android-50da984f1/playforge-box64-android-arm64.zip"
     private val box64Sha256 = "26046d8757de761a00b40d8d176ec38a7cf5b6a22faf8592b657171964de1976"
@@ -40,6 +50,7 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "getDeviceInfo" -> result.success(
                         mapOf(
+                            "nativeProbe" to probeResult(),
                             "manufacturer" to Build.MANUFACTURER,
                             "model" to Build.MODEL,
                             "device" to Build.DEVICE,
