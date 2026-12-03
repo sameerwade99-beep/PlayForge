@@ -9,7 +9,7 @@ on:
         default: 50da984f1445908a92de56e2bee93ef6148464d2
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: playforge-box64-android-16kb
@@ -89,7 +89,7 @@ jobs:
             "architecture": "arm64-v8a",
             "upstream": "https://github.com/ptitSeb/box64",
             "upstreamCommit": "$BOX64_FULL_SHA",
-            "buildProfile": "ANDROID + ARM_DYNAREC + BAD_SIGNAL",
+            "buildProfile": "ANDROID + ARM_DYNAREC + BAD_SIGNAL + ELF 16KB alignment",
             "status": "experimental-unintegrated"
           }
           EOF
@@ -118,6 +118,14 @@ jobs:
           PY
           unzip -t playforge-box64-android-arm64.zip
           sha256sum playforge-box64-android-arm64.zip | tee SHA256SUMS
+      - name: Preserve validated experimental candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="runtime-box64-android-16kb-$BOX64_SHORT_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          printf 'Upstream: %s\nWorkflow commit: %s\nRun: %s\nStatic ELF validation only; Android execution not tested. Not integrated into APK.\n' "$BOX64_FULL_SHA" "$GITHUB_SHA" "$GITHUB_RUN_ID" > provenance.txt
+          gh release create "$tag" playforge-box64-android-arm64.zip SHA256SUMS elf-report.txt provenance.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Box64 Android 16KB experimental candidate" --notes-file provenance.txt --prerelease
       - name: Preserve report in job summary
         if: always()
         run: |
