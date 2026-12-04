@@ -574,7 +574,7 @@ class MainActivity : FlutterActivity() {
             val output = File.createTempFile("wine-version-", ".log", cacheDir)
             log = output
             val builder = ProcessBuilder(File(native, "libproot.so").absolutePath,
-                "-r", host.absolutePath, "-b", "/sys", "-b", root.absolutePath + ":/mnt",
+                "-r", host.absolutePath, "-b", "/sys", "-b", "/proc", "-b", root.absolutePath + ":/mnt",
                 "-w", "/", "/usr/bin/env",
                 "BOX64_LOG=1",
                 "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
@@ -594,12 +594,19 @@ class MainActivity : FlutterActivity() {
             if (!process.waitFor(30, TimeUnit.SECONDS)) {
                 "PLAYFORGE_${label}_VERSION_TIMEOUT"
             } else {
-                val report = output.bufferedReader().use { reader ->
-                    val chars = CharArray(16000)
-                    val count = reader.read(chars)
-                    if (count > 0) String(chars, 0, count) else ""
+                val versionPattern = Regex("""^\s*(?:wine(?:server)?[- ]+)([0-9]+(?:\.[0-9]+)+)(?:\s.*)?$""", RegexOption.IGNORE_CASE)
+                var versionLine: String? = null
+                val tail = StringBuilder()
+                output.useLines { lines ->
+                    lines.forEach { line ->
+                        if (versionPattern.matches(line)) versionLine = line.trim()
+                        tail.append(line.take(4000)).append('\n')
+                        if (tail.length > 16000) tail.delete(0, tail.length - 16000)
+                    }
                 }
-                val ok = process.exitValue() == 0 && Regex("wine(?:server)?-[0-9]", RegexOption.IGNORE_CASE).containsMatchIn(report)
+                val report = "Detected version: " + (versionLine ?: "not recognized") + "\n" +
+                    "Android available processors: " + Runtime.getRuntime().availableProcessors() + "\n" + tail.toString()
+                val ok = process.exitValue() == 0 && versionLine != null
                 (if (ok) "PLAYFORGE_${label}_VERSION_OK" else "PLAYFORGE_${label}_VERSION_FAILED") +
                     ": exit=${process.exitValue()}\nRoute: Debian / Linux Box64\n" + report
             }
