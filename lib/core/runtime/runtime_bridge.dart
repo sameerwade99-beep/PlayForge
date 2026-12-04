@@ -12,6 +12,10 @@ class RuntimeBridge {
     return result;
   }
 
+  static Future<String> testWineVersionProbe() async {
+    return await _channel.invokeMethod<String>('testWineVersionProbe') ?? 'EMPTY_RESULT';
+  }
+
   static Future<String> testDebianProbe() async {
     return await _channel.invokeMethod<String>('testDebianProbe') ?? 'EMPTY_RESULT';
   }
