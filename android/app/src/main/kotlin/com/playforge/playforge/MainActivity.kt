@@ -96,14 +96,56 @@ class MainActivity : FlutterActivity() {
     private val box64Url = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/box64-android-50da984f1/playforge-box64-android-arm64.zip"
     private val box64Sha256 = "26046d8757de761a00b40d8d176ec38a7cf5b6a22faf8592b657171964de1976"
 
+    // Bounded, app-private diagnostic journal. No background polling, uploads or runtime launches.
+    private val diagnosticJournalLock = Any()
+    private fun diagnosticCheckpoint(stage: String) {
+        try {
+            val memory = android.app.ActivityManager.MemoryInfo()
+            getSystemService(android.app.ActivityManager::class.java).getMemoryInfo(memory)
+            val heap = Runtime.getRuntime()
+            val entry = "time=" + java.util.Date() +
+                " pid=" + android.os.Process.myPid() + " stage=" + stage +
+                " availableMiB=" + (memory.availMem / 1048576) +
+                " lowMemory=" + memory.lowMemory +
+                " heapUsedMiB=" + ((heap.totalMemory() - heap.freeMemory()) / 1048576)
+            synchronized(diagnosticJournalLock) {
+                val prefs = getSharedPreferences("playforge_diagnostic_journal", MODE_PRIVATE)
+                val prior = prefs.getString("entries", "").orEmpty().lineSequence().filter { it.isNotBlank() }.toList()
+                // Commit each small checkpoint so an abrupt process exit may leave a useful last record.
+                prefs.edit().putString("entries", (prior + entry).takeLast(24).joinToString("\n")).commit()
+            }
+        } catch (_: Exception) {
+            // Diagnostics must never interrupt normal app operation.
+        }
+    }
+
+    private fun diagnosticJournal(): List<String> = synchronized(diagnosticJournalLock) {
+        getSharedPreferences("playforge_diagnostic_journal", MODE_PRIVATE)
+            .getString("entries", "").orEmpty().lineSequence().filter { it.isNotBlank() }.take(24).toList()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        diagnosticCheckpoint("activity_start")
+    }
+
+    override fun onStop() {
+        diagnosticCheckpoint("activity_stop")
+        super.onStop()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
+                if (call.method in setOf("auditRuntime", "getDeviceInfo", "testWineVersionProbe", "testX86Probe", "testDebianProbe")) {
+                    diagnosticCheckpoint("request_" + call.method)
+                }
                 if (call.method == "auditRuntime") {
                     Thread {
                         try {
                             val report = auditRuntime()
+                            diagnosticCheckpoint("returned_auditRuntime")
                             runOnUiThread { result.success(report) }
                         } catch (error: Exception) {
                             runOnUiThread { result.error("AUDIT_FAILED", error.toString(), null) }
@@ -114,6 +156,7 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "testWineVersionProbe") {
                     Thread {
                         val report = testWineVersionProbe()
+                        diagnosticCheckpoint("returned_testWineVersionProbe")
                         runOnUiThread { result.success(report) }
                     }.start()
                     return@setMethodCallHandler
@@ -122,6 +165,7 @@ class MainActivity : FlutterActivity() {
                     Thread {
                         try {
                             val report = testX86Guest()
+                            diagnosticCheckpoint("returned_testX86Probe")
                             runOnUiThread { result.success(report) }
                         } catch (error: Exception) {
                             runOnUiThread { result.error("X86_PROBE_FAILED", error.toString(), null) }
@@ -132,6 +176,7 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "testDebianProbe") {
                     Thread {
                         val report = testDebianProbe()
+                        diagnosticCheckpoint("returned_testDebianProbe")
                         runOnUiThread { result.success(report) }
                     }.start()
                     return@setMethodCallHandler
@@ -258,6 +303,11 @@ class MainActivity : FlutterActivity() {
         } else {
             lines.add("Android own-app exit history unavailable before API 30")
         }
+        val checkpoints = diagnosticJournal()
+        lines.add("Local app diagnostic checkpoints: " + checkpoints.size)
+        lines.add("Checkpoints record lifecycle and approved probe requests/returns only; availableMiB is system available memory, heapUsedMiB is Java heap usage, not total native memory.")
+        lines.addAll(checkpoints.map { "Checkpoint: " + it })
+        lines.add("No background sampling; an abrupt exit may not leave a final checkpoint. Older incidents cannot be reconstructed.")
         val base = filesDir.canonicalFile
         for ((relative, size, expected) in entries) {
             val file = File(base, relative)
