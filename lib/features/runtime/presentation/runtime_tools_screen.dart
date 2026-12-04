@@ -14,6 +14,30 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
   Map<String, dynamic>? _deviceInfo;
   Map<String, dynamic>? _box64Result;
   bool _loading = false;
+  bool _testingWineVersion = false;
+  String? _wineVersionResult;
+
+  Future<void> _testWineVersion() async {
+    setState(() {
+      _testingWineVersion = true;
+      _wineVersionResult = null;
+    });
+    try {
+      final result = await RuntimeBridge.testWineVersionProbe();
+      if (mounted) {
+        setState(() => _wineVersionResult = result);
+      }
+    } catch (error) {
+      if (mounted) {
+        setState(() => _wineVersionResult = error.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _testingWineVersion = false);
+      }
+    }
+  }
+
   bool _testingX86 = false;
   String? _x86Result;
 
@@ -207,6 +231,15 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Text(t('بيئة التشغيل', 'Runtime environment'),
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.play_circle_outline),
+              title: Text(t('اختبار إصدار Wine', 'Wine version probe')),
+              subtitle: SelectableText(_wineVersionResult ?? t('اختبار Wine الموجود دون تهيئة Windows', 'Test existing Wine without prefix initialization')),
+              trailing: _testingWineVersion ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+              onTap: _testingWineVersion ? null : _testWineVersion,
+            ),
+          ),
           Card(
             child: ListTile(
               leading: const Icon(Icons.play_circle_outline),
