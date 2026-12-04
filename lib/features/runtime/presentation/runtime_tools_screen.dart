@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../core/runtime/runtime_bridge.dart';
 import '../../../l10n/app_strings.dart';
+import 'graphics_compatibility_screen.dart';
 
 class RuntimeToolsScreen extends StatefulWidget {
   const RuntimeToolsScreen({super.key, required this.locale});
@@ -231,6 +232,21 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Text(t('بيئة التشغيل', 'Runtime environment'),
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
+          Card(child: ListTile(
+            leading: const Icon(Icons.settings),
+            title: Text(t('توافق الرسوميات والمحركات', 'Graphics and engine compatibility')),
+            subtitle: Text(t('عرض التعريف النشط والمرشحين وحالة التوافق', 'View active driver, candidates and compatibility status')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              final report = _x11Result?['message']?.toString();
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => GraphicsCompatibilityScreen(
+                  locale: widget.locale,
+                  nativeReport: report != null && report.startsWith('ANDROID VULKAN BASELINE') ? report : null,
+                ),
+              ));
+            },
+          )),
           Card(child: ListTile(
             leading: const Icon(Icons.speed),
             title: Text(t('اختبار رسوميات Android', 'Android graphics test')),
