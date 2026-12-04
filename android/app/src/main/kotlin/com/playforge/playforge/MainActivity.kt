@@ -582,13 +582,13 @@ class MainActivity : FlutterActivity() {
             val output = File.createTempFile("windows-probe-", ".log", cacheDir)
             log = output
             val script = """
-                ls -l /root/wineserver /mnt/usr/lib/wine/${'
+                ls -l /root/wineserver /mnt/usr/lib/wine/${'$'}WINESERVER_BINARY
                 /bin/sh /root/wineserver --version || exit 19
                 echo PLAYFORGE_WINESERVER_WRAPPER_OK
                 /usr/local/bin/box64 /mnt/usr/lib/wine/wine64 wineboot.exe -u
-                boot_status=${'
-                echo "WineBoot actual exit: ${'"
-                test "$boot_status" -eq 0 || exit 21
+                boot_status=${'$'}?
+                echo "WineBoot actual exit: ${'$'}boot_status"
+                test "${'$'}boot_status" -eq 0 || exit 21
                 echo PLAYFORGE_WINEBOOT_OK
                 test -f /root/prefix/system.reg || exit 22
                 test -f /root/prefix/drive_c/windows/system32/cmd.exe || exit 23
