@@ -1,0 +1,19 @@
+name: Runner health probe
+on:
+  push:
+    paths:
+      - '.github/workflows/runner-health.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify runner starts
+        run: |
+          set -eu
+          uname -m
+          df -h /
+          echo PLAYFORGE_RUNNER_OK
