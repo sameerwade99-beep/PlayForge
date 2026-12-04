@@ -312,7 +312,7 @@ class MainActivity : FlutterActivity() {
     private fun candidatePathAllowed(path: String): Boolean {
         if (path.length > 240 || path.startsWith("/") || path.contains('\\') || path.contains(':')) return false
         val parts = path.split('/')
-        return parts.all { it.isNotEmpty() && it != "." && it != ".." && it.matches(Regex("[A-Za-z0-9._+~@-]+")) } &&
+        return parts.all { it.isNotEmpty() && it != "." && it != ".." && it.matches(Regex("(?:[A-Za-z0-9._+~@-]|%3[aA])+")) } &&
             ((parts.size == 2 && parts[0] == "wine") ||
              (parts.size in 3..4 && parts[0] == "libraries" && parts[1] in listOf("arm64", "amd64") &&
                 (parts.size == 3 || parts[2] == "debs")))
