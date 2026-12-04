@@ -29,7 +29,15 @@ jobs:
         run: |
           flutter pub get
           flutter build apk --debug --target-platform android-arm64
+      - name: Install ARM64 system image with visible progress
+        timeout-minutes: 12
+        run: |
+          df -h
+          sdkmanager --list_installed
+          sdkmanager --install 'system-images;android-35;google_apis;arm64-v8a' --channel=0 --verbose
+          test -f "$ANDROID_HOME/system-images/android-35/google_apis/arm64-v8a/package.xml"
       - name: Launch ARM64 Android and test application
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -47,5 +55,6 @@ jobs:
             adb shell getenforce | tr -d '\r' | grep -x Enforcing
             echo PLAYFORGE_ANDROID_ARM64_UI_OK
       - name: Record scope
+        if: always()
         run: |
           echo 'ARM64 Android API 35 UI smoke test only; no guest runtime execution. Android 17 and vendor-specific security incident remain unverified.' >> "$GITHUB_STEP_SUMMARY"
