@@ -231,6 +231,18 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Text(t('بيئة التشغيل', 'Runtime environment'),
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
+          Card(child: ListTile(
+            leading: const Icon(Icons.speed),
+            title: Text(t('اختبار رسوميات Android', 'Android graphics test')),
+            subtitle: Text(t('اختبار OpenGL ES وقراءة دعم Vulkan دون تشغيل X11', 'OpenGL ES pixel test and advertised Vulkan support; no X11')),
+            trailing: _x11Operation == 'testAndroidGraphics' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testAndroidGraphics'),
+          )),
+          if (_x11Result != null && _x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE'))
+            Card(child: ListTile(
+              title: Text(_x11Result!['status'].toString()),
+              subtitle: SelectableText(_x11Result!['message'].toString()),
+            )),
           Card(
             child: ListTile(
               leading: const Icon(Icons.play_circle_outline),
@@ -426,7 +438,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               trailing: _x11Operation == operation ? const CircularProgressIndicator() : null,
               onTap: _x11Operation != null || _downloadingWine ? null : () => _x11(operation),
             )),
-          if (_x11Result != null)
+          if (_x11Result != null && !_x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE'))
             Card(child: ListTile(
               title: Text(_x11Result!['status'].toString()),
               subtitle: SelectableText(_x11Result!['message'].toString()),
