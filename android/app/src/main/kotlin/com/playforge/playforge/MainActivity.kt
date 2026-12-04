@@ -134,6 +134,72 @@ class MainActivity : FlutterActivity() {
         super.onStop()
     }
 
+    // Explicit, in-app graphics baseline: system EGL/GLES only, no guest or external driver.
+    @Synchronized
+    private fun testAndroidGraphics(): Map<String, Any> {
+        val report = mutableListOf("ANDROID GRAPHICS BASELINE — no guest execution")
+        val features = packageManager.systemAvailableFeatures
+        val vk = features.firstOrNull { it.name == "android.hardware.vulkan.version" }?.version
+        val level = features.firstOrNull { it.name == "android.hardware.vulkan.level" }?.version
+        report.add("Vulkan advertised version: " + (vk?.let { "${it ushr 22}.${(it ushr 12) and 1023}.${it and 4095}" } ?: "not advertised"))
+        report.add("Vulkan advertised level: " + (level?.toString() ?: "not advertised"))
+        report.add("Vulkan device execution, DXVK and X11 are not tested here.")
+        val display = android.opengl.EGL14.eglGetDisplay(android.opengl.EGL14.EGL_DEFAULT_DISPLAY)
+        var context = android.opengl.EGL14.EGL_NO_CONTEXT
+        var surface = android.opengl.EGL14.EGL_NO_SURFACE
+        var initialized = false
+        var passed = false
+        try {
+            check(display != android.opengl.EGL14.EGL_NO_DISPLAY) { "No EGL display" }
+            val version = IntArray(2)
+            check(android.opengl.EGL14.eglInitialize(display, version, 0, version, 1)) { "EGL initialization failed" }
+            initialized = true
+            report.add("EGL version: ${version[0]}.${version[1]}")
+            val attributes = intArrayOf(
+                android.opengl.EGL14.EGL_SURFACE_TYPE, android.opengl.EGL14.EGL_PBUFFER_BIT,
+                android.opengl.EGL14.EGL_RENDERABLE_TYPE, android.opengl.EGL14.EGL_OPENGL_ES2_BIT,
+                android.opengl.EGL14.EGL_RED_SIZE, 8, android.opengl.EGL14.EGL_GREEN_SIZE, 8,
+                android.opengl.EGL14.EGL_BLUE_SIZE, 8, android.opengl.EGL14.EGL_ALPHA_SIZE, 8,
+                android.opengl.EGL14.EGL_NONE)
+            val configs = arrayOfNulls<android.opengl.EGLConfig>(1)
+            val count = IntArray(1)
+            check(android.opengl.EGL14.eglChooseConfig(display, attributes, 0, configs, 0, 1, count, 0) && count[0] > 0) { "No RGBA8 pbuffer config" }
+            val config = checkNotNull(configs[0])
+            context = android.opengl.EGL14.eglCreateContext(display, config, android.opengl.EGL14.EGL_NO_CONTEXT,
+                intArrayOf(android.opengl.EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, android.opengl.EGL14.EGL_NONE), 0)
+            check(context != android.opengl.EGL14.EGL_NO_CONTEXT) { "GLES context failed" }
+            surface = android.opengl.EGL14.eglCreatePbufferSurface(display, config,
+                intArrayOf(android.opengl.EGL14.EGL_WIDTH, 16, android.opengl.EGL14.EGL_HEIGHT, 16, android.opengl.EGL14.EGL_NONE), 0)
+            check(surface != android.opengl.EGL14.EGL_NO_SURFACE) { "Pbuffer creation failed" }
+            check(android.opengl.EGL14.eglMakeCurrent(display, surface, surface, context)) { "EGL make-current failed" }
+            report.add("GL vendor: " + android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_VENDOR))
+            report.add("GL renderer: " + android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_RENDERER))
+            report.add("GL version: " + android.opengl.GLES20.glGetString(android.opengl.GLES20.GL_VERSION))
+            android.opengl.GLES20.glViewport(0, 0, 16, 16)
+            android.opengl.GLES20.glClearColor(1f, 0f, 0f, 1f)
+            android.opengl.GLES20.glClear(android.opengl.GLES20.GL_COLOR_BUFFER_BIT)
+            val pixel = java.nio.ByteBuffer.allocateDirect(4)
+            android.opengl.GLES20.glReadPixels(8, 8, 1, 1, android.opengl.GLES20.GL_RGBA, android.opengl.GLES20.GL_UNSIGNED_BYTE, pixel)
+            check(android.opengl.GLES20.glGetError() == android.opengl.GLES20.GL_NO_ERROR) { "GLES error" }
+            val rgba = (0..3).map { pixel.get(it).toInt() and 255 }
+            report.add("Pixel RGBA: " + rgba.joinToString(","))
+            check(rgba[0] >= 250 && rgba[1] <= 5 && rgba[2] <= 5 && rgba[3] >= 250) { "Pixel mismatch" }
+            passed = true
+            report.add("PLAYFORGE_ANDROID_GLES_OK")
+        } catch (error: Exception) {
+            report.add("PLAYFORGE_ANDROID_GLES_FAILED: " + error.message)
+        } finally {
+            if (initialized) {
+                android.opengl.EGL14.eglMakeCurrent(display, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_SURFACE, android.opengl.EGL14.EGL_NO_CONTEXT)
+                if (surface != android.opengl.EGL14.EGL_NO_SURFACE) android.opengl.EGL14.eglDestroySurface(display, surface)
+                if (context != android.opengl.EGL14.EGL_NO_CONTEXT) android.opengl.EGL14.eglDestroyContext(display, context)
+                // Flutter shares the process EGL display; do not terminate its display.
+                android.opengl.EGL14.eglReleaseThread()
+            }
+        }
+        return mapOf("status" to if (passed) "success" else "failed", "message" to report.joinToString("\n"))
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
@@ -178,6 +244,19 @@ class MainActivity : FlutterActivity() {
                         val report = testDebianProbe()
                         diagnosticCheckpoint("returned_testDebianProbe")
                         runOnUiThread { result.success(report) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testAndroidGraphics") {
+                    Thread {
+                        diagnosticCheckpoint("request_android_graphics")
+                        try {
+                            val report = testAndroidGraphics()
+                            diagnosticCheckpoint("returned_android_graphics")
+                            runOnUiThread { result.success(report) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("GRAPHICS_PROBE_FAILED", error.toString(), null) }
+                        }
                     }.start()
                     return@setMethodCallHandler
                 }
