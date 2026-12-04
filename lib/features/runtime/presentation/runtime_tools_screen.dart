@@ -238,7 +238,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             trailing: _x11Operation == 'testAndroidGraphics' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _x11Operation != null ? null : () => _x11('testAndroidGraphics'),
           )),
-          if (_x11Result != null && _x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE'))
+          Card(child: ListTile(
+            leading: const Icon(Icons.memory),
+            title: Text(t('اختبار Vulkan الفعلي', 'Vulkan execution test')),
+            subtitle: Text(t('إنشاء جهاز Vulkan وتنفيذ أمر وقراءة النتيجة دون X11', 'Create Vulkan device, submit command and verify readback; no X11')),
+            trailing: _x11Operation == 'testAndroidVulkan' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testAndroidVulkan'),
+          )),
+          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE') || _x11Result!['message'].toString().startsWith('ANDROID VULKAN BASELINE')))
             Card(child: ListTile(
               title: Text(_x11Result!['status'].toString()),
               subtitle: SelectableText(_x11Result!['message'].toString()),
@@ -438,7 +445,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               trailing: _x11Operation == operation ? const CircularProgressIndicator() : null,
               onTap: _x11Operation != null || _downloadingWine ? null : () => _x11(operation),
             )),
-          if (_x11Result != null && !_x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE'))
+          if (_x11Result != null && !_x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE') && !_x11Result!['message'].toString().startsWith('ANDROID VULKAN BASELINE'))
             Card(child: ListTile(
               title: Text(_x11Result!['status'].toString()),
               subtitle: SelectableText(_x11Result!['message'].toString()),
