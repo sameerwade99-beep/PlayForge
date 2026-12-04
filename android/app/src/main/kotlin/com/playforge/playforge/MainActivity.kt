@@ -273,6 +273,106 @@ class MainActivity : FlutterActivity() {
         return mapOf("status" to "inventory", "message" to lines.joinToString("\n"))
     }
 
+    // Wine 11 is a quarantined archive candidate, never extracted or executed here.
+    private val wineCandidateBytes = 596067627L
+    private val wineCandidateSha = "e4291feeea52dc3a6f34d6dc7aa7b978045947ba085f76bb27d0930502a5854f"
+    private val wineCandidatePage = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/actions/runs/47444051858/artifacts/15899097266"
+    private val wineCandidateRequest = 7211
+    private var wineCandidatePicker: MethodChannel.Result? = null
+    private val wineCandidateBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private fun wineCandidateDirectory(): File {
+        val base = filesDir.canonicalFile
+        val dir = File(base, "wine11-candidate-quarantine")
+        check(dir.canonicalPath == dir.absolutePath) { "Candidate directory redirected" }
+        check(dir.isDirectory || dir.mkdir()) { "Cannot create candidate directory" }
+        return dir
+    }
+
+    private fun verifyWineCandidateFile(file: File): String {
+        check(file.isFile && !java.nio.file.Files.isSymbolicLink(file.toPath())) { "Candidate archive missing or redirected" }
+        check(file.length() == wineCandidateBytes) { "Candidate size mismatch" }
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val n = input.read(buffer)
+                if (n < 0) break
+                digest.update(buffer, 0, n)
+            }
+        }
+        val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        check(actual == wineCandidateSha) { "Candidate SHA256 mismatch: archive not approved" }
+        return actual
+    }
+
+    private fun wineCandidateReport(status: String, detail: String): Map<String, Any> =
+        mapOf("status" to status, "message" to "WINE 11 CANDIDATE — archive only\n" + detail +
+            "\nWine 8.0 unchanged. No extraction, activation, or guest execution. X11 remains suspended.")
+
+    private fun importWineCandidate(uri: android.net.Uri): Map<String, Any> {
+        check(uri.scheme == "content") { "Only document-provider files accepted" }
+        val dir = wineCandidateDirectory()
+        val target = File(dir, "wine11-independent-candidate.zip")
+        // A successful previous import is retained, even if a later selection is invalid.
+        if (target.exists()) {
+            verifyWineCandidateFile(target)
+            return wineCandidateReport("verified", "PLAYFORGE_WINE11_ARCHIVE_OK\nExisting candidate SHA256: " + wineCandidateSha)
+        }
+        check(dir.usableSpace > wineCandidateBytes + 64L * 1024 * 1024) { "Insufficient private storage for candidate" }
+        val temp = File.createTempFile("wine11-import-", ".part", dir)
+        try {
+            var copied = 0L
+            val digest = MessageDigest.getInstance("SHA-256")
+            val source = checkNotNull(contentResolver.openInputStream(uri)) { "Cannot open selected archive" }
+            source.use { input ->
+                FileOutputStream(temp).use { output ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        check(copied <= wineCandidateBytes) { "Selected archive exceeds expected size" }
+                        output.write(buffer, 0, count)
+                        digest.update(buffer, 0, count)
+                    }
+                    output.fd.sync()
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(copied == wineCandidateBytes && actual == wineCandidateSha) { "Selected archive size or SHA256 mismatch" }
+            check(!target.exists()) { "Candidate already exists" }
+            java.nio.file.Files.move(temp.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+            verifyWineCandidateFile(target)
+            return wineCandidateReport("verified", "PLAYFORGE_WINE11_ARCHIVE_OK\nBytes: " + copied + "\nSHA256: " + actual)
+        } finally {
+            temp.delete()
+        }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != wineCandidateRequest) return
+        val reply = wineCandidatePicker ?: return
+        wineCandidatePicker = null
+        val uri = data?.data
+        if (resultCode != android.app.Activity.RESULT_OK || uri == null) {
+            wineCandidateBusy.set(false)
+            reply.success(wineCandidateReport("cancelled", "No archive selected"))
+            return
+        }
+        Thread {
+            val report = try {
+                importWineCandidate(uri)
+            } catch (error: Exception) {
+                wineCandidateReport("rejected", error.message ?: "Import failed")
+            } finally {
+                wineCandidateBusy.set(false)
+            }
+            runOnUiThread { reply.success(report) }
+        }.start()
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
@@ -350,6 +450,53 @@ class MainActivity : FlutterActivity() {
                         } catch (error: Exception) {
                             runOnUiThread { result.error("LIBRARY_INVENTORY_FAILED", error.javaClass.simpleName, null) }
                         }
+                    }.start()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "openWine11CandidateDownload") {
+                    try {
+                        startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(wineCandidatePage)))
+                        result.success(wineCandidateReport("browser", "Official GitHub Actions artifact page opened; sign-in may be required."))
+                    } catch (error: Exception) {
+                        result.error("CANDIDATE_LINK_FAILED", error.javaClass.simpleName, null)
+                    }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "importWine11Candidate") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    wineCandidatePicker = result
+                    try {
+                        val picker = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                        picker.addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                        picker.type = "*/*"
+                        picker.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        startActivityForResult(picker, wineCandidateRequest)
+                    } catch (error: Exception) {
+                        wineCandidatePicker = null
+                        wineCandidateBusy.set(false)
+                        result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
+                    }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "verifyWine11Candidate") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try {
+                            val file = File(wineCandidateDirectory(), "wine11-independent-candidate.zip")
+                            if (!file.exists()) wineCandidateReport("not_imported", "No candidate archive stored")
+                            else wineCandidateReport("verified", "PLAYFORGE_WINE11_ARCHIVE_OK\nSHA256: " + verifyWineCandidateFile(file))
+                        } catch (error: Exception) {
+                            wineCandidateReport("rejected", error.message ?: "Verification failed")
+                        } finally {
+                            wineCandidateBusy.set(false)
+                        }
+                        runOnUiThread { result.success(report) }
                     }.start()
                     return@setMethodCallHandler
                 }
