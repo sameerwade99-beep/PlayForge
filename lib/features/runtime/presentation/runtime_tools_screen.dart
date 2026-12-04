@@ -247,6 +247,37 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               ));
             },
           )),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.download),
+                  title: Text(t('تنزيل حزمة Wine 11.0', 'Download Wine 11.0 candidate')),
+                  subtitle: Text(t('596 ميغابايت تقريباً؛ يفتح GitHub وقد يتطلب تسجيل الدخول', 'About 596 MB; opens GitHub and may require sign-in')),
+                  onTap: _x11Operation != null ? null : () => _x11('openWine11CandidateDownload'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.folder_open),
+                  title: Text(t('استيراد حزمة Wine 11.0', 'Import Wine 11.0 candidate')),
+                  subtitle: Text(t('اختر ملف ZIP الأصلي دون فك الضغط. تحقق من البصمة وحفظ مستقل فقط.', 'Select the original ZIP without unpacking. Verification and separate storage only.')),
+                  trailing: _x11Operation == 'importWine11Candidate' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+                  onTap: _x11Operation != null ? null : () => _x11('importWine11Candidate'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.verified_user),
+                  title: Text(t('التحقق من حزمة Wine 11.0 المحفوظة', 'Verify stored Wine 11.0 candidate')),
+                  subtitle: Text(t('لا استخراج أو تفعيل أو تشغيل للمحرك الجديد', 'No extraction, activation or execution of the new engine')),
+                  trailing: _x11Operation == 'verifyWine11Candidate' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+                  onTap: _x11Operation != null ? null : () => _x11('verifyWine11Candidate'),
+                ),
+                if (_x11Result != null && _x11Result!['message'].toString().startsWith('WINE 11 CANDIDATE'))
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SelectableText(_x11Result!['message'].toString()),
+                  ),
+              ],
+            ),
+          ),
           Card(child: ListTile(
             leading: const Icon(Icons.speed),
             title: Text(t('اختبار رسوميات Android', 'Android graphics test')),
@@ -473,7 +504,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               trailing: _x11Operation == operation ? const CircularProgressIndicator() : null,
               onTap: _x11Operation != null || _downloadingWine ? null : () => _x11(operation),
             )),
-          if (_x11Result != null && !_x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE') && !_x11Result!['message'].toString().startsWith('ANDROID VULKAN BASELINE') && !_x11Result!['message'].toString().startsWith('WINE LIBRARY INVENTORY'))
+          if (_x11Result != null && !_x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE') && !_x11Result!['message'].toString().startsWith('ANDROID VULKAN BASELINE') && !_x11Result!['message'].toString().startsWith('WINE LIBRARY INVENTORY') && !_x11Result!['message'].toString().startsWith('WINE 11 CANDIDATE'))
             Card(child: ListTile(
               title: Text(_x11Result!['status'].toString()),
               subtitle: SelectableText(_x11Result!['message'].toString()),
