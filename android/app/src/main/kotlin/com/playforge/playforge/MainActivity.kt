@@ -215,7 +215,7 @@ class MainActivity : FlutterActivity() {
             builder.environment().remove("LD_LIBRARY_PATH")
             val process = builder.start()
             child = process
-            val completed = process.waitFor(12, TimeUnit.SECONDS)
+            val completed = process.waitFor(20, TimeUnit.SECONDS)
             if (!completed) process.destroyForcibly()
             val code = if (completed) process.exitValue() else -1
             val report = output.inputStream().use { input ->
@@ -223,7 +223,9 @@ class MainActivity : FlutterActivity() {
                 val count = input.read(bytes)
                 if (count > 0) String(bytes, 0, count, Charsets.UTF_8) else ""
             }
-            val ok = completed && code == 0 && report.lineSequence().any { it.trim() == "PLAYFORGE_ANDROID_VULKAN_OK" }
+            val ok = completed && code == 0 &&
+                report.lineSequence().any { it.trim() == "PLAYFORGE_ANDROID_VULKAN_OK" } &&
+                report.lineSequence().any { it.trim() == "PLAYFORGE_VULKAN_TRIANGLE_OK" }
             mapOf("status" to if (ok) "success" else "failed",
                 "message" to (if (report.startsWith(header)) report else header + "\n" + report) +
                     "\nExit: " + code + if (completed) "" else " (deadline exceeded)")
