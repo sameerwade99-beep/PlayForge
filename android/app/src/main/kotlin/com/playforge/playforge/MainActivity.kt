@@ -226,6 +226,8 @@ class MainActivity : FlutterActivity() {
             Triple("runtimes/x11/x11-arm64.tar.zst", 632605646L, "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83")
         )
         val lines = mutableListOf("READ ONLY — no runtime execution")
+        lines.add("SECURITY REVIEW: X11 execution remains suspended; archive integrity does not establish runtime safety.")
+        lines.add("X11 static review: compare reference hashes and link metadata below. Android warning origin remains unresolved.")
         val packageInfo = packageManager.getPackageInfo(packageName, 0)
         lines.add("APK version: ${packageInfo.versionName} (${if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()})")
         val base = filesDir.canonicalFile
