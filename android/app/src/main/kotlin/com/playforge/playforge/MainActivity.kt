@@ -200,6 +200,41 @@ class MainActivity : FlutterActivity() {
         return mapOf("status" to if (passed) "success" else "failed", "message" to report.joinToString("\n"))
     }
 
+    // Explicit fixed-function Vulkan probe in a dedicated child, not a guest runtime.
+    @Synchronized
+    private fun testAndroidVulkan(): Map<String, Any> {
+        val header = "ANDROID VULKAN BASELINE — no guest execution"
+        var child: Process? = null
+        var log: File? = null
+        return try {
+            val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_vulkan_probe.so")
+            check(executable.isFile) { "Vulkan probe not packaged for this ABI" }
+            val output = File.createTempFile("vulkan-probe-", ".log", cacheDir)
+            log = output
+            val builder = ProcessBuilder(executable.absolutePath).redirectErrorStream(true).redirectOutput(output)
+            builder.environment().remove("LD_LIBRARY_PATH")
+            val process = builder.start()
+            child = process
+            val completed = process.waitFor(12, TimeUnit.SECONDS)
+            if (!completed) process.destroyForcibly()
+            val code = if (completed) process.exitValue() else -1
+            val report = output.inputStream().use { input ->
+                val bytes = ByteArray(16384)
+                val count = input.read(bytes)
+                if (count > 0) String(bytes, 0, count, Charsets.UTF_8) else ""
+            }
+            val ok = completed && code == 0 && report.lineSequence().any { it.trim() == "PLAYFORGE_ANDROID_VULKAN_OK" }
+            mapOf("status" to if (ok) "success" else "failed",
+                "message" to (if (report.startsWith(header)) report else header + "\n" + report) +
+                    "\nExit: " + code + if (completed) "" else " (deadline exceeded)")
+        } catch (error: Exception) {
+            mapOf("status" to "failed", "message" to header + "\n" + error.javaClass.simpleName + ": " + error.message)
+        } finally {
+            if (child?.isAlive == true) child?.destroyForcibly()
+            log?.delete()
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
@@ -257,6 +292,15 @@ class MainActivity : FlutterActivity() {
                         } catch (error: Exception) {
                             runOnUiThread { result.error("GRAPHICS_PROBE_FAILED", error.toString(), null) }
                         }
+                    }.start()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testAndroidVulkan") {
+                    Thread {
+                        diagnosticCheckpoint("request_android_vulkan")
+                        val report = testAndroidVulkan()
+                        diagnosticCheckpoint("returned_android_vulkan")
+                        runOnUiThread { result.success(report) }
                     }.start()
                     return@setMethodCallHandler
                 }
