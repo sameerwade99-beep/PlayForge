@@ -237,6 +237,42 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Static presence inventory only: never execute or load any guest library.
+    private fun reviewWineLibraries(): Map<String, Any> {
+        val lines = mutableListOf("WINE LIBRARY INVENTORY — no guest execution")
+        lines.add("Presence is not proof of ABI compatibility or successful dynamic loading.")
+        val base = filesDir.canonicalFile
+        val groups = listOf(
+            Triple("Linux ARM64", "runtimes/linux-host/rootfs-arm64", "usr/lib/aarch64-linux-gnu"),
+            Triple("Wine AMD64", "runtimes/wine/rootfs-bookworm-4", "usr/lib/x86_64-linux-gnu"),
+            Triple("X11 ARM64", "runtimes/x11/rootfs-arm64", "usr/lib/aarch64-linux-gnu")
+        )
+        val libraries = listOf("libcups.so.2", "libgstreamer-1.0.so.0", "libgstvideo-1.0.so.0",
+            "libgstaudio-1.0.so.0", "libgstbase-1.0.so.0", "libgsttag-1.0.so.0",
+            "libglib-2.0.so.0", "libgobject-2.0.so.0", "libgmodule-2.0.so.0",
+            "libasound.so.2", "libpulse.so.0", "libvulkan.so.1", "libGL.so.1",
+            "libX11.so.6", "libXext.so.6", "libxcb.so.1")
+        for ((label, root, dir) in groups) {
+            val directory = File(base, "$root/$dir")
+            lines.add(label + " — " + dir)
+            if (directory.canonicalPath != directory.absolutePath || !directory.isDirectory) {
+                lines.add("Directory missing or redirected; skipped")
+                continue
+            }
+            for (name in libraries) {
+                val path = File(directory, name).toPath()
+                val status = when {
+                    java.nio.file.Files.isSymbolicLink(path) -> "SYMLINK (target not followed)"
+                    java.nio.file.Files.isRegularFile(path, java.nio.file.LinkOption.NOFOLLOW_LINKS) -> "FILE"
+                    else -> "NOT FOUND in this directory"
+                }
+                lines.add("  $name: $status")
+            }
+        }
+        lines.add("Wine 8.0 remains unchanged. X11 guest execution remains suspended.")
+        return mapOf("status" to "inventory", "message" to lines.joinToString("\n"))
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
@@ -303,6 +339,17 @@ class MainActivity : FlutterActivity() {
                         val report = testAndroidVulkan()
                         diagnosticCheckpoint("returned_android_vulkan")
                         runOnUiThread { result.success(report) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "reviewWineLibraries") {
+                    Thread {
+                        try {
+                            val report = reviewWineLibraries()
+                            runOnUiThread { result.success(report) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("LIBRARY_INVENTORY_FAILED", error.javaClass.simpleName, null) }
+                        }
                     }.start()
                     return@setMethodCallHandler
                 }
