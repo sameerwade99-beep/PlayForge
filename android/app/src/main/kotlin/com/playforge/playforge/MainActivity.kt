@@ -584,6 +584,9 @@ class MainActivity : FlutterActivity() {
             val script = """
                 /bin/sh /root/wineserver --version || exit 19
                 echo PLAYFORGE_WINESERVER_WRAPPER_OK
+                mkdir -p /root/prefix || exit 17
+                /bin/sh /root/wineserver -p60 || exit 18
+                echo PLAYFORGE_WINESERVER_START_OK
                 /usr/local/bin/box64 /mnt/usr/lib/wine/wine64 wineboot.exe -u
                 boot_status=${'$'}?
                 echo "WineBoot actual exit: ${'$'}boot_status"
@@ -593,7 +596,8 @@ class MainActivity : FlutterActivity() {
                 test -f /root/prefix/drive_c/windows/system32/cmd.exe || exit 23
                 echo PLAYFORGE_PREFIX_OK
                 /usr/local/bin/box64 /mnt/usr/lib/wine/wine64 cmd.exe /c "echo PLAYFORGE_WINDOWS_CMD_OK" || exit 24
-                /root/wineserver -w || exit 25
+                /bin/sh /root/wineserver -k || exit 25
+                /bin/sh /root/wineserver -w || exit 26
             """.trimIndent()
             val builder = ProcessBuilder(File(native, "libproot.so").absolutePath,
                 "-r", host.absolutePath, "-b", "/proc", "-b", "/sys", "-b", "/dev",
