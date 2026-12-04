@@ -1,8 +1,5 @@
 name: Android ARM64 emulator smoke test
 on:
-  push:
-    paths:
-      - '.github/workflows/android-arm64-emulator.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +12,9 @@ jobs:
         run: |
           uname -m | grep -x arm64
           df -h
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+          test -x "$sdk_root/emulator/emulator"
+          "$sdk_root/emulator/emulator" -accel-check
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
