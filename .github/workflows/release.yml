@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '66'
+        default: '67'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '66' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '67' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -149,6 +149,22 @@ jobs:
           int main(void) { puts("PLAYFORGE_ANDROID_PROCESS_OK"); return 0; }
           EOF
           "$TOOL/aarch64-linux-android31-clang" -fPIE -pie -Wl,-z,max-page-size=16384 "$RUNNER_TEMP/process-probe.c" -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_process_probe.so
+      - name: Verify Vulkan command and readback on Linux software driver
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers
+          cc -std=c11 -Wall -Wextra -Werror android/app/src/main/cpp/vulkan_probe.c -lvulkan -o "$RUNNER_TEMP/vulkan-host-probe"
+          ICD=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -1)
+          test -n "$ICD"
+          VK_ICD_FILENAMES="$ICD" timeout 15s "$RUNNER_TEMP/vulkan-host-probe" | tee "$RUNNER_TEMP/vulkan-host.log"
+          grep -Fxq PLAYFORGE_ANDROID_VULKAN_OK "$RUNNER_TEMP/vulkan-host.log"
+      - name: Compile Android ARM64 Vulkan probe
+        run: |
+          set -euo pipefail
+          NDK=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$TOOL/aarch64-linux-android31-clang" -std=c11 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 android/app/src/main/cpp/vulkan_probe.c -lvulkan -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_vulkan_probe.so
       - name: Package pinned Box64 version diagnostic
         env:
           GH_TOKEN: ${{ github.token }}
@@ -175,7 +191,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '66' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '67' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -194,6 +210,7 @@ jobs:
               names = apk.namelist()
               assert "lib/arm64-v8a/libplayforge_probe.so" in names
               assert "lib/arm64-v8a/libplayforge_process_probe.so" in names
+              assert "lib/arm64-v8a/libplayforge_vulkan_probe.so" in names
               assert {"lib/arm64-v8a/libbox64.so", "lib/arm64-v8a/libproot.so", "lib/arm64-v8a/libproot-loader.so"}.issubset(names)
               forbidden = [n for n in names if n.startswith("lib/") and n not in {"lib/arm64-v8a/libbox64.so", "lib/arm64-v8a/libproot.so", "lib/arm64-v8a/libproot-loader.so"} and re.search(r"(proot|box64|zstdtool|talloc|android-shmem)", n, re.I)]
               if forbidden:
@@ -203,7 +220,7 @@ jobs:
                       assert "assets/reference/" + name + suffix in names
               print("Security hold payload exclusion and reference assets verified")
           PY
-      - name: Verify APK signing certificate against preview 65
+      - name: Verify APK signing certificate against preview 66
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -211,7 +228,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-65 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-66 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -219,7 +236,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 65"
+          echo "Preview signing certificate matches build 66"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -237,7 +254,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '66' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '67' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
