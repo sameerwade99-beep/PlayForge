@@ -239,10 +239,18 @@ class MainActivity : FlutterActivity() {
                 val records = manager.getHistoricalProcessExitReasons(packageName, 0, 10)
                 lines.add("Android own-app historical exit records: " + records.size)
                 for (record in records) {
+                    // Descriptions are system-provided diagnostics, not proof of a security event.
+                    val description = record.description?.replace(Regex("[\\p{Cntrl}]"), " ")?.take(500)
+                        ?.ifBlank { "(not supplied)" } ?: "(not supplied)"
+                    val processName = record.processName?.replace(Regex("[\\p{Cntrl}]"), " ")?.take(200)
+                        ?: "(unknown)"
                     lines.add("Exit record: time=" + java.util.Date(record.timestamp) +
                         " reason=" + record.reason + " status=" + record.status +
                         " importance=" + record.importance)
+                    lines.add("  process=" + processName + " pid=" + record.pid)
+                    lines.add("  Android description=" + description)
                 }
+                lines.add("Descriptions are reported by Android; review before sharing. No trace files or other-app history collected.")
                 lines.add("Exit records are limited to retained app process history; absence does not exclude a system security incident.")
             } catch (error: Exception) {
                 lines.add("Android own-app exit history unavailable: " + error.javaClass.simpleName)
