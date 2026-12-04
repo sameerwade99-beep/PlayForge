@@ -5,6 +5,27 @@
 #include <stdlib.h>
 #include <string.h>
 #define CHECK(call) do { VkResult r=(call); if(r!=VK_SUCCESS) { printf("FAILED %s: %d\n",#call,(int)r); goto cleanup; } } while(0)
+#include "triangle_probe.h"
+static void report_capabilities(VkPhysicalDevice physical, const VkPhysicalDeviceProperties *properties) {
+    const char *names[]={"VK_EXT_depth_clip_enable","VK_KHR_maintenance5","VK_KHR_maintenance6","VK_KHR_load_store_op_none","VK_EXT_robustness2","VK_EXT_transform_feedback","VK_KHR_swapchain","VK_EXT_memory_budget","VK_EXT_graphics_pipeline_library"};
+    uint32_t count=0;
+    if(vkEnumerateDeviceExtensionProperties(physical,NULL,&count,NULL)==VK_SUCCESS && count<=4096) {
+        VkExtensionProperties *ext=calloc(count ? count : 1,sizeof(*ext));
+        if(ext && vkEnumerateDeviceExtensionProperties(physical,NULL,&count,ext)==VK_SUCCESS) {
+            for(size_t k=0;k<sizeof(names)/sizeof(names[0]);k++) {
+                int present=0;
+                for(uint32_t j=0;j<count;j++) if(!strcmp(ext[j].extensionName,names[k])) present=1;
+                printf("Extension %s: %s\n",names[k],present?"YES":"NO");
+            }
+        }
+        free(ext);
+    }
+    VkPhysicalDeviceFeatures features;
+    vkGetPhysicalDeviceFeatures(physical,&features);
+    printf("Push constants bytes: %u\nshaderInt16: %u\nshaderInt64: %u\ngeometryShader: %u\ntessellationShader: %u\n",
+        properties->limits.maxPushConstantsSize,features.shaderInt16,features.shaderInt64,features.geometryShader,features.tessellationShader);
+    puts("Selected native capability inventory only; no Wine Vulkan bridge or DXVK execution tested.");
+}
 int main(void) {
     setvbuf(stdout, NULL, _IONBF, 0);
     VkInstance instance=VK_NULL_HANDLE;
@@ -51,6 +72,7 @@ int main(void) {
     printf("Vulkan device: %s\nVendor ID: 0x%x\nDevice type: %u\nAPI version: %u.%u.%u\nGraphics queue family: %u\n",
            properties.deviceName,properties.vendorID,(unsigned)properties.deviceType,
            VK_VERSION_MAJOR(properties.apiVersion),VK_VERSION_MINOR(properties.apiVersion),VK_VERSION_PATCH(properties.apiVersion),family);
+    report_capabilities(physical,&properties);
     float priority=1.0f;
     VkDeviceQueueCreateInfo qci={.sType=VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,.queueFamilyIndex=family,.queueCount=1,.pQueuePriorities=&priority};
     VkDeviceCreateInfo dci={.sType=VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,.queueCreateInfoCount=1,.pQueueCreateInfos=&qci};
@@ -59,7 +81,7 @@ int main(void) {
     VkQueue queue; vkGetDeviceQueue(device,family,0,&queue);
     const VkDeviceSize size=256;
     const uint32_t pattern=0x51A7C0DEu;
-    VkBufferCreateInfo bci={.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,.size=size,.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT,.sharingMode=VK_SHARING_MODE_EXCLUSIVE};
+    VkBufferCreateInfo bci={.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,.size=1024,.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT,.sharingMode=VK_SHARING_MODE_EXCLUSIVE};
     CHECK(vkCreateBuffer(device,&bci,NULL,&buffer));
     VkMemoryRequirements req; vkGetBufferMemoryRequirements(device,buffer,&req);
     vkGetPhysicalDeviceMemoryProperties(physical,&mp);
@@ -103,6 +125,9 @@ int main(void) {
     }
     printf("GPU buffer readback: 64/64 words match 0x%08x\n",pattern);
     puts("PLAYFORGE_ANDROID_VULKAN_OK");
+    vkUnmapMemory(device,memory);
+    mapped=NULL;
+    if(triangle_probe(device,queue,pool,&mp,buffer,memory,mem)!=0) goto cleanup;
     result=0;
 cleanup:
     // On an uncompleted submission, never destroy in-use resources. This dedicated
