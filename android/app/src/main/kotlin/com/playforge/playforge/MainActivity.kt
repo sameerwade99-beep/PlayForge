@@ -952,7 +952,7 @@ class MainActivity : FlutterActivity() {
         val log = File.createTempFile("x11-test-", ".log", cacheDir)
         val script = "mkdir -p /tmp/.X11-unix; Xvfb :91 -screen 0 1280x720x24 -nolisten tcp -nolock >/tmp/display.log 2>&1 & pid=\$!; trap 'kill \$pid 2>/dev/null || true' EXIT; for i in \$(seq 1 20); do if DISPLAY=:91 xdpyinfo >/dev/null 2>&1; then DISPLAY=:91 xdpyinfo | grep dimensions; echo PLAYFORGE_X11_OK; exit 0; fi; sleep 1; done; cat /tmp/display.log; exit 1"
         val builder = ProcessBuilder(File(native, "libproot.so").absolutePath,
-            "-r", root.absolutePath, "-b", "/dev", "-b", "/proc", "-b", "/sys", "-b", tmp.absolutePath + ":/tmp", "-w", "/", "/bin/sh", "-c", script)
+            "-r", root.absolutePath, "-b", "/dev/null", "-b", "/dev/urandom", "-b", tmp.absolutePath + ":/tmp", "-w", "/", "/bin/sh", "-c", script)
             .redirectErrorStream(true).redirectOutput(log)
         builder.environment().apply {
             remove("LD_LIBRARY_PATH")
