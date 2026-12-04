@@ -33,8 +33,14 @@ jobs:
         timeout-minutes: 12
         run: |
           df -h
-          sdkmanager --list_installed
-          sdkmanager --install 'system-images;android-35;google_apis;arm64-v8a' --channel=0 --verbose
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+          sdkmanager_bin="$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -x "$sdkmanager_bin"
+          echo "$(dirname "$sdkmanager_bin")" >> "$GITHUB_PATH"
+          export ANDROID_HOME="$sdk_root"
+          echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+          "$sdkmanager_bin" --list_installed
+          "$sdkmanager_bin" --install 'system-images;android-35;google_apis;arm64-v8a' --channel=0 --verbose
           test -f "$ANDROID_HOME/system-images/android-35/google_apis/arm64-v8a/package.xml"
       - name: Launch ARM64 Android and test application
         timeout-minutes: 15
