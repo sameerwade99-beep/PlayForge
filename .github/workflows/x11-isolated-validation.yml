@@ -9,7 +9,7 @@ permissions:
 jobs:
   x11:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - name: Install distribution X11 tools
         run: sudo apt-get update && sudo apt-get install -y xvfb x11-utils xauth
@@ -18,5 +18,21 @@ jobs:
           set -euo pipefail
           xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' sh -c 'xdpyinfo | grep dimensions; xdpyinfo | grep -q "1280x720"'
           echo PLAYFORGE_X11_HOST_BASELINE_OK
+      - name: Download and verify exact PlayForge X11 archive
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/x11-bookworm-46874101068/playforge-x11-arm64.tar.zst -o "$RUNNER_TEMP/x11.tar.zst"
+          echo "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83  $RUNNER_TEMP/x11.tar.zst" | sha256sum -c -
+      - name: Inspect archive package metadata without executing payload
+        run: |
+          set -euo pipefail
+          tar --zstd -tf "$RUNNER_TEMP/x11.tar.zst" > "$RUNNER_TEMP/x11-inventory.txt"
+          grep -E '(^|/)usr/bin/(Xvfb|xdpyinfo)
+        run: echo 'Linux ARM64 distribution baseline and exact archive inventory only; Android PRoot compatibility and security incident remain unverified.' >> "$GITHUB_STEP_SUMMARY"
+ "$RUNNER_TEMP/x11-inventory.txt"
+          grep -E '(^|/)var/lib/dpkg/status
+        run: echo 'Linux ARM64 distribution baseline only; Android PRoot compatibility and security incident remain unverified.' >> "$GITHUB_STEP_SUMMARY"
+ "$RUNNER_TEMP/x11-inventory.txt"
+          echo PLAYFORGE_X11_ARCHIVE_INVENTORY_OK
       - name: Record test scope
         run: echo 'Linux ARM64 distribution baseline only; Android PRoot compatibility and security incident remain unverified.' >> "$GITHUB_STEP_SUMMARY"
