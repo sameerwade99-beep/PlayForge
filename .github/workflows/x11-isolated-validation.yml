@@ -31,6 +31,34 @@ jobs:
           grep -E '(^|/)usr/bin/xdpyinfo$' "$RUNNER_TEMP/x11-inventory.txt"
           grep -E '(^|/)var/lib/dpkg/status$' "$RUNNER_TEMP/x11-inventory.txt"
           echo PLAYFORGE_X11_ARCHIVE_INVENTORY_OK
+      - name: Run exact X11 runtime in restricted ARM64 container
+        timeout-minutes: 5
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          zstd -dc "$RUNNER_TEMP/x11.tar.zst" | docker import - playforge-x11:verified
+          trap 'docker rm -f playforge-x11-probe >/dev/null 2>&1 || true' EXIT
+          timeout --kill-after=5s 90s docker run --rm --name playforge-x11-probe \
+            --network none --cap-drop ALL --security-opt no-new-privileges \
+            --read-only --tmpfs /tmp:rw,nosuid,nodev,size=64m,mode=1777 \
+            --user 65534:65534 --pids-limit 64 --memory 768m --cpus 2 \
+            --env HOME=/tmp --env TMPDIR=/tmp \
+            playforge-x11:verified /bin/sh -ec '
+              mkdir -p /tmp/.X11-unix
+              Xvfb :91 -screen 0 1280x720x24 -nolisten tcp -nolock >/tmp/xvfb.log 2>&1 &
+              pid=$!
+              trap "kill $pid 2>/dev/null || true" EXIT
+              for i in $(seq 1 20); do
+                if DISPLAY=:91 xdpyinfo >/tmp/display.txt 2>&1; then
+                  grep -E "dimensions: +1280x720 pixels" /tmp/display.txt
+                  echo PLAYFORGE_X11_PINNED_CONTAINER_OK
+                  exit 0
+                fi
+                sleep 1
+              done
+              cat /tmp/xvfb.log /tmp/display.txt
+              exit 1
+            '
       - name: Record test scope
         run: |
-          echo 'Linux ARM64 baseline and exact archive inventory only; Android compatibility remains unverified.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Linux ARM64 baseline and exact archive inventory plus restricted container execution. Android PRoot compatibility and the original device security incident remain unverified.' >> "$GITHUB_STEP_SUMMARY"
