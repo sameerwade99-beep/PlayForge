@@ -237,3 +237,5 @@ jobs:
           else
             gh release create "$TAG" PlayForge-preview.apk --title "$TITLE" --notes "$NOTES" --prerelease
           fi
+
+# Preview 58: rebuild after validated source restoration.
