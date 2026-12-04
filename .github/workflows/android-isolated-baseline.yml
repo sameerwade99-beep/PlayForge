@@ -58,6 +58,19 @@ jobs:
             adb shell pidof com.playforge.playforge
             adb shell getenforce | grep -x Enforcing
             echo PLAYFORGE_ANDROID_UI_SMOKE_OK
+            adb shell uiautomator dump /sdcard/playforge-ui.xml
+            adb pull /sdcard/playforge-ui.xml "$RUNNER_TEMP/playforge-ui.xml"
+            python3 -c 'import xml.etree.ElementTree as E, re, subprocess, os; r=E.parse(os.environ["RUNNER_TEMP"]+"/playforge-ui.xml"); n=next(x for x in r.iter("node") if x.get("text") in ("Tools","الأدوات") or x.get("content-desc") in ("Tools","الأدوات")); a=list(map(int,re.findall(r"\\d+",n.get("bounds")))); subprocess.check_call(["adb","shell","input","tap",str((a[0]+a[2])//2),str((a[1]+a[3])//2)])'
+            sleep 2
+            adb shell uiautomator dump /sdcard/playforge-ui.xml
+            adb pull /sdcard/playforge-ui.xml "$RUNNER_TEMP/playforge-ui.xml"
+            python3 -c 'import xml.etree.ElementTree as E, re, subprocess, os; r=E.parse(os.environ["RUNNER_TEMP"]+"/playforge-ui.xml"); n=next(x for x in r.iter("node") if any(t in (x.get("text","")+" "+x.get("content-desc","")) for t in ("Android graphics test","اختبار رسوميات Android"))); a=list(map(int,re.findall(r"\\d+",n.get("bounds")))); subprocess.check_call(["adb","shell","input","tap",str((a[0]+a[2])//2),str((a[1]+a[3])//2)])'
+            sleep 5
+            adb shell uiautomator dump /sdcard/playforge-ui.xml
+            adb pull /sdcard/playforge-ui.xml "$RUNNER_TEMP/playforge-ui.xml"
+            grep -q PLAYFORGE_ANDROID_GLES_OK "$RUNNER_TEMP/playforge-ui.xml"
+            adb shell getenforce | grep -x Enforcing
+            echo PLAYFORGE_ANDROID_GLES_EMULATOR_OK
       - name: Record scope
         run: |
-          echo 'Android x86_64 emulator UI smoke test only. No guest runtime execution; ARM64 X11 compatibility and original incident remain unresolved.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Android x86_64 emulator UI and system GLES offscreen pixel smoke test. No guest execution; real ARM64 GPU, Vulkan execution, X11 compatibility and original incident remain unverified.' >> "$GITHUB_STEP_SUMMARY"
