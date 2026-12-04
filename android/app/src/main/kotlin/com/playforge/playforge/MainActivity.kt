@@ -111,6 +111,13 @@ class MainActivity : FlutterActivity() {
                     }.start()
                     return@setMethodCallHandler
                 }
+                if (call.method == "testWineVersionProbe") {
+                    Thread {
+                        val report = testWineVersionProbe()
+                        runOnUiThread { result.success(report) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
                 if (call.method == "testX86Probe") {
                     Thread {
                         try {
@@ -541,6 +548,45 @@ class MainActivity : FlutterActivity() {
         } finally {
             guest.delete()
             output.delete()
+        }
+    }
+
+    private fun testWineVersionProbe(): String {
+        val root = File(filesDir, "runtimes/wine/rootfs-bookworm-4")
+        val wine = File(root, "usr/lib/wine/wine64")
+        if (!File(root.parentFile, "rootfs-bookworm-4.complete").isFile || !wine.isFile)
+            return "PLAYFORGE_WINE_NOT_READY"
+        var log: File? = null
+        var child: Process? = null
+        return try {
+            val output = File.createTempFile("wine-version-", ".log", cacheDir)
+            log = output
+            val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libbox64.so").absolutePath,
+                wine.absolutePath, "--version").redirectErrorStream(true).redirectOutput(output)
+            builder.environment().apply {
+                put("BOX64_LD_LIBRARY_PATH", listOf("usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu").joinToString(":") { File(root, it).absolutePath })
+                put("WINEDLLPATH", File(root, "usr/lib/x86_64-linux-gnu/wine/x86_64-unix").absolutePath)
+                put("BOX64_LOG", "1")
+            }
+            val process = builder.start()
+            child = process
+            if (!process.waitFor(30, TimeUnit.SECONDS)) {
+                "PLAYFORGE_WINE_VERSION_TIMEOUT"
+            } else {
+                val report = output.bufferedReader().use { reader ->
+                    val chars = CharArray(16000)
+                    val count = reader.read(chars)
+                    if (count > 0) String(chars, 0, count) else ""
+                }
+                val ok = process.exitValue() == 0 && Regex("wine-[0-9]").containsMatchIn(report)
+                (if (ok) "PLAYFORGE_WINE_VERSION_OK" else "PLAYFORGE_WINE_VERSION_FAILED") +
+                    ": exit=${process.exitValue()}\n" + report
+            }
+        } catch (error: Exception) {
+            "PLAYFORGE_WINE_VERSION_FAILED: ${error.message}"
+        } finally {
+            child?.let { if (it.isAlive) it.destroyForcibly() }
+            log?.delete()
         }
     }
 
