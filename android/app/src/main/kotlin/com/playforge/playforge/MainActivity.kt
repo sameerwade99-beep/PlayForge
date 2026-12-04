@@ -556,17 +556,30 @@ class MainActivity : FlutterActivity() {
         val wine = File(root, "usr/lib/wine/wine64")
         if (!File(root.parentFile, "rootfs-bookworm-4.complete").isFile || !wine.isFile)
             return "PLAYFORGE_WINE_NOT_READY"
+        val host = File(filesDir, "runtimes/linux-host/rootfs-arm64")
+        if (!File(host.parentFile, "rootfs-arm64.complete").isFile || !File(host, "usr/local/bin/box64").isFile)
+            return "PLAYFORGE_LINUX_BOX64_NOT_READY"
+        val native = File(applicationInfo.nativeLibraryDir)
         var log: File? = null
         var child: Process? = null
         return try {
             val output = File.createTempFile("wine-version-", ".log", cacheDir)
             log = output
-            val builder = ProcessBuilder(File(applicationInfo.nativeLibraryDir, "libbox64.so").absolutePath,
-                wine.absolutePath, "--version").redirectErrorStream(true).redirectOutput(output)
+            val builder = ProcessBuilder(File(native, "libproot.so").absolutePath,
+                "-r", host.absolutePath, "-b", root.absolutePath + ":/mnt",
+                "-w", "/", "/usr/bin/env",
+                "BOX64_LOG=1",
+                "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
+                "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
+                "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64", "--version")
+                .redirectErrorStream(true).redirectOutput(output)
             builder.environment().apply {
-                put("BOX64_LD_LIBRARY_PATH", listOf("usr/lib/x86_64-linux-gnu", "lib/x86_64-linux-gnu").joinToString(":") { File(root, it).absolutePath })
-                put("WINEDLLPATH", File(root, "usr/lib/x86_64-linux-gnu/wine/x86_64-unix").absolutePath)
-                put("BOX64_LOG", "1")
+                put("PROOT_LOADER", File(native, "libproot-loader.so").absolutePath)
+                put("PROOT_TMP_DIR", cacheDir.absolutePath)
+                remove("PROOT_NO_SECCOMP")
+                remove("LD_LIBRARY_PATH")
+                put("PATH", "/usr/local/bin:/usr/bin:/bin")
+                put("HOME", "/root")
             }
             val process = builder.start()
             child = process
@@ -580,7 +593,7 @@ class MainActivity : FlutterActivity() {
                 }
                 val ok = process.exitValue() == 0 && Regex("wine-[0-9]").containsMatchIn(report)
                 (if (ok) "PLAYFORGE_WINE_VERSION_OK" else "PLAYFORGE_WINE_VERSION_FAILED") +
-                    ": exit=${process.exitValue()}\n" + report
+                    ": exit=${process.exitValue()}\nRoute: Debian / Linux Box64\n" + report
             }
         } catch (error: Exception) {
             "PLAYFORGE_WINE_VERSION_FAILED: ${error.message}"
