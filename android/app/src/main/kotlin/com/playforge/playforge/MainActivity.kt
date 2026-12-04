@@ -560,18 +560,26 @@ class MainActivity : FlutterActivity() {
         if (!File(host.parentFile, "rootfs-arm64.complete").isFile || !File(host, "usr/local/bin/box64").isFile)
             return "PLAYFORGE_LINUX_BOX64_NOT_READY"
         val native = File(applicationInfo.nativeLibraryDir)
+        val server = listOf("wineserver64", "wineserver").firstOrNull { File(root, "usr/lib/wine/$it").isFile }
+            ?: return "PLAYFORGE_WINESERVER_NOT_READY"
+        val wineReport = runWineVersionStage(host, root, native, "wine64", "WINE")
+        if (!wineReport.startsWith("PLAYFORGE_WINE_VERSION_OK:")) return wineReport
+        return wineReport + "\n\n" + runWineVersionStage(host, root, native, server, "WINESERVER")
+    }
+
+    private fun runWineVersionStage(host: File, root: File, native: File, binary: String, label: String): String {
         var log: File? = null
         var child: Process? = null
         return try {
             val output = File.createTempFile("wine-version-", ".log", cacheDir)
             log = output
             val builder = ProcessBuilder(File(native, "libproot.so").absolutePath,
-                "-r", host.absolutePath, "-b", root.absolutePath + ":/mnt",
+                "-r", host.absolutePath, "-b", "/sys", "-b", root.absolutePath + ":/mnt",
                 "-w", "/", "/usr/bin/env",
                 "BOX64_LOG=1",
                 "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
                 "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
-                "/usr/local/bin/box64", "/mnt/usr/lib/wine/wine64", "--version")
+                "/usr/local/bin/box64", "/mnt/usr/lib/wine/$binary", "--version")
                 .redirectErrorStream(true).redirectOutput(output)
             builder.environment().apply {
                 put("PROOT_LOADER", File(native, "libproot-loader.so").absolutePath)
@@ -584,19 +592,19 @@ class MainActivity : FlutterActivity() {
             val process = builder.start()
             child = process
             if (!process.waitFor(30, TimeUnit.SECONDS)) {
-                "PLAYFORGE_WINE_VERSION_TIMEOUT"
+                "PLAYFORGE_${label}_VERSION_TIMEOUT"
             } else {
                 val report = output.bufferedReader().use { reader ->
                     val chars = CharArray(16000)
                     val count = reader.read(chars)
                     if (count > 0) String(chars, 0, count) else ""
                 }
-                val ok = process.exitValue() == 0 && Regex("wine-[0-9]").containsMatchIn(report)
-                (if (ok) "PLAYFORGE_WINE_VERSION_OK" else "PLAYFORGE_WINE_VERSION_FAILED") +
+                val ok = process.exitValue() == 0 && Regex("wine(?:server)?-[0-9]", RegexOption.IGNORE_CASE).containsMatchIn(report)
+                (if (ok) "PLAYFORGE_${label}_VERSION_OK" else "PLAYFORGE_${label}_VERSION_FAILED") +
                     ": exit=${process.exitValue()}\nRoute: Debian / Linux Box64\n" + report
             }
         } catch (error: Exception) {
-            "PLAYFORGE_WINE_VERSION_FAILED: ${error.message}"
+            "PLAYFORGE_${label}_VERSION_FAILED: ${error.message}"
         } finally {
             child?.let { if (it.isAlive) it.destroyForcibly() }
             log?.delete()
