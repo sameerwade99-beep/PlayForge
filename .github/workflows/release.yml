@@ -168,11 +168,23 @@ jobs:
           unzip -p "$RUNNER_TEMP/proot-tools.zip" proot/root/bin/proot > "$native/libproot.so"
           unzip -p "$RUNNER_TEMP/proot-tools.zip" proot/root/libexec/proot/loader > "$native/libproot-loader.so"
           chmod 755 "$native/libproot.so" "$native/libproot-loader.so"
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
       - name: Build installable debug preview APK
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
-          flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '62' }}"
+          for attempt in 1 2 3; do
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '62' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+              cat "$RUNNER_TEMP/flutter-build.log"
+              break
+            fi
+            cat "$RUNNER_TEMP/flutter-build.log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eq '429|Too Many Requests' "$RUNNER_TEMP/flutter-build.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 120))"
+          done
           cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
       - name: Verify security hold APK contents
         run: |
