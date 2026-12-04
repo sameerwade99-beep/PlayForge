@@ -230,6 +230,26 @@ class MainActivity : FlutterActivity() {
         lines.add("X11 static review: compare reference hashes and link metadata below. Android warning origin remains unresolved.")
         val packageInfo = packageManager.getPackageInfo(packageName, 0)
         lines.add("APK version: ${packageInfo.versionName} (${if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()})")
+        // Read only Android's own retained exit records for this application.
+        // Do not request system log access, trace files, or other applications' data.
+        lines.add("Android SDK: " + Build.VERSION.SDK_INT)
+        if (Build.VERSION.SDK_INT >= 30) {
+            try {
+                val manager = getSystemService(android.app.ActivityManager::class.java)
+                val records = manager.getHistoricalProcessExitReasons(packageName, 0, 10)
+                lines.add("Android own-app historical exit records: " + records.size)
+                for (record in records) {
+                    lines.add("Exit record: time=" + java.util.Date(record.timestamp) +
+                        " reason=" + record.reason + " status=" + record.status +
+                        " importance=" + record.importance)
+                }
+                lines.add("Exit records are limited to retained app process history; absence does not exclude a system security incident.")
+            } catch (error: Exception) {
+                lines.add("Android own-app exit history unavailable: " + error.javaClass.simpleName)
+            }
+        } else {
+            lines.add("Android own-app exit history unavailable before API 30")
+        }
         val base = filesDir.canonicalFile
         for ((relative, size, expected) in entries) {
             val file = File(base, relative)
