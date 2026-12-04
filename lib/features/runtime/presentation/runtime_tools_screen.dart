@@ -241,7 +241,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Card(child: ListTile(
             leading: const Icon(Icons.memory),
             title: Text(t('اختبار Vulkan الفعلي', 'Vulkan execution test')),
-            subtitle: Text(t('إنشاء جهاز Vulkan وتنفيذ أمر وقراءة النتيجة دون X11', 'Create Vulkan device, submit command and verify readback; no X11')),
+            subtitle: Text(t('رسم مثلث واختبار قدرات Vulkan دون X11', 'Render a triangle and inspect Vulkan capabilities; no X11')),
             trailing: _x11Operation == 'testAndroidVulkan' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _x11Operation != null ? null : () => _x11('testAndroidVulkan'),
           )),
