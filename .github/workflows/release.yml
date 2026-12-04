@@ -1,6 +1,9 @@
 name: PlayForge Android Preview
 
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/release.yml']
   workflow_dispatch:
     inputs:
       build_name:
@@ -10,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '56'
+        default: '57'
 
 concurrency:
   group: playforge-preview-publish
@@ -29,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number }}
+          BUILD_NUMBER: ${{ inputs.build_number || '57' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -111,7 +114,7 @@ jobs:
           from pathlib import Path
           p = Path("android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt").read_text()
           assert 'SECURITY_REVIEW' in p
-          assert p.count('remove("PROOT_NO_SECCOMP")') == 6
+          assert p.count('remove("PROOT_NO_SECCOMP")') == 7
           assert 'put("PROOT_NO_SECCOMP", "1")' not in p
           assert '["PROOT_NO_SECCOMP"] = "1"' not in p
           print("PRoot default policy and security hold verified")
@@ -169,7 +172,7 @@ jobs:
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
-          flutter build apk --debug --build-name "${{ inputs.build_name }}" --build-number "${{ inputs.build_number }}"
+          flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '57' }}"
           cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
       - name: Verify security hold APK contents
         run: |
@@ -188,7 +191,7 @@ jobs:
                       assert "assets/reference/" + name + suffix in names
               print("Security hold payload exclusion and reference assets verified")
           PY
-      - name: Verify APK signing certificate against preview 55
+      - name: Verify APK signing certificate against preview 56
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -196,14 +199,14 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-55 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-56 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
           test -s "$RUNNER_TEMP/old-digests.txt"
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 55"
+          echo "Preview signing certificate matches build 56"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -220,8 +223,8 @@ jobs:
       - name: Publish APK as GitHub pre-release asset
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NAME: ${{ inputs.build_name }}
-          BUILD_NUMBER: ${{ inputs.build_number }}
+          BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '57' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
