@@ -564,7 +564,72 @@ class MainActivity : FlutterActivity() {
             ?: return "PLAYFORGE_WINESERVER_NOT_READY"
         val wineReport = runWineVersionStage(host, root, native, "wine64", "WINE")
         if (!wineReport.startsWith("PLAYFORGE_WINE_VERSION_OK:")) return wineReport
-        return wineReport + "\n\n" + runWineVersionStage(host, root, native, server, "WINESERVER")
+        val serverReport = runWineVersionStage(host, root, native, server, "WINESERVER")
+        if (!serverReport.startsWith("PLAYFORGE_WINESERVER_VERSION_OK:")) return wineReport + "\n\n" + serverReport
+        return wineReport + "\n\n" + serverReport + "\n\n" + testWindowsPrefix(host, root, native, server)
+    }
+
+    private fun testWindowsPrefix(host: File, root: File, native: File, server: String): String {
+        var child: Process? = null
+        var log: File? = null
+        return try {
+            val home = java.nio.file.Files.createTempDirectory(filesDir.toPath(), "windows-probe-").toFile()
+            val tmp = File(home, "tmp")
+            check(tmp.mkdir())
+            val wrapper = File(home, "wineserver")
+            wrapper.writeText("#!/bin/sh\nexec /usr/local/bin/box64 /mnt/usr/lib/wine/" + server + " \"\$@\"\n")
+            check(wrapper.setExecutable(true, true))
+            val output = File.createTempFile("windows-probe-", ".log", cacheDir)
+            log = output
+            val script = """
+                /usr/local/bin/box64 /mnt/usr/lib/wine/wine64 wineboot.exe -u || exit 21
+                echo PLAYFORGE_WINEBOOT_OK
+                test -f /root/prefix/system.reg || exit 22
+                test -f /root/prefix/drive_c/windows/system32/cmd.exe || exit 23
+                echo PLAYFORGE_PREFIX_OK
+                /usr/local/bin/box64 /mnt/usr/lib/wine/wine64 cmd.exe /c "echo PLAYFORGE_WINDOWS_CMD_OK" || exit 24
+                /root/wineserver -w || exit 25
+            """.trimIndent()
+            val builder = ProcessBuilder(File(native, "libproot.so").absolutePath,
+                "-r", host.absolutePath, "-b", "/proc", "-b", "/sys", "-b", "/dev",
+                "-b", root.absolutePath + ":/mnt", "-b", home.absolutePath + ":/root",
+                "-b", tmp.absolutePath + ":/tmp", "-w", "/root",
+                "/usr/bin/env", "BOX64_LOG=1",
+                "BOX64_LD_LIBRARY_PATH=/mnt/usr/lib/x86_64-linux-gnu:/mnt/lib/x86_64-linux-gnu",
+                "WINEDLLPATH=/mnt/usr/lib/x86_64-linux-gnu/wine/x86_64-unix",
+                "WINESERVER=/root/wineserver", "WINEPREFIX=/root/prefix", "WINEARCH=win64",
+                "WINEDLLOVERRIDES=mscoree,mshtml=", "/bin/sh", "-c", script)
+                .redirectErrorStream(true).redirectOutput(output)
+            builder.environment().apply {
+                put("PROOT_LOADER", File(native, "libproot-loader.so").absolutePath)
+                put("PROOT_TMP_DIR", cacheDir.absolutePath)
+                remove("PROOT_NO_SECCOMP")
+                remove("LD_LIBRARY_PATH")
+                remove("DISPLAY")
+                put("HOME", "/root")
+                put("TMPDIR", "/tmp")
+                put("PATH", "/usr/local/bin:/usr/bin:/bin")
+            }
+            val process = builder.start()
+            child = process
+            val done = process.waitFor(180, TimeUnit.SECONDS)
+            if (!done) process.destroyForcibly()
+            val markers = mutableSetOf<String>()
+            val tail = StringBuilder()
+            output.useLines { lines -> lines.forEach { line ->
+                markers.add(line.trim().takeIf { it in setOf("PLAYFORGE_WINEBOOT_OK", "PLAYFORGE_PREFIX_OK", "PLAYFORGE_WINDOWS_CMD_OK") } ?: "")
+                tail.append(line.take(4000)).append('\n')
+                if (tail.length > 18000) tail.delete(0, tail.length - 18000)
+            } }
+            val ok = done && process.exitValue() == 0 && markers.containsAll(listOf("PLAYFORGE_WINEBOOT_OK", "PLAYFORGE_PREFIX_OK", "PLAYFORGE_WINDOWS_CMD_OK"))
+            (if (ok) "PLAYFORGE_WINDOWS_PROBE_OK" else "PLAYFORGE_WINDOWS_PROBE_FAILED") +
+                ": exit=" + (if (done) process.exitValue() else -1) + "\n" + markers.filter { it.isNotEmpty() }.joinToString("\n") + "\n" + tail
+        } catch (error: Exception) {
+            "PLAYFORGE_WINDOWS_PROBE_FAILED: " + error.message
+        } finally {
+            child?.let { if (it.isAlive) it.destroyForcibly() }
+            log?.delete()
+        }
     }
 
     private fun runWineVersionStage(host: File, root: File, native: File, binary: String, label: String): String {
