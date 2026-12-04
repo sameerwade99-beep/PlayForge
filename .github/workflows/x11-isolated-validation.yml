@@ -1,0 +1,22 @@
+name: X11 isolated validation
+on:
+  push:
+    paths:
+      - '.github/workflows/x11-isolated-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  x11:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - name: Install distribution X11 tools
+        run: sudo apt-get update && sudo apt-get install -y xvfb x11-utils xauth
+      - name: Test local display without TCP listener
+        run: |
+          set -euo pipefail
+          xvfb-run -a -s '-screen 0 1280x720x24 -nolisten tcp' sh -c 'xdpyinfo | grep dimensions; xdpyinfo | grep -q "1280x720"'
+          echo PLAYFORGE_X11_HOST_BASELINE_OK
+      - name: Record test scope
+        run: echo 'Linux ARM64 distribution baseline only; Android PRoot compatibility and security incident remain unverified.' >> "$GITHUB_STEP_SUMMARY"
