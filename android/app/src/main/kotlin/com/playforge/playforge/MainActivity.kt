@@ -273,7 +273,7 @@ class MainActivity : FlutterActivity() {
         return mapOf("status" to "inventory", "message" to lines.joinToString("\n"))
     }
 
-    // Wine 11 is a quarantined archive candidate, never extracted or executed here.
+    // Wine 11 is a quarantined candidate; only the outer ZIP may be staged, never executed.
     private val wineCandidateBytes = 596067627L
     private val wineCandidateSha = "e4291feeea52dc3a6f34d6dc7aa7b978045947ba085f76bb27d0930502a5854f"
     private val wineCandidatePage = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/actions/runs/47444051858/artifacts/15899097266"
@@ -304,6 +304,138 @@ class MainActivity : FlutterActivity() {
         val actual = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
         check(actual == wineCandidateSha) { "Candidate SHA256 mismatch: archive not approved" }
         return actual
+    }
+
+    // Extract the outer, pinned ZIP only. Nested tar.gz and Debian packages remain inert.
+    private data class WineCandidateComponent(val path: String, val size: Long, val sha: String)
+
+    private fun candidatePathAllowed(path: String): Boolean {
+        if (path.length > 240 || path.startsWith("/") || path.contains('\\') || path.contains(':')) return false
+        val parts = path.split('/')
+        return parts.all { it.isNotEmpty() && it != "." && it != ".." && it.matches(Regex("[A-Za-z0-9._+~@-]+")) } &&
+            ((parts.size == 2 && parts[0] == "wine") ||
+             (parts.size in 3..4 && parts[0] == "libraries" && parts[1] in listOf("arm64", "amd64") &&
+                (parts.size == 3 || parts[2] == "debs")))
+    }
+
+    private fun candidateComponentHash(input: java.io.InputStream, expected: Long, out: java.io.OutputStream? = null): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(1024 * 1024)
+        var total = 0L
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            total += n
+            check(total <= expected) { "Component exceeds manifest size" }
+            digest.update(buffer, 0, n)
+            out?.write(buffer, 0, n)
+        }
+        check(total == expected) { "Component length mismatch" }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+
+    private fun stageWineCandidate(): Map<String, Any> {
+        val dir = wineCandidateDirectory()
+        val archive = File(dir, "wine11-independent-candidate.zip")
+        verifyWineCandidateFile(archive)
+        val target = File(dir, "verified-components")
+        check(target.canonicalPath == target.absolutePath) { "Component directory redirected" }
+        val manifestName = "candidate-manifest.json"
+        java.util.zip.ZipFile(archive).use { zip ->
+            val manifestEntry = checkNotNull(zip.getEntry(manifestName)) { "Candidate manifest missing" }
+            check(!manifestEntry.isDirectory && manifestEntry.size in 1L..1048576L) { "Invalid manifest size" }
+            val manifestBytes = zip.getInputStream(manifestEntry).use { input ->
+                val data = java.io.ByteArrayOutputStream()
+                candidateComponentHash(input, manifestEntry.size, data)
+                data.toByteArray()
+            }
+            val json = org.json.JSONObject(String(manifestBytes, Charsets.UTF_8))
+            check(json.getString("wine_version") == "11.0" &&
+                json.getLong("wine_build_run") == 47436828733L &&
+                json.getLong("host_arm64_validation_run") == 47442722494L &&
+                json.getString("status") == "candidate_not_android_validated") { "Unexpected candidate identity" }
+            val items = json.getJSONArray("components")
+            check(items.length() in 1..5000) { "Invalid component count" }
+            val components = linkedMapOf<String, WineCandidateComponent>()
+            var total = 0L
+            for (i in 0 until items.length()) {
+                val item = items.getJSONObject(i)
+                val path = item.getString("path")
+                val size = item.getLong("size")
+                val sha = item.getString("sha256")
+                check(candidatePathAllowed(path) && size in 0L..700000000L &&
+                    sha.matches(Regex("[a-f0-9]{64}")) && !components.containsKey(path)) { "Invalid component record" }
+                total += size
+                check(total <= 1500000000L) { "Candidate expansion limit exceeded" }
+                components[path] = WineCandidateComponent(path, size, sha)
+            }
+            check(components.containsKey("wine/wine-bookworm.tar.gz")) { "Wine archive missing" }
+            val arm = components.keys.count { it.startsWith("libraries/arm64/debs/") && it.endsWith(".deb") }
+            val amd = components.keys.count { it.startsWith("libraries/amd64/debs/") && it.endsWith(".deb") }
+            check(arm > 0 && amd > 0) { "Library packages missing" }
+            val allowedDirectories = components.keys.flatMap { p ->
+                val parts = p.split('/')
+                (1 until parts.size).map { parts.take(it).joinToString("/") + "/" }
+            }.toSet()
+            val seen = mutableSetOf<String>()
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                check(seen.add(entry.name) && seen.size <= 6000) { "Duplicate or excessive ZIP entries" }
+                if (entry.isDirectory) {
+                    check(entry.name in allowedDirectories) { "Unexpected ZIP directory" }
+                } else if (entry.name != manifestName) {
+                    val component = checkNotNull(components[entry.name]) { "Unlisted ZIP entry" }
+                    check(entry.size == component.size) { "ZIP size differs from manifest" }
+                }
+            }
+            check(seen.contains(manifestName) && seen.containsAll(components.keys)) { "Incomplete ZIP" }
+            fun validateStored(root: File) {
+                check(root.isDirectory && root.canonicalPath == root.absolutePath) { "Invalid component root" }
+                val stored = File(root, manifestName)
+                check(stored.isFile && stored.canonicalPath == stored.absolutePath &&
+                    stored.length() == manifestBytes.size.toLong() && stored.readBytes().contentEquals(manifestBytes)) { "Stored manifest mismatch" }
+                for (component in components.values) {
+                    val file = File(root, component.path)
+                    check(file.isFile && file.canonicalPath == file.absolutePath &&
+                        file.length() == component.size) { "Stored component missing or redirected" }
+                    val actual = file.inputStream().use { candidateComponentHash(it, component.size) }
+                    check(actual == component.sha) { "Stored component SHA256 mismatch: " + component.path }
+                }
+            }
+            if (target.exists()) {
+                validateStored(target)
+            } else {
+                check(dir.usableSpace > total + 128L * 1024 * 1024) { "Insufficient storage for component staging" }
+                val stage = java.nio.file.Files.createTempDirectory(dir.toPath(), "components-").toFile()
+                try {
+                    for (component in components.values) {
+                        val file = File(stage, component.path)
+                        check(file.canonicalPath == file.absolutePath &&
+                            file.canonicalPath.startsWith(stage.canonicalPath + File.separator)) { "Component path escape" }
+                        check(file.parentFile?.let { it.isDirectory || it.mkdirs() } == true) { "Cannot create component directory" }
+                        check(!file.exists()) { "Component already exists" }
+                        val actual = zip.getInputStream(zip.getEntry(component.path)).use { input ->
+                            FileOutputStream(file).use { output -> candidateComponentHash(input, component.size, output) }
+                        }
+                        check(actual == component.sha) { "Component SHA256 mismatch: " + component.path }
+                        check(file.setExecutable(false, false)) { "Cannot remove execution permission" }
+                    }
+                    File(stage, manifestName).writeBytes(manifestBytes)
+                    validateStored(stage)
+                    check(!target.exists()) { "Component destination exists" }
+                    java.nio.file.Files.move(stage.toPath(), target.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE)
+                } finally {
+                    // Only the newly created staging directory can be removed; never the archive or Wine 8.
+                    if (stage.exists()) stage.deleteRecursively()
+                }
+            }
+            return mapOf("status" to "components_verified", "message" to
+                "WINE 11 CANDIDATE — outer ZIP components only\nPLAYFORGE_WINE11_COMPONENTS_OK\n" +
+                "Manifest components verified: " + components.size + "\nComponent bytes: " + total +
+                "\nARM64 Debian packages: " + arm + "\nAMD64 Debian packages: " + amd +
+                "\nNested Wine tar.gz and Debian packages remain unopened. No installation or guest execution. Wine 8.0 unchanged; X11 remains suspended.")
+        }
     }
 
     private fun wineCandidateReport(status: String, detail: String): Map<String, Any> =
@@ -493,6 +625,23 @@ class MainActivity : FlutterActivity() {
                             else wineCandidateReport("verified", "PLAYFORGE_WINE11_ARCHIVE_OK\nSHA256: " + verifyWineCandidateFile(file))
                         } catch (error: Exception) {
                             wineCandidateReport("rejected", error.message ?: "Verification failed")
+                        } finally {
+                            wineCandidateBusy.set(false)
+                        }
+                        runOnUiThread { result.success(report) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "stageWine11Candidate") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try {
+                            stageWineCandidate()
+                        } catch (error: Exception) {
+                            wineCandidateReport("rejected", error.message ?: "Component verification failed")
                         } finally {
                             wineCandidateBusy.set(false)
                         }
