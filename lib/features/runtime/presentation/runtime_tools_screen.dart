@@ -234,8 +234,8 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Card(
             child: ListTile(
               leading: const Icon(Icons.play_circle_outline),
-              title: Text(t('اختبار إصدار Wine', 'Wine version probe')),
-              subtitle: SelectableText(_wineVersionResult ?? t('اختبار Wine الموجود دون تهيئة Windows', 'Test existing Wine without prefix initialization')),
+              title: Text(t('اختبار Wine وWineServer', 'Wine and WineServer version probes')),
+              subtitle: SelectableText(_wineVersionResult ?? t('اختبار المحرك والخادم دون تهيئة Windows', 'Test Wine and server without prefix initialization')),
               trailing: _testingWineVersion ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
               onTap: _testingWineVersion ? null : _testWineVersion,
             ),
