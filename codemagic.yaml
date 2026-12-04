@@ -1,0 +1,187 @@
+workflows:
+  playforge-preview:
+    name: PlayForge Android Preview 63
+    instance_type: mac_mini_m2
+    max_build_duration: 30
+    environment:
+      flutter: 3.50.1
+      java: 17
+      groups:
+        - playforge_signing
+    scripts:
+      - name: Check build prerequisites
+        script: |
+          set -euo pipefail
+          test -n "${PLAYFORGE_KEYSTORE_BASE64:-}" && test -n "${PLAYFORGE_KEYSTORE_PASSWORD:-}" && test -n "${PLAYFORGE_GITHUB_READ_TOKEN:-}" || { echo "Missing required secure variables in playforge_signing"; exit 1; }
+          test -f android/settings.gradle.kts
+          command -v flutter
+          command -v gh
+          command -v zstd
+          command -v shasum
+          mkdir -p "$CM_BUILD_DIR/.playforge-ci-tmp"
+          echo "RUNNER_TEMP=$CM_BUILD_DIR/.playforge-ci-tmp" >> "$CM_ENV"
+          echo "GITHUB_WORKSPACE=$CM_BUILD_DIR" >> "$CM_ENV"
+          echo "GITHUB_REPOSITORY=sameerwade99-beep/PlayForge" >> "$CM_ENV"
+          flutter --version
+      - name: Verify source security policy
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt").read_text()
+          assert 'SECURITY_REVIEW' in p
+          assert p.count('remove("PROOT_NO_SECCOMP")') == 7
+          assert 'put("PROOT_NO_SECCOMP", "1")' not in p
+          assert '["PROOT_NO_SECCOMP"] = "1"' not in p
+          print("PRoot default policy and security hold verified")
+          PY
+      - name: Restore and verify permanent signing key
+        script: |
+          set -euo pipefail
+          set -euo pipefail
+          test -n "$PLAYFORGE_KEYSTORE_BASE64" && test -n "$PLAYFORGE_KEYSTORE_PASSWORD" || { echo "::error::Permanent signing secrets are missing"; exit 1; }
+          umask 077
+          mkdir -p "$HOME/.android"
+          printf '%s' "$PLAYFORGE_KEYSTORE_BASE64" | base64 -D > "$HOME/.android/playforge-preview.p12"
+          keytool -list -keystore "$HOME/.android/playforge-preview.p12" -storepass:env PLAYFORGE_KEYSTORE_PASSWORD -alias playforge
+      - name: Remove unreviewed native payloads
+        script: |
+          set -euo pipefail
+          rm -f android/app/src/main/jniLibs/arm64-v8a/libbox64.so android/app/src/main/jniLibs/arm64-v8a/libproot.so android/app/src/main/jniLibs/arm64-v8a/libproot-loader.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux-loader.so android/app/src/main/jniLibs/arm64-v8a/libzstdtool.so android/app/src/main/jniLibs/arm64-v8a/libtalloc.so android/app/src/main/jniLibs/arm64-v8a/libandroid-shmem.so
+      - name: Generate verified reference manifests
+        script: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets/reference
+          while read -r name asset sha; do
+            curl --fail --location --retry 3 "https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/$asset" -o "$RUNNER_TEMP/reference.tar.zst"
+            echo "$sha  $RUNNER_TEMP/reference.tar.zst" | shasum -a 256 -c -
+            zstd -dc "$RUNNER_TEMP/reference.tar.zst" | python3 -c '
+          import tarfile, sys, hashlib, json
+          archive = tarfile.open(fileobj=sys.stdin.buffer, mode="r|")
+          links = open(sys.argv[1], "w", encoding="utf-8")
+          for m in archive:
+              if m.issym() or m.islnk():
+                  print(json.dumps(dict(path=m.name, kind="symlink" if m.issym() else "hardlink", target=m.linkname)), file=links)
+                  continue
+              if not m.isfile():
+                  continue
+              h = hashlib.sha256()
+              with archive.extractfile(m) as f:
+                  for block in iter(lambda: f.read(1048576), b""):
+                      h.update(block)
+              print(json.dumps(dict(path=m.name, sha256=h.hexdigest(), size=m.size)))
+          ' "android/app/src/main/assets/reference/$name.links.jsonl" > "android/app/src/main/assets/reference/$name.jsonl"
+            rm "$RUNNER_TEMP/reference.tar.zst"
+          done <<'REFERENCES'
+          linux-host linux-host-bookworm-46834219456/playforge-debian12-arm64.tar.zst 0a1543bfcad585f18d7eeb275125cb7269e344760f8332cfb42c2986b41294f6
+          wine wine-bookworm-amd64-4/playforge-wine-debian12-amd64.tar.zst cab8f793ed9dbc9e6ad69d54f1bf9bdfa69ff88f55f4b5556ae871bbb44a6364
+          x11 x11-bookworm-46874101068/playforge-x11-arm64.tar.zst fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83
+          REFERENCES
+      - name: Flutter analyze and tests
+        script: |
+          set -euo pipefail
+          flutter pub get
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Compile native diagnostic libraries
+        script: |
+          set -euo pipefail
+          NDK="$(python3 -c 'import pathlib,os; p=pathlib.Path(os.environ["ANDROID_HOME"])/"ndk"; print(max((x for x in p.iterdir() if x.is_dir() and all(y.isdigit() for y in x.name.split("."))),key=lambda x:tuple(map(int,x.name.split(".")))))')"
+          TOOL=""
+          for candidate in "$NDK"/toolchains/llvm/prebuilt/darwin-*/bin; do
+            if [ -x "$candidate/aarch64-linux-android31-clang" ]; then TOOL="$candidate"; break; fi
+          done
+          test -n "$TOOL"
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cat > "$RUNNER_TEMP/probe.c" <<'EOF'
+          #include <jni.h>
+          JNIEXPORT jstring JNICALL Java_com_playforge_playforge_MainActivity_nativeProbe(JNIEnv *env, jobject self) {
+              (void)self;
+              return (*env)->NewStringUTF(env, "PLAYFORGE_ANDROID_NATIVE_OK");
+          }
+          EOF
+          "$TOOL/aarch64-linux-android31-clang" -shared -fPIC -Wl,-z,max-page-size=16384 "$RUNNER_TEMP/probe.c" -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_probe.so
+          cat > "$RUNNER_TEMP/process-probe.c" <<'EOF'
+          #include <stdio.h>
+          int main(void) { puts("PLAYFORGE_ANDROID_PROCESS_OK"); return 0; }
+          EOF
+          "$TOOL/aarch64-linux-android31-clang" -fPIE -pie -Wl,-z,max-page-size=16384 "$RUNNER_TEMP/process-probe.c" -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_process_probe.so
+      - name: Package pinned Box64
+        script: |
+          set -euo pipefail
+          export GH_TOKEN="$PLAYFORGE_GITHUB_READ_TOKEN"
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          rm -f playforge-box64-android-arm64.zip
+          gh release download runtime-box64-android-16kb-50da984f1-47208100134-1 --repo "$GITHUB_REPOSITORY" --pattern playforge-box64-android-arm64.zip
+          echo '319e023af5dd76535d450d4177e58b0dedbcb4d8af2420d1500ef30f4aa30b30  playforge-box64-android-arm64.zip' | shasum -a 256 -c -
+          unzip -p playforge-box64-android-arm64.zip bin/box64 > "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libbox64.so"
+          chmod 755 "$GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libbox64.so"
+      - name: Package pinned PRoot
+        script: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/android-tools-arm64-1/playforge-android-arm64-tools.zip -o "$RUNNER_TEMP/proot-tools.zip"
+          echo "1e45cb7a739841f64a494458a0fe85687484b87390422a9efc724e74e4adaad8  $RUNNER_TEMP/proot-tools.zip" | shasum -a 256 -c -
+          native=android/app/src/main/jniLibs/arm64-v8a
+          unzip -p "$RUNNER_TEMP/proot-tools.zip" proot/root/bin/proot > "$native/libproot.so"
+          unzip -p "$RUNNER_TEMP/proot-tools.zip" proot/root/libexec/proot/loader > "$native/libproot-loader.so"
+          chmod 755 "$native/libproot.so" "$native/libproot-loader.so"
+      - name: Build signed preview 63
+        script: |
+          set -euo pipefail
+          flutter build apk --debug --target-platform android-arm64 --build-name 0.1.0 --build-number 63
+          cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
+      - name: Verify APK contents
+        script: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile, re
+          with zipfile.ZipFile("PlayForge-preview.apk") as apk:
+              names = apk.namelist()
+              assert "lib/arm64-v8a/libplayforge_probe.so" in names
+              assert "lib/arm64-v8a/libplayforge_process_probe.so" in names
+              assert {"lib/arm64-v8a/libbox64.so", "lib/arm64-v8a/libproot.so", "lib/arm64-v8a/libproot-loader.so"}.issubset(names)
+              forbidden = [n for n in names if n.startswith("lib/") and n not in {"lib/arm64-v8a/libbox64.so", "lib/arm64-v8a/libproot.so", "lib/arm64-v8a/libproot-loader.so"} and re.search(r"(proot|box64|zstdtool|talloc|android-shmem)", n, re.I)]
+              if forbidden:
+                  raise SystemExit("Unexpected runtime payload: " + repr(forbidden))
+              for name in ("linux-host", "wine", "x11"):
+                  for suffix in (".jsonl", ".links.jsonl"):
+                      assert "assets/reference/" + name + suffix in names
+              print("Security hold payload exclusion and reference assets verified")
+          PY
+      - name: Verify signing and upgrade compatibility
+        script: |
+          set -euo pipefail
+          export GH_TOKEN="$PLAYFORGE_GITHUB_READ_TOKEN"
+          set -euo pipefail
+          APKSIGNER="$(python3 -c 'import os,pathlib; p=pathlib.Path(os.environ["ANDROID_HOME"])/"build-tools"; print(max((x for x in p.iterdir() if (x/"apksigner").is_file() and all(y.isdigit() for y in x.name.split("."))),key=lambda x:tuple(map(int,x.name.split("."))))/"apksigner")')"
+          "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
+          mkdir -p "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-62 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
+          sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
+          sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
+          test -s "$RUNNER_TEMP/old-digests.txt"
+          test -s "$RUNNER_TEMP/new-digests.txt"
+          diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
+          echo "Preview signing certificate matches build 62"
+          AAPT="$(dirname "$APKSIGNER")/aapt"
+          "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
+          "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
+          python3 - "$RUNNER_TEMP/old-badging.txt" "$RUNNER_TEMP/new-badging.txt" <<'PY'
+          import re, sys
+          def info(path):
+              line = next(l for l in open(path) if l.startswith("package:"))
+              return re.search(r"name='([^']+)'", line)[1], int(re.search(r"versionCode='([0-9]+)'", line)[1])
+          old, new = map(info, sys.argv[1:])
+          assert old[0] == new[0], "Application ID mismatch"
+          assert new[1] > old[1], "Version code must increase"
+          print("Application ID and upgrade version verified:", old, new)
+          PY
+      - name: Record checksum
+        script: |
+          set -euo pipefail
+          shasum -a 256 PlayForge-preview.apk > SHA256SUMS
+    artifacts:
+      - PlayForge-preview.apk
+      - SHA256SUMS
