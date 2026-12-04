@@ -40,7 +40,8 @@ jobs:
           export ANDROID_HOME="$sdk_root"
           echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
           "$sdkmanager_bin" --list_installed
-          "$sdkmanager_bin" --install 'system-images;android-35;google_apis;arm64-v8a' --channel=0 --verbose
+          # Install only the requested image using the SDK's normal license prompt.
+          printf 'y\n' | "$sdkmanager_bin" --install 'system-images;android-35;google_apis;arm64-v8a' --channel=0 --verbose
           test -f "$ANDROID_HOME/system-images/android-35/google_apis/arm64-v8a/package.xml"
       - name: Launch ARM64 Android and test application
         timeout-minutes: 15
