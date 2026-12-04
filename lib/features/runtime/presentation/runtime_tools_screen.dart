@@ -270,6 +270,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                   trailing: _x11Operation == 'verifyWine11Candidate' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
                   onTap: _x11Operation != null ? null : () => _x11('verifyWine11Candidate'),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.inventory_2),
+                  title: Text(t('استخراج وفحص مكونات Wine 11.0', 'Stage and verify Wine 11.0 components')),
+                  subtitle: Text(t('فك ZIP الخارجي والتحقق من المكونات دون تثبيت أو تشغيل. يحتاج مساحة إضافية.', 'Unpack the outer ZIP and verify components without installing or running. Requires extra storage.')),
+                  trailing: _x11Operation == 'stageWine11Candidate' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+                  onTap: _x11Operation != null ? null : () => _x11('stageWine11Candidate'),
+                ),
                 if (_x11Result != null && _x11Result!['message'].toString().startsWith('WINE 11 CANDIDATE'))
                   Padding(
                     padding: const EdgeInsets.all(16),
