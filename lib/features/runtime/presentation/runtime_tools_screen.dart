@@ -266,6 +266,18 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               title: Text(_x11Result!['status'].toString()),
               subtitle: SelectableText(_x11Result!['message'].toString()),
             )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.inventory_2),
+            title: Text(t('فحص مكتبات Wine والصوت والعرض', 'Wine, audio and display library inventory')),
+            subtitle: Text(t('قراءة الملفات الموجودة دون تشغيل المحركات', 'Inspect library presence without guest execution')),
+            trailing: _x11Operation == 'reviewWineLibraries' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+            onTap: _x11Operation != null ? null : () => _x11('reviewWineLibraries'),
+          )),
+          if (_x11Result != null && _x11Result!['message'].toString().startsWith('WINE LIBRARY INVENTORY'))
+            Card(child: ListTile(
+              title: Text(t('نتيجة فحص المكتبات', 'Library inventory result')),
+              subtitle: SelectableText(_x11Result!['message'].toString()),
+            )),
           Card(
             child: ListTile(
               leading: const Icon(Icons.play_circle_outline),
@@ -461,7 +473,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               trailing: _x11Operation == operation ? const CircularProgressIndicator() : null,
               onTap: _x11Operation != null || _downloadingWine ? null : () => _x11(operation),
             )),
-          if (_x11Result != null && !_x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE') && !_x11Result!['message'].toString().startsWith('ANDROID VULKAN BASELINE'))
+          if (_x11Result != null && !_x11Result!['message'].toString().startsWith('ANDROID GRAPHICS BASELINE') && !_x11Result!['message'].toString().startsWith('ANDROID VULKAN BASELINE') && !_x11Result!['message'].toString().startsWith('WINE LIBRARY INVENTORY'))
             Card(child: ListTile(
               title: Text(_x11Result!['status'].toString()),
               subtitle: SelectableText(_x11Result!['message'].toString()),
