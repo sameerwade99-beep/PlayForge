@@ -13,6 +13,98 @@ import java.util.zip.ZipInputStream
 import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
+    // Fixed internal disk image, not a user-provided guest or a general disk loader.
+    private fun testFixedQemuDiskSnapshot(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        val started = android.os.SystemClock.elapsedRealtime()
+        return try {
+            val ready = auditLinuxGuestReadiness()
+            check(ready.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK") &&
+                ready.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK"))
+            val root = File(filesDir.canonicalFile, "linux-guest-review/verified-inert-linux-v1")
+            val engine = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-fixed-disk-").toFile()
+            workspace = dir
+            val disk = File(dir, "fixture.raw")
+            val pin = assets.open("diagnostic/qemu-disk.sha256").bufferedReader().use { it.readText().trim() }
+            check(pin.matches(Regex("[0-9a-f]{64}")))
+            check(disk.createNewFile())
+            disk.outputStream().use { out ->
+                check(assets.open("diagnostic/qemu-disk.raw").use { candidateComponentHash(it, 1048576L, out) } == pin)
+                out.fd.sync()
+            }
+            check(disk.length() == 1048576L)
+            val builder = ProcessBuilder(engine.absolutePath,
+                "-no-user-config", "-L", File(root, "firmware").absolutePath,
+                "-bios", File(root, "firmware/bios-256k.bin").absolutePath,
+                "-machine", "pc,accel=tcg", "-cpu", "qemu64", "-smp", "1", "-m", "64",
+                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "none",
+                "-nic", "none", "-no-reboot", "-global", "apic.vapic=off",
+                "-drive", "file=" + disk.absolutePath + ",format=raw,if=ide,snapshot=on",
+                "-boot", "c", "-debugcon", "stdio",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04")
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.clear()
+            env["PATH"] = "/system/bin"
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            val child = synchronized(linuxBootLock) {
+                check(linuxBootForeground && linuxBootProcess == null)
+                builder.start().also { linuxBootProcess = it }
+            }
+            process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val incomplete = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 16384) {
+                                incomplete.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { incomplete.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            val finished = child.waitFor(60, TimeUnit.SECONDS)
+            if (!finished) child.destroyForcibly()
+            reader.join(1500)
+            val report = if (reader.isAlive) "" else output.toString("UTF-8").replace("\r", "")
+            val unchanged = disk.inputStream().use { candidateComponentHash(it, 1048576L) } == pin
+            val exit = if (finished) child.exitValue() else -1
+            val ok = finished && exit == 85 && !reader.isAlive && !incomplete.get() && unchanged &&
+                report.lines().count { it == "PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK" } == 1 &&
+                !report.contains("PLAYFORGE_TCI_DISK_SNAPSHOT_RW_FAILED")
+            "FIXED DISK SNAPSHOT — offline diagnostic\n" +
+                (if (ok) "PLAYFORGE_ANDROID_DISK_SNAPSHOT_OK" else "PLAYFORGE_ANDROID_DISK_SNAPSHOT_FAILED") +
+                "\nGuest exit: " + exit + "\nBase disk unchanged: " + unchanged +
+                "\nElapsed ms: " + (android.os.SystemClock.elapsedRealtime() - started) +
+                "\n" + report + "\nFixed 1 MiB fixture only; no OS, external disk, Wine or network."
+        } catch (error: Exception) {
+            "PLAYFORGE_ANDROID_DISK_SNAPSHOT_FAILED: " + (error.message ?: error.javaClass.simpleName)
+        } finally {
+            synchronized(linuxBootLock) {
+                process?.destroyForcibly()
+                if (linuxBootProcess === process) linuxBootProcess = null
+            }
+            workspace?.let { dir ->
+                dir.listFiles()?.filter { it.isFile && it.canonicalPath == it.absolutePath }?.forEach { it.delete() }
+                dir.delete()
+            }
+        }
+    }
+
     private external fun nativeProbe(): String
     private fun probeResult(): String = try {
         System.loadLibrary("playforge_probe")
@@ -378,98 +470,6 @@ class MainActivity : FlutterActivity() {
             process?.destroyForcibly()
             romFile?.delete()
             workspace?.delete()
-        }
-    }
-
-    // Fixed internal disk image, not a user-provided guest or a general disk loader.
-    private fun testFixedQemuDiskSnapshot(): String {
-        var process: Process? = null
-        var workspace: File? = null
-        val started = android.os.SystemClock.elapsedRealtime()
-        return try {
-            val ready = auditLinuxGuestReadiness()
-            check(ready.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK") &&
-                ready.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK"))
-            val root = File(filesDir.canonicalFile, "linux-guest-review/verified-inert-linux-v1")
-            val engine = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-fixed-disk-").toFile()
-            workspace = dir
-            val disk = File(dir, "fixture.raw")
-            val pin = assets.open("diagnostic/qemu-disk.sha256").bufferedReader().use { it.readText().trim() }
-            check(pin.matches(Regex("[0-9a-f]{64}")))
-            check(disk.createNewFile())
-            disk.outputStream().use { out ->
-                check(assets.open("diagnostic/qemu-disk.raw").use { candidateComponentHash(it, 1048576L, out) } == pin)
-                out.fd.sync()
-            }
-            check(disk.length() == 1048576L)
-            val builder = ProcessBuilder(engine.absolutePath,
-                "-no-user-config", "-L", File(root, "firmware").absolutePath,
-                "-bios", File(root, "firmware/bios-256k.bin").absolutePath,
-                "-machine", "pc,accel=tcg", "-cpu", "qemu64", "-smp", "1", "-m", "64",
-                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "none",
-                "-nic", "none", "-no-reboot", "-global", "apic.vapic=off",
-                "-drive", "file=" + disk.absolutePath + ",format=raw,if=ide,snapshot=on",
-                "-boot", "c", "-debugcon", "stdio",
-                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04")
-                .directory(dir).redirectErrorStream(true)
-            val env = builder.environment()
-            env.clear()
-            env["PATH"] = "/system/bin"
-            env["HOME"] = dir.absolutePath
-            env["TMPDIR"] = dir.absolutePath
-            val child = synchronized(linuxBootLock) {
-                check(linuxBootForeground && linuxBootProcess == null)
-                builder.start().also { linuxBootProcess = it }
-            }
-            process = child
-            child.outputStream.close()
-            val output = java.io.ByteArrayOutputStream()
-            val incomplete = java.util.concurrent.atomic.AtomicBoolean(false)
-            val reader = Thread {
-                try {
-                    child.inputStream.use { input ->
-                        val buf = ByteArray(1024)
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            if (output.size() + n > 16384) {
-                                incomplete.set(true)
-                                child.destroyForcibly()
-                                break
-                            }
-                            output.write(buf, 0, n)
-                        }
-                    }
-                } catch (_: Exception) { incomplete.set(true) }
-            }
-            reader.isDaemon = true
-            reader.start()
-            val finished = child.waitFor(60, TimeUnit.SECONDS)
-            if (!finished) child.destroyForcibly()
-            reader.join(1500)
-            val report = if (reader.isAlive) "" else output.toString("UTF-8").replace("\r", "")
-            val unchanged = disk.inputStream().use { candidateComponentHash(it, 1048576L) } == pin
-            val exit = if (finished) child.exitValue() else -1
-            val ok = finished && exit == 85 && !reader.isAlive && !incomplete.get() && unchanged &&
-                report.lines().count { it == "PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK" } == 1 &&
-                !report.contains("PLAYFORGE_TCI_DISK_SNAPSHOT_RW_FAILED")
-            "FIXED DISK SNAPSHOT — offline diagnostic\n" +
-                (if (ok) "PLAYFORGE_ANDROID_DISK_SNAPSHOT_OK" else "PLAYFORGE_ANDROID_DISK_SNAPSHOT_FAILED") +
-                "\nGuest exit: " + exit + "\nBase disk unchanged: " + unchanged +
-                "\nElapsed ms: " + (android.os.SystemClock.elapsedRealtime() - started) +
-                "\n" + report + "\nFixed 1 MiB fixture only; no OS, external disk, Wine or network."
-        } catch (error: Exception) {
-            "PLAYFORGE_ANDROID_DISK_SNAPSHOT_FAILED: " + (error.message ?: error.javaClass.simpleName)
-        } finally {
-            synchronized(linuxBootLock) {
-                process?.destroyForcibly()
-                if (linuxBootProcess === process) linuxBootProcess = null
-            }
-            workspace?.let { dir ->
-                dir.listFiles()?.filter { it.isFile && it.canonicalPath == it.absolutePath }?.forEach { it.delete() }
-                dir.delete()
-            }
         }
     }
 
