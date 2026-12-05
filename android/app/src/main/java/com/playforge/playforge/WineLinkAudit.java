@@ -109,6 +109,7 @@ final class WineLinkAudit {
         require(inventory.isFile() && inventory.length()<=64L*1024*1024,"Invalid inventory");
         Map<Integer,Set<String>> providers=new HashMap<>(),required=new HashMap<>(),interpreters=new HashMap<>();
         for(int m:new int[]{62,183}){providers.put(m,new TreeSet<>());required.put(m,new TreeSet<>());interpreters.put(m,new TreeSet<>());}
+        WineVirtualLinks virtual=new WineVirtualLinks();
         Set<String> seen=new HashSet<>();
         int rows=0,files=0,links=0,arm=0,x64=0;long bytes=0;
         try(BufferedReader r=Files.newBufferedReader(inventory.toPath(),StandardCharsets.UTF_8)){
@@ -120,16 +121,16 @@ final class WineLinkAudit {
                 require(v.length==5 && (v[1].equals("wine")||v[1].matches("(arm64|amd64)/[^/]+\\.deb")),"Invalid inventory row");
                 String rel=v[1]+"/"+v[2]; require(seen.add(rel),"Duplicate inventory path");
                 File f=checked(root,rel);
-                if(v[0].equals("directory")){require(f.isDirectory(),"Missing directory: "+rel);continue;}
+                if(v[0].equals("directory")){require(f.isDirectory(),"Missing directory: "+rel);virtual.add(v[1],v[2],v[0],"",0);continue;}
                 if(v[0].equals("symlink_metadata")||v[0].equals("hardlink_metadata")){
-                    require(!Files.exists(f.toPath(),LinkOption.NOFOLLOW_LINKS),"Unexpected materialized link: "+rel);links++;continue;
+                    require(!Files.exists(f.toPath(),LinkOption.NOFOLLOW_LINKS),"Unexpected materialized link: "+rel);virtual.add(v[1],v[2],v[0],v[4],0);links++;continue;
                 }
                 require(v[0].equals("file") && v[4].matches("[0-9a-f]{64}"),"Invalid file record");
                 long size=Long.parseLong(v[3]);
                 require(size>=0 && bytes<=MAX_BYTES-size && f.isFile() && f.length()==size && !f.canExecute(),"File or permission mismatch: "+rel);
                 require(hash(f).equals(v[4]),"SHA256 mismatch: "+rel);
                 bytes+=size;files++;
-                Elf e=inspect(f);if(e==null)continue;
+                Elf e=inspect(f);virtual.add(v[1],v[2],v[0],v[4],e==null?0:e.machine);if(e==null)continue;
                 require((v[1].startsWith("arm64/")&&e.machine==183)||(!v[1].startsWith("arm64/")&&e.machine==62),"ELF architecture mismatch: "+rel);
                 if(e.machine==183)arm++;else x64++;
                 providers.get(e.machine).add(f.getName());
@@ -139,16 +140,24 @@ final class WineLinkAudit {
             }
         }
         require(files>0 && arm>0 && x64>0,"Incomplete quarantine inventory");
-        StringBuilder out=new StringBuilder("WINE 11 CANDIDATE — read-only ELF dependency audit\nPLAYFORGE_WINE11_LINK_AUDIT_OK\n");
+        StringBuilder out=new StringBuilder("WINE 11 CANDIDATE — virtual link dependency audit\nPLAYFORGE_WINE11_LINK_AUDIT_OK\nPLAYFORGE_WINE11_VIRTUAL_LINKS_OK\n");
         out.append("Regular files rehashed: ").append(files).append("\nVerified bytes: ").append(bytes).append("\nUnmaterialized links checked: ").append(links);
         for(int m:new int[]{183,62}){
             Set<String> missing=new TreeSet<>(required.get(m));missing.removeAll(providers.get(m));
             out.append("\n").append(m==183?"ARM64":"x86_64").append(" ELF: ").append(m==183?arm:x64);
             out.append("\nUnique DT_NEEDED: ").append(required.get(m).size()).append("; unmatched names: ").append(missing.size());
             int n=0;for(String x:missing){if(n++>=40){out.append("\n  (additional names omitted)");break;}out.append("\n  ").append(x);}
+            Set<String> aliases=virtual.resolvedNames(m);
+            Set<String> recovered=new TreeSet<>(missing);recovered.retainAll(aliases);
+            Set<String> remaining=new TreeSet<>(missing);remaining.removeAll(aliases);
+            out.append("\nNames matched via virtual links: ").append(recovered.size()).append(" ").append(recovered);
+            out.append("\nStill unmatched names: ").append(remaining.size()).append(" ").append(remaining);
+            out.append("\nConflicting logical paths: ").append(virtual.conflicts(m));
+            out.append("\nUnresolved logical link paths: ").append(virtual.unresolvedLinks(m));
             out.append("\nPT_INTERP declarations: ").append(interpreters.get(m));
+            for(String p:interpreters.get(m))out.append("\n  ").append(p).append(": ").append(virtual.interpreterPresent(m,p)?"logical ELF target found":"not resolved");
         }
-        out.append("\nName matches only: no link resolution, loader search-path or GLIBC symbol-version validation. Unmatched names are findings, not a runtime test. No files changed or guest execution. Wine 8.0 unchanged; X11 suspended.");
+        out.append("\nLexical archive-path links and name matches only: no installed layout, loader search-path or GLIBC symbol-version validation. Unmatched names and conflicts are findings, not a runtime test. No files changed or guest execution. Wine 8.0 unchanged; X11 suspended.");
         return out.toString();
     }
 }
