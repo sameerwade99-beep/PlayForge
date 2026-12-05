@@ -233,6 +233,18 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
           Card(child: ListTile(
+            leading: const Icon(Icons.verified_user),
+            title: Text(t('اختبار إصدار Box64 المعتمد', 'Test pinned Box64 version')),
+            subtitle: Text(t('اختبار يدوي للإصدار فقط، دون تشغيل Wine أو PRoot أو X11. الحماية تبقى مفعلة.', 'Manual version-only probe. No Wine, PRoot or X11 execution. Security remains enabled.')),
+            trailing: _x11Operation == 'testPinnedBox64Version' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testPinnedBox64Version'),
+          )),
+          if (_x11Result != null && _x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION'))
+            Card(child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SelectableText(_x11Result!['message'].toString()),
+            )),
+          Card(child: ListTile(
             leading: const Icon(Icons.settings),
             title: Text(t('توافق الرسوميات والمحركات', 'Graphics and engine compatibility')),
             subtitle: Text(t('عرض التعريف النشط والمرشحين وحالة التوافق', 'View active driver, candidates and compatibility status')),
