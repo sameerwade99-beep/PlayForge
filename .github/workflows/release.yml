@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '84'
+        default: '85'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '84' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '85' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -160,7 +160,7 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
           probe = p.split("private fun box64VersionProbe(): String {", 1)[1].split("private val channelName", 1)[0]
@@ -181,6 +181,12 @@ jobs:
           assert 'env.remove("PROOT_NO_SECCOMP")' in debian
           assert '"/bin/sh"' not in debian and '"-b"' not in debian
           assert 'reference/linux-host.jsonl' in debian
+          x86 = p.split("private fun testPinnedX86Guest(): String {", 1)[1].split("private fun testX86Guest()", 1)[0]
+          assert 'if (call.method == "testPinnedX86Guest")' in handler
+          assert 'ProcessBuilder(box.absolutePath, guest.absolutePath)' in x86
+          assert 'diagnostic/x86-probe.elf' in x86 and 'diagnostic/x86-probe.sha256' in x86
+          assert 'exit == 42' in x86 and 'PLAYFORGE_X86_64_ARITHMETIC_OK' in x86
+          assert 'waitFor(10, TimeUnit.SECONDS)' in x86
           for key in ("nativeProbe", "processProbe", "box64VersionProbe", "prootVersionProbe"):
               assert f'"{key}" to "SECURITY_REVIEW: not executed"' in handler
           assert p.count('remove("PROOT_NO_SECCOMP")') == 7
@@ -272,6 +278,54 @@ jobs:
           echo "297abc237247682a84a3fd4283b28f69506502b4b852faf71fd726fb5d955d60  $native/libproot.so" | sha256sum -c -
           echo "de0ace1adc76ab0555b3dbbfbff0e78c1ac14017b255262707867aea70c49437  $native/libproot-loader.so" | sha256sum -c -
           chmod 755 "$native/libproot.so" "$native/libproot-loader.so"
+      - name: Build and execute fixed x86_64 arithmetic fixture on Linux
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          mkdir -p android/app/src/main/assets/diagnostic
+          dest=android/app/src/main/assets/diagnostic
+          cat > "$RUNNER_TEMP/probe.S" <<'ASM'
+          .global _start
+          .section .text
+          _start:
+              mov $6, %r12d
+              imul $7, %r12d
+              cmp $42, %r12d
+              jne fail
+              mov $1, %eax
+              mov $1, %edi
+              lea message(%rip), %rsi
+              mov $message_len, %edx
+              syscall
+              cmp $message_len, %rax
+              jne fail
+              mov %r12d, %edi
+              mov $60, %eax
+              syscall
+          fail:
+              mov $1, %edi
+              mov $60, %eax
+              syscall
+          .section .rodata
+          message: .ascii "PLAYFORGE_X86_64_ARITHMETIC_OK\n"
+          .set message_len, .-message
+          .section .note.GNU-stack,"",@progbits
+          ASM
+          as --64 "$RUNNER_TEMP/probe.S" -o "$RUNNER_TEMP/probe.o"
+          ld -m elf_x86_64 -static -nostdlib --build-id=none "$RUNNER_TEMP/probe.o" -o "$dest/x86-probe.elf"
+          test "$(stat -c %s "$dest/x86-probe.elf")" -le 65536
+          readelf -W -h -l -d "$dest/x86-probe.elf" > "$RUNNER_TEMP/probe-elf.txt"
+          grep -q 'Advanced Micro Devices X86-64' "$RUNNER_TEMP/probe-elf.txt"
+          ! grep -Eq 'INTERP|NEEDED' "$RUNNER_TEMP/probe-elf.txt"
+          set +e
+          output=$(timeout 5 "$dest/x86-probe.elf")
+          code=$?
+          set -e
+          test "$code" -eq 42
+          test "$output" = PLAYFORGE_X86_64_ARITHMETIC_OK
+          sha256sum "$dest/x86-probe.elf" | cut -d' ' -f1 > "$dest/x86-probe.sha256"
+          cat "$dest/x86-probe.sha256"
+          echo "Fixed x86_64 native baseline verified: exit 42"
       - name: Set up Gradle dependency cache
         uses: gradle/actions/setup-gradle@v4
       - name: Build installable debug preview APK
@@ -279,7 +333,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '84' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '85' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -330,9 +384,17 @@ jobs:
               for name in ("linux-host", "wine", "x11"):
                   for suffix in (".jsonl", ".links.jsonl"):
                       assert "assets/reference/" + name + suffix in names
+              from pathlib import Path
+              for name in ("x86-probe.elf", "x86-probe.sha256"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
+              fixture = apk.read("assets/diagnostic/x86-probe.elf")
+              assert hashlib.sha256(fixture).hexdigest() == apk.read("assets/diagnostic/x86-probe.sha256").decode().strip()
+              print("Fixed x86_64 fixture bytes verified in APK")
               print("Pinned Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 83
+      - name: Verify APK signing certificate against preview 84
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -340,7 +402,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-83 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-84 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -348,7 +410,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 83"
+          echo "Preview signing certificate matches build 84"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -366,7 +428,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '84' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '85' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
