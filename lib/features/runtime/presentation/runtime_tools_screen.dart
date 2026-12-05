@@ -373,6 +373,20 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             onTap: _x11Operation != null ? null : () => _x11('testFixedLinuxGuestBoot'),
           )),
           Card(child: ListTile(
+            leading: const Icon(Icons.folder_open),
+            title: Text(t('استيراد وتجهيز حزمة Wine VM', 'Import and stage Wine VM archive')),
+            subtitle: Text(t('اختر fixed-wine-baseline.zip الأصلي. تحقق وتجهيز فقط.', 'Select the original fixed-wine-baseline.zip. Verify and stage only.')),
+            trailing: _x11Operation == 'importVmWineReview' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+            onTap: _x11Operation != null ? null : () => _x11('importVmWineReview'),
+          )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.play_arrow),
+            title: Text(t('اختبار تشغيل Wine وWindows CMD داخل Linux', 'Test Wine and Windows CMD inside Linux')),
+            subtitle: Text(t('اختبار يدوي طويل، 5 GiB للضيف، دون شبكة أو قرص. توقف بمغادرة التطبيق.', 'Long manual offline test, 5 GiB guest RAM, no disk or network. Leave app to stop.')),
+            trailing: _x11Operation == 'testFixedVmWineBoot' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testFixedVmWineBoot'),
+          )),
+          Card(child: ListTile(
             leading: const Icon(Icons.memory),
             title: Text(t('فحص إصدار QEMU TCI الأصلي', 'Native QEMU TCI version check')),
             subtitle: Text(t('فحص المحرك المراجع دون إقلاع أي نظام ضيف.', 'Reviewed engine version only; no guest boot.')),
