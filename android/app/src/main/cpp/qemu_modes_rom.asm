@@ -289,6 +289,72 @@ long64:
     mov ecx, image_end - image_payload
     repe cmpsb
     jne fail64
+    ; Fixed ELF64 fixture: one PT_LOAD segment, no interpreter or external input.
+    mov esi, ROM_BASE + elf_image
+    mov edi, 0x16000
+    mov ecx, elf_end - elf_image
+    rep movsb
+    mov edi, 0x16000
+    mov esi, elf_end - elf_image
+    call validate_elf
+    cmp eax, 1
+    jne fail64
+    mov qword [0x16018], 0x18000
+    call validate_elf
+    test eax, eax
+    jnz fail64
+    mov qword [0x16018], 0x17000
+    mov qword [0x16068], 4097
+    call validate_elf
+    test eax, eax
+    jnz fail64
+    mov qword [0x16068], elf_end - elf_code + 16
+    call validate_elf
+    cmp eax, 1
+    jne fail64
+    mov esi, ROM_BASE + elf_image
+    mov edi, 0x16000
+    mov ecx, elf_end - elf_image
+    repe cmpsb
+    jne fail64
+    ; Copy the validated segment and explicitly zero its memory-only tail.
+    mov edi, 0x17000
+    mov ecx, 4096
+    mov al, 0xa5
+    rep stosb
+    mov esi, 0x16078
+    mov edi, 0x17000
+    mov ecx, [0x16060]
+    rep movsb
+    mov ecx, [0x16068]
+    sub ecx, [0x16060]
+    xor eax, eax
+    rep stosb
+    mov esi, ROM_BASE + elf_code
+    mov edi, 0x17000
+    mov ecx, elf_end - elf_code
+    repe cmpsb
+    jne fail64
+    mov ecx, 16
+    xor eax, eax
+    repe scasb
+    jne fail64
+    cmp byte [rdi], 0xa5
+    jne fail64
+    mov r13, rsp
+    mov edi, 17
+    mov esi, 19
+    mov rax, [0x16018]
+    call rax
+    cmp eax, 323
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    mov esi, ROM_BASE + elf_code
+    mov edi, 0x17000
+    mov ecx, elf_end - elf_code
+    repe cmpsb
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -391,6 +457,73 @@ validate_image:
 .invalid:
     ret
 
+; ELF64 little-endian ET_EXEC, x86-64, single fixed executable PT_LOAD.
+; This is a callable bare-metal test, not a Linux userspace process.
+elf_image:
+    db 0x7f, 'ELF', 2, 1, 1, 0
+    times 8 db 0
+    dw 2, 62
+    dd 1
+    dq 0x17000, 64, 0
+    dd 0
+    dw 64, 56, 1, 0, 0, 0
+    dd 1, 5
+    dq 120, 0x17000, 0x17000
+    dq elf_end - elf_code, elf_end - elf_code + 16, 1
+elf_code:
+    mov eax, edi
+    imul eax, esi
+    ret
+elf_end:
+; Only the exact fixed ELF layout and bounded segment are accepted.
+validate_elf:
+    xor eax, eax
+    cmp esi, 120
+    jb .invalid
+    cmp dword [rdi], 0x464c457f
+    jne .invalid
+    cmp dword [rdi + 4], 0x00010102
+    jne .invalid
+    cmp dword [rdi + 16], 0x003e0002
+    jne .invalid
+    cmp dword [rdi + 20], 1
+    jne .invalid
+    cmp qword [rdi + 24], 0x17000
+    jne .invalid
+    cmp qword [rdi + 32], 64
+    jne .invalid
+    cmp dword [rdi + 52], 0x00380040
+    jne .invalid
+    cmp word [rdi + 56], 1
+    jne .invalid
+    cmp dword [rdi + 64], 1
+    jne .invalid
+    cmp dword [rdi + 68], 5
+    jne .invalid
+    cmp qword [rdi + 72], 120
+    jne .invalid
+    cmp qword [rdi + 80], 0x17000
+    jne .invalid
+    cmp qword [rdi + 88], 0x17000
+    jne .invalid
+    mov rdx, [rdi + 96]
+    test rdx, rdx
+    jz .invalid
+    mov ecx, esi
+    sub ecx, 120
+    cmp rdx, rcx
+    jne .invalid
+    mov rcx, [rdi + 104]
+    cmp rcx, rdx
+    jb .invalid
+    cmp rcx, 4096
+    ja .invalid
+    cmp qword [rdi + 112], 1
+    jne .invalid
+    mov eax, 1
+.invalid:
+    ret
+
 align 8, db 0
 gdt:
     dq 0
@@ -403,7 +536,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
