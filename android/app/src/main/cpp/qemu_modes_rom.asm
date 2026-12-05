@@ -928,6 +928,118 @@ fixed_bp_resume:
     jne fail64
     jmp fixed_exception_done
 fixed_exception_done:
+    ; Fixed two-module registry: provider direct refs, consumer refs, dependency ref.
+    ; Reuse the previously verified mapped images; no external DLL or OS loader.
+    mov qword [0x72000], 0
+    mov dword [0x72008], 0
+    mov dword [0x7200c], 0x11512345
+    mov dword [0x6300c], 0
+    mov dword [0x63008], 0
+    mov qword [0x52050], 0
+    cmp dword [0x63000], 0
+    jne fail64
+    mov r13, rsp
+    mov edi, 99
+    call fixed_module_acquire
+    test eax, eax
+    jnz fail64
+    ; Acquiring the consumer implicitly acquires its single provider dependency.
+    mov edi, 2
+    call fixed_module_acquire
+    cmp eax, 1
+    jne fail64
+    cmp dword [0x72000], 0
+    jne fail64
+    cmp dword [0x72004], 1
+    jne fail64
+    cmp dword [0x72008], 1
+    jne fail64
+    cmp dword [0x63000], 1
+    jne fail64
+    ; A dependency reference cannot be released as a direct reference.
+    mov edi, 1
+    call fixed_module_release
+    test eax, eax
+    jnz fail64
+    mov edi, 1
+    call fixed_module_acquire
+    cmp eax, 1
+    jne fail64
+    mov edi, 2
+    call fixed_module_acquire
+    cmp eax, 1
+    jne fail64
+    cmp dword [0x72000], 1
+    jne fail64
+    cmp dword [0x72004], 2
+    jne fail64
+    cmp dword [0x72008], 1
+    jne fail64
+    mov edi, 2
+    call fixed_module_release
+    cmp eax, 1
+    jne fail64
+    mov edi, 1
+    call fixed_module_release
+    cmp eax, 1
+    jne fail64
+    cmp dword [0x72000], 0
+    jne fail64
+    cmp dword [0x72004], 1
+    jne fail64
+    cmp dword [0x72008], 1
+    jne fail64
+    cmp dword [0x63000], 1
+    jne fail64
+    cmp qword [0x52050], 0x61000
+    jne fail64
+    mov ecx, 15
+    mov edx, 27
+    mov eax, [0x500a8]
+    add eax, 0x50000
+    sub rsp, 32
+    call rax
+    add rsp, 32
+    cmp eax, 42
+    jne fail64
+    ; Last consumer release clears IAT and detaches the unreferenced provider.
+    mov edi, 2
+    call fixed_module_release
+    cmp eax, 1
+    jne fail64
+    cmp qword [0x72000], 0
+    jne fail64
+    cmp dword [0x72008], 0
+    jne fail64
+    cmp dword [0x63000], 0
+    jne fail64
+    cmp qword [0x52050], 0
+    jne fail64
+    mov edi, 2
+    call fixed_module_release
+    test eax, eax
+    jnz fail64
+    ; Direct-only acquisition and release must also work.
+    mov edi, 1
+    call fixed_module_acquire
+    cmp eax, 1
+    jne fail64
+    cmp dword [0x63000], 1
+    jne fail64
+    mov edi, 1
+    call fixed_module_release
+    cmp eax, 1
+    jne fail64
+    cmp dword [0x63000], 0
+    jne fail64
+    cmp qword [0x72000], 0
+    jne fail64
+    cmp dword [0x72008], 0
+    jne fail64
+    cmp dword [0x7200c], 0x11512345
+    jne fail64
+    cmp rsp, r13
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -1594,6 +1706,88 @@ fixed_bp_handler:
     pop rax
     iretq
 
+; Fixed registry operations, two compile-time module IDs only.
+; EDI=1 provider or 2 consumer; EAX=1 success, 0 rejected.
+fixed_module_acquire:
+    cmp edi, 1
+    je .provider
+    cmp edi, 2
+    jne .invalid
+    cmp dword [0x72004], 2
+    jae .invalid
+    cmp dword [0x72004], 0
+    jne .consumer_ref
+    ; Verify the fixed export mapping before any state transition.
+    cmp dword [0x62040], 0x1000
+    jne .invalid
+    cmp dword [0x63000], 0
+    jne .bind
+    mov edx, 1
+    sub rsp, 8
+    call call_fixed_dllmain
+    add rsp, 8
+    cmp eax, 1
+    jne fail64
+.bind:
+    mov dword [0x72008], 1
+    mov qword [0x52050], 0x61000
+.consumer_ref:
+    inc dword [0x72004]
+    jmp .success
+.provider:
+    cmp dword [0x72000], 2
+    jae .invalid
+    cmp dword [0x63000], 0
+    jne .provider_ref
+    mov edx, 1
+    sub rsp, 8
+    call call_fixed_dllmain
+    add rsp, 8
+    cmp eax, 1
+    jne fail64
+.provider_ref:
+    inc dword [0x72000]
+.success:
+    mov eax, 1
+    ret
+.invalid:
+    xor eax, eax
+    ret
+
+fixed_module_release:
+    cmp edi, 1
+    je .provider
+    cmp edi, 2
+    jne .invalid
+    cmp dword [0x72004], 0
+    je .invalid
+    dec dword [0x72004]
+    jnz .success
+    mov qword [0x52050], 0
+    mov dword [0x72008], 0
+    jmp .maybe_detach
+.provider:
+    cmp dword [0x72000], 0
+    je .invalid
+    dec dword [0x72000]
+.maybe_detach:
+    cmp dword [0x72000], 0
+    jne .success
+    cmp dword [0x72008], 0
+    jne .success
+    mov edx, 0
+    sub rsp, 8
+    call call_fixed_dllmain
+    add rsp, 8
+    cmp eax, 1
+    jne fail64
+.success:
+    mov eax, 1
+    ret
+.invalid:
+    xor eax, eax
+    ret
+
 align 8, db 0
 gdt:
     dq 0
@@ -1606,7 +1800,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,'PLAYFORGE_TCI_PE64_DLLMAIN_OK',10,'PLAYFORGE_TCI_PE64_TLS_OK',10,'PLAYFORGE_TCI_EXCEPTION_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,'PLAYFORGE_TCI_PE64_DLLMAIN_OK',10,'PLAYFORGE_TCI_PE64_TLS_OK',10,'PLAYFORGE_TCI_EXCEPTION_OK',10,'PLAYFORGE_TCI_PE64_MODULES_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
