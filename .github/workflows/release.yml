@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '81'
+        default: '82'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '81' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '82' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -118,9 +118,14 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
+          probe = p.split("private fun box64VersionProbe(): String {", 1)[1].split("private val channelName", 1)[0]
+          assert 'ProcessBuilder(executable.absolutePath, "--version")' in probe
+          assert '4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c' in probe
+          assert "waitFor(3, TimeUnit.SECONDS)" in probe
+          assert 'if (call.method == "testPinnedBox64Version")' in handler
           for key in ("nativeProbe", "processProbe", "box64VersionProbe", "prootVersionProbe"):
               assert f'"{key}" to "SECURITY_REVIEW: not executed"' in handler
           assert p.count('remove("PROOT_NO_SECCOMP")') == 7
@@ -189,6 +194,18 @@ jobs:
           NDK=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
           "$TOOL/aarch64-linux-android31-clang" -std=c11 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 -I"$RUNNER_TEMP/playforge-shaders" android/app/src/main/cpp/vulkan_probe.c -lvulkan -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_vulkan_probe.so
+      - name: Package reviewed Box64 for explicit version-only diagnostic
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download runtime-box64-android-16kb-50da984f1-47208100134-1 --repo "$GITHUB_REPOSITORY" --pattern playforge-box64-android-arm64.zip --dir "$RUNNER_TEMP"
+          echo "319e023af5dd76535d450d4177e58b0dedbcb4d8af2420d1500ef30f4aa30b30  $RUNNER_TEMP/playforge-box64-android-arm64.zip" | sha256sum -c -
+          native=android/app/src/main/jniLibs/arm64-v8a/libbox64.so
+          unzip -p "$RUNNER_TEMP/playforge-box64-android-arm64.zip" bin/box64 > "$native"
+          echo "4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c  $native" | sha256sum -c -
+          test "$(stat -c %s "$native")" = 27513208
+          chmod 755 "$native"
       - name: Set up Gradle dependency cache
         uses: gradle/actions/setup-gradle@v4
       - name: Build installable debug preview APK
@@ -196,7 +213,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '81' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '82' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -216,21 +233,24 @@ jobs:
       - name: Verify security hold APK contents
         run: |
           python3 - <<'PY'
-          import zipfile, re
+          import zipfile, re, hashlib
           with zipfile.ZipFile("PlayForge-preview.apk") as apk:
               names = apk.namelist()
               assert "lib/arm64-v8a/libplayforge_probe.so" in names
               assert "lib/arm64-v8a/libplayforge_process_probe.so" in names
               assert "lib/arm64-v8a/libplayforge_vulkan_probe.so" in names
-              forbidden = [n for n in names if n.startswith("lib/") and re.search(r"(proot|box64|zstdtool|talloc|android-shmem)", n, re.I)]
+              approved = "lib/arm64-v8a/libbox64.so"
+              assert names.count(approved) == 1
+              assert hashlib.sha256(apk.read(approved)).hexdigest() == "4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c"
+              forbidden = [n for n in names if n.startswith("lib/") and n != approved and re.search(r"(proot|box64|zstdtool|talloc|android-shmem)", n, re.I)]
               if forbidden:
                   raise SystemExit("Unexpected runtime payload: " + repr(forbidden))
               for name in ("linux-host", "wine", "x11"):
                   for suffix in (".jsonl", ".links.jsonl"):
                       assert "assets/reference/" + name + suffix in names
-              print("Security hold payload exclusion and reference assets verified")
+              print("Pinned Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 80
+      - name: Verify APK signing certificate against preview 81
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -238,7 +258,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-80 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-81 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -246,7 +266,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 80"
+          echo "Preview signing certificate matches build 81"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -264,7 +284,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '81' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '82' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
