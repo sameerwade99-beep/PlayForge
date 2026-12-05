@@ -179,13 +179,16 @@ jobs:
           assert '66665008L' in readiness_guest and '60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be' in readiness_guest
           assert 'PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK' in readiness_guest and 'Boot authorization: NOT GRANTED' in readiness_guest
           assert all(token not in readiness_guest for token in ("ProcessBuilder", "Runtime.getRuntime", "mkdir(", "outputStream(", "delete(", "setExecutable(", "Os.chmod"))
-          disk = p.split("private fun testFixedQemuDiskSnapshot(): String {",1)[1].split("private fun qemuTciModesProbe()",1)[0]
+          disk = p.split("private fun testFixedQemuDiskSnapshot(): String {",1)[1].split("private external fun nativeProbe()",1)[0]
           assert disk.count('ProcessBuilder(') == 1 and 'auditLinuxGuestReadiness()' in disk
           assert '1048576L' in disk and 'diagnostic/qemu-disk.raw' in disk
           assert 'format=raw,if=ide,snapshot=on' in disk and 'Base disk unchanged:' in disk
           assert '"-nic", "none", "-no-reboot"' in disk and '"-no-user-config"' in disk
           assert 'exit == 85' in disk and 'waitFor(60, TimeUnit.SECONDS)' in disk
           assert 'PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK' in disk and 'unchanged' in disk
+          assert 'env.clear()' in disk and 'linuxBootForeground && linuxBootProcess == null' in disk
+          assert 'candidateComponentHash(it, 1048576L)' in disk and 'candidateComponentHash(it, 1048576L, out)' in disk
+          assert all(token not in disk for token in ('setExecutable(', 'Os.chmod', '"-hda"', '"-netdev"', 'runWine11Diagnostic('))
           assert 'if (call.method == "testFixedQemuDiskSnapshot")' in handler
           assert "'testFixedQemuDiskSnapshot'" in Path("lib/features/runtime/presentation/runtime_tools_screen.dart").read_text()
           boot = p.split("private fun testFixedLinuxGuestBoot(): String {",1)[1].split("private fun auditWineIntegration()",1)[0]
