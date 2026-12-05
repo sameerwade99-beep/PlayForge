@@ -286,8 +286,8 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                 ),
                 ListTile(
                   leading: const Icon(Icons.fact_check_outlined),
-                  title: Text(t('فحص توافق مكتبات Wine 11.0', 'Audit Wine 11.0 ELF dependencies')),
-                  subtitle: Text(t('إعادة فحص SHA256 واعتماديات ELF دون استخراج أو تشغيل.', 'Recheck SHA256 and ELF dependency names without extraction or execution.')),
+                  title: Text(t('فحص روابط واعتماديات Wine 11.0', 'Audit Wine 11.0 virtual links and ELF dependencies')),
+                  subtitle: Text(t('فحص SHA256 والروابط الافتراضية واعتماديات ELF دون إنشاء روابط أو تشغيل.', 'Recheck SHA256, virtual links and ELF names without creating links or executing.')),
                   trailing: _x11Operation == 'auditWine11Links' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
                   onTap: _x11Operation != null ? null : () => _x11('auditWine11Links'),
                 ),
