@@ -347,7 +347,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Card(child: ListTile(
             leading: const Icon(Icons.memory),
             title: Text(t('اختبار محاكاة x86 وx64', 'QEMU TCI 16/32/64-bit guest modes')),
-            subtitle: Text(t('اختبار الأوضاع الثلاثة والذاكرة الافتراضية المعزولة دون Windows أو شبكة.', 'Fixed guest modes and virtual memory alias test; no Windows or network.')),
+            subtitle: Text(t('اختبار الأوضاع الثلاثة ونسخ البيانات عبر صفحات الذاكرة المعزولة.', 'Fixed guest modes, memory alias and cross-page copy test.')),
             trailing: _x11Operation == 'testQemuTciModes' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _x11Operation != null ? null : () => _x11('testQemuTciModes'),
           )),
