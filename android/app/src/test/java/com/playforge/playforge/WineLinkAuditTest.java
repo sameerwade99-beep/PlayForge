@@ -85,4 +85,55 @@ public class WineLinkAuditTest {
         assertTrue(WineLinkAudit.review(original,arm,amd).contains("PLAYFORGE_WINE11_COMBINED_NAMES_OK"));
         assertFalse(new File(original,"arm64/s_arm64.deb").exists());
     }
+
+    private static byte[] versionedElf(int machine) {
+        ByteBuffer b=ByteBuffer.allocate(1024).order(ByteOrder.LITTLE_ENDIAN);
+        b.put(elf(machine));
+        b.putLong(64+32,1024);
+        b.putLong(120+32,144);
+        long[][] tags={{1,1},{5,0x1000+400},{10,64},{14,12},
+                {0x6ffffffcL,0x1000+512},{0x6ffffffdL,1},
+                {0x6ffffffeL,0x1000+600},{0x6fffffffL,1},{0,0}};
+        b.position(192);
+        for(long[] tag:tags){b.putLong(tag[0]);b.putLong(tag[1]);}
+        b.position(400);
+        b.put("\0libneed.so\0libself.so\0GLIBC_2.36\0GLIBC_2.34\0".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        b.putShort(512,(short)1);b.putShort(518,(short)1);b.putInt(524,20);
+        b.putInt(532,23);
+        b.putShort(600,(short)1);b.putShort(602,(short)1);
+        b.putInt(604,1);b.putInt(608,16);b.putInt(624,34);
+        return b.array();
+    }
+    @Test public void parsesGnuVersionTablesAndRejectsInvalidOffsets() throws Exception {
+        File f=tmp.newFile();byte[] data=versionedElf(62);Files.write(f.toPath(),data);
+        WineLinkAudit.Elf e=WineLinkAudit.inspect(f);
+        assertTrue(e.definitions.contains("GLIBC_2.36"));
+        assertTrue(e.versionNeeds.get("libneed.so").contains("GLIBC_2.34"));
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN).putInt(608,999999);
+        Files.write(f.toPath(),data);
+        try{WineLinkAudit.inspect(f);fail("Accepted unmapped version record");}catch(IOException expected){}
+    }
+    @Test public void requiresOneProviderAndReportsAmbiguityAndNumericMaximum() {
+        WineLinkAudit.Elf e=new WineLinkAudit.Elf(),a=new WineLinkAudit.Elf(),b=new WineLinkAudit.Elf();
+        e.versionNeeds.put("libc.so.6",new java.util.TreeSet<>(java.util.Arrays.asList("GLIBC_2.9","GLIBC_2.36")));
+        a.definitions.add("GLIBC_2.9");a.digest="a";
+        b.definitions.add("GLIBC_2.36");b.digest="b";
+        java.util.Map<String,java.util.List<WineLinkAudit.Elf>> providers=new java.util.HashMap<>();
+        providers.put("libc.so.6",java.util.Arrays.asList(a,b));
+        WineLinkAudit.VersionResult r=WineLinkAudit.compareVersions(java.util.Collections.singletonList(e),providers);
+        assertEquals(2,r.checks);assertEquals("GLIBC_2.36",r.maxGlibc);
+        assertTrue(r.missing.contains("libc.so.6 : no single provider covers the version set"));
+        assertTrue(r.ambiguous.contains("libc.so.6"));
+        a.definitions.add("GLIBC_2.36");providers.put("libc.so.6",java.util.Collections.singletonList(a));
+        r=WineLinkAudit.compareVersions(java.util.Collections.singletonList(e),providers);
+        assertTrue(r.missing.isEmpty());assertTrue(r.ambiguous.isEmpty());
+    }
+    @Test public void parsesRealLinuxVersionMetadataWhenAvailable() throws Exception {
+        File executable=new File("/bin/true"),libc=new File("/lib/x86_64-linux-gnu/libc.so.6");
+        Assume.assumeTrue(executable.isFile()&&libc.isFile());
+        WineLinkAudit.Elf e=WineLinkAudit.inspect(executable),p=WineLinkAudit.inspect(libc);
+        assertTrue(e.versionNeeds.containsKey("libc.so.6"));
+        assertTrue(p.definitions.contains("GLIBC_2.2.5"));
+        assertTrue(p.definitions.containsAll(e.versionNeeds.get("libc.so.6")));
+    }
 }
