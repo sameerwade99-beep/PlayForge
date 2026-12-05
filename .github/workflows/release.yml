@@ -217,7 +217,7 @@ jobs:
             sleep "$((attempt * 120))"
           done
           cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
-      - name: Test inert nested archive staging before publication
+      - name: Test inert nested archive staging and ELF dependency audit before publication
         working-directory: android
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
