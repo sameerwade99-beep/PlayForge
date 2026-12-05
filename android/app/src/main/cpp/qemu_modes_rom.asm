@@ -864,6 +864,70 @@ long64:
     mov ecx, 0x200
     repe cmpsb
     jne fail64
+    ; Fixed guest exception diagnostic: #UD and #BP, no Windows SEH.
+    sidt [0x71000]
+    mov edi, 0x70000
+    mov ecx, 4096
+    xor eax, eax
+    rep stosb
+    lea rax, [rel fixed_ud_handler]
+    mov edi, 0x70060
+    call install_fixed_gate
+    lea rax, [rel fixed_bp_handler]
+    mov edi, 0x70030
+    call install_fixed_gate
+    mov word [0x71010], 4095
+    mov qword [0x71012], 0x70000
+    mov dword [0x71020], 0
+    mov dword [0x71024], 0
+    mov qword [0x7fb0], 0x13579bdf
+    lidt [0x71010]
+    mov r13, rsp
+    mov rax, 0x1122334455667788
+    mov rbx, 0x2233445566778899
+    stc
+fixed_ud_site:
+    ud2
+fixed_ud_resume:
+    jnc fail64
+    mov rcx, 0x1122334455667788
+    cmp rax, rcx
+    jne fail64
+    mov rcx, 0x2233445566778899
+    cmp rbx, rcx
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    cmp dword [0x71020], 1
+    jne fail64
+    clc
+    int3
+fixed_bp_resume:
+    jc fail64
+    mov rcx, 0x1122334455667788
+    cmp rax, rcx
+    jne fail64
+    mov rcx, 0x2233445566778899
+    cmp rbx, rcx
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    cmp dword [0x71020], 1
+    jne fail64
+    cmp dword [0x71024], 1
+    jne fail64
+    cmp qword [0x7fb0], 0x13579bdf
+    jne fail64
+    lidt [0x71000]
+    sidt [0x71030]
+    mov ax, [0x71000]
+    cmp ax, [0x71030]
+    jne fail64
+    mov rax, [0x71002]
+    cmp rax, [0x71032]
+    jne fail64
+    jmp fixed_exception_done
+fixed_exception_done:
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -1488,6 +1552,48 @@ validate_export:
 .invalid:
     ret
 
+; Install a fixed 64-bit interrupt gate into the isolated guest IDT.
+install_fixed_gate:
+    mov word [rdi], ax
+    mov word [rdi + 2], 0x18
+    mov word [rdi + 4], 0x8e00
+    shr rax, 16
+    mov word [rdi + 6], ax
+    shr rax, 16
+    mov dword [rdi + 8], eax
+    mov dword [rdi + 12], 0
+    ret
+
+; #UD has no error code and saves the faulting instruction pointer.
+fixed_ud_handler:
+    push rax
+    lea rax, [rel fixed_ud_site]
+    cmp [rsp + 8], rax
+    jne fail64
+    cmp word [rsp + 16], 0x18
+    jne fail64
+    test qword [rsp + 24], 1
+    jz fail64
+    inc dword [0x71020]
+    lea rax, [rel fixed_ud_resume]
+    mov [rsp + 8], rax
+    pop rax
+    iretq
+
+; #BP saves the following instruction pointer; no RIP adjustment.
+fixed_bp_handler:
+    push rax
+    lea rax, [rel fixed_bp_resume]
+    cmp [rsp + 8], rax
+    jne fail64
+    cmp word [rsp + 16], 0x18
+    jne fail64
+    test qword [rsp + 24], 1
+    jnz fail64
+    inc dword [0x71024]
+    pop rax
+    iretq
+
 align 8, db 0
 gdt:
     dq 0
@@ -1500,7 +1606,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,'PLAYFORGE_TCI_PE64_DLLMAIN_OK',10,'PLAYFORGE_TCI_PE64_TLS_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,'PLAYFORGE_TCI_PE64_DLLMAIN_OK',10,'PLAYFORGE_TCI_PE64_TLS_OK',10,'PLAYFORGE_TCI_EXCEPTION_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
