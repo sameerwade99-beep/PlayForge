@@ -305,6 +305,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                   trailing: _x11Operation == 'auditWine11Combined' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
                   onTap: _x11Operation != null ? null : () => _x11('auditWine11Combined'),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.inventory_2),
+                  title: Text(t('تجهيز نسخة ملفات Wine 11.0 المعزولة', 'Stage inert Wine 11.0 file layout')),
+                  subtitle: Text(t('نسخ معزول بلا صلاحيات تنفيذ أو روابط؛ يحتاج نحو 2.6 غيغابايت مساحة إضافية.', 'Separate non-executable copy; no links. Requires about 2.6 GB additional space.')),
+                  trailing: _x11Operation == 'stageWine11InertLayout' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+                  onTap: _x11Operation != null ? null : () => _x11('stageWine11InertLayout'),
+                ),
                 if (_x11Result != null && _x11Result!['message'].toString().startsWith('WINE 11 CANDIDATE'))
                   Padding(
                     padding: const EdgeInsets.all(16),
