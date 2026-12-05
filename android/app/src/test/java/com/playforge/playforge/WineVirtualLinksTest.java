@@ -45,4 +45,34 @@ public class WineVirtualLinksTest {
         assertFalse(v.resolvedNames(183).contains("alias.so"));
         assertEquals(1,v.conflicts(183));
     }
+
+    @Test public void layoutExcludesOnlyKnownDocLinksAndIsDeterministic() throws Exception {
+        WineVirtualLinks v=new WineVirtualLinks(),w=new WineVirtualLinks();
+        v.add(A,"usr/share/doc/libgcc-s1","symlink_metadata","gcc-12-base",0);
+        v.add(A,"usr/lib/libfoo.so","file","digest",183);
+        w.add(A,"usr/lib/libfoo.so","file","digest",183);
+        w.add(A,"usr/share/doc/libgcc-s1","symlink_metadata","gcc-12-base",0);
+        WineVirtualLinks.Layout p=v.plan(183);
+        assertEquals(1,p.excludedDocs);assertEquals(1,p.files);assertTrue(p.issues.isEmpty());
+        assertEquals(p.sha256,w.plan(183).sha256);
+        v.add(A,"usr/share/doc/other","symlink_metadata","missing",0);
+        assertEquals(1,v.plan(183).issues.size());
+    }
+    @Test public void layoutRejectsWritingThroughLinkParents() throws Exception {
+        WineVirtualLinks v=new WineVirtualLinks();
+        v.add(A,"lib","symlink_metadata","usr/lib",0);
+        v.add(A,"usr/lib","directory","",0);
+        v.add(A,"lib/foo.so","file","digest",183);
+        assertTrue(v.plan(183).issues.stream().anyMatch(x->x.contains("Non-directory ancestor")));
+    }
+    @Test public void searchesOnlyOwnArchitectureAndExplicitPaths() throws Exception {
+        WineVirtualLinks v=new WineVirtualLinks();
+        v.add(X,"wine-wow64/lib/libfoo.so","file","abc",62);
+        v.add(A,"usr/lib/aarch64-linux-gnu/libbar.so","file","def",183);
+        WineLinkAudit.Elf e=new WineLinkAudit.Elf();e.path="/wine-wow64/bin/wine";e.machine=62;
+        e.hasRunpath=true;e.runpath="$ORIGIN/../lib";e.needed.add("libfoo.so");e.needed.add("libbar.so");
+        WineLinkAudit.SearchReview r=WineLinkAudit.reviewPaths(62,java.util.Collections.singletonList(e),v);
+        assertEquals(2,r.checked);assertEquals(1,r.matched);
+        assertTrue(r.unresolved.contains("/wine-wow64/bin/wine -> libbar.so"));
+    }
 }
