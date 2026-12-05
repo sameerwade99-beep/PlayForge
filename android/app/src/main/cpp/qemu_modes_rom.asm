@@ -435,38 +435,38 @@ long64:
     repe cmpsb
     jne fail64
     ; Separate immutable PE32+ relocation fixture, loaded at an alternate base.
-    mov edi, 0x28000
+    mov edi, 0x40000
     mov ecx, 0x3000
     xor eax, eax
     rep stosb
     mov esi, ROM_BASE + reloc_image
-    mov edi, 0x28000
+    mov edi, 0x40000
     mov ecx, 0x200
     rep movsb
     mov esi, ROM_BASE + reloc_text
-    mov edi, 0x29000
+    mov edi, 0x41000
     mov ecx, 0x200
     rep movsb
     mov esi, ROM_BASE + reloc_table
-    mov edi, 0x2a000
+    mov edi, 0x42000
     mov ecx, 0x200
     rep movsb
-    cmp qword [0x29002], 0x25020
+    cmp qword [0x41002], 0x31020
     jne fail64
-    cmp dword [0x28080], 0x4550
+    cmp dword [0x40080], 0x4550
     jne fail64
-    cmp dword [0x28084], 0x00028664
+    cmp dword [0x40084], 0x00028664
     jne fail64
-    cmp qword [0x280b0], 0x24000
+    cmp qword [0x400b0], 0x30000
     jne fail64
-    cmp dword [0x280d0], 0x3000
+    cmp dword [0x400d0], 0x3000
     jne fail64
-    cmp dword [0x28130], 0x2000
+    cmp dword [0x40130], 0x2000
     jne fail64
-    cmp dword [0x28134], 12
+    cmp dword [0x40134], 12
     jne fail64
     ; Negative tests: invalid relocation type and out-of-bounds offset.
-    mov edi, 0x2a000
+    mov edi, 0x42000
     mov word [rdi + 8], 0x3002
     call validate_reloc
     test eax, eax
@@ -484,19 +484,19 @@ long64:
     movzx ecx, word [rdi + 8]
     and ecx, 0xfff
     add eax, ecx
-    add eax, 0x28000
-    cmp eax, 0x29002
+    add eax, 0x40000
+    cmp eax, 0x41002
     jne fail64
-    mov edx, 0x28000
-    sub rdx, [0x280b0]
+    mov edx, 0x40000
+    sub rdx, [0x400b0]
     add qword [rax], rdx
-    cmp qword [0x29002], 0x29020
+    cmp qword [0x41002], 0x41020
     jne fail64
-    cmp dword [0x29020], 0x10912345
+    cmp dword [0x41020], 0x10912345
     jne fail64
     mov r13, rsp
-    mov eax, [0x280a8]
-    add eax, 0x28000
+    mov eax, [0x400a8]
+    add eax, 0x40000
     sub rsp, 32
     call rax
     add rsp, 32
@@ -504,9 +504,9 @@ long64:
     jne fail64
     cmp rsp, r13
     jne fail64
-    cmp qword [0x29002], 0x29020
+    cmp qword [0x41002], 0x41020
     jne fail64
-    cmp qword [ROM_BASE + reloc_text + 2], 0x25020
+    cmp qword [ROM_BASE + reloc_text + 2], 0x31020
     jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
@@ -772,7 +772,7 @@ reloc_image:
     db 0, 0
     dd 0x200, 0x200, 0
     dd 0x1000, 0x1000
-    dq 0x24000
+    dq 0x30000
     dd 0x1000, 0x200
     dw 6, 0, 0, 0, 6, 0
     dd 0, 0x3000, 0x200, 0
@@ -796,7 +796,7 @@ reloc_image:
 reloc_text:
     ; Explicit MOV RAX, imm64 encoding, relocation target starts at byte 2.
     db 0x48, 0xb8
-    dq 0x25020
+    dq 0x31020
     mov eax, [rax]
     ret
     times 0x20-($-reloc_text) db 0
