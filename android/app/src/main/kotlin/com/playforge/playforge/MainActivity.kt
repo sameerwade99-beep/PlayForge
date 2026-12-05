@@ -893,6 +893,7 @@ class MainActivity : FlutterActivity() {
     private val wineCandidateRequest = 7211
     private val wineSupplementRequest = 7212
     private val nativePrefixDataRequest = 7213
+    private val linuxGuestReviewRequest = 7214
     private fun importWineSupplement(uri: android.net.Uri): Map<String, Any> {
         val dir = wineCandidateDirectory()
         val pending = java.nio.file.Files.createTempFile(dir.toPath(), "supplement-", ".zip").toFile()
@@ -951,6 +952,66 @@ class MainActivity : FlutterActivity() {
             "New layout created: " + created + "\nRegular files verified: " + pins.size +
             "\nARM64 PE files: 754\nVerified bytes: 1052255674" +
             "\nNo links created, no executable files enabled, no guest execution. Not an initialized Windows prefix."
+    }
+
+    // Exact GitHub research artifact, stored inertly. No unpacking or execution.
+    private val linuxGuestReviewSha = "435bbf3e05d5d7f48a38b0e7bfb084816d5679afbd67f718d7d039ce828792a9"
+    private val linuxGuestReviewBytes = 15353818L
+
+    private fun verifyLinuxGuestReview(file: File): String {
+        check(file.isFile && file.canonicalPath == file.absolutePath && file.length() == linuxGuestReviewBytes) { "Reviewed ZIP missing or size mismatch" }
+        check(file.inputStream().use { candidateComponentHash(it, linuxGuestReviewBytes) } == linuxGuestReviewSha) { "Reviewed ZIP SHA256 mismatch" }
+        val pins = mapOf(
+            "guest/bzImage" to "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd",
+            "guest/initramfs.cpio.gz" to "bc6ff688c2c39364b3cdf2b19fc9f29559ae20cb0fcf2dd4126fa76664dbc537",
+            "firmware/bios-256k.bin" to "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
+            "firmware/linuxboot.bin" to "1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce",
+            "firmware/linuxboot_dma.bin" to "9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950")
+        java.util.zip.ZipFile(file).use { zip ->
+            for ((name, sha) in pins) {
+                val entry = zip.getEntry(name) ?: error("Missing pinned member: " + name)
+                check(!entry.isDirectory && entry.size in 1L..33554432L)
+                check(zip.getInputStream(entry).use { candidateComponentHash(it, entry.size) } == sha) { "Guest member mismatch: " + name }
+            }
+        }
+        return "LINUX GUEST REVIEW — archive only\nPLAYFORGE_ANDROID_LINUX_GUEST_ARCHIVE_OK\n" +
+            "Archive SHA256: " + linuxGuestReviewSha + "\nVerified guest and firmware files: 5\n" +
+            "Research artifact only. No extraction, execution, Android boot or license approval."
+    }
+
+    private fun linuxGuestReviewFile(): File {
+        val dir = File(filesDir.canonicalFile, "linux-guest-review")
+        check(dir.canonicalPath == dir.absolutePath && (dir.isDirectory || dir.mkdir()))
+        return File(dir, "android-linux-guest-review.zip")
+    }
+
+    private fun importLinuxGuestReview(uri: android.net.Uri): Map<String, Any> {
+        val dest = linuxGuestReviewFile()
+        if (dest.exists()) return mapOf("status" to "linux_guest_review", "message" to verifyLinuxGuestReview(dest))
+        val temp = File.createTempFile("linux-review-", ".partial", dest.parentFile!!)
+        try {
+            val input = contentResolver.openInputStream(uri) ?: error("Cannot open reviewed archive")
+            input.use { stream ->
+                temp.outputStream().use { out ->
+                    val buffer = ByteArray(65536)
+                    var total = 0L
+                    while (true) {
+                        val n = stream.read(buffer)
+                        if (n < 0) break
+                        total += n
+                        check(total <= linuxGuestReviewBytes) { "Archive too large" }
+                        out.write(buffer, 0, n)
+                    }
+                    check(total == linuxGuestReviewBytes)
+                    out.fd.sync()
+                }
+            }
+            val report = verifyLinuxGuestReview(temp)
+            check(!dest.exists() && temp.renameTo(dest))
+            return mapOf("status" to "linux_guest_review", "message" to report)
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
     }
 
     private val nativePrefixDataSha = "67ea92a3d56351bf72110adf8cd06033c012d6cd31ed534f58eba9cd80656e9d"
@@ -1243,7 +1304,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != wineCandidateRequest && requestCode != wineSupplementRequest && requestCode != nativePrefixDataRequest) return
+        if (requestCode != wineCandidateRequest && requestCode != wineSupplementRequest && requestCode != nativePrefixDataRequest && requestCode != linuxGuestReviewRequest) return
         val reply = wineCandidatePicker ?: return
         wineCandidatePicker = null
         val uri = data?.data
@@ -1255,6 +1316,7 @@ class MainActivity : FlutterActivity() {
         Thread {
             val report = try {
                 when (requestCode) {
+                    linuxGuestReviewRequest -> importLinuxGuestReview(uri)
                     nativePrefixDataRequest -> importNativePrefixData(uri)
                     wineSupplementRequest -> importWineSupplement(uri)
                     else -> importWineCandidate(uri)
@@ -1275,7 +1337,7 @@ class MainActivity : FlutterActivity() {
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
                 // Metadata, inert operations and explicit fixed diagnostics only, including Wine 11 version-only bridge.
                 val permitted = setOf(
-                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration",
+                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
@@ -1521,7 +1583,7 @@ class MainActivity : FlutterActivity() {
                     }
                     return@setMethodCallHandler
                 }
-                if (call.method == "importWine11Candidate" || call.method == "importWine11Supplement" || call.method == "importNativePrefixData") {
+                if (call.method == "importWine11Candidate" || call.method == "importWine11Supplement" || call.method == "importNativePrefixData" || call.method == "importLinuxGuestReview") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
                         result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
                         return@setMethodCallHandler
@@ -1533,6 +1595,7 @@ class MainActivity : FlutterActivity() {
                         picker.type = "*/*"
                         picker.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         startActivityForResult(picker, when (call.method) {
+                            "importLinuxGuestReview" -> linuxGuestReviewRequest
                             "importNativePrefixData" -> nativePrefixDataRequest
                             "importWine11Supplement" -> wineSupplementRequest
                             else -> wineCandidateRequest
@@ -1542,6 +1605,21 @@ class MainActivity : FlutterActivity() {
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
                     }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "verifyLinuxGuestReview") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            val report = verifyLinuxGuestReview(linuxGuestReviewFile())
+                            runOnUiThread { result.success(mapOf("status" to "linux_guest_review", "message" to report)) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("LINUX_GUEST_REVIEW_FAILED", error.message, null) }
+                        } finally { wineCandidateBusy.set(false) }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "testQemuTciModes") {
