@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '94'
+        default: '95'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '94' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '95' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -160,7 +160,7 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
           probe = p.split("private fun box64VersionProbe(): String {", 1)[1].split("private val channelName", 1)[0]
@@ -172,6 +172,17 @@ jobs:
           assert 'if (call.method == "testNativeWineServerVersion")' in handler
           loader = p.split("private fun nativeWineLoaderVersionProbe(): String {",1)[1].split("private fun nativeWineServerVersionProbe()",1)[0]
           assert 'if (call.method == "testNativeWineLoaderVersion")' in handler
+          assert 'if (call.method == "verifyNativePrefixData")' in handler
+          assert 'nativePrefixDataRequest -> importNativePrefixData(uri)' in p
+          data = p.split("private val nativePrefixDataSha",1)[1].split("private fun wineCandidateDirectory()",1)[0]
+          assert '67ea92a3d56351bf72110adf8cd06033c012d6cd31ed534f58eba9cd80656e9d' in data
+          assert 'rows.size == 841 && bytes == 1052255674L && peCount == 754' in data
+          assert 'candidateComponentHash(it, pin.first) } == pin.second' in data
+          assert 'seen.size == 843' in data
+          assert 'verifyNativePrefixData(temp)' in data and 'temp.renameTo(dest)' in data
+          assert 'ProcessBuilder' not in data and 'setExecutable' not in data
+          assert 'getOutputStream' not in data and 'extract' not in data.replace("No files extracted", "")
+          assert 'PLAYFORGE_ANDROID_NATIVE_PREFIX_DATA_OK' in data
           assert 'ProcessBuilder(executable.absolutePath, "--version")' in loader
           assert '960a3f05495200e41ccf8945604ede697761c8a9221838e8f3370e21f331dd42' in loader
           assert '3c9c535127ca2369503a9ca2e0142afd6c3461d652d70e5de87c77b9fff8cd56' in loader
@@ -549,7 +560,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '94' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '95' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -607,7 +618,7 @@ jobs:
                   assert hashlib.sha256(apk.read(name)).hexdigest() == digest
               for name in ("COPYING.LIB", "provenance.txt", "android-loader-packaging.patch"):
                   assert "assets/licenses/wine-native-loader/" + name in names
-              assert not any(n.lower().endswith(("/ntdll.dll", "/wineboot.exe", "/cmd.exe")) for n in names)
+              assert not any(n.lower().endswith(("/ntdll.dll", "/wineboot.exe", "/cmd.exe", "/wine11-android-arm64-prefix-data.zip")) for n in names)
               assert not any(n.startswith("lib/") and "wineserver" in n.lower() and n != native for n in names)
               forbidden = [n for n in names if n.startswith("lib/") and n != approved and n not in pins and re.search(r"(proot|box64|zstdtool|talloc|android-shmem)", n, re.I)]
               if forbidden:
@@ -632,7 +643,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 93
+      - name: Verify APK signing certificate against preview 94
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -640,7 +651,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-93 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-94 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -648,7 +659,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 93"
+          echo "Preview signing certificate matches build 94"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -666,7 +677,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '94' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '95' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
