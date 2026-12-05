@@ -64,7 +64,8 @@ class MainActivity : FlutterActivity() {
                 when (stage) {
                     "CONTROL_NO_DISK" -> Unit
                     "RAW_READ_ONLY" -> args.addAll(listOf("-drive", "file=" + disk.absolutePath + ",format=raw,if=none,id=pfdiag,readonly=on"))
-                    "BIOS_RAW_READ" -> args.addAll(listOf("-drive", "file=" + readDisk.absolutePath + ",format=raw,if=ide,readonly=on"))
+                    // IDE may require a writable backend; this private fixture executes reads only and is rehashed.
+                    "BIOS_RAW_READ" -> args.addAll(listOf("-drive", "file=" + readDisk.absolutePath + ",format=raw,if=ide"))
                     "BIOS_SNAPSHOT_READ" -> args.addAll(listOf("-drive", "file=" + readDisk.absolutePath + ",format=raw,if=ide,snapshot=on"))
                     "SNAPSHOT_PAUSED", "ROM_WITH_SNAPSHOT", "SNAPSHOT_GUEST_RW" ->
                         args.addAll(listOf("-drive", "file=" + disk.absolutePath + ",format=raw,if=ide,snapshot=on"))
