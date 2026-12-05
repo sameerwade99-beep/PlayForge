@@ -297,6 +297,89 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun qemuTciArithmeticProbe(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        var romFile: File? = null
+        return try {
+            val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66665008L) { "Reviewed QEMU component absent or invalid" }
+            val sha = executable.inputStream().use { candidateComponentHash(it, 66665008L) }
+            check(sha == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be") { "Reviewed QEMU SHA256 mismatch" }
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-tci-arithmetic-").toFile()
+            workspace = dir
+            val rom = File(dir, "arithmetic.rom")
+            val bytes = assets.open("diagnostic/qemu-arithmetic.rom").use { it.readBytes() }
+            check(bytes.size == 65536)
+            val pin = assets.open("diagnostic/qemu-arithmetic.sha256").bufferedReader().use { it.readText().trim() }
+            check(pin.matches(Regex("[0-9a-f]{64}")))
+            check(bytes.inputStream().use { candidateComponentHash(it, 65536L) } == pin)
+            check(rom.createNewFile())
+            romFile = rom
+            rom.outputStream().use { it.write(bytes); it.fd.sync() }
+            check(rom.inputStream().use { candidateComponentHash(it, 65536L) } == pin)
+            val builder = ProcessBuilder(executable.absolutePath,
+                "-machine", "pc,accel=tcg", "-smp", "1", "-m", "32",
+                "-nodefaults", "-display", "none", "-monitor", "none",
+                "-serial", "none", "-nic", "none", "-no-reboot",
+                "-bios", rom.absolutePath, "-debugcon", "stdio",
+                "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04")
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.clear()
+            env["PATH"] = "/system/bin"
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            val child = builder.start()
+            process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val tooLarge = java.util.concurrent.atomic.AtomicBoolean(false)
+            val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 8192) {
+                                tooLarge.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { readFailed.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            if (!child.waitFor(20, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                reader.join(1000)
+                "PLAYFORGE_ANDROID_QEMU_TCI_ARITHMETIC_TIMEOUT"
+            } else {
+                reader.join(1000)
+                if (reader.isAlive || tooLarge.get() || readFailed.get()) {
+                    "PLAYFORGE_ANDROID_QEMU_TCI_ARITHMETIC_FAILED: incomplete or excessive output"
+                } else {
+                    val report = output.toString("UTF-8").trim()
+                    check(rom.inputStream().use { candidateComponentHash(it, 65536L) } == pin) { "ROM changed" }
+                    if (child.exitValue() == 85 && report.lines().contains("PLAYFORGE_TCI_X86_ARITHMETIC_OK"))
+                        "PLAYFORGE_ANDROID_QEMU_TCI_ARITHMETIC_OK\n" + report + "\nGuest exit: 85\nROM SHA256: " + pin + "\nEngine SHA256: " + sha + "\nFixed 16-bit arithmetic only; no Windows, storage or network attached."
+                    else "PLAYFORGE_ANDROID_QEMU_TCI_ARITHMETIC_FAILED: exit=" + child.exitValue() + " output=" + report
+                }
+            }
+        } catch (error: Exception) {
+            "PLAYFORGE_ANDROID_QEMU_TCI_ARITHMETIC_FAILED: " + (error.message ?: error.javaClass.simpleName)
+        } finally {
+            process?.destroyForcibly()
+            romFile?.delete()
+            workspace?.delete()
+        }
+    }
+
     private fun nativeWineLoaderVersionProbe(): String {
         var process: Process? = null
         var workspace: File? = null
@@ -1111,7 +1194,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -1359,6 +1442,17 @@ class MainActivity : FlutterActivity() {
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
                     }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testQemuTciArithmetic") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try { qemuTciArithmeticProbe() } finally { wineCandidateBusy.set(false) }
+                        runOnUiThread { result.success(mapOf("status" to "qemu_tci_arithmetic", "message" to report)) }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "testQemuTciVersion") {
