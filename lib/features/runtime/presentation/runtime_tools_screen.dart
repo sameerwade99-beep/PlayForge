@@ -466,7 +466,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             title: Text(t('توافق الرسوميات والمحركات', 'Graphics and engine compatibility')),
             subtitle: Text(t('عرض التعريف النشط والمرشحين وحالة التوافق', 'View active driver, candidates and compatibility status')),
             trailing: const Icon(Icons.chevron_right),
-            onTap: () {
+            onTap: _busy ? null : () {
               final report = _x11Result?['message']?.toString();
               Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => GraphicsCompatibilityScreen(
@@ -541,11 +541,6 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                   trailing: _x11Operation == 'stageWine11InertLayout' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
                   onTap: _busy ? null : () => _x11('stageWine11InertLayout'),
                 ),
-                if (_x11Result != null && _x11Result!['message'].toString().startsWith('WINE 11 CANDIDATE'))
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: SelectableText(_x11Result!['message'].toString()),
-                  ),
               ],
             ),
           ),
