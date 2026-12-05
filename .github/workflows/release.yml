@@ -196,7 +196,7 @@ jobs:
           assert '60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be' in qemu
           assert '66665008L' in qemu and 'no guest boot' in qemu
           assert 'setExecutable' not in qemu and 'Os.chmod' not in qemu
-          readiness = p.split("private fun auditNativePrefixReadiness(): String {",1)[1].split("private fun nativeWineLoaderVersionProbe()",1)[0]
+          readiness = p.split("private fun auditNativePrefixReadiness(): String {",1)[1].split("private fun qemuTciVersionProbe()",1)[0]
           assert 'NativePrefixStaging.verify' in readiness and 'verifyNativePrefixData(archive)' in readiness
           assert 'ProcessBuilder(executable.absolutePath)' in readiness
           assert 'env.clear()' in readiness and 'waitFor(5, TimeUnit.SECONDS)' in readiness
@@ -310,7 +310,12 @@ jobs:
           curl -fL --retry 3 "$base/libplayforge_qemu_tci.so" -o "$dir/libplayforge_qemu_tci.so"
           echo "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be  $dir/libplayforge_qemu_tci.so" | sha256sum -c -
           test "$(stat -c %s "$dir/libplayforge_qemu_tci.so")" = 66665008
-          mkdir -p android/app/src/main/assets/licenses
+          mkdir -p android/app/src/main/assets/licenses/qemu-tci
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/qemu/qemu/v10.2.0/COPYING -o android/app/src/main/assets/licenses/qemu-tci/COPYING
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/GNOME/glib/41eca60845d3fc309af361f5e7f801ba339099aa/LICENSES/LGPL-2.1-or-later.txt -o android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/libffi/libffi/6a99edb8082f75e523e0d6ebaba42218b80e10c8/LICENSE -o android/app/src/main/assets/licenses/qemu-tci/libffi-LICENSE
+          grep -q 'GNU GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/COPYING
+          grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
           printf '%s\n' 'QEMU 10.2.0 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Version-only diagnostic, no guest boot.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
       - name: Compile packaged JNI diagnostic
         run: |
@@ -655,6 +660,8 @@ jobs:
               assert len(apk.read(qemu)) == 66665008
               assert hashlib.sha256(apk.read(qemu)).hexdigest() == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be"
               assert "assets/licenses/qemu-tci-source.txt" in names
+              for name in ("COPYING", "GLib-LGPL-2.1.txt", "libffi-LICENSE"):
+                  assert "assets/licenses/qemu-tci/" + name in names
               memory = "lib/arm64-v8a/libplayforge_native_memory_probe.so"
               assert names.count(memory) == 1
               assert hashlib.sha256(apk.read(memory)).hexdigest() == apk.read("assets/diagnostic/native-memory.sha256").decode().strip()
