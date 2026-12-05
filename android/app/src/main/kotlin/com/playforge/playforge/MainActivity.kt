@@ -232,6 +232,71 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun qemuTciVersionProbe(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        return try {
+            val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66665008L) { "Reviewed QEMU component absent or invalid" }
+            val sha = executable.inputStream().use { candidateComponentHash(it, 66665008L) }
+            check(sha == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be") { "Reviewed QEMU SHA256 mismatch" }
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-tci-version-").toFile()
+            workspace = dir
+            val builder = ProcessBuilder(executable.absolutePath, "--version")
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.clear()
+            env["PATH"] = "/system/bin"
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            val child = builder.start()
+            process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val tooLarge = java.util.concurrent.atomic.AtomicBoolean(false)
+            val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 8192) {
+                                tooLarge.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { readFailed.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            if (!child.waitFor(3, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                reader.join(1000)
+                "PLAYFORGE_ANDROID_QEMU_TCI_VERSION_TIMEOUT"
+            } else {
+                reader.join(1000)
+                if (reader.isAlive || tooLarge.get() || readFailed.get()) {
+                    "PLAYFORGE_ANDROID_QEMU_TCI_VERSION_FAILED: incomplete or excessive output"
+                } else {
+                    val version = output.toString("UTF-8").trim()
+                    if (child.exitValue() == 0 && version.lineSequence().firstOrNull()?.startsWith("QEMU emulator version 10.2.0") == true)
+                        "PLAYFORGE_ANDROID_QEMU_TCI_VERSION_OK\n" + version + "\nSHA256: " + sha + "\nVersion only; no guest boot or Windows execution."
+                    else "PLAYFORGE_ANDROID_QEMU_TCI_VERSION_FAILED: exit=" + child.exitValue() + " output=" + version
+                }
+            }
+        } catch (error: Exception) {
+            "PLAYFORGE_ANDROID_QEMU_TCI_VERSION_FAILED: " + (error.message ?: error.javaClass.simpleName)
+        } finally {
+            process?.destroyForcibly()
+            workspace?.delete()
+        }
+    }
+
     private fun nativeWineLoaderVersionProbe(): String {
         var process: Process? = null
         var workspace: File? = null
@@ -1046,7 +1111,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -1294,6 +1359,17 @@ class MainActivity : FlutterActivity() {
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
                     }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testQemuTciVersion") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try { qemuTciVersionProbe() } finally { wineCandidateBusy.set(false) }
+                        runOnUiThread { result.success(mapOf("status" to "qemu_tci_version", "message" to report)) }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "auditNativePrefixReadiness") {
