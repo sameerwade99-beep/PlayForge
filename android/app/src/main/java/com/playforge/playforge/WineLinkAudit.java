@@ -36,7 +36,8 @@ final class WineLinkAudit {
         final Set<String> needed=new TreeSet<>();
         final Set<String> definitions=new TreeSet<>();
         final Map<String,Set<String>> versionNeeds=new TreeMap<>();
-        String digest="";
+        String digest="",path="",rpath="",runpath="";
+        boolean hasRunpath;
     }
     private static long u(byte[] a,int p,int n) throws IOException {
         require(p>=0 && p<=a.length-n,"Truncated ELF field");
@@ -114,6 +115,9 @@ final class WineLinkAudit {
             else require(delta==0,"Unexpected final VERNEED offset");
         }
     }
+    private static long checkedStringOffset(byte[] table,long offset) throws IOException {
+        require(offset>=0&&offset<table.length,"Invalid path string offset");return offset;
+    }
     static Elf inspect(File file) throws IOException {
         try(RandomAccessFile f=new RandomAccessFile(file,"r")) {
             if(f.length()<4)return null;
@@ -138,7 +142,7 @@ final class WineLinkAudit {
             }
             if(dyn<0)return e;
             require(dynsize>=16 && dynsize%16==0 && dynsize<=1024*1024,"Invalid dynamic segment");
-            long str=-1,strsize=-1,soname=-1,def=-1,defnum=0,need=-1,neednum=0;
+            long str=-1,strsize=-1,soname=-1,def=-1,defnum=0,need=-1,neednum=0,rpath=-1,runpath=-1;
             List<Long> refs=new ArrayList<>();
             boolean ended=false;
             for(long i=0;i<dynsize;i+=16){
@@ -151,13 +155,15 @@ final class WineLinkAudit {
                 if(tag==5)str=u(d,8,8);
                 if(tag==10)strsize=u(d,8,8);
                 if(tag==14)soname=u(d,8,8);
+                if(tag==15)rpath=u(d,8,8);
+                if(tag==29)runpath=u(d,8,8);
                 if(tag==0x6ffffffcL)def=u(d,8,8);
                 if(tag==0x6ffffffdL)defnum=u(d,8,8);
                 if(tag==0x6ffffffeL)need=u(d,8,8);
                 if(tag==0x6fffffffL)neednum=u(d,8,8);
             }
             require(ended,"Missing DT_NULL");
-            if(refs.isEmpty()&&soname<0&&def<0&&need<0&&defnum==0&&neednum==0)return e;
+            if(refs.isEmpty()&&soname<0&&def<0&&need<0&&defnum==0&&neednum==0&&rpath<0&&runpath<0)return e;
             require(str>=0 && strsize>0 && strsize<=16*1024*1024,"Invalid dynamic string table");
             long pos=-1;
             for(long[] l:loads)if(str>=l[0] && str-l[0]<=l[2] && strsize<=l[2]-(str-l[0])){pos=l[1]+(str-l[0]);break;}
@@ -165,6 +171,8 @@ final class WineLinkAudit {
             byte[] table=read(f,pos,(int)strsize);
             for(long ref:refs)e.needed.add(name(table,ref));
             if(soname>=0)e.soname=name(table,soname);
+            if(rpath>=0)e.rpath=table[(int)checkedStringOffset(table,rpath)]==0?"":name(table,rpath);
+            if(runpath>=0){e.hasRunpath=true;e.runpath=table[(int)checkedStringOffset(table,runpath)]==0?"":name(table,runpath);}
             versions(f,loads,table,e,def,defnum,need,neednum);
             return e;
         }
@@ -203,6 +211,39 @@ final class WineLinkAudit {
         }
         return result;
     }
+    static final class SearchReview {
+        int checked, matched;
+        final Set<String> unresolved=new TreeSet<>(), unsupported=new TreeSet<>();
+    }
+    static SearchReview reviewPaths(int machine,List<Elf> consumers,WineVirtualLinks virtual){
+        SearchReview result=new SearchReview();
+        String triplet=machine==183?"aarch64-linux-gnu":"x86_64-linux-gnu";
+        for(Elf e:consumers){
+            LinkedHashSet<String> dirs=new LinkedHashSet<>();
+            String origin=e.path.substring(0,e.path.lastIndexOf('/'));
+            String configured=e.hasRunpath?e.runpath:e.rpath;
+            if(!configured.isEmpty())for(String raw:configured.split(":",-1)){
+                String expanded=raw.replace("${ORIGIN}",origin).replace("$ORIGIN",origin);
+                if(!expanded.startsWith("/")||expanded.contains("$")){
+                    result.unsupported.add(e.path+" : "+raw);continue;
+                }
+                String dir=WineVirtualLinks.logicalPath("",expanded);
+                if(dir==null)result.unsupported.add(e.path+" : "+raw);else dirs.add(dir);
+            }
+            Collections.addAll(dirs,"/lib/"+triplet,"/usr/lib/"+triplet,"/lib","/usr/lib");
+            if(machine==62)Collections.addAll(dirs,"/lib64","/usr/lib64");
+            for(String dependency:e.needed){
+                result.checked++;
+                boolean found=false;
+                if(dependency.startsWith("/"))found=virtual.elfDigestAt(machine,dependency)!=null;
+                else if(!dependency.contains("/"))for(String dir:dirs){
+                    if(virtual.elfDigestAt(machine,dir+"/"+dependency)!=null){found=true;break;}
+                }
+                if(found)result.matched++;else result.unresolved.add(e.path+" -> "+dependency);
+            }
+        }
+        return result;
+    }
     static String review(File... roots) throws Exception {
         require(roots.length==1 || roots.length==3,"Expected original quarantine or original plus both supplements");
         Map<Integer,Set<String>> providers=new HashMap<>(),required=new HashMap<>(),interpreters=new HashMap<>();
@@ -238,7 +279,7 @@ final class WineLinkAudit {
                 Elf e=inspect(f);virtual.add(v[1],v[2],v[0],v[4],e==null?0:e.machine);if(e==null)continue;
                 require((v[1].startsWith("arm64/")&&e.machine==183)||(!v[1].startsWith("arm64/")&&e.machine==62),"ELF architecture mismatch: "+rel);
                 if(e.machine==183)arm++;else x64++;
-                e.digest=v[4];
+                e.digest=v[4];e.path="/"+v[2];
                 consumers.get(e.machine).add(e);
                 Set<String> offered=new HashSet<>();
                 offered.add(f.getName());if(!e.soname.isEmpty())offered.add(e.soname);
@@ -253,7 +294,7 @@ final class WineLinkAudit {
         require(files>0 && arm>0 && x64>0,"Incomplete quarantine inventory");
         StringBuilder out=new StringBuilder("WINE 11 CANDIDATE — virtual link dependency audit\nPLAYFORGE_WINE11_LINK_AUDIT_OK\nPLAYFORGE_WINE11_VIRTUAL_LINKS_OK\n");
         out.append("Regular files rehashed: ").append(files).append("\nVerified bytes: ").append(bytes).append("\nUnmaterialized links checked: ").append(links);
-        boolean allNamesMatched=true,allVersionDefinitionsMatched=true;
+        boolean allNamesMatched=true,allVersionDefinitionsMatched=true,layoutValid=true,entrypointsFound=false;
         for(int m:new int[]{183,62}){
             Set<String> missing=new TreeSet<>(required.get(m));missing.removeAll(providers.get(m));
             out.append("\n").append(m==183?"ARM64":"x86_64").append(" ELF: ").append(m==183?arm:x64);
@@ -276,10 +317,39 @@ final class WineLinkAudit {
             out.append("\nAmbiguous version provider names: ").append(vr.ambiguous);
             if(vr.checks==0||!vr.missing.isEmpty()||!vr.ambiguous.isEmpty())allVersionDefinitionsMatched=false;
             out.append("\nPT_INTERP declarations: ").append(interpreters.get(m));
-            for(String p:interpreters.get(m))out.append("\n  ").append(p).append(": ").append(virtual.interpreterPresent(m,p)?"logical ELF target found":"not resolved");
+            for(String p:interpreters.get(m)){
+                boolean found=virtual.interpreterPresent(m,p);
+                out.append("\n  ").append(p).append(": ").append(found?"logical ELF target found":"not resolved");
+                if(!found)layoutValid=false;
+            }
+            if(roots.length==3){
+                WineVirtualLinks.Layout layout=virtual.plan(m);
+                out.append("\nLogical layout plan SHA256: ").append(layout.sha256);
+                out.append("\nPlanned unique regular files: ").append(layout.files);
+                out.append("\nPlanned explicit directories: ").append(layout.directories);
+                out.append("\nPlanned link records: ").append(layout.links);
+                out.append("\nExcluded known missing documentation links: ").append(layout.excludedDocs);
+                out.append("\nLayout blockers: ").append(layout.issues.size());
+                int i=0;for(String issue:layout.issues){if(i++>=40)break;out.append("\n  ").append(issue);}
+                out.append("\nWine ELF entrypoint candidates: ").append(layout.entrypoints);
+                if(!layout.issues.isEmpty()||interpreters.get(m).isEmpty())layoutValid=false;
+                if(m==62){
+                    boolean wine=layout.entrypoints.stream().anyMatch(p->p.endsWith("/wine")||p.endsWith("/wine64"));
+                    boolean server=layout.entrypoints.stream().anyMatch(p->p.endsWith("/wineserver"));
+                    entrypointsFound=wine&&server;
+                }
+                SearchReview search=reviewPaths(m,consumers.get(m),virtual);
+                out.append("\nDirect logical search matches: ").append(search.matched).append("/").append(search.checked);
+                out.append("\nDirect search findings: ").append(search.unresolved.size());
+                i=0;for(String issue:search.unresolved){if(i++>=30)break;out.append("\n  ").append(issue);}
+                out.append("\nUnsupported search-path expressions: ").append(search.unsupported.size());
+                i=0;for(String issue:search.unsupported){if(i++>=20)break;out.append("\n  ").append(issue);}
+            }
         }
         if(roots.length==3)out.append("\n").append(allNamesMatched?"PLAYFORGE_WINE11_COMBINED_NAMES_OK":"PLAYFORGE_WINE11_COMBINED_NAMES_INCOMPLETE");
         if(roots.length==3)out.append("\n").append(allNamesMatched&&allVersionDefinitionsMatched?"PLAYFORGE_WINE11_VERSION_DEFS_OK":"PLAYFORGE_WINE11_VERSION_DEFS_INCOMPLETE");
+        if(roots.length==3)out.append("\n").append(allNamesMatched&&allVersionDefinitionsMatched&&layoutValid&&entrypointsFound?"PLAYFORGE_WINE11_LAYOUT_PLAN_OK":"PLAYFORGE_WINE11_LAYOUT_PLAN_INCOMPLETE");
+        out.append("\nLayout plan is metadata only. Direct search simulation excludes ld.so.cache, inherited RPATH, hwcaps, LD_LIBRARY_PATH and runtime relocation. No rootfs or links created.");
         out.append("\nStatic names, lexical paths and GNU version definitions only: not individual symbol relocation, actual loader search paths or runtime compatibility. No files changed or guest execution. Wine 8.0 unchanged; X11 suspended.");
         return out.toString();
     }
