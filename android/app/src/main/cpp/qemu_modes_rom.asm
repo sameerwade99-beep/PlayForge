@@ -46,6 +46,13 @@ protected32:
     jne fail32
     test edx, edx
     jnz fail32
+    ; Fixed scratch RAM, preserved across the transition to long mode.
+    mov dword [0x6000], 0x11223344
+    mov dword [0x6004], 0x55667788
+    cmp dword [0x6000], 0x11223344
+    jne fail32
+    cmp dword [0x6004], 0x55667788
+    jne fail32
     mov esi, ROM_BASE + msg32
     mov dx, 0xe9
 .print:
@@ -60,7 +67,7 @@ fail32:
     out dx, al
     jmp $
 enter64:
-    ; Guest RAM only: identity map the first 2 MiB with three zeroed tables.
+    ; Guest RAM only: identity map the first 2 MiB and alias it at 2 MiB.
     xor eax, eax
     mov edi, 0x1000
     mov ecx, 3072
@@ -68,6 +75,7 @@ enter64:
     mov dword [0x1000], 0x2003
     mov dword [0x2000], 0x3003
     mov dword [0x3000], 0x0083
+    mov dword [0x3008], 0x0083
     mov eax, cr4
     or eax, 1 << 5
     mov cr4, eax
@@ -97,6 +105,23 @@ long64:
     jne fail64
     test rdx, rdx
     jnz fail64
+    ; Verify preserved data and bidirectional writes through the guest alias.
+    mov rax, 0x5566778811223344
+    cmp qword [0x6000], rax
+    jne fail64
+    cmp qword [0x206000], rax
+    jne fail64
+    mov rax, 0x89abcdef01234567
+    mov qword [0x206000], rax
+    cmp qword [0x6000], rax
+    jne fail64
+    mov rax, 0xfedcba9876543210
+    mov qword [0x6000], rax
+    cmp qword [0x206000], rax
+    jne fail64
+    mov qword [0x6000], 0
+    cmp qword [0x206000], 0
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -128,7 +153,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
