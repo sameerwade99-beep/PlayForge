@@ -1548,6 +1548,8 @@ class MainActivity : FlutterActivity() {
                 env["TMPDIR"] = "/tmp"
                 env["PATH"] = "/usr/local/bin:/usr/bin:/bin"
                 env["LC_ALL"] = "C"
+                // Native dlopen uses ARM64 directories; Box64 guest lookup uses AMD64 only.
+                env["LD_LIBRARY_PATH"] = "/lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu"
                 env["BOX64_LD_LIBRARY_PATH"] = "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:/wine-wow64/lib/wine/x86_64-unix"
                 env["BOX64_PATH"] = "/probe:/wine-wow64/bin"
                 env["WINEDLLPATH"] = "/wine-wow64/lib/wine/x86_64-unix"
@@ -1577,14 +1579,23 @@ class MainActivity : FlutterActivity() {
                     val complete = finished && !reader.isAlive && !overflow.get() && !readFailed.get()
                     val text = if (reader.isAlive) "" else output.toString("UTF-8").trim()
                     val exit = if (finished) child.exitValue() else -1
-                    val ok = complete && exit == expectedExit && marker(text)
+                    val plain = text.replace(Regex("\u001b\\[[0-9;]*m"), "")
+                    val linkErrors = plain.lineSequence().filter { line ->
+                        line.contains("Error initializing native", ignoreCase = true) ||
+                        line.contains("Error: loading a needed", ignoreCase = true) ||
+                        line.contains("cannot apply R_X86_64_", ignoreCase = true) ||
+                        line.contains("Error: relocating", ignoreCase = true)
+                    }.count()
+                    val ok = complete && exit == expectedExit && marker(plain) && linkErrors == 0
+                    lines.add(label + " loader errors=" + linkErrors)
                     lines.add(label + " exit=" + exit + " complete=" + complete + "\n" + text)
                     lines.add(label + if (ok) "_OK" else "_FAILED")
                     return ok
                 } finally { if (child.isAlive) child.destroyForcibly() }
             }
             val dynamic = runFixed("PLAYFORGE_X86_DYNAMIC", listOf("/probe/dynamic.elf"), 42) {
-                it.lineSequence().any { line -> line.trim() == "PLAYFORGE_X86_DYNAMIC_LIBC_OK" }
+                it.lineSequence().any { line -> line.trim() == "PLAYFORGE_X86_DYNAMIC_LIBC_OK" } &&
+                    it.lineSequence().any { line -> line.trim() == "PLAYFORGE_X86_PTHREAD_LZMA_OK" }
             }
             if (dynamic) {
                 val wine = runFixed("PLAYFORGE_WINE11_VERSION", listOf("/wine-wow64/bin/wine", "--version"), 0) {
