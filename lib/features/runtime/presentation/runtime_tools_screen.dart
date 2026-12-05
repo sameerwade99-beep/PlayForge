@@ -270,7 +270,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Card(child: ListTile(
             leading: const Icon(Icons.verified_user),
             title: Text(t('اختبار تهيئة Windows عبر Wine 11.0', 'Test Wine 11.0 Windows prefix')),
-            subtitle: Text(t('بيئة اختبار جديدة؛ تحتاج 3.5 GiB مساحة حرة. تهيئة Windows واختبار CMD دون X11.', 'Fresh diagnostic workspace; requires 3.5 GiB free. Initialize Windows and test CMD without X11.')),
+            subtitle: Text(t('يفحص توافق الذاكرة أولاً. عند نجاحه فقط يجهز بيئة Windows جديدة (3.5 GiB مساحة حرة).', 'Checks memory compatibility first. Stages a fresh Windows workspace only if permitted (3.5 GiB free).')),
             trailing: _x11Operation == 'testWine11HeadlessPrefix' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _x11Operation != null ? null : () => _x11('testWine11HeadlessPrefix'),
           )),
