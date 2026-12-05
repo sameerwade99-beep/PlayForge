@@ -1,0 +1,98 @@
+name: Native runtime provenance and security hold review
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/native-runtime-provenance.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  static-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify security hold before inspecting any candidate
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          source=Path("android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt").read_text()
+          release=Path(".github/workflows/release.yml").read_text()
+          handler=source.split(".setMethodCallHandler { call, result ->",1)[1]
+          assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
+          assert 'if (call.method !in permitted)' in handler
+          assert 'Package pinned Box64 version diagnostic' not in release
+          assert 'Package pinned PRoot version diagnostic' not in release
+          print("Security hold remains intact")
+          PY
+      - name: Fetch previously used candidates and pinned PRoot distribution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p review
+          gh release download runtime-box64-android-16kb-50da984f1-47208100134-1 --repo "$GITHUB_REPOSITORY" --pattern playforge-box64-android-arm64.zip --pattern provenance.txt
+          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/android-tools-arm64-1/playforge-android-arm64-tools.zip -o tools.zip
+          echo '319e023af5dd76535d450d4177e58b0dedbcb4d8af2420d1500ef30f4aa30b30  playforge-box64-android-arm64.zip' | sha256sum -c -
+          echo '1e45cb7a739841f64a494458a0fe85687484b87390422a9efc724e74e4adaad8  tools.zip' | sha256sum -c -
+          git init distribution
+          git -C distribution remote add origin https://github.com/green-green-avk/build-proot-android.git
+          git -C distribution fetch --depth 1 origin 01f83b8841358450c78333d1b33ab30d4943bec4
+          test "$(git -C distribution rev-parse FETCH_HEAD)" = 01f83b8841358450c78333d1b33ab30d4943bec4
+          git -C distribution show FETCH_HEAD:packages/proot-android-aarch64.tar.gz > original-proot.tar.gz
+          sha256sum original-proot.tar.gz > review/distribution-sha256.txt
+          cp provenance.txt review/box64-provenance.txt
+      - name: Compare PRoot executable bytes and examine ELF metadata without executing
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib,json,pathlib,re,subprocess,tarfile,zipfile
+          out=pathlib.Path("review")
+          def sha(data): return hashlib.sha256(data).hexdigest()
+          def read(z,path):
+              entries=[i for i in z.infolist() if i.filename==path]
+              assert len(entries)==1 and 0<entries[0].file_size<=64*1024*1024, path
+              return z.read(entries[0])
+          with zipfile.ZipFile("playforge-box64-android-arm64.zip") as box, zipfile.ZipFile("tools.zip") as tools:
+              bm=json.loads(read(box,"manifest.json"))
+              pm=json.loads(read(tools,"manifest.json"))
+              assert bm["upstreamCommit"]=="50da984f1445908a92de56e2bee93ef6148464d2"
+              assert pm["proot"]["commit"]=="01f83b8841358450c78333d1b33ab30d4943bec4"
+              (out/"manifests.json").write_text(json.dumps({"box64":bm,"tools":pm},indent=2))
+              binaries={"box64":read(box,"bin/box64"),"proot":read(tools,"proot/root/bin/proot"),"proot-loader":read(tools,"proot/root/libexec/proot/loader")}
+          comparisons={}
+          with tarfile.open("original-proot.tar.gz","r:gz") as t:
+              for label,path in [("proot","root/bin/proot"),("proot-loader","root/libexec/proot/loader")]:
+                  matches=[m for m in t.getmembers() if m.name.removeprefix("./")==path]
+                  assert len(matches)==1, path
+                  m=matches[0]
+                  assert m.isfile() and 0<m.size<=64*1024*1024, path
+                  data=t.extractfile(m).read()
+                  comparisons[label]={"packaged_sha256":sha(binaries[label]),"distribution_sha256":sha(data),"matches":data==binaries[label]}
+          records={}
+          for label,data in binaries.items():
+              p=out/(label+".elf")
+              p.write_bytes(data)
+              p.chmod(0o600)
+              try:
+                  result=subprocess.run(["readelf","-W","-h","-l","-d","-n",str(p)],check=True,capture_output=True,text=True,timeout=30)
+                  (out/(label+"-readelf.txt")).write_text(result.stdout)
+                  assert "AArch64" in result.stdout and "ELF64" in result.stdout
+                  records[label]={"sha256":sha(data),"size":len(data),"needed":re.findall(r"Shared library: \[([^\]]+)\]",result.stdout),"interpreter":re.findall(r"Requesting program interpreter: ([^\]]+)\]",result.stdout),"path_tags":[line.strip() for line in result.stdout.splitlines() if "(RPATH)" in line or "(RUNPATH)" in line],"gnu_stack":[line.strip() for line in result.stdout.splitlines() if "GNU_STACK" in line],"writable_executable_load_segments":[line.strip() for line in result.stdout.splitlines() if re.match(r"\s*LOAD\s",line) and re.search(r"\bRWE\b",line)]}
+              finally:
+                  p.unlink()
+          assert set(records["box64"]["needed"])=={"libc.so","libm.so","libdl.so"}
+          report={"scope":"Read-only file provenance and ELF metadata; no guest or candidate execution, no Android security clearance.","proot_distribution_comparison":comparisons,"elf":records}
+          (out/"summary.json").write_text(json.dumps(report,indent=2)+"\n")
+          print(json.dumps(report,indent=2))
+          assert all(c["matches"] for c in comparisons.values()), "PRoot bytes differ from pinned distribution"
+          print("PLAYFORGE_NATIVE_PROVENANCE_REVIEW_OK")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-runtime-provenance-review
+          path: review/
+          if-no-files-found: warn
+          retention-days: 30
