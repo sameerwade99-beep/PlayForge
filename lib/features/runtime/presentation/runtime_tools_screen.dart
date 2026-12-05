@@ -246,7 +246,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             trailing: _x11Operation == 'testPinnedPRootVersion' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _x11Operation != null ? null : () => _x11('testPinnedPRootVersion'),
           )),
-          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION')))
+          Card(child: ListTile(
+            leading: const Icon(Icons.verified_user),
+            title: Text(t('اختبار Debian 12 المصغر المعتمد', 'Test pinned minimal Debian 12')),
+            subtitle: Text(t('اختبار معماريّة النظام وإصداره من ملفات مرجعية؛ دون تشغيل Wine أو X11.', 'Verify architecture and Debian version from pinned files; no Wine or X11 execution.')),
+            trailing: _x11Operation == 'testPinnedDebianProbe' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testPinnedDebianProbe'),
+          )),
+          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL')))
             Card(child: Padding(
               padding: const EdgeInsets.all(16),
               child: SelectableText(_x11Result!['message'].toString()),
