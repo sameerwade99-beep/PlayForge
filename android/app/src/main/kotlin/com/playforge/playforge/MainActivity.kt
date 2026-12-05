@@ -657,7 +657,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -665,6 +665,19 @@ class MainActivity : FlutterActivity() {
                 }
                 if (call.method in setOf("auditRuntime", "getDeviceInfo", "testWineVersionProbe", "testX86Probe", "testDebianProbe")) {
                     diagnosticCheckpoint("request_" + call.method)
+                }
+                if (call.method == "auditWine11GuestMemory") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Another diagnostic is running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        diagnosticCheckpoint("request_auditWine11GuestMemory")
+                        val report = try { runWine11Diagnostic(false, true) } finally { wineCandidateBusy.set(false) }
+                        diagnosticCheckpoint("returned_auditWine11GuestMemory")
+                        runOnUiThread { result.success(mapOf("status" to "guest_memory_audit", "message" to report)) }
+                    }.start()
+                    return@setMethodCallHandler
                 }
                 if (call.method == "auditWine11PrefixMemory") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
@@ -1641,8 +1654,8 @@ class MainActivity : FlutterActivity() {
         return runWine11Diagnostic(false)
     }
 
-    private fun runWine11Diagnostic(prefixMode: Boolean): String {
-        val lines = mutableListOf(if (prefixMode) "WINE 11 PREFIX — private headless diagnostic" else "WINE 11 BRIDGE — fixed version-only diagnostic")
+    private fun runWine11Diagnostic(prefixMode: Boolean, memoryOnly: Boolean = false): String {
+        val lines = mutableListOf(if (memoryOnly) "WINE 11 GUEST MEMORY — fixed mapping diagnostic" else if (prefixMode) "WINE 11 PREFIX — private headless diagnostic" else "WINE 11 BRIDGE — fixed version-only diagnostic")
         return try {
             fun sha(file: File): String {
                 val md = MessageDigest.getInstance("SHA-256")
@@ -1764,6 +1777,20 @@ class MainActivity : FlutterActivity() {
                     lines.add(label + if (ok) "_OK" else "_FAILED")
                     return ok
                 } finally { if (child.isAlive) child.destroyForcibly() }
+            }
+            if (memoryOnly) {
+                val data = File(root, "probe/memory-data.bin")
+                check(data.canonicalPath == data.absolutePath && !data.exists())
+                fixture.copyTo(data, overwrite = false)
+                check(data.setExecutable(false, false) && !data.canExecute() && sha(data) == expected) { "Invalid inert memory test data" }
+                val complete = runFixed("PLAYFORGE_GUEST_MEMORY_PROBE", listOf("/probe/dynamic.elf", "--memory-audit", "/probe/memory-data.bin"), 0) {
+                    it.lineSequence().any { line -> line.trim() == "PLAYFORGE_GUEST_MEMORY_AUDIT_COMPLETE" }
+                }
+                check(sha(data) == expected) { "Memory test data changed on disk" }
+                lines.add("Data SHA256 unchanged: " + expected)
+                lines.add(if (complete) "PLAYFORGE_WINE11_GUEST_MEMORY_AUDIT_COMPLETE" else "PLAYFORGE_WINE11_GUEST_MEMORY_AUDIT_INCOMPLETE")
+                lines.add("Memory audit only; no Wine or mapped-byte execution. No policy changes or alternate mapping on refusal.")
+                return lines.joinToString("\n")
             }
             val dynamic = runFixed("PLAYFORGE_X86_DYNAMIC", listOf("/probe/dynamic.elf"), 42) {
                 it.lineSequence().any { line -> line.trim() == "PLAYFORGE_X86_DYNAMIC_LIBC_OK" } &&
