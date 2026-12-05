@@ -6,11 +6,13 @@ class FeatureCard extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
+    this.onTap,
   });
 
   final IconData icon;
   final String title;
   final String subtitle;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => Card(
@@ -22,6 +24,7 @@ class FeatureCard extends StatelessWidget {
             backgroundColor: const Color(0xFF30245A),
             child: Icon(icon, color: const Color(0xFFC6B4FF)),
           ),
+          onTap: onTap,
           title: Text(title),
           subtitle: Text(subtitle),
           trailing: const Icon(Icons.chevron_right),
