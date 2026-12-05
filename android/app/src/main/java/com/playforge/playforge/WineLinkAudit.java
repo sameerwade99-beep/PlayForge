@@ -212,8 +212,9 @@ final class WineLinkAudit {
         return result;
     }
     static final class SearchReview {
-        int checked, matched;
+        int checked, matched, wineInternalMatched;
         final Set<String> unresolved=new TreeSet<>(), unsupported=new TreeSet<>();
+        final Set<String> wineInternalFindings=new TreeSet<>();
     }
     static SearchReview reviewPaths(int machine,List<Elf> consumers,WineVirtualLinks virtual){
         SearchReview result=new SearchReview();
@@ -239,7 +240,16 @@ final class WineLinkAudit {
                 else if(!dependency.contains("/"))for(String dir:dirs){
                     if(virtual.elfDigestAt(machine,dir+"/"+dependency)!=null){found=true;break;}
                 }
-                if(found)result.matched++;else result.unresolved.add(e.path+" -> "+dependency);
+                if(found)result.matched++;
+                else {
+                    result.unresolved.add(e.path+" -> "+dependency);
+                    // A separate hypothetical profile for Wine's own UNIX modules; not the real loader.
+                    if(machine==62 && origin.equals("/wine-wow64/lib/wine/x86_64-unix") &&
+                            (dependency.equals("ntdll.so")||dependency.equals("win32u.so")) &&
+                            virtual.elfDigestAt(machine,origin+"/"+dependency)!=null)
+                        result.wineInternalMatched++;
+                    else result.wineInternalFindings.add(e.path+" -> "+dependency);
+                }
             }
         }
         return result;
@@ -294,7 +304,7 @@ final class WineLinkAudit {
         require(files>0 && arm>0 && x64>0,"Incomplete quarantine inventory");
         StringBuilder out=new StringBuilder("WINE 11 CANDIDATE — virtual link dependency audit\nPLAYFORGE_WINE11_LINK_AUDIT_OK\nPLAYFORGE_WINE11_VIRTUAL_LINKS_OK\n");
         out.append("Regular files rehashed: ").append(files).append("\nVerified bytes: ").append(bytes).append("\nUnmaterialized links checked: ").append(links);
-        boolean allNamesMatched=true,allVersionDefinitionsMatched=true,layoutValid=true,entrypointsFound=false;
+        boolean allNamesMatched=true,allVersionDefinitionsMatched=true,layoutValid=true,entrypointsFound=false,profileValid=true;
         for(int m:new int[]{183,62}){
             Set<String> missing=new TreeSet<>(required.get(m));missing.removeAll(providers.get(m));
             out.append("\n").append(m==183?"ARM64":"x86_64").append(" ELF: ").append(m==183?arm:x64);
@@ -340,6 +350,9 @@ final class WineLinkAudit {
                 }
                 SearchReview search=reviewPaths(m,consumers.get(m),virtual);
                 out.append("\nDirect logical search matches: ").append(search.matched).append("/").append(search.checked);
+                out.append("\nWine internal-directory hypothetical matches: ").append(search.wineInternalMatched);
+                out.append("\nRemaining hypothetical profile findings: ").append(search.wineInternalFindings.size());
+                if(!search.wineInternalFindings.isEmpty()||!search.unsupported.isEmpty())profileValid=false;
                 out.append("\nDirect search findings: ").append(search.unresolved.size());
                 i=0;for(String issue:search.unresolved){if(i++>=30)break;out.append("\n  ").append(issue);}
                 out.append("\nUnsupported search-path expressions: ").append(search.unsupported.size());
@@ -349,6 +362,8 @@ final class WineLinkAudit {
         if(roots.length==3)out.append("\n").append(allNamesMatched?"PLAYFORGE_WINE11_COMBINED_NAMES_OK":"PLAYFORGE_WINE11_COMBINED_NAMES_INCOMPLETE");
         if(roots.length==3)out.append("\n").append(allNamesMatched&&allVersionDefinitionsMatched?"PLAYFORGE_WINE11_VERSION_DEFS_OK":"PLAYFORGE_WINE11_VERSION_DEFS_INCOMPLETE");
         if(roots.length==3)out.append("\n").append(allNamesMatched&&allVersionDefinitionsMatched&&layoutValid&&entrypointsFound?"PLAYFORGE_WINE11_LAYOUT_PLAN_OK":"PLAYFORGE_WINE11_LAYOUT_PLAN_INCOMPLETE");
+        if(roots.length==3)out.append("\n").append(allNamesMatched&&allVersionDefinitionsMatched&&layoutValid&&entrypointsFound&&profileValid?"PLAYFORGE_WINE11_INERT_PROFILE_OK":"PLAYFORGE_WINE11_INERT_PROFILE_INCOMPLETE");
+        out.append("\nHypothetical profile checks Wine internal modules in their own directory; it does not configure any environment or execute code.");
         out.append("\nLayout plan is metadata only. Direct search simulation excludes ld.so.cache, inherited RPATH, hwcaps, LD_LIBRARY_PATH and runtime relocation. No rootfs or links created.");
         out.append("\nStatic names, lexical paths and GNU version definitions only: not individual symbol relocation, actual loader search paths or runtime compatibility. No files changed or guest execution. Wine 8.0 unchanged; X11 suspended.");
         return out.toString();
