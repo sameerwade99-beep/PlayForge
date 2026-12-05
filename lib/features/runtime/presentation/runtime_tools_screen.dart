@@ -338,6 +338,20 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             onTap: _x11Operation != null ? null : () => _x11('auditNativePrefixReadiness'),
           )),
           Card(child: ListTile(
+            leading: const Icon(Icons.folder_open),
+            title: Text(t('استيراد حزمة اختبار Linux', 'Import Linux guest review archive')),
+            subtitle: Text(t('اختر android-linux-guest-review.zip الأصلي دون فك الضغط. تحقق وحفظ فقط.', 'Select the original android-linux-guest-review.zip without unpacking. Verify and retain only.')),
+            trailing: _x11Operation == 'importLinuxGuestReview' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+            onTap: _x11Operation != null ? null : () => _x11('importLinuxGuestReview'),
+          )),
+          Card(child: ListTile(
+            leading: const Icon(Icons.verified_user),
+            title: Text(t('فحص حزمة Linux المحفوظة', 'Verify retained Linux guest archive')),
+            subtitle: Text(t('مطابقة بصمة الحزمة والنواة وملفات الإقلاع دون استخراج أو تشغيل.', 'Verify archive, kernel and firmware hashes without extraction or execution.')),
+            trailing: _x11Operation == 'verifyLinuxGuestReview' ? const CircularProgressIndicator() : const Icon(Icons.search),
+            onTap: _x11Operation != null ? null : () => _x11('verifyLinuxGuestReview'),
+          )),
+          Card(child: ListTile(
             leading: const Icon(Icons.memory),
             title: Text(t('فحص إصدار QEMU TCI الأصلي', 'Native QEMU TCI version check')),
             subtitle: Text(t('فحص المحرك المراجع دون إقلاع أي نظام ضيف.', 'Reviewed engine version only; no guest boot.')),
