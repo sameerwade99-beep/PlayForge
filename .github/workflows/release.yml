@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '91'
+        default: '92'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '91' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '92' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -202,7 +202,14 @@ jobs:
           assert '"libpthread.so.0","liblzma.so.5"' in workspace
           assert '"-b"' not in bridge and '"/bin/sh"' not in bridge
           assert 'if (call.method == "testWine11HeadlessPrefix")' in handler
-          assert 'runWine11Diagnostic(true)' in handler
+          assert 'runWine11PrefixWithMemoryGate()' in handler
+          preflight = p.split("private fun runWine11PrefixWithMemoryGate(): String {",1)[1].split("private fun runWine11Diagnostic(",1)[0]
+          assert 'runWine11Diagnostic(false, true)' in preflight
+          assert 'markers.contains("PLAYFORGE_GUEST_MPROTECT_BOTH_PERMITTED")' in preflight
+          assert '!markers.contains("PLAYFORGE_GUEST_MPROTECT_REFUSED_OR_FAILED")' in preflight
+          assert 'markers.contains("PLAYFORGE_WINE11_GUEST_MEMORY_AUDIT_COMPLETE")' in preflight
+          assert preflight.index('if (!allowed) return') < preflight.index('return runWine11Diagnostic(true)')
+          assert 'PLAYFORGE_WINE11_PREFIX_BLOCKED_MEMORY' in preflight
           assert 'listOf("/wine-wow64/bin/wine", "wineboot.exe", "--init"), 0, 180' in bridge
           assert 'listOf("/wine-wow64/bin/wine", "cmd.exe", "/c", "echo PLAYFORGE_WINDOWS_CMD_OK"), 0, 60' in bridge
           assert 'listOf("/wine-wow64/bin/wineserver", "-k")' in bridge
@@ -495,7 +502,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '91' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '92' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -563,7 +570,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 90
+      - name: Verify APK signing certificate against preview 91
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -571,7 +578,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-90 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-91 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -579,7 +586,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 90"
+          echo "Preview signing certificate matches build 91"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -597,7 +604,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '91' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '92' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
