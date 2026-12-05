@@ -355,6 +355,85 @@ long64:
     mov ecx, elf_end - elf_code
     repe cmpsb
     jne fail64
+    ; Fixed PE32+ fixture, one .text section and no imports or relocations.
+    mov esi, ROM_BASE + pe_image
+    mov edi, 0x18000
+    mov ecx, pe_end - pe_image
+    rep movsb
+    mov edi, 0x18000
+    mov esi, pe_end - pe_image
+    call validate_pe
+    cmp eax, 1
+    jne fail64
+    mov dword [0x1803c], 0x1000
+    call validate_pe
+    test eax, eax
+    jnz fail64
+    mov dword [0x1803c], 0x80
+    mov dword [0x180a8], 0x2000
+    call validate_pe
+    test eax, eax
+    jnz fail64
+    mov dword [0x180a8], 0x1000
+    mov dword [0x1819c], 0x400
+    call validate_pe
+    test eax, eax
+    jnz fail64
+    mov dword [0x1819c], 0x200
+    call validate_pe
+    cmp eax, 1
+    jne fail64
+    ; Execute only the original immutable fixture after exact identity comparison.
+    mov esi, ROM_BASE + pe_image
+    mov edi, 0x18000
+    mov ecx, pe_end - pe_image
+    repe cmpsb
+    jne fail64
+    mov edi, 0x20000
+    mov ecx, 0x2000
+    mov al, 0xa5
+    rep stosb
+    mov edi, 0x20000
+    mov ecx, 0x2000
+    xor eax, eax
+    rep stosb
+    mov esi, 0x18000
+    mov edi, 0x20000
+    mov ecx, [0x180d4]
+    rep movsb
+    mov esi, 0x18000
+    add esi, [0x1819c]
+    mov edi, 0x20000
+    add edi, [0x18194]
+    mov ecx, [0x18198]
+    rep movsb
+    mov esi, ROM_BASE + pe_text
+    mov edi, 0x21000
+    mov ecx, 0x200
+    repe cmpsb
+    jne fail64
+    mov ecx, 32
+    xor eax, eax
+    repe scasb
+    jne fail64
+    ; Microsoft x64 integer arguments and 32-byte shadow space.
+    mov r13, rsp
+    mov ecx, 23
+    mov edx, 7
+    mov eax, [0x200a8]
+    add eax, 0x20000
+    sub rsp, 32
+    call rax
+    add rsp, 32
+    cmp eax, 161
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    mov esi, ROM_BASE + pe_text
+    mov edi, 0x21000
+    mov ecx, 0x200
+    repe cmpsb
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -524,6 +603,87 @@ validate_elf:
 .invalid:
     ret
 
+; PE32+ AMD64 fixed bare-metal callable fixture, not a Windows process.
+pe_image:
+    dw 0x5a4d
+    times 0x3c-($-pe_image) db 0
+    dd 0x80
+    times 0x80-($-pe_image) db 0
+    dd 0x00004550
+    dw 0x8664, 1
+    dd 0, 0, 0
+    dw 0xf0, 0x0023
+    dw 0x20b
+    db 0, 0
+    dd 0x200, 0, 0
+    dd 0x1000, 0x1000
+    dq 0x20000
+    dd 0x1000, 0x200
+    dw 6, 0, 0, 0, 6, 0
+    dd 0, 0x2000, 0x200, 0
+    dw 3, 0
+    dq 0x100000, 0x1000, 0x100000, 0x1000
+    dd 0, 16
+    times 16 dq 0
+    db '.text',0,0,0
+    dd 0x220, 0x1000, 0x200, 0x200
+    dd 0, 0
+    dw 0, 0
+    dd 0x60000020
+    times 0x200-($-pe_image) db 0
+pe_text:
+    mov eax, ecx
+    imul eax, edx
+    ret
+    times 0x200-($-pe_text) db 0
+pe_end:
+
+; Accept only the bounded, fixed PE layout. Full original byte equality is
+; separately required before loading, so no external image can execute.
+validate_pe:
+    xor eax, eax
+    cmp esi, 0x400
+    jne .invalid
+    cmp word [rdi], 0x5a4d
+    jne .invalid
+    cmp dword [rdi + 0x3c], 0x80
+    jne .invalid
+    cmp dword [rdi + 0x80], 0x4550
+    jne .invalid
+    cmp dword [rdi + 0x84], 0x00018664
+    jne .invalid
+    cmp word [rdi + 0x94], 0xf0
+    jne .invalid
+    cmp word [rdi + 0x98], 0x20b
+    jne .invalid
+    cmp dword [rdi + 0xa8], 0x1000
+    jne .invalid
+    cmp qword [rdi + 0xb0], 0x20000
+    jne .invalid
+    cmp dword [rdi + 0xb8], 0x1000
+    jne .invalid
+    cmp dword [rdi + 0xbc], 0x200
+    jne .invalid
+    cmp dword [rdi + 0xd0], 0x2000
+    jne .invalid
+    cmp dword [rdi + 0xd4], 0x200
+    jne .invalid
+    cmp dword [rdi + 0x10c], 16
+    jne .invalid
+    cmp dword [rdi + 0x190], 0x220
+    jne .invalid
+    cmp dword [rdi + 0x194], 0x1000
+    jne .invalid
+    cmp dword [rdi + 0x198], 0x200
+    jne .invalid
+    cmp dword [rdi + 0x19c], 0x200
+    jne .invalid
+    cmp dword [rdi + 0x1ac], 0x60000020
+    jne .invalid
+    mov eax, 1
+.invalid:
+    ret
+
 align 8, db 0
 gdt:
     dq 0
@@ -536,7 +696,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
