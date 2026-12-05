@@ -1,0 +1,135 @@
+; Fixed isolated x86 diagnostic ROM. No disk, network or external guest input.
+bits 16
+org 0
+%define ROM_BASE 0xf0000
+start:
+    cli
+    cld
+    mov ax, cs
+    mov ds, ax
+    mov ax, 6
+    mov bx, 7
+    mul bx
+    cmp ax, 42
+    jne fail16
+    mov si, msg16
+    mov dx, 0xe9
+.print:
+    lodsb
+    test al, al
+    jz enter32
+    out dx, al
+    jmp .print
+fail16:
+    mov dx, 0xf4
+    mov al, 1
+    out dx, al
+    jmp $
+enter32:
+    lgdt [gdtr]
+    mov eax, cr0
+    or eax, 1
+    mov cr0, eax
+    jmp dword 0x08:(ROM_BASE + protected32)
+
+bits 32
+protected32:
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov esp, 0x8000
+    mov eax, 0x10006
+    mov ebx, 7
+    mul ebx
+    cmp eax, 0x7002a
+    jne fail32
+    test edx, edx
+    jnz fail32
+    mov esi, ROM_BASE + msg32
+    mov dx, 0xe9
+.print:
+    lodsb
+    test al, al
+    jz enter64
+    out dx, al
+    jmp .print
+fail32:
+    mov dx, 0xf4
+    mov al, 2
+    out dx, al
+    jmp $
+enter64:
+    ; Guest RAM only: identity map the first 2 MiB with three zeroed tables.
+    xor eax, eax
+    mov edi, 0x1000
+    mov ecx, 3072
+    rep stosd
+    mov dword [0x1000], 0x2003
+    mov dword [0x2000], 0x3003
+    mov dword [0x3000], 0x0083
+    mov eax, cr4
+    or eax, 1 << 5
+    mov cr4, eax
+    mov eax, 0x1000
+    mov cr3, eax
+    mov ecx, 0xc0000080
+    rdmsr
+    or eax, 1 << 8
+    wrmsr
+    mov eax, cr0
+    or eax, 1 << 31
+    mov cr0, eax
+    jmp 0x18:(ROM_BASE + long64)
+
+bits 64
+long64:
+    mov ax, 0x10
+    mov ds, ax
+    mov es, ax
+    mov ss, ax
+    mov rsp, 0x8000
+    mov rax, 0x100000006
+    mov ebx, 7
+    mul rbx
+    mov rcx, 0x70000002a
+    cmp rax, rcx
+    jne fail64
+    test rdx, rdx
+    jnz fail64
+    mov esi, ROM_BASE + msg64
+    mov dx, 0xe9
+.print:
+    lodsb
+    test al, al
+    jz done
+    out dx, al
+    jmp .print
+done:
+    mov dx, 0xf4
+    mov al, 42
+    out dx, al
+    jmp $
+fail64:
+    mov dx, 0xf4
+    mov al, 3
+    out dx, al
+    jmp $
+
+align 8, db 0
+gdt:
+    dq 0
+    dq 0x00cf9a000000ffff
+    dq 0x00cf92000000ffff
+    dq 0x00af9a000000ffff
+gdt_end:
+gdtr:
+    dw gdt_end - gdt - 1
+    dd ROM_BASE + gdt
+msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
+msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,0
+bits 16
+times 0xfff0-($-$$) db 0xff
+    jmp 0xf000:0x0000
+times 65536-($-$$) db 0xff
