@@ -291,6 +291,20 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                   trailing: _x11Operation == 'auditWine11Links' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
                   onTap: _x11Operation != null ? null : () => _x11('auditWine11Links'),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.folder_open),
+                  title: Text(t('استيراد حزمة المكتبات الإضافية Wine 11.0', 'Import Wine 11.0 base supplement')),
+                  subtitle: Text(t('اختر ملف ZIP الأصلي ARM64 ثم AMD64 دون فك الضغط. حفظ معزول فقط.', 'Select original ARM64 then AMD64 ZIP without unpacking. Quarantine only.')),
+                  trailing: _x11Operation == 'importWine11Supplement' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+                  onTap: _x11Operation != null ? null : () => _x11('importWine11Supplement'),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.fact_check_outlined),
+                  title: Text(t('فحص Wine 11.0 مع المكتبات الإضافية', 'Audit Wine 11.0 with both base supplements')),
+                  subtitle: Text(t('فحص موحد دون دمج الملفات أو تشغيل المحرك.', 'Combined inspection without merging files or running the engine.')),
+                  trailing: _x11Operation == 'auditWine11Combined' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+                  onTap: _x11Operation != null ? null : () => _x11('auditWine11Combined'),
+                ),
                 if (_x11Result != null && _x11Result!['message'].toString().startsWith('WINE 11 CANDIDATE'))
                   Padding(
                     padding: const EdgeInsets.all(16),
