@@ -366,6 +366,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             onTap: _x11Operation != null ? null : () => _x11('auditLinuxGuestReadiness'),
           )),
           Card(child: ListTile(
+            leading: const Icon(Icons.play_arrow),
+            title: Text(t('اختبار إقلاع Linux الفعلي (يدوي)', 'Fixed Linux guest boot (manual)')),
+            subtitle: Text(t('اختبار معزول بعد التأكيد، 512 MiB ودون قرص أو شبكة أو Wine. يتوقف عند مغادرة التطبيق.', 'Confirmed offline test, 512 MiB, no disk, network or Wine. Stops when leaving the app.')),
+            trailing: _x11Operation == 'testFixedLinuxGuestBoot' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testFixedLinuxGuestBoot'),
+          )),
+          Card(child: ListTile(
             leading: const Icon(Icons.memory),
             title: Text(t('فحص إصدار QEMU TCI الأصلي', 'Native QEMU TCI version check')),
             subtitle: Text(t('فحص المحرك المراجع دون إقلاع أي نظام ضيف.', 'Reviewed engine version only; no guest boot.')),
