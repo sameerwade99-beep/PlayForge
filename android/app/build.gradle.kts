@@ -37,6 +37,7 @@ android {
             keepDebugSymbols.add("**/libbox64.so")
             keepDebugSymbols.add("**/libproot.so")
             keepDebugSymbols.add("**/libproot-loader.so")
+            keepDebugSymbols.add("**/libplayforge_native_wineserver.so")
         }
     }
 
