@@ -1086,6 +1086,51 @@ class MainActivity : FlutterActivity() {
             "\nNo boot, process execution, permission changes or license approval."
     }
 
+    // Validate the exact local research inputs without executing or changing them.
+    private fun auditLinuxGuestReadiness(): String {
+        val base = File(filesDir.canonicalFile, "linux-guest-review")
+        check(base.isDirectory && base.canonicalPath == base.absolutePath) { "Linux research directory missing" }
+        val archive = File(base, "android-linux-guest-review.zip")
+        verifyLinuxGuestReview(archive)
+        val root = File(base, "verified-inert-linux-v1")
+        val bytes = verifyLinuxGuestStage(root)
+        check(bytes == 15731354L) { "Unexpected staged byte count" }
+        val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
+        check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66665008L)
+        val sha = executable.inputStream().use { candidateComponentHash(it, 66665008L) }
+        check(sha == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be") { "Reviewed QEMU SHA256 mismatch" }
+        val header = ByteArray(1024)
+        java.io.DataInputStream(File(root, "guest/bzImage").inputStream()).use { it.readFully(header) }
+        check((header[0x1fe].toInt() and 255) == 0x55 && (header[0x1ff].toInt() and 255) == 0xaa)
+        check(String(header, 0x202, 4, Charsets.US_ASCII) == "HdrS") { "Linux boot protocol signature missing" }
+        val protocol = (header[0x206].toInt() and 255) or ((header[0x207].toInt() and 255) shl 8)
+        check(protocol >= 0x20c)
+        check((header[0x236].toInt() and 1) == 1) { "Kernel does not declare 64-bit support" }
+        java.io.DataInputStream(File(root, "guest/initramfs.cpio.gz").inputStream()).use {
+            check(it.readUnsignedByte() == 0x1f && it.readUnsignedByte() == 0x8b)
+        }
+        check(File(root, "firmware/bios-256k.bin").length() == 262144L)
+        val manager = getSystemService(android.app.ActivityManager::class.java)
+        val memory = android.app.ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val hostAbi = Build.SUPPORTED_ABIS.contains("arm64-v8a")
+        val memoryEnough = !memory.lowMemory && memory.availMem >= 1073741824L
+        val storageEnough = cacheDir.usableSpace >= 67108864L
+        val resources = hostAbi && memoryEnough && storageEnough
+        return "LINUX GUEST READINESS — read only\n" +
+            "PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK\n" +
+            "Verified staged files: 5\nVerified bytes: " + bytes +
+            "\nEngine SHA256: " + sha +
+            "\nLinux boot protocol: 0x" + protocol.toString(16) +
+            "\n64-bit kernel flag: present\nInitramfs gzip signature: valid\nBIOS bytes: 262144" +
+            "\nHost ARM64: " + hostAbi +
+            "\nHost available RAM MiB: " + memory.availMem / 1048576L +
+            "\nHost low memory: " + memory.lowMemory +
+            "\nCache free MiB: " + cacheDir.usableSpace / 1048576L +
+            "\n" + (if (resources) "PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK" else "PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_INSUFFICIENT") +
+            "\nBoot authorization: NOT GRANTED\nNo process started. Resource thresholds are preliminary; Android guest boot and license review remain unverified."
+    }
+
     private val nativePrefixDataSha = "67ea92a3d56351bf72110adf8cd06033c012d6cd31ed534f58eba9cd80656e9d"
     private val nativePrefixDataMax = 200L * 1024L * 1024L
 
@@ -1409,7 +1454,7 @@ class MainActivity : FlutterActivity() {
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
                 // Metadata, inert operations and explicit fixed diagnostics only, including Wine 11 version-only bridge.
                 val permitted = setOf(
-                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview",
+                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
@@ -1677,6 +1722,21 @@ class MainActivity : FlutterActivity() {
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
                     }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "auditLinuxGuestReadiness") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            val report = auditLinuxGuestReadiness()
+                            runOnUiThread { result.success(mapOf("status" to "linux_guest_readiness", "message" to report)) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("LINUX_GUEST_READINESS_FAILED", error.message, null) }
+                        } finally { wineCandidateBusy.set(false) }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "stageLinuxGuestReview") {
