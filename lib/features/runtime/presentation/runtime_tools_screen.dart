@@ -322,6 +322,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             onTap: _busy ? null : () => _x11('importVmWineReview'),
           )),
           Card(child: ListTile(
+            leading: const Icon(Icons.storage_outlined),
+            title: Text(t('اختبار قرص Linux المباشر', 'Test direct Linux disk')),
+            subtitle: Text(t('مسار Linux المثبت مرجعياً، قرص اختبار 1 MiB وذاكرة ضيف 512 MiB. تشغيل يدوي فقط.', 'Reference-tested Linux path, fixed 1 MiB disk and 512 MiB guest RAM. Manual only.')),
+            trailing: _x11Operation == 'testFixedLinuxDiskBoot' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _busy ? null : () => _x11('testFixedLinuxDiskBoot'),
+          )),
+          Card(child: ListTile(
             leading: const Icon(Icons.storage),
             title: Text(t('اختبار القرص الافتراضي الجديد', 'Test virtual disk snapshot')),
             subtitle: Text(t('فصل تنفيذ ROM عن قراءة BIOS وكتابة Snapshot. ملفات اختبار ثابتة، ويتوقف عند أول خطأ.', 'Isolate ROM execution, BIOS reads and snapshot writes. Fixed fixtures only; stops on first failure.')),
