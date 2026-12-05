@@ -322,6 +322,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             onTap: _busy ? null : () => _x11('importVmWineReview'),
           )),
           Card(child: ListTile(
+            leading: const Icon(Icons.storage),
+            title: Text(t('اختبار القرص الافتراضي الجديد', 'Test virtual disk snapshot')),
+            subtitle: Text(t('اختبار قراءة وكتابة قرص ثابت بحجم 1 MiB دون تعديل الأصل أو تشغيل Wine.', 'Read/write a fixed 1 MiB disk snapshot without changing the base or running Wine.')),
+            trailing: _x11Operation == 'testFixedQemuDiskSnapshot' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _busy ? null : () => _x11('testFixedQemuDiskSnapshot'),
+          )),
+          Card(child: ListTile(
             leading: const Icon(Icons.play_arrow),
             title: Text(t('اختبار تشغيل Wine وWindows CMD داخل Linux', 'Test Wine and Windows CMD inside Linux')),
             subtitle: Text(t('اختبار يدوي طويل، 5 GiB للضيف، دون شبكة أو قرص. توقف بمغادرة التطبيق.', 'Long manual offline test, 5 GiB guest RAM, no disk or network. Leave app to stop.')),
