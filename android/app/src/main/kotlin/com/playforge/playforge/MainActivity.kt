@@ -278,6 +278,38 @@ class MainActivity : FlutterActivity() {
     private val wineCandidateSha = "e4291feeea52dc3a6f34d6dc7aa7b978045947ba085f76bb27d0930502a5854f"
     private val wineCandidatePage = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/actions/runs/47444051858/artifacts/15899097266"
     private val wineCandidateRequest = 7211
+    private val wineSupplementRequest = 7212
+    private fun importWineSupplement(uri: android.net.Uri): Map<String, Any> {
+        val dir = wineCandidateDirectory()
+        val pending = java.nio.file.Files.createTempFile(dir.toPath(), "supplement-", ".zip").toFile()
+        try {
+            var bytes = 0L
+            val input = contentResolver.openInputStream(uri) ?: error("Cannot open supplement")
+            input.use { source ->
+                pending.outputStream().use { out ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val n = source.read(buffer)
+                        if (n < 0) break
+                        bytes += n
+                        check(bytes <= 13849088L) { "Supplement ZIP too large" }
+                        out.write(buffer, 0, n)
+                    }
+                }
+            }
+            val arch = when (bytes) {
+                12672133L -> "arm64"
+                13849088L -> "amd64"
+                else -> error("Unrecognized supplement ZIP size")
+            }
+            val sha = if (arch == "arm64") "ce9bb1287f889b05dcbbfb376b596dc2145682d80776211718e6310832646d55"
+                else "d2b3a6053d5edeb1ac66108830336ed438b0296b46092b772cdedc93849b437e"
+            val report = NestedWineReview.stageSupplement(pending, File(dir, "base-supplement-$arch"), arch, bytes, sha, 52)
+            return mapOf("status" to "supplement_verified", "message" to report)
+        } finally {
+            java.nio.file.Files.deleteIfExists(pending.toPath())
+        }
+    }
     private var wineCandidatePicker: MethodChannel.Result? = null
     private val wineCandidateBusy = java.util.concurrent.atomic.AtomicBoolean(false)
 
@@ -484,7 +516,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != wineCandidateRequest) return
+        if (requestCode != wineCandidateRequest && requestCode != wineSupplementRequest) return
         val reply = wineCandidatePicker ?: return
         wineCandidatePicker = null
         val uri = data?.data
@@ -495,7 +527,7 @@ class MainActivity : FlutterActivity() {
         }
         Thread {
             val report = try {
-                importWineCandidate(uri)
+                if (requestCode == wineSupplementRequest) importWineSupplement(uri) else importWineCandidate(uri)
             } catch (error: Exception) {
                 wineCandidateReport("rejected", error.message ?: "Import failed")
             } finally {
@@ -594,7 +626,7 @@ class MainActivity : FlutterActivity() {
                     }
                     return@setMethodCallHandler
                 }
-                if (call.method == "importWine11Candidate") {
+                if (call.method == "importWine11Candidate" || call.method == "importWine11Supplement") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
                         result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
                         return@setMethodCallHandler
@@ -605,7 +637,7 @@ class MainActivity : FlutterActivity() {
                         picker.addCategory(android.content.Intent.CATEGORY_OPENABLE)
                         picker.type = "*/*"
                         picker.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        startActivityForResult(picker, wineCandidateRequest)
+                        startActivityForResult(picker, if (call.method == "importWine11Supplement") wineSupplementRequest else wineCandidateRequest)
                     } catch (error: Exception) {
                         wineCandidatePicker = null
                         wineCandidateBusy.set(false)
@@ -671,7 +703,7 @@ class MainActivity : FlutterActivity() {
                     }.start()
                     return@setMethodCallHandler
                 }
-                if (call.method == "auditWine11Links") {
+                if (call.method == "auditWine11Links" || call.method == "auditWine11Combined") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
                         result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
                         return@setMethodCallHandler
@@ -679,7 +711,10 @@ class MainActivity : FlutterActivity() {
                     Thread {
                         val report = try {
                             val dest = File(wineCandidateDirectory(), "nested-quarantine")
-                            val message = WineLinkAudit.review(dest)
+                            val message = if (call.method == "auditWine11Combined") {
+                                val base = wineCandidateDirectory()
+                                WineLinkAudit.review(dest, File(base, "base-supplement-arm64"), File(base, "base-supplement-amd64"))
+                            } else WineLinkAudit.review(dest)
                             mapOf("status" to "link_audited", "message" to message)
                         } catch (error: Exception) {
                             wineCandidateReport("rejected", error.message ?: "Static ELF audit failed")
