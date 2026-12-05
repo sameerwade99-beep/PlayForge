@@ -191,6 +191,46 @@ long64:
     jne fail64
     cmp qword [0x8000], 0x2468ace0
     jne fail64
+    ; Fixed second-stage handoff: copy only the embedded fixture into guest RAM.
+    mov esi, ROM_BASE + stage_fixture
+    mov edi, 0x12000
+    mov ecx, stage_fixture_end - stage_fixture
+    rep movsb
+    mov esi, ROM_BASE + stage_fixture
+    mov edi, 0x12000
+    mov ecx, stage_fixture_end - stage_fixture
+    repe cmpsb
+    jne fail64
+    ; Versioned, fixed-size guest handoff record (magic, version, two inputs, result).
+    mov dword [0x13000], 0x50464731
+    mov dword [0x13004], 1
+    mov qword [0x13008], 37
+    mov qword [0x13010], 5
+    mov qword [0x13018], 0
+    mov r13, rsp
+    mov edi, 0x13000
+    mov esi, 32
+    mov eax, 0x12000
+    call rax
+    cmp eax, 0x104
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    cmp qword [0x13018], 190
+    jne fail64
+    cmp dword [0x13000], 0x50464731
+    jne fail64
+    cmp dword [0x13004], 1
+    jne fail64
+    cmp qword [0x13008], 37
+    jne fail64
+    cmp qword [0x13010], 5
+    jne fail64
+    mov esi, ROM_BASE + stage_fixture
+    mov edi, 0x12000
+    mov ecx, stage_fixture_end - stage_fixture
+    repe cmpsb
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -235,6 +275,26 @@ sum_bytes:
 .done:
     ret
 
+; Position-independent, immutable build-time second-stage fixture.
+; No external image or user-supplied executable is accepted.
+stage_fixture:
+    cmp esi, 32
+    jne .invalid
+    cmp dword [rdi], 0x50464731
+    jne .invalid
+    cmp dword [rdi + 4], 1
+    jne .invalid
+    mov rax, [rdi + 8]
+    imul rax, [rdi + 16]
+    add rax, 5
+    mov [rdi + 24], rax
+    mov eax, 0x104
+    ret
+.invalid:
+    xor eax, eax
+    ret
+stage_fixture_end:
+
 align 8, db 0
 gdt:
     dq 0
@@ -247,7 +307,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
