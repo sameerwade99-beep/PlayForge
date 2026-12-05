@@ -36,27 +36,45 @@ class MainActivity : FlutterActivity() {
                 out.fd.sync()
             }
             check(disk.length() == 1048576L)
-            // Three paused backend checks precede the fixed BIOS guest. Never continue after a failure.
-            val stages = listOf("CONTROL_NO_DISK", "RAW_READ_ONLY", "SNAPSHOT_PAUSED", "SNAPSHOT_GUEST_RW")
+            val readDisk = File(dir, "read-only.raw")
+            val readPin = assets.open("diagnostic/qemu-disk-read.sha256").bufferedReader().use { it.readText().trim() }
+            check(readPin.matches(Regex("[0-9a-f]{64}")) && readDisk.createNewFile())
+            readDisk.outputStream().use { out ->
+                check(assets.open("diagnostic/qemu-disk-read.raw").use { candidateComponentHash(it, 1048576L, out) } == readPin)
+                out.fd.sync()
+            }
+            val rom = File(dir, "arithmetic.rom")
+            val romPin = assets.open("diagnostic/qemu-arithmetic.sha256").bufferedReader().use { it.readText().trim() }
+            check(romPin.matches(Regex("[0-9a-f]{64}")) && rom.createNewFile())
+            rom.outputStream().use { out ->
+                check(assets.open("diagnostic/qemu-arithmetic.rom").use { candidateComponentHash(it, 65536L, out) } == romPin)
+                out.fd.sync()
+            }
+            // Isolate CPU execution, firmware disk reads and overlay writes. Stop at first failure.
+            val stages = listOf("CONTROL_NO_DISK", "RAW_READ_ONLY", "SNAPSHOT_PAUSED", "ROM_WITH_SNAPSHOT", "BIOS_RAW_READ", "BIOS_SNAPSHOT_READ", "SNAPSHOT_GUEST_RW")
             var allOkay = true
             for (stage in stages) {
-                val paused = stage != "SNAPSHOT_GUEST_RW"
+                val paused = stage in setOf("CONTROL_NO_DISK", "RAW_READ_ONLY", "SNAPSHOT_PAUSED")
                 val args = mutableListOf(engine.absolutePath,
                     "-no-user-config", "-L", File(root, "firmware").absolutePath,
-                    "-bios", File(root, "firmware/bios-256k.bin").absolutePath,
+                    "-bios", if (stage == "ROM_WITH_SNAPSHOT") rom.absolutePath else File(root, "firmware/bios-256k.bin").absolutePath,
                     "-machine", "pc,accel=tcg", "-cpu", "qemu64", "-smp", "1", "-m", "64",
                     "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "none",
                     "-nic", "none", "-no-reboot", "-global", "apic.vapic=off")
                 when (stage) {
                     "CONTROL_NO_DISK" -> Unit
                     "RAW_READ_ONLY" -> args.addAll(listOf("-drive", "file=" + disk.absolutePath + ",format=raw,if=none,id=pfdiag,readonly=on"))
-                    "SNAPSHOT_PAUSED", "SNAPSHOT_GUEST_RW" ->
+                    "BIOS_RAW_READ" -> args.addAll(listOf("-drive", "file=" + readDisk.absolutePath + ",format=raw,if=ide,readonly=on"))
+                    "BIOS_SNAPSHOT_READ" -> args.addAll(listOf("-drive", "file=" + readDisk.absolutePath + ",format=raw,if=ide,snapshot=on"))
+                    "SNAPSHOT_PAUSED", "ROM_WITH_SNAPSHOT", "SNAPSHOT_GUEST_RW" ->
                         args.addAll(listOf("-drive", "file=" + disk.absolutePath + ",format=raw,if=ide,snapshot=on"))
                     else -> error("Unknown fixed stage")
                 }
                 if (paused) args.addAll(listOf("-S", "-qmp", "stdio"))
-                else args.addAll(listOf("-boot", "c", "-debugcon", "stdio",
-                    "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"))
+                else {
+                    if (stage != "ROM_WITH_SNAPSHOT") args.addAll(listOf("-boot", "c"))
+                    args.addAll(listOf("-debugcon", "stdio", "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04"))
+                }
                 val builder = ProcessBuilder(args).directory(dir).redirectErrorStream(true)
                 val env = builder.environment()
                 env.clear()
@@ -109,7 +127,9 @@ class MainActivity : FlutterActivity() {
                 if (!finished) child.destroyForcibly()
                 reader.join(1500)
                 val report = if (reader.isAlive) "" else output.toString("UTF-8").replace("\r", "")
-                val unchanged = disk.inputStream().use { candidateComponentHash(it, 1048576L) } == pin
+                val unchanged = disk.inputStream().use { candidateComponentHash(it, 1048576L) } == pin &&
+                    readDisk.inputStream().use { candidateComponentHash(it, 1048576L) } == readPin &&
+                    rom.inputStream().use { candidateComponentHash(it, 65536L) } == romPin
                 val exit = if (finished) child.exitValue() else -1
                 val complete = finished && !reader.isAlive && !incomplete.get() && !inputError
                 var protocolOkay = false
@@ -132,8 +152,17 @@ class MainActivity : FlutterActivity() {
                         status?.has("running") == true && !status.optBoolean("running", true) &&
                         correctBlock && messages.none { it.has("error") }
                 }
+                val expected = when (stage) {
+                    "ROM_WITH_SNAPSHOT" -> listOf("PLAYFORGE_TCI_X86_ARITHMETIC_OK")
+                    "BIOS_RAW_READ", "BIOS_SNAPSHOT_READ" -> listOf("PLAYFORGE_DISK_BOOT_ENTRY",
+                        "PLAYFORGE_DISK_EDD_OK", "PLAYFORGE_DISK_READ_OK", "PLAYFORGE_DISK_READ_ONLY_OK")
+                    "SNAPSHOT_GUEST_RW" -> listOf("PLAYFORGE_DISK_BOOT_ENTRY", "PLAYFORGE_DISK_EDD_OK",
+                        "PLAYFORGE_DISK_READ_OK", "PLAYFORGE_DISK_WRITE_OK", "PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK")
+                    else -> emptyList()
+                }
+                val actual = report.lines().filter { it.startsWith("PLAYFORGE_") }
                 val ok = complete && unchanged && if (paused) protocolOkay else (
-                    exit == 85 && report.lines().count { it == "PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK" } == 1 &&
+                    exit == 85 && actual == expected &&
                         !report.contains("PLAYFORGE_TCI_DISK_SNAPSHOT_RW_FAILED"))
                 summary.add(stage + ": " + if (ok) "OK" else "FAILED")
                 summary.add("Process exit: " + exit + (if (exit == 132) " (consistent with SIGILL; fault location unknown)" else ""))
@@ -155,7 +184,7 @@ class MainActivity : FlutterActivity() {
             }
             summary.add(if (allOkay) "PLAYFORGE_ANDROID_DISK_SNAPSHOT_OK" else "PLAYFORGE_ANDROID_DISK_SNAPSHOT_FAILED")
             summary.add("Elapsed ms: " + (android.os.SystemClock.elapsedRealtime() - started))
-            summary.add("Fixed 1 MiB fixture only; no OS, external disk, Wine or network. No policy changes.")
+            summary.add("Fixed internal 1 MiB disk fixtures and arithmetic ROM only; no OS, external disk, Wine or network. No policy changes.")
             summary.joinToString("\n")
         } catch (error: Exception) {
             summary.add("PLAYFORGE_ANDROID_DISK_SNAPSHOT_FAILED: " + (error.message ?: error.javaClass.simpleName))
