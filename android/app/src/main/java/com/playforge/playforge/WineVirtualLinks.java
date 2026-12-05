@@ -163,6 +163,10 @@ final class WineVirtualLinks {
         plan.sha256=sha.toString();
         return plan;
     }
+    boolean directoryAt(int machine,String path){
+        Node target=resolve(machine,path);
+        return target!=null&&target.kind.equals("directory");
+    }
     String elfDigestAt(int machine,String path){
         Node target=resolve(machine,path);
         return target!=null&&target.kind.equals("file")&&target.machine==machine?target.detail:null;
