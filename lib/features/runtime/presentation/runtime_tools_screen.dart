@@ -261,6 +261,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             onTap: _x11Operation != null ? null : () => _x11('testPinnedX86Guest'),
           )),
           Card(child: ListTile(
+            leading: const Icon(Icons.search),
+            title: Text(t('تقرير جاهزية دمج Wine 11.0', 'Wine 11.0 integration inventory')),
+            subtitle: Text(t('فحص وجود ملفات المسارين وتحديد الخطوة التالية دون تشغيل Wine أو تعديل الملفات.', 'Check both paths and identify the next step without executing Wine or modifying files.')),
+            trailing: _x11Operation == 'auditWineIntegration' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+            onTap: _x11Operation != null ? null : () => _x11('auditWineIntegration'),
+          )),
+          Card(child: ListTile(
             leading: const Icon(Icons.verified_user),
             title: Text(t('اختبار الربط الديناميكي وإصدار Wine 11.0', 'Test dynamic bridge and Wine 11.0 version')),
             subtitle: Text(t('نسخة اختبار مستقلة من المكتبات المعتمدة؛ لا تهيئة Windows ولا X11.', 'Separate verified diagnostic workspace; no Windows initialization or X11.')),
