@@ -725,6 +725,30 @@ class MainActivity : FlutterActivity() {
                     }.start()
                     return@setMethodCallHandler
                 }
+                if (call.method == "stageWine11InertLayout") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try {
+                            val base = wineCandidateDirectory()
+                            val message = WineInertLayout.stage(
+                                File(base, "inert-layout-v1"),
+                                File(base, "nested-quarantine"),
+                                File(base, "base-supplement-arm64"),
+                                File(base, "base-supplement-amd64")
+                            )
+                            mapOf("status" to "inert_layout_verified", "message" to message)
+                        } catch (error: Exception) {
+                            wineCandidateReport("rejected", error.message ?: "Inert layout staging failed")
+                        } finally {
+                            wineCandidateBusy.set(false)
+                        }
+                        runOnUiThread { result.success(report) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
                 // Security hold: other runtime operations remain suspended.
                 if (call.method != "getDeviceInfo") {
                     result.error("SECURITY_REVIEW", "Runtime operations suspended pending investigation of Android security warning.", null)
