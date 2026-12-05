@@ -958,15 +958,17 @@ class MainActivity : FlutterActivity() {
     private val linuxGuestReviewSha = "435bbf3e05d5d7f48a38b0e7bfb084816d5679afbd67f718d7d039ce828792a9"
     private val linuxGuestReviewBytes = 15353818L
 
-    private fun verifyLinuxGuestReview(file: File): String {
-        check(file.isFile && file.canonicalPath == file.absolutePath && file.length() == linuxGuestReviewBytes) { "Reviewed ZIP missing or size mismatch" }
-        check(file.inputStream().use { candidateComponentHash(it, linuxGuestReviewBytes) } == linuxGuestReviewSha) { "Reviewed ZIP SHA256 mismatch" }
-        val pins = mapOf(
+    private fun linuxGuestPins(): Map<String, String> = mapOf(
             "guest/bzImage" to "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd",
             "guest/initramfs.cpio.gz" to "bc6ff688c2c39364b3cdf2b19fc9f29559ae20cb0fcf2dd4126fa76664dbc537",
             "firmware/bios-256k.bin" to "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
             "firmware/linuxboot.bin" to "1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce",
             "firmware/linuxboot_dma.bin" to "9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950")
+
+    private fun verifyLinuxGuestReview(file: File): String {
+        check(file.isFile && file.canonicalPath == file.absolutePath && file.length() == linuxGuestReviewBytes) { "Reviewed ZIP missing or size mismatch" }
+        check(file.inputStream().use { candidateComponentHash(it, linuxGuestReviewBytes) } == linuxGuestReviewSha) { "Reviewed ZIP SHA256 mismatch" }
+        val pins = linuxGuestPins()
         java.util.zip.ZipFile(file).use { zip ->
             for ((name, sha) in pins) {
                 val entry = zip.getEntry(name) ?: error("Missing pinned member: " + name)
@@ -1012,6 +1014,76 @@ class MainActivity : FlutterActivity() {
         } finally {
             if (temp.exists()) temp.delete()
         }
+    }
+
+    // Inert private data only. Never interpret archive paths, use fixed member names.
+    private fun verifyLinuxGuestStage(root: File): Long {
+        check(root.isDirectory && root.canonicalPath == root.absolutePath) { "Staged root invalid" }
+        val pins = linuxGuestPins()
+        check(root.list()?.toSet() == setOf("guest", "firmware"))
+        for (name in listOf("guest", "firmware")) {
+            val dir = File(root, name)
+            check(dir.isDirectory && dir.canonicalPath == dir.absolutePath)
+            check(dir.list()?.toSet() == pins.keys.filter { it.startsWith(name + "/") }.map { it.substringAfter("/") }.toSet())
+        }
+        var total = 0L
+        for ((name, sha) in pins) {
+            val file = File(root, name)
+            check(file.isFile && file.canonicalPath == file.absolutePath && file.length() in 1L..33554432L)
+            check(!file.canExecute()) { "Staged member must remain non-executable: " + name }
+            check(file.inputStream().use { candidateComponentHash(it, file.length()) } == sha) { "Staged SHA256 mismatch: " + name }
+            total += file.length()
+            check(total <= 41943040L)
+        }
+        return total
+    }
+
+    private fun stageLinuxGuestReview(): String {
+        val archive = linuxGuestReviewFile()
+        verifyLinuxGuestReview(archive)
+        val parent = archive.parentFile!!
+        val dest = File(parent, "verified-inert-linux-v1")
+        check(dest.canonicalPath == dest.absolutePath)
+        val pins = linuxGuestPins()
+        var created = false
+        if (!dest.exists()) {
+            check(parent.usableSpace >= 67108864L) { "At least 64 MiB free storage required" }
+            val tmp = java.nio.file.Files.createTempDirectory(parent.toPath(), "linux-inert-").toFile()
+            try {
+                check(File(tmp, "guest").mkdir() && File(tmp, "firmware").mkdir())
+                java.util.zip.ZipFile(archive).use { zip ->
+                    for ((name, sha) in pins) {
+                        val member = zip.getEntry(name) ?: error("Missing member: " + name)
+                        check(!member.isDirectory && member.size in 1L..33554432L)
+                        val file = File(tmp, name)
+                        check(file.canonicalPath == file.absolutePath && file.createNewFile())
+                        file.outputStream().use { out ->
+                            check(zip.getInputStream(member).use { candidateComponentHash(it, member.size, out) } == sha)
+                            out.fd.sync()
+                        }
+                        check(!file.canExecute())
+                    }
+                }
+                verifyLinuxGuestStage(tmp)
+                check(!dest.exists() && tmp.renameTo(dest)) { "Cannot retain staged files" }
+                created = true
+            } finally {
+                // Cleanup only this operation's newly created private directory.
+                if (tmp.exists()) {
+                    for (name in pins.keys) File(tmp, name).delete()
+                    File(tmp, "guest").delete()
+                    File(tmp, "firmware").delete()
+                    tmp.delete()
+                }
+            }
+        }
+        val bytes = verifyLinuxGuestStage(dest)
+        verifyLinuxGuestReview(archive)
+        return "LINUX GUEST STAGING — inert data only\nPLAYFORGE_ANDROID_LINUX_GUEST_STAGE_OK\n" +
+            "Verified staged files: " + pins.size + "\nVerified bytes: " + bytes +
+            "\nNew layout created: " + created +
+            "\nArchive SHA256 unchanged: " + linuxGuestReviewSha +
+            "\nNo boot, process execution, permission changes or license approval."
     }
 
     private val nativePrefixDataSha = "67ea92a3d56351bf72110adf8cd06033c012d6cd31ed534f58eba9cd80656e9d"
@@ -1337,7 +1409,7 @@ class MainActivity : FlutterActivity() {
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
                 // Metadata, inert operations and explicit fixed diagnostics only, including Wine 11 version-only bridge.
                 val permitted = setOf(
-                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview",
+                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
@@ -1605,6 +1677,21 @@ class MainActivity : FlutterActivity() {
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
                     }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "stageLinuxGuestReview") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            val report = stageLinuxGuestReview()
+                            runOnUiThread { result.success(mapOf("status" to "linux_guest_stage", "message" to report)) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("LINUX_GUEST_STAGE_FAILED", error.message, null) }
+                        } finally { wineCandidateBusy.set(false) }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "verifyLinuxGuestReview") {
