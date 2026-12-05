@@ -765,6 +765,105 @@ long64:
     mov ecx, 0x200
     repe cmpsb
     jne fail64
+    ; Fixed PE TLS directory, two simulated thread-local blocks, no OS threads.
+    cmp dword [0x60150], 0x3020
+    jne fail64
+    cmp dword [0x60154], 40
+    jne fail64
+    mov edi, 0x63020
+    mov qword [0x63080], 0x64000
+    call validate_tls
+    test eax, eax
+    jnz fail64
+    mov qword [0x63080], 0x61100
+    call validate_tls
+    cmp eax, 1
+    jne fail64
+    ; Copy the fixed TLS template and zero its tail in each simulated context.
+    mov rsi, [0x63020]
+    mov rdx, [0x63028]
+    sub rdx, rsi
+    cmp edx, 8
+    jne fail64
+    mov edi, 0x64000
+    mov ecx, edx
+    rep movsb
+    mov ecx, [0x63040]
+    xor eax, eax
+    rep stosb
+    mov rsi, [0x63020]
+    mov edi, 0x65000
+    mov ecx, edx
+    rep movsb
+    mov ecx, [0x63040]
+    xor eax, eax
+    rep stosb
+    mov rax, [0x63030]
+    mov dword [rax], 0
+    cmp qword [0x64000], 0x12345678
+    jne fail64
+    cmp qword [0x65000], 0x12345678
+    jne fail64
+    cmp qword [0x64008], 0
+    jne fail64
+    cmp qword [0x65008], 0
+    jne fail64
+    mov dword [0x64000], 0xabcdef01
+    cmp dword [0x65000], 0x12345678
+    jne fail64
+    ; Invoke the two validated callbacks in table order before DllMain.
+    mov dword [0x6300c], 1
+    mov r13, rsp
+    mov rbx, [0x63038]
+    mov rax, [rbx]
+    mov ecx, 0x60000
+    mov edx, 1
+    xor r8d, r8d
+    sub rsp, 32
+    call rax
+    add rsp, 32
+    cmp dword [0x63008], 1
+    jne fail64
+    mov rax, [rbx + 8]
+    mov ecx, 0x60000
+    mov edx, 1
+    xor r8d, r8d
+    sub rsp, 32
+    call rax
+    add rsp, 32
+    cmp qword [rbx + 16], 0
+    jne fail64
+    cmp dword [0x63008], 2
+    jne fail64
+    cmp dword [0x63000], 0
+    jne fail64
+    mov edx, 1
+    call call_fixed_dllmain
+    cmp eax, 1
+    jne fail64
+    cmp dword [0x63008], 3
+    jne fail64
+    cmp dword [0x63000], 1
+    jne fail64
+    mov edx, 0
+    call call_fixed_dllmain
+    cmp eax, 1
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    cmp dword [0x63000], 0
+    jne fail64
+    cmp dword [0x63004], 0x11223344
+    jne fail64
+    cmp dword [0x64000], 0xabcdef01
+    jne fail64
+    cmp dword [0x65000], 0x12345678
+    jne fail64
+    mov esi, ROM_BASE + export_text
+    mov edi, 0x61000
+    mov ecx, 0x200
+    repe cmpsb
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -1201,7 +1300,9 @@ export_image:
     dq 0x100000, 0x1000, 0x100000, 0x1000
     dd 0, 16
     dd 0x2000, 0x80
-    times 15 dq 0
+    times 8 dq 0
+    dd 0x3020, 40
+    times 6 dq 0
     db '.text',0,0,0
     dd 0x200, 0x1000, 0x200, 0x200
     dd 0, 0
@@ -1244,10 +1345,46 @@ export_dllmain:
 .attach:
     cmp dword [abs 0x63000], 0
     jne .invalid
+    cmp dword [abs 0x6300c], 0
+    je .mark_attached
+    cmp dword [abs 0x63008], 2
+    jne .invalid
+    mov dword [abs 0x63008], 3
+.mark_attached:
     mov dword [abs 0x63000], 1
 .success:
     mov eax, 1
 .invalid:
+    ret
+    times 0x100-($-export_text) db 0
+export_tls_first:
+    cmp rcx, 0x60000
+    jne .return
+    cmp edx, 1
+    jne .return
+    test r8, r8
+    jnz .return
+    cmp dword [abs 0x63000], 0
+    jne .return
+    cmp dword [abs 0x63008], 0
+    jne .return
+    mov dword [abs 0x63008], 1
+.return:
+    ret
+    times 0x140-($-export_text) db 0
+export_tls_second:
+    cmp rcx, 0x60000
+    jne .return
+    cmp edx, 1
+    jne .return
+    test r8, r8
+    jnz .return
+    cmp dword [abs 0x63000], 0
+    jne .return
+    cmp dword [abs 0x63008], 1
+    jne .return
+    mov dword [abs 0x63008], 2
+.return:
     ret
     times 0x200-($-export_text) db 0
 export_data:
@@ -1266,8 +1403,41 @@ export_data:
     db 'PfAdd',0
     times 0x200-($-export_data) db 0
 export_state:
-    dd 0, 0x11223344
+    dd 0, 0x11223344, 0, 0
+    times 0x20-($-export_state) db 0
+    dq 0x63060, 0x63068, 0x63070, 0x63080
+    dd 8, 0
+    times 0x60-($-export_state) db 0
+    dq 0x12345678
+    times 0x70-($-export_state) db 0
+    dd 0xffffffff
+    times 0x80-($-export_state) db 0
+    dq 0x61100, 0x61140, 0
     times 0x200-($-export_state) db 0
+; Fixed TLS directory and callback bounds; only known embedded callbacks.
+validate_tls:
+    xor eax, eax
+    cmp qword [rdi], 0x63060
+    jne .invalid
+    cmp qword [rdi + 8], 0x63068
+    jne .invalid
+    cmp qword [rdi + 16], 0x63070
+    jne .invalid
+    cmp qword [rdi + 24], 0x63080
+    jne .invalid
+    cmp dword [rdi + 32], 8
+    jne .invalid
+    cmp dword [rdi + 36], 0
+    jne .invalid
+    cmp qword [0x63080], 0x61100
+    jne .invalid
+    cmp qword [0x63088], 0x61140
+    jne .invalid
+    cmp qword [0x63090], 0
+    jne .invalid
+    mov eax, 1
+.invalid:
+    ret
 ; Fixed DllMain call wrapper, Microsoft x64 shadow space and alignment.
 call_fixed_dllmain:
     mov ecx, 0x60000
@@ -1330,7 +1500,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,'PLAYFORGE_TCI_PE64_DLLMAIN_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,'PLAYFORGE_TCI_PE64_DLLMAIN_OK',10,'PLAYFORGE_TCI_PE64_TLS_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
