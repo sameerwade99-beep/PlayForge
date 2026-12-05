@@ -324,7 +324,7 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
           Card(child: ListTile(
             leading: const Icon(Icons.storage),
             title: Text(t('اختبار القرص الافتراضي الجديد', 'Test virtual disk snapshot')),
-            subtitle: Text(t('فحص المحرك دون قرص ثم القرص للقراءة فقط ثم Snapshot. يتوقف عند أول خطأ ويحفظ الأصل.', 'Check no-disk, read-only raw and snapshot startup before fixed guest I/O. Stops on first failure.')),
+            subtitle: Text(t('فصل تنفيذ ROM عن قراءة BIOS وكتابة Snapshot. ملفات اختبار ثابتة، ويتوقف عند أول خطأ.', 'Isolate ROM execution, BIOS reads and snapshot writes. Fixed fixtures only; stops on first failure.')),
             trailing: _x11Operation == 'testFixedQemuDiskSnapshot' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _busy ? null : () => _x11('testFixedQemuDiskSnapshot'),
           )),
