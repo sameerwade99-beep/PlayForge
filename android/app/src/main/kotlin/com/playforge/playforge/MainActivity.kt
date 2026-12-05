@@ -671,6 +671,25 @@ class MainActivity : FlutterActivity() {
                     }.start()
                     return@setMethodCallHandler
                 }
+                if (call.method == "auditWine11Links") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try {
+                            val dest = File(wineCandidateDirectory(), "nested-quarantine")
+                            val message = WineLinkAudit.review(dest)
+                            mapOf("status" to "link_audited", "message" to message)
+                        } catch (error: Exception) {
+                            wineCandidateReport("rejected", error.message ?: "Static ELF audit failed")
+                        } finally {
+                            wineCandidateBusy.set(false)
+                        }
+                        runOnUiThread { result.success(report) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
                 // Security hold: other runtime operations remain suspended.
                 if (call.method != "getDeviceInfo") {
                     result.error("SECURITY_REVIEW", "Runtime operations suspended pending investigation of Android security warning.", null)
