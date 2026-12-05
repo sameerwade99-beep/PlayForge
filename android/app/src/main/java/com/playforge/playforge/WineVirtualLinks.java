@@ -100,4 +100,14 @@ final class WineVirtualLinks {
         for(Map.Entry<String,Node> e:maps.get(machine).entrySet())if(link(e.getValue())&&(e.getValue().conflict||resolve(machine,e.getKey())==null))count++;
         return count;
     }
+    List<String> unresolvedDetails(int machine){
+        List<String> result=new ArrayList<>();
+        for(Map.Entry<String,Node> e:maps.get(machine).entrySet()){
+            Node n=e.getValue();
+            if(!link(n)||(!n.conflict&&resolve(machine,e.getKey())!=null))continue;
+            if(result.size()>=40){result.add("(additional link findings omitted)");break;}
+            result.add(n.kind+" "+e.getKey()+" -> "+n.detail+" ; archives="+new TreeSet<>(n.groups)+(n.conflict?" ; conflicting metadata":" ; target not resolved in logical graph"));
+        }
+        return result;
+    }
 }
