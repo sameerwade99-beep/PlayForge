@@ -231,6 +231,64 @@ long64:
     mov ecx, stage_fixture_end - stage_fixture
     repe cmpsb
     jne fail64
+    ; Validate a fixed embedded image header and reject two malformed copies.
+    mov esi, ROM_BASE + image_header
+    mov edi, 0x14000
+    mov ecx, image_end - image_header
+    rep movsb
+    mov edi, 0x14000
+    mov esi, image_end - image_header
+    call validate_image
+    cmp eax, 1
+    jne fail64
+    mov dword [0x1400c], 4097
+    call validate_image
+    test eax, eax
+    jnz fail64
+    mov dword [0x1400c], image_end - image_payload
+    mov dword [0x14010], image_end - image_payload
+    call validate_image
+    test eax, eax
+    jnz fail64
+    mov dword [0x14010], image_entry - image_payload
+    call validate_image
+    cmp eax, 1
+    jne fail64
+    ; Require byte-for-byte identity to the build-time image before copying.
+    mov esi, ROM_BASE + image_header
+    mov edi, 0x14000
+    mov ecx, image_end - image_header
+    repe cmpsb
+    jne fail64
+    mov esi, 0x14018
+    mov edi, 0x15000
+    mov ecx, [0x1400c]
+    rep movsb
+    mov esi, ROM_BASE + image_payload
+    mov edi, 0x15000
+    mov ecx, image_end - image_payload
+    repe cmpsb
+    jne fail64
+    mov qword [0x13008], 11
+    mov qword [0x13010], 9
+    mov qword [0x13018], 0
+    mov r13, rsp
+    mov edi, 0x13000
+    mov esi, 32
+    mov eax, [0x14010]
+    add eax, 0x15000
+    call rax
+    cmp eax, 0x104
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    cmp qword [0x13018], 104
+    jne fail64
+    mov esi, ROM_BASE + image_payload
+    mov edi, 0x15000
+    mov ecx, image_end - image_payload
+    repe cmpsb
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -277,6 +335,14 @@ sum_bytes:
 
 ; Position-independent, immutable build-time second-stage fixture.
 ; No external image or user-supplied executable is accepted.
+image_header:
+    dd 0x50464931, 1, 24
+    dd image_end - image_payload
+    dd image_entry - image_payload
+    dd 0
+image_payload:
+    dq 0
+image_entry:
 stage_fixture:
     cmp esi, 32
     jne .invalid
@@ -294,6 +360,36 @@ stage_fixture:
     xor eax, eax
     ret
 stage_fixture_end:
+image_end:
+
+; Validate the private fixed format; no external image or arbitrary code accepted.
+; Inputs: RDI points to fixed scratch RAM, ESI is the known embedded length.
+validate_image:
+    xor eax, eax
+    cmp esi, 24
+    jb .invalid
+    cmp dword [rdi], 0x50464931
+    jne .invalid
+    cmp dword [rdi + 4], 1
+    jne .invalid
+    cmp dword [rdi + 8], 24
+    jne .invalid
+    cmp dword [rdi + 20], 0
+    jne .invalid
+    mov edx, [rdi + 12]
+    test edx, edx
+    jz .invalid
+    cmp edx, 4096
+    ja .invalid
+    mov ecx, esi
+    sub ecx, 24
+    cmp edx, ecx
+    jne .invalid
+    cmp dword [rdi + 16], edx
+    jae .invalid
+    mov eax, 1
+.invalid:
+    ret
 
 align 8, db 0
 gdt:
@@ -307,7 +403,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
