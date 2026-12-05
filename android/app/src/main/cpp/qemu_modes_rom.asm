@@ -434,6 +434,80 @@ long64:
     mov ecx, 0x200
     repe cmpsb
     jne fail64
+    ; Separate immutable PE32+ relocation fixture, loaded at an alternate base.
+    mov edi, 0x28000
+    mov ecx, 0x3000
+    xor eax, eax
+    rep stosb
+    mov esi, ROM_BASE + reloc_image
+    mov edi, 0x28000
+    mov ecx, 0x200
+    rep movsb
+    mov esi, ROM_BASE + reloc_text
+    mov edi, 0x29000
+    mov ecx, 0x200
+    rep movsb
+    mov esi, ROM_BASE + reloc_table
+    mov edi, 0x2a000
+    mov ecx, 0x200
+    rep movsb
+    cmp qword [0x29002], 0x25020
+    jne fail64
+    cmp dword [0x28080], 0x4550
+    jne fail64
+    cmp dword [0x28084], 0x00028664
+    jne fail64
+    cmp qword [0x280b0], 0x24000
+    jne fail64
+    cmp dword [0x280d0], 0x3000
+    jne fail64
+    cmp dword [0x28130], 0x2000
+    jne fail64
+    cmp dword [0x28134], 12
+    jne fail64
+    ; Negative tests: invalid relocation type and out-of-bounds offset.
+    mov edi, 0x2a000
+    mov word [rdi + 8], 0x3002
+    call validate_reloc
+    test eax, eax
+    jnz fail64
+    mov word [rdi + 8], 0xafff
+    call validate_reloc
+    test eax, eax
+    jnz fail64
+    mov word [rdi + 8], 0xa002
+    call validate_reloc
+    cmp eax, 1
+    jne fail64
+    ; Apply only the validated DIR64 entry to the fixed mapped image.
+    mov eax, [rdi]
+    movzx ecx, word [rdi + 8]
+    and ecx, 0xfff
+    add eax, ecx
+    add eax, 0x28000
+    cmp eax, 0x29002
+    jne fail64
+    mov edx, 0x28000
+    sub rdx, [0x280b0]
+    add qword [rax], rdx
+    cmp qword [0x29002], 0x29020
+    jne fail64
+    cmp dword [0x29020], 0x10912345
+    jne fail64
+    mov r13, rsp
+    mov eax, [0x280a8]
+    add eax, 0x28000
+    sub rsp, 32
+    call rax
+    add rsp, 32
+    cmp eax, 0x10912345
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    cmp qword [0x29002], 0x29020
+    jne fail64
+    cmp qword [ROM_BASE + reloc_text + 2], 0x25020
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -684,6 +758,69 @@ validate_pe:
 .invalid:
     ret
 
+; Separate PE32+ image with .text and .reloc, one DIR64 and one ABSOLUTE pad.
+reloc_image:
+    dw 0x5a4d
+    times 0x3c-($-reloc_image) db 0
+    dd 0x80
+    times 0x80-($-reloc_image) db 0
+    dd 0x4550
+    dw 0x8664, 2
+    dd 0, 0, 0
+    dw 0xf0, 0x0022
+    dw 0x20b
+    db 0, 0
+    dd 0x200, 0x200, 0
+    dd 0x1000, 0x1000
+    dq 0x24000
+    dd 0x1000, 0x200
+    dw 6, 0, 0, 0, 6, 0
+    dd 0, 0x3000, 0x200, 0
+    dw 3, 0x40
+    dq 0x100000, 0x1000, 0x100000, 0x1000
+    dd 0, 16
+    times 5 dq 0
+    dd 0x2000, 12
+    times 10 dq 0
+    db '.text',0,0,0
+    dd 0x24, 0x1000, 0x200, 0x200
+    dd 0, 0
+    dw 0, 0
+    dd 0x60000020
+    db '.reloc',0,0
+    dd 12, 0x2000, 0x200, 0x400
+    dd 0, 0
+    dw 0, 0
+    dd 0x42000040
+    times 0x200-($-reloc_image) db 0
+reloc_text:
+    ; Explicit MOV RAX, imm64 encoding, relocation target starts at byte 2.
+    db 0x48, 0xb8
+    dq 0x25020
+    mov eax, [rax]
+    ret
+    times 0x20-($-reloc_text) db 0
+    dd 0x10912345
+    times 0x200-($-reloc_text) db 0
+reloc_table:
+    dd 0x1000, 12
+    dw 0xa002, 0
+    times 0x200-($-reloc_table) db 0
+; Only the exact known block and target are allowed; no external input.
+validate_reloc:
+    xor eax, eax
+    cmp dword [rdi], 0x1000
+    jne .invalid
+    cmp dword [rdi + 4], 12
+    jne .invalid
+    cmp word [rdi + 8], 0xa002
+    jne .invalid
+    cmp word [rdi + 10], 0
+    jne .invalid
+    mov eax, 1
+.invalid:
+    ret
+
 align 8, db 0
 gdt:
     dq 0
@@ -696,7 +833,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
