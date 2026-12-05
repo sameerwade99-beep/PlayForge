@@ -48,11 +48,16 @@ public class WineLinkAuditTest {
             inventory.append("file\t").append(group).append("\tlibself.so\t").append(data.length).append("\t").append(sha(data)).append("\n");
         }
         inventory.append("symlink_metadata\twine\talias.so\t0\tlibself.so\n");
+        inventory.append("symlink_metadata\twine\tlibneed.so\t0\tlibself.so\n");
         Files.write(new File(root,"inventory.tsv").toPath(),inventory.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         String report=WineLinkAudit.review(root);
         assertTrue(report.contains("PLAYFORGE_WINE11_LINK_AUDIT_OK"));
         assertTrue(report.contains("Regular files rehashed: 2"));
         assertTrue(report.contains("unmatched names: 1"));
+        assertTrue(report.contains("PLAYFORGE_WINE11_VIRTUAL_LINKS_OK"));
+        assertTrue(report.contains("Names matched via virtual links: 1 [libneed.so]"));
+        assertTrue(report.contains("Still unmatched names: 0 []"));
+        assertTrue(report.contains("Still unmatched names: 1 [libneed.so]"));
         assertFalse(new File(root,"wine/alias.so").exists());
         byte[] changed=elf(62);changed[500]=1;
         Files.write(new File(root,"wine/libself.so").toPath(),changed);
