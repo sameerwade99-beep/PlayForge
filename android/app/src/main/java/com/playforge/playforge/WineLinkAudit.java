@@ -103,15 +103,17 @@ final class WineLinkAudit {
             return e;
         }
     }
-    static String review(File root) throws Exception {
-        require(root.isDirectory() && root.getCanonicalPath().equals(root.getAbsolutePath()),"Missing or redirected quarantine");
-        File inventory=checked(root,"inventory.tsv");
-        require(inventory.isFile() && inventory.length()<=64L*1024*1024,"Invalid inventory");
+    static String review(File... roots) throws Exception {
+        require(roots.length==1 || roots.length==3,"Expected original quarantine or original plus both supplements");
         Map<Integer,Set<String>> providers=new HashMap<>(),required=new HashMap<>(),interpreters=new HashMap<>();
         for(int m:new int[]{62,183}){providers.put(m,new TreeSet<>());required.put(m,new TreeSet<>());interpreters.put(m,new TreeSet<>());}
         WineVirtualLinks virtual=new WineVirtualLinks();
         Set<String> seen=new HashSet<>();
         int rows=0,files=0,links=0,arm=0,x64=0;long bytes=0;
+        for(File root:roots){
+        require(root.isDirectory() && root.getCanonicalPath().equals(root.getAbsolutePath()),"Missing or redirected quarantine");
+        File inventory=checked(root,"inventory.tsv");
+        require(inventory.isFile() && inventory.length()<=64L*1024*1024,"Invalid inventory");
         try(BufferedReader r=Files.newBufferedReader(inventory.toPath(),StandardCharsets.UTF_8)){
             require("type\tarchive\tpath\tbytes\tsha256_or_link_target".equals(r.readLine()),"Unexpected inventory header");
             String line;
@@ -139,9 +141,11 @@ final class WineLinkAudit {
                 if(!e.interpreter.isEmpty())interpreters.get(e.machine).add(e.interpreter);
             }
         }
+        }
         require(files>0 && arm>0 && x64>0,"Incomplete quarantine inventory");
         StringBuilder out=new StringBuilder("WINE 11 CANDIDATE — virtual link dependency audit\nPLAYFORGE_WINE11_LINK_AUDIT_OK\nPLAYFORGE_WINE11_VIRTUAL_LINKS_OK\n");
         out.append("Regular files rehashed: ").append(files).append("\nVerified bytes: ").append(bytes).append("\nUnmaterialized links checked: ").append(links);
+        boolean allNamesMatched=true;
         for(int m:new int[]{183,62}){
             Set<String> missing=new TreeSet<>(required.get(m));missing.removeAll(providers.get(m));
             out.append("\n").append(m==183?"ARM64":"x86_64").append(" ELF: ").append(m==183?arm:x64);
@@ -151,12 +155,14 @@ final class WineLinkAudit {
             Set<String> recovered=new TreeSet<>(missing);recovered.retainAll(aliases);
             Set<String> remaining=new TreeSet<>(missing);remaining.removeAll(aliases);
             out.append("\nNames matched via virtual links: ").append(recovered.size()).append(" ").append(recovered);
+            if(!remaining.isEmpty())allNamesMatched=false;
             out.append("\nStill unmatched names: ").append(remaining.size()).append(" ").append(remaining);
             out.append("\nConflicting logical paths: ").append(virtual.conflicts(m));
             out.append("\nUnresolved logical link paths: ").append(virtual.unresolvedLinks(m));
             out.append("\nPT_INTERP declarations: ").append(interpreters.get(m));
             for(String p:interpreters.get(m))out.append("\n  ").append(p).append(": ").append(virtual.interpreterPresent(m,p)?"logical ELF target found":"not resolved");
         }
+        if(roots.length==3)out.append("\n").append(allNamesMatched?"PLAYFORGE_WINE11_COMBINED_NAMES_OK":"PLAYFORGE_WINE11_COMBINED_NAMES_INCOMPLETE");
         out.append("\nLexical archive-path links and name matches only: no installed layout, loader search-path or GLIBC symbol-version validation. Unmatched names and conflicts are findings, not a runtime test. No files changed or guest execution. Wine 8.0 unchanged; X11 suspended.");
         return out.toString();
     }
