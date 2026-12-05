@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '122'
+        default: '123'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '122' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '123' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -160,7 +160,7 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness", "testFixedLinuxGuestBoot", "importVmWineReview", "testFixedVmWineBoot", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic", "testQemuTciModes"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness", "testFixedLinuxGuestBoot", "importVmWineReview", "testFixedVmWineBoot", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic", "testQemuTciModes", "testFixedQemuDiskSnapshot"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
           guest = p.split("private val linuxGuestReviewSha =",1)[1].split("private val nativePrefixDataSha =",1)[0]
@@ -179,6 +179,15 @@ jobs:
           assert '66665008L' in readiness_guest and '60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be' in readiness_guest
           assert 'PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK' in readiness_guest and 'Boot authorization: NOT GRANTED' in readiness_guest
           assert all(token not in readiness_guest for token in ("ProcessBuilder", "Runtime.getRuntime", "mkdir(", "outputStream(", "delete(", "setExecutable(", "Os.chmod"))
+          disk = p.split("private fun testFixedQemuDiskSnapshot(): String {",1)[1].split("private fun qemuTciModesProbe()",1)[0]
+          assert disk.count('ProcessBuilder(') == 1 and 'auditLinuxGuestReadiness()' in disk
+          assert '1048576L' in disk and 'diagnostic/qemu-disk.raw' in disk
+          assert 'format=raw,if=ide,snapshot=on' in disk and 'Base disk unchanged:' in disk
+          assert '"-nic", "none", "-no-reboot"' in disk and '"-no-user-config"' in disk
+          assert 'exit == 85' in disk and 'waitFor(60, TimeUnit.SECONDS)' in disk
+          assert 'PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK' in disk and 'unchanged' in disk
+          assert 'if (call.method == "testFixedQemuDiskSnapshot")' in handler
+          assert "'testFixedQemuDiskSnapshot'" in Path("lib/features/runtime/presentation/runtime_tools_screen.dart").read_text()
           boot = p.split("private fun testFixedLinuxGuestBoot(): String {",1)[1].split("private fun auditWineIntegration()",1)[0]
           assert boot.count('ProcessBuilder(') == 1 and 'auditLinuxGuestReadiness()' in boot
           assert boot.index('PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK') < boot.index('builder.start()')
@@ -448,6 +457,23 @@ jobs:
           grep '^PLAYFORGE_TCI_' "$RUNNER_TEMP/qemu-modes-test.log" > "$RUNNER_TEMP/actual-modes.txt"
           cmp "$RUNNER_TEMP/expected-modes.txt" "$RUNNER_TEMP/actual-modes.txt"
           echo PLAYFORGE_QEMU_GUEST_MODES_HOST_OK
+          nasm -f bin android/app/src/main/cpp/qemu_disk_fixture.asm -o "$dest/qemu-disk.raw"
+          test "$(stat -c %s "$dest/qemu-disk.raw")" = 1048576
+          sha256sum "$dest/qemu-disk.raw" | cut -d' ' -f1 > "$dest/qemu-disk.sha256"
+          mkdir -p "$RUNNER_TEMP/disk-test"
+          export TMPDIR="$RUNNER_TEMP/disk-test"
+          set +e
+          timeout 60 qemu-system-x86_64 -no-user-config -machine pc,accel=tcg -cpu qemu64 -smp 1 -m 64 -nodefaults \
+            -display none -monitor none -serial none -nic none -no-reboot -global apic.vapic=off \
+            -drive "file=$dest/qemu-disk.raw,format=raw,if=ide,snapshot=on" -boot c -debugcon stdio \
+            -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$RUNNER_TEMP/qemu-disk-test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/qemu-disk-test.log"
+          test "$rc" = 85
+          grep -Fx PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK "$RUNNER_TEMP/qemu-disk-test.log"
+          test "$(sha256sum "$dest/qemu-disk.raw" | cut -d' ' -f1)" = "$(cat "$dest/qemu-disk.sha256")"
+          echo PLAYFORGE_QEMU_DISK_SNAPSHOT_HOST_OK
       - name: Compile packaged JNI diagnostic
         run: |
           set -euo pipefail
@@ -760,7 +786,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '122' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '123' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -805,6 +831,13 @@ jobs:
               modes = apk.read("assets/diagnostic/qemu-modes.rom")
               assert len(modes) == 65536
               assert hashlib.sha256(modes).hexdigest() == apk.read("assets/diagnostic/qemu-modes.sha256").decode().strip()
+              for name in ("qemu-disk.raw", "qemu-disk.sha256"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
+              disk = apk.read("assets/diagnostic/qemu-disk.raw")
+              assert len(disk) == 1048576
+              assert hashlib.sha256(disk).hexdigest() == apk.read("assets/diagnostic/qemu-disk.sha256").decode().strip()
               assert "assets/licenses/qemu-tci-source.txt" in names
               for name in ("COPYING", "GLib-LGPL-2.1.txt", "libffi-LICENSE"):
                   assert "assets/licenses/qemu-tci/" + name in names
@@ -868,7 +901,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 121
+      - name: Verify APK signing certificate against preview 122
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -876,7 +909,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-121 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-122 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -884,7 +917,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 121"
+          echo "Preview signing certificate matches build 122"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -902,7 +935,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '122' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '123' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
