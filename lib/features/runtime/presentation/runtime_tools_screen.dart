@@ -352,6 +352,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             onTap: _x11Operation != null ? null : () => _x11('verifyLinuxGuestReview'),
           )),
           Card(child: ListTile(
+            leading: const Icon(Icons.folder_copy),
+            title: Text(t('تجهيز ملفات إقلاع Linux', 'Stage Linux guest boot files')),
+            subtitle: Text(t('استخراج خمسة ملفات محددة وفحصها داخل مجلد خاص دون إقلاع أو تشغيل.', 'Extract five pinned files and verify them in private storage without booting or execution.')),
+            trailing: _x11Operation == 'stageLinuxGuestReview' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+            onTap: _x11Operation != null ? null : () => _x11('stageLinuxGuestReview'),
+          )),
+          Card(child: ListTile(
             leading: const Icon(Icons.memory),
             title: Text(t('فحص إصدار QEMU TCI الأصلي', 'Native QEMU TCI version check')),
             subtitle: Text(t('فحص المحرك المراجع دون إقلاع أي نظام ضيف.', 'Reviewed engine version only; no guest boot.')),
