@@ -21,6 +21,16 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   int _index = 0;
+  int _previousIndex = 0;
+
+  void _toggleSettings() => setState(() {
+    if (_index == 3) {
+      _index = _previousIndex;
+    } else {
+      _previousIndex = _index;
+      _index = 3;
+    }
+  });
 
   String t(String ar, String en) =>
       AppStrings.text(widget.locale, ar, en);
@@ -39,8 +49,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final labels = [
       t('الرئيسية', 'Home'),
       t('الألعاب', 'Games'),
-      t('الأدوات', 'Tools'),
-      t('الإعدادات', 'Settings'),
+      t('المحركات', 'Engines'),
     ];
 
     return Directionality(
@@ -55,18 +64,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           actions: [
             IconButton(
-              tooltip: t('تغيير اللغة', 'Change language'),
-              onPressed: () => widget.onLocaleChanged(
-                widget.locale.languageCode == 'ar'
-                    ? const Locale('en')
-                    : const Locale('ar'),
-              ),
-              icon: const Icon(Icons.translate),
+              tooltip: _index == 3 ? t('إغلاق الإعدادات', 'Close settings') : t('الإعدادات', 'Settings'),
+              onPressed: _toggleSettings,
+              icon: Icon(_index == 3 ? Icons.close : Icons.settings_outlined),
             ),
           ],
         ),
         body: IndexedStack(index: _index, children: pages),
-        bottomNavigationBar: NavigationBar(
+        bottomNavigationBar: _index == 3 ? null : NavigationBar(
           selectedIndex: _index,
           onDestinationSelected: (value) => setState(() => _index = value),
           destinations: [
@@ -82,10 +87,6 @@ class _HomeScreenState extends State<HomeScreen> {
             NavigationDestination(
               icon: const Icon(Icons.tune),
               label: labels[2],
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.settings_outlined),
-              label: labels[3],
             ),
           ],
         ),
@@ -133,20 +134,22 @@ class _HomeScreenState extends State<HomeScreen> {
             icon: Icons.sports_esports,
             title: t('مكتبة الألعاب', 'Game library'),
             subtitle: t('ألعابك في مكان واحد', 'Your games in one place'),
+            onTap: () => setState(() => _index = 1),
           ),
           FeatureCard(
             icon: Icons.memory,
             title: t('بيئة التشغيل', 'Runtime environment'),
-            subtitle: t('إدارة مكونات التشغيل والحاويات', 'Manage runtimes and containers'),
+            subtitle: t('إدارة المحركات واختبارات التوافق', 'Manage engines and compatibility diagnostics'),
+            onTap: () => setState(() => _index = 2),
           ),
           const SizedBox(height: 12),
           Card(
             child: ListTile(
               leading: const Icon(Icons.info_outline),
-              title: Text(t('نسخة تأسيسية مستقلة', 'Independent foundation build')),
+              title: Text(t('نسخة معاينة — المحركات التجريبية', 'Preview — experimental engines')),
               subtitle: Text(t(
-                'هذه واجهة تأسيسية جديدة. لم يتم دمج محركات تشغيل الألعاب بعد.',
-                'This is a new foundation UI. Game runtime engines are not integrated yet.',
+                'تتوفر اختبارات Linux وWine المحدودة. تشغيل الألعاب غير متاح بعد.',
+                'Limited Linux and Wine diagnostics are available. Games are not available yet.',
               )),
             ),
           ),
