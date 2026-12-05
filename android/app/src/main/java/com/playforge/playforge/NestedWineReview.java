@@ -203,4 +203,71 @@ final class NestedWineReview {
             }
         }
     }
+
+    // A separately pinned supplement ZIP is read into a new inert quarantine, never merged.
+    static String stageSupplement(File archive, File destination, String arch, long expectedBytes,
+                                  String expectedSha, int expectedPackages) throws Exception {
+        require(arch.equals("arm64") || arch.equals("amd64"),"Unknown supplement architecture");
+        require(archive.isFile() && archive.getCanonicalPath().equals(archive.getAbsolutePath()) &&
+                archive.length()==expectedBytes,"Supplement ZIP missing or wrong size");
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        try(InputStream in=new BufferedInputStream(new FileInputStream(archive))){
+            byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)digest.update(b,0,n);
+        }
+        require(hex(digest.digest()).equals(expectedSha),"Supplement archive SHA256 mismatch");
+        require(!destination.exists() && destination.getCanonicalPath().equals(destination.getAbsolutePath()),"Supplement destination exists or redirected");
+        File temp=Files.createTempDirectory(destination.getParentFile().toPath(),"base-review-").toFile();
+        boolean moved=false;
+        try {
+            NestedWineReview review;
+            try(BufferedWriter inventory=Files.newBufferedWriter(new File(temp,"inventory.tsv").toPath(),java.nio.charset.StandardCharsets.UTF_8);
+                java.util.zip.ZipFile zip=new java.util.zip.ZipFile(archive)){
+                inventory.write("type\tarchive\tpath\tbytes\tsha256_or_link_target\n");
+                review=new NestedWineReview(temp,inventory);
+                File archRoot=new File(temp,arch);require(archRoot.mkdir(),"Cannot create supplement architecture directory");
+                Set<String> seen=new HashSet<>();
+                int entries=0;long compressedPayload=0;
+                Enumeration<? extends java.util.zip.ZipEntry> en=zip.entries();
+                while(en.hasMoreElements()){
+                    java.util.zip.ZipEntry e=en.nextElement();
+                    require(++entries<=200,"Too many ZIP entries");
+                    String name=safePath(e.getName());
+                    require(seen.add(name),"Duplicate ZIP entry");
+                    if(e.isDirectory()){require(name.equals("debs"),"Unexpected ZIP directory");continue;}
+                    if(!name.startsWith("debs/")){
+                        require(Arrays.asList("original-base-packages.tsv","names.txt","versions.tsv","packages.tsv","SHA256SUMS","SCOPE.txt").contains(name),"Unexpected supplement metadata");
+                        continue;
+                    }
+                    String pkg=name.substring(5);
+                    require(pkg.matches("(?:[A-Za-z0-9._+~-]|%3[aA])+") &&
+                            (pkg.endsWith("_"+arch+".deb")||pkg.endsWith("_all.deb")),"Invalid supplement package name");
+                    long size=e.getSize();
+                    require(size>0 && size<=64L*1024*1024 && compressedPayload<=128L*1024*1024-size,"Supplement ZIP size limit");
+                    compressedPayload+=size;
+                    File pending=new File(temp,"pending.deb");
+                    require(pending.createNewFile(),"Cannot create temporary package");
+                    try {
+                        try(InputStream in=zip.getInputStream(e);OutputStream out=new BufferedOutputStream(new FileOutputStream(pending))){
+                            byte[] b=new byte[65536];int n;long written=0;
+                            while((n=in.read(b))!=-1){written+=n;require(written<=size,"ZIP entry exceeds size");out.write(b,0,n);}
+                            require(written==size,"ZIP entry truncated");
+                        }
+                        review.deb(pending,child(archRoot,pkg),arch+"/"+pkg,arch);
+                    } finally {Files.deleteIfExists(pending.toPath());}
+                }
+                require(review.packages==expectedPackages && (arch.equals("arm64")?review.elfArm>0:review.elfX64>0),"Supplement package count or architecture mismatch");
+            }
+            String report="WINE 11 CANDIDATE — base supplement quarantine\nPLAYFORGE_WINE11_BASE_SUPPLEMENT_OK\nArchitecture: "+arch+
+                    "\nPackages reviewed: "+review.packages+"\nRegular files staged: "+review.files+
+                    "\nELF files: "+(review.elfArm+review.elfX64)+"\nArchive SHA256: "+expectedSha+
+                    "\nNo links created, no package scripts run, no guest execution. Wine 8.0 unchanged; X11 suspended.";
+            Files.write(new File(temp,"report.txt").toPath(),report.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Files.move(temp.toPath(),destination.toPath(),StandardCopyOption.ATOMIC_MOVE);moved=true;
+            return report;
+        } finally {
+            if(!moved && temp.exists())try(java.util.stream.Stream<Path> paths=Files.walk(temp.toPath())){
+                for(Path p:paths.sorted(Comparator.reverseOrder()).toArray(Path[]::new))Files.deleteIfExists(p);
+            }
+        }
+    }
 }
