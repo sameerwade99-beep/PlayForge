@@ -322,6 +322,7 @@ class MainActivity : FlutterActivity() {
                 "-machine", "pc,accel=tcg", "-smp", "1", "-m", "32",
                 "-nodefaults", "-display", "none", "-monitor", "none",
                 "-serial", "none", "-nic", "none", "-no-reboot",
+                "-global", "apic.vapic=off",
                 "-bios", rom.absolutePath, "-debugcon", "stdio",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04")
                 .directory(dir).redirectErrorStream(true)
@@ -366,7 +367,7 @@ class MainActivity : FlutterActivity() {
                 } else {
                     val report = output.toString("UTF-8").trim()
                     check(rom.inputStream().use { candidateComponentHash(it, 65536L) } == pin) { "ROM changed" }
-                    if (child.exitValue() == 85 && report.lines().contains("PLAYFORGE_TCI_X86_ARITHMETIC_OK"))
+                    if (child.exitValue() == 85 && !report.contains("kvmvapic.bin", ignoreCase = true) && report.lines().contains("PLAYFORGE_TCI_X86_ARITHMETIC_OK"))
                         "PLAYFORGE_ANDROID_QEMU_TCI_ARITHMETIC_OK\n" + report + "\nGuest exit: 85\nROM SHA256: " + pin + "\nEngine SHA256: " + sha + "\nFixed 16-bit arithmetic only; no Windows, storage or network attached."
                     else "PLAYFORGE_ANDROID_QEMU_TCI_ARITHMETIC_FAILED: exit=" + child.exitValue() + " output=" + report
                 }
@@ -405,6 +406,7 @@ class MainActivity : FlutterActivity() {
                 "-machine", "pc,accel=tcg", "-cpu", "qemu64", "-smp", "1", "-m", "32",
                 "-nodefaults", "-display", "none", "-monitor", "none",
                 "-serial", "none", "-nic", "none", "-no-reboot",
+                "-global", "apic.vapic=off",
                 "-bios", rom.absolutePath, "-debugcon", "stdio",
                 "-device", "isa-debug-exit,iobase=0xf4,iosize=0x04")
                 .directory(dir).redirectErrorStream(true)
@@ -449,7 +451,7 @@ class MainActivity : FlutterActivity() {
                 } else {
                     val report = output.toString("UTF-8").trim()
                     check(rom.inputStream().use { candidateComponentHash(it, 65536L) } == pin) { "ROM changed" }
-                    if (child.exitValue() == 85 && report.lines().filter { it.startsWith("PLAYFORGE_TCI_") } == listOf("PLAYFORGE_TCI_REAL16_OK", "PLAYFORGE_TCI_PROTECTED32_OK", "PLAYFORGE_TCI_LONG64_OK", "PLAYFORGE_TCI_MEMORY_ALIAS_OK", "PLAYFORGE_TCI_PAGE_COPY_OK", "PLAYFORGE_TCI_FUNCTION_CALL_OK", "PLAYFORGE_TCI_STAGE_HANDOFF_OK", "PLAYFORGE_TCI_IMAGE_HEADER_OK", "PLAYFORGE_TCI_ELF64_LOAD_OK", "PLAYFORGE_TCI_PE64_LOAD_OK"))
+                    if (child.exitValue() == 85 && !report.contains("kvmvapic.bin", ignoreCase = true) && report.lines().filter { it.startsWith("PLAYFORGE_TCI_") } == listOf("PLAYFORGE_TCI_REAL16_OK", "PLAYFORGE_TCI_PROTECTED32_OK", "PLAYFORGE_TCI_LONG64_OK", "PLAYFORGE_TCI_MEMORY_ALIAS_OK", "PLAYFORGE_TCI_PAGE_COPY_OK", "PLAYFORGE_TCI_FUNCTION_CALL_OK", "PLAYFORGE_TCI_STAGE_HANDOFF_OK", "PLAYFORGE_TCI_IMAGE_HEADER_OK", "PLAYFORGE_TCI_ELF64_LOAD_OK", "PLAYFORGE_TCI_PE64_LOAD_OK"))
                         "PLAYFORGE_ANDROID_QEMU_TCI_MODES_OK\n" + report + "\nGuest exit: 85\nROM SHA256: " + pin + "\nEngine SHA256: " + sha + "\nFixed guest diagnostics including embedded ELF64 and PE32+ section loading only; no operating system, disk or network attached."
                     else "PLAYFORGE_ANDROID_QEMU_TCI_MODES_FAILED: exit=" + child.exitValue() + " output=" + report
                 }
