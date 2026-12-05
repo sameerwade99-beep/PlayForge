@@ -33,6 +33,8 @@ android {
         jniLibs {
             // Extract bundled Box64 into nativeLibraryDir, Android's packaged-code location.
             useLegacyPackaging = true
+            // Preserve the exact reviewed Box64 ELF bytes; do not strip or rewrite this binary.
+            keepDebugSymbols.add("**/libbox64.so")
         }
     }
 
