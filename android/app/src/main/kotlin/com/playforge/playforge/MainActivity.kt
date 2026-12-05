@@ -46,27 +46,83 @@ class MainActivity : FlutterActivity() {
 
     private fun prootVersionProbe(): String {
         var process: Process? = null
+        var workspace: File? = null
         return try {
-            val native = File(applicationInfo.nativeLibraryDir)
-            val builder = ProcessBuilder(File(native, "libproot.so").absolutePath, "--version").redirectErrorStream(true)
-            builder.environment()["PROOT_LOADER"] = File(native, "libproot-loader.so").absolutePath
-            builder.environment()["PROOT_TMP_DIR"] = cacheDir.absolutePath
-            builder.environment().remove("PROOT_NO_SECCOMP")
+            val executable = File(applicationInfo.nativeLibraryDir, "libproot.so")
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath) { "Packaged PRoot absent or redirected" }
+            check(executable.length() == 213368L) { "PRoot size mismatch" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            executable.inputStream().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(sha == "297abc237247682a84a3fd4283b28f69506502b4b852faf71fd726fb5d955d60") { "PRoot SHA256 mismatch" }
+            val loader = File(applicationInfo.nativeLibraryDir, "libproot-loader.so")
+            check(loader.isFile && loader.canonicalPath == loader.absolutePath && loader.length() == 5560L) { "PRoot loader missing or size mismatch" }
+            val loaderSha = MessageDigest.getInstance("SHA-256").digest(loader.readBytes()).joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(loaderSha == "de0ace1adc76ab0555b3dbbfbff0e78c1ac14017b255262707867aea70c49437") { "PRoot loader SHA256 mismatch" }
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "proot-version-").toFile()
+            workspace = dir
+            val builder = ProcessBuilder(executable.absolutePath, "--version")
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.keys.filter { it.startsWith("PROOT_") || it.startsWith("LD_") }.toList().forEach { env.remove(it) }
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            env["PROOT_LOADER"] = loader.absolutePath
+            env["PROOT_TMP_DIR"] = dir.absolutePath
+            env.remove("PROOT_NO_SECCOMP")
             val child = builder.start()
             process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val tooLarge = java.util.concurrent.atomic.AtomicBoolean(false)
+            val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 8192) {
+                                tooLarge.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { readFailed.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
             if (!child.waitFor(3, TimeUnit.SECONDS)) {
                 child.destroyForcibly()
+                reader.join(1000)
                 "PLAYFORGE_PROOT_VERSION_TIMEOUT"
             } else {
-                val output = child.inputStream.bufferedReader().use { it.readText() }.trim()
-                if (child.exitValue() == 0 && output.contains("proot", ignoreCase = true))
-                    "PLAYFORGE_PROOT_VERSION_OK: $output"
-                else "PLAYFORGE_PROOT_VERSION_FAILED: exit=${child.exitValue()} output=$output"
+                reader.join(1000)
+                if (reader.isAlive || tooLarge.get() || readFailed.get()) {
+                    "PLAYFORGE_PROOT_VERSION_FAILED: incomplete or excessive output"
+                } else {
+                    val version = output.toString("UTF-8").trim()
+                    if (child.exitValue() == 0 && version.contains("proot", ignoreCase = true))
+                        "PLAYFORGE_PROOT_VERSION_OK: " + version + "\nSHA256: " + sha + "\nLoader SHA256: " + loaderSha
+                    else "PLAYFORGE_PROOT_VERSION_FAILED: exit=" + child.exitValue() + " output=" + version
+                }
             }
         } catch (error: Exception) {
-            "PLAYFORGE_PROOT_VERSION_FAILED: ${error.message}"
+            "PLAYFORGE_PROOT_VERSION_FAILED: " + (error.message ?: error.javaClass.simpleName)
         } finally {
-            process?.destroy()
+            process?.destroyForcibly()
+            // The directory is intentionally not recursively deleted or reused.
+            workspace?.delete()
         }
     }
 
@@ -595,13 +651,13 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
-                // Metadata, inert archive operations and one explicit pinned version probe only.
+                // Metadata, inert archive operations and explicit pinned version probes only.
                 val permitted = setOf(
                     "getDeviceInfo", "auditRuntime", "reviewWineLibraries",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version"
+                    "testPinnedBox64Version", "testPinnedPRootVersion"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -609,6 +665,23 @@ class MainActivity : FlutterActivity() {
                 }
                 if (call.method in setOf("auditRuntime", "getDeviceInfo", "testWineVersionProbe", "testX86Probe", "testDebianProbe")) {
                     diagnosticCheckpoint("request_" + call.method)
+                }
+                if (call.method == "testPinnedPRootVersion") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Another diagnostic is running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        diagnosticCheckpoint("request_testPinnedPRootVersion")
+                        val report = try {
+                            prootVersionProbe()
+                        } finally {
+                            wineCandidateBusy.set(false)
+                        }
+                        diagnosticCheckpoint("returned_testPinnedPRootVersion")
+                        runOnUiThread { result.success(mapOf("status" to if (report.startsWith("PLAYFORGE_PROOT_VERSION_OK")) "version_verified" else "version_failed", "message" to report)) }
+                    }.start()
+                    return@setMethodCallHandler
                 }
                 if (call.method == "testPinnedBox64Version") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
@@ -922,8 +995,8 @@ class MainActivity : FlutterActivity() {
             Triple("runtimes/x11/x11-arm64.tar.zst", 632605646L, "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83")
         )
         val lines = mutableListOf("READ ONLY — no runtime execution")
-        lines.add("SECURITY REVIEW: guest execution remains suspended; only the explicit pinned Box64 version probe is available. Archive integrity does not establish runtime safety.")
-        lines.add("PLAYFORGE_LIMITED_RUNTIME_REVIEW: metadata, inert file operations and explicit pinned Box64 version probe only.")
+        lines.add("SECURITY REVIEW: guest execution remains suspended; only explicit pinned Box64 and PRoot version probes are available. Archive integrity does not establish runtime safety.")
+        lines.add("PLAYFORGE_LIMITED_RUNTIME_REVIEW: metadata, inert file operations and explicit pinned Box64 and PRoot version probes only.")
         val nativeNames = File(applicationInfo.nativeLibraryDir).list()?.filter { name ->
             name.contains("box64", ignoreCase = true) || name.contains("proot", ignoreCase = true)
         }?.sorted()
