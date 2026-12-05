@@ -110,4 +110,62 @@ final class WineVirtualLinks {
         }
         return result;
     }
+
+    // This is a deterministic layout description, not a filesystem installer.
+    static final class Layout {
+        int files, directories, links, excludedDocs;
+        final Set<String> issues=new TreeSet<>();
+        final Set<String> entrypoints=new TreeSet<>();
+        String sha256="";
+    }
+    private static boolean excludedDoc(String path,Node n){
+        return n.kind.equals("symlink_metadata") && n.detail.equals("gcc-12-base") &&
+                (path.equals("/usr/share/doc/libgcc-s1")||path.equals("/usr/share/doc/libstdc++6"));
+    }
+    Layout plan(int machine) throws Exception {
+        Layout plan=new Layout();
+        Map<String,Node> map=maps.get(machine);
+        java.security.MessageDigest md=java.security.MessageDigest.getInstance("SHA-256");
+        for(Map.Entry<String,Node> e:map.entrySet()){
+            String path=e.getKey();Node n=e.getValue();
+            if(n.conflict){plan.issues.add("Conflicting path: "+path);continue;}
+            if(excludedDoc(path,n)&&resolve(machine,path)==null){
+                plan.excludedDocs++;
+                continue;
+            }
+            // A future installer must never write through a symlink or regular-file parent.
+            String p=parent(path);
+            while(!p.isEmpty()){
+                Node ancestor=map.get(p);
+                if(ancestor!=null&&(!ancestor.kind.equals("directory")||ancestor.conflict)){
+                    plan.issues.add("Non-directory ancestor: "+p+" for "+path);
+                    break;
+                }
+                p=parent(p);
+            }
+            if(n.kind.equals("file")){
+                plan.files++;
+                if(n.machine==machine && (basename(path).equals("wine")||basename(path).equals("wine64")||basename(path).equals("wineserver")))
+                    plan.entrypoints.add(path);
+            }else if(n.kind.equals("directory"))plan.directories++;
+            else if(link(n)){
+                plan.links++;
+                Node target=resolve(machine,path);
+                if(target==null)plan.issues.add("Unresolved link: "+path+" -> "+n.detail);
+                else if(target.machine==machine && (basename(path).equals("wine")||basename(path).equals("wine64")||basename(path).equals("wineserver")))
+                    plan.entrypoints.add(path);
+            }else plan.issues.add("Unknown record kind: "+path);
+            String line=machine+"\t"+n.kind+"\t"+path+"\t"+n.detail+"\t"+new TreeSet<>(n.groups)+"\n";
+            md.update(line.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        StringBuilder sha=new StringBuilder();
+        for(byte b:md.digest()){sha.append(Character.forDigit((b>>>4)&15,16));sha.append(Character.forDigit(b&15,16));}
+        plan.sha256=sha.toString();
+        return plan;
+    }
+    String elfDigestAt(int machine,String path){
+        Node target=resolve(machine,path);
+        return target!=null&&target.kind.equals("file")&&target.machine==machine?target.detail:null;
+    }
+    static String logicalPath(String base,String target){return normalize(base,target);}
 }
