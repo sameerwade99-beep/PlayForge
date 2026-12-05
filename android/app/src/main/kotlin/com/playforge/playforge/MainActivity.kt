@@ -657,7 +657,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -665,6 +665,19 @@ class MainActivity : FlutterActivity() {
                 }
                 if (call.method in setOf("auditRuntime", "getDeviceInfo", "testWineVersionProbe", "testX86Probe", "testDebianProbe")) {
                     diagnosticCheckpoint("request_" + call.method)
+                }
+                if (call.method == "testWine11HeadlessPrefix") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Another diagnostic is running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        diagnosticCheckpoint("request_testWine11HeadlessPrefix")
+                        val report = try { runWine11Diagnostic(true) } finally { wineCandidateBusy.set(false) }
+                        diagnosticCheckpoint("returned_testWine11HeadlessPrefix")
+                        runOnUiThread { result.success(mapOf("status" to if (report.lineSequence().any { it == "PLAYFORGE_WINE11_WINDOWS_PROBE_OK" }) "windows_verified" else "prefix_incomplete", "message" to report)) }
+                    }.start()
+                    return@setMethodCallHandler
                 }
                 if (call.method == "testWine11VersionBridge") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
@@ -1034,8 +1047,8 @@ class MainActivity : FlutterActivity() {
             Triple("runtimes/x11/x11-arm64.tar.zst", 632605646L, "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83")
         )
         val lines = mutableListOf("READ ONLY — no runtime execution")
-        lines.add("SECURITY REVIEW: only explicit pinned diagnostics and the Wine 11 version-only bridge are available; full Wine and X11 remain suspended. Archive integrity does not establish runtime safety.")
-        lines.add("PLAYFORGE_LIMITED_RUNTIME_REVIEW: metadata, inert file operations and explicit fixed probes and Wine 11 version-only bridge only.")
+        lines.add("SECURITY REVIEW: only explicit pinned diagnostics including the fixed headless Wine 11 prefix probe are available; arbitrary execution and X11 remain suspended. Archive integrity does not establish runtime safety.")
+        lines.add("PLAYFORGE_LIMITED_RUNTIME_REVIEW: metadata, inert file operations and explicit fixed probes including Wine 11 headless prefix only.")
         val nativeNames = File(applicationInfo.nativeLibraryDir).list()?.filter { name ->
             name.contains("box64", ignoreCase = true) || name.contains("proot", ignoreCase = true)
         }?.sorted()
@@ -1486,7 +1499,11 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun testWine11VersionBridge(): String {
-        val lines = mutableListOf("WINE 11 BRIDGE — fixed version-only diagnostic")
+        return runWine11Diagnostic(false)
+    }
+
+    private fun runWine11Diagnostic(prefixMode: Boolean): String {
+        val lines = mutableListOf(if (prefixMode) "WINE 11 PREFIX — private headless diagnostic" else "WINE 11 BRIDGE — fixed version-only diagnostic")
         return try {
             fun sha(file: File): String {
                 val md = MessageDigest.getInstance("SHA-256")
@@ -1518,7 +1535,8 @@ class MainActivity : FlutterActivity() {
             }
             val reference = checkNotNull(boxRef) { "Linux Box64 reference missing" }
             val base = wineCandidateDirectory()
-            val workspace = java.nio.file.Files.createTempDirectory(cacheDir.canonicalFile.toPath(), "wine11-bridge-").toFile()
+            val workspace = java.nio.file.Files.createTempDirectory(cacheDir.canonicalFile.toPath(), if (prefixMode) "wine11-prefix-" else "wine11-bridge-").toFile()
+            if (prefixMode) lines.add("Fresh diagnostic workspace: " + workspace.name)
             val root = File(workspace, "root")
             check(root.mkdir())
             val fixture = File(workspace, "dynamic.elf")
@@ -1533,9 +1551,10 @@ class MainActivity : FlutterActivity() {
             check(sha(fixture) == expected) { "Dynamic fixture hash mismatch" }
             lines.add(WineVersionWorkspace.prepare(root, File(base, "inert-layout-v1"),
                 arrayOf(File(base, "nested-quarantine"), File(base, "base-supplement-arm64"), File(base, "base-supplement-amd64")),
-                box, reference.getString("sha256"), reference.getLong("size"), fixture, expected))
+                box, reference.getString("sha256"), reference.getLong("size"), fixture, expected, prefixMode))
             lines.add("PLAYFORGE_WINE11_BRIDGE_WORKSPACE_OK")
-            fun runFixed(label: String, arguments: List<String>, expectedExit: Int, marker: (String) -> Boolean): Boolean {
+            if (prefixMode) lines.add("PLAYFORGE_WINE11_PREFIX_WORKSPACE_OK")
+            fun runFixed(label: String, arguments: List<String>, expectedExit: Int, timeoutSeconds: Long = 15, marker: (String) -> Boolean): Boolean {
                 val builder = ProcessBuilder(listOf(proot.absolutePath, "-r", root.absolutePath, "-w", "/",
                     "/usr/local/bin/box64") + arguments).directory(workspace).redirectErrorStream(true)
                 val env = builder.environment()
@@ -1553,7 +1572,15 @@ class MainActivity : FlutterActivity() {
                 env["BOX64_LD_LIBRARY_PATH"] = "/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:/wine-wow64/lib/wine/x86_64-unix"
                 env["BOX64_PATH"] = "/probe:/wine-wow64/bin"
                 env["WINEDLLPATH"] = "/wine-wow64/lib/wine/x86_64-unix"
-                env["WINEPREFIX"] = "/home/version-only"
+                env["WINEPREFIX"] = if (prefixMode) "/home/prefix" else "/home/version-only"
+                if (prefixMode) {
+                    env["PATH"] = "/wine-wow64/bin:/usr/local/bin:/usr/bin:/bin"
+                    env["BOX64_PATH"] = "/usr/local/bin:/wine-wow64/bin:/probe"
+                    env["WINELOADER"] = "/wine-wow64/bin/wine"
+                    env["WINESERVER"] = "/wine-wow64/bin/wineserver"
+                    env["WINEDLLOVERRIDES"] = "mscoree,mshtml="
+                    env["WINEDEBUG"] = "-all,err+all"
+                }
                 val child = builder.start()
                 try {
                     child.outputStream.close()
@@ -1566,14 +1593,14 @@ class MainActivity : FlutterActivity() {
                                 val buf = ByteArray(1024)
                                 while (true) {
                                     val n = input.read(buf); if (n < 0) break
-                                    if (output.size() + n > 32768) { overflow.set(true); child.destroyForcibly(); break }
+                                    if (output.size() + n > if (prefixMode) 262144 else 32768) { overflow.set(true); child.destroyForcibly(); break }
                                     output.write(buf, 0, n)
                                 }
                             }
                         } catch (_: Exception) { readFailed.set(true) }
                     }
                     reader.isDaemon = true; reader.start()
-                    val finished = child.waitFor(15, TimeUnit.SECONDS)
+                    val finished = child.waitFor(timeoutSeconds, TimeUnit.SECONDS)
                     if (!finished) child.destroyForcibly()
                     reader.join(1000)
                     val complete = finished && !reader.isAlive && !overflow.get() && !readFailed.get()
@@ -1605,10 +1632,42 @@ class MainActivity : FlutterActivity() {
                     val server = runFixed("PLAYFORGE_WINESERVER11_VERSION", listOf("/wine-wow64/bin/wineserver", "--version"), 0) {
                         Regex("(?i)\\b(?:wine|wineserver)[- ]11\\.0\\b").containsMatchIn(it)
                     }
-                    if (server) lines.add("PLAYFORGE_WINE11_BRIDGE_OK")
+                    if (server) {
+                        lines.add("PLAYFORGE_WINE11_BRIDGE_OK")
+                        if (prefixMode) {
+                            try {
+                                val boot = runFixed("PLAYFORGE_WINE11_BOOT", listOf("/wine-wow64/bin/wine", "wineboot.exe", "--init"), 0, 180) { true }
+                                if (boot && runFixed("PLAYFORGE_WINE11_SERVER_WAIT", listOf("/wine-wow64/bin/wineserver", "-w"), 0, 60) { true }) {
+                                    val prefix = File(root, "home/prefix")
+                                    val required = listOf("system.reg", "user.reg",
+                                        "drive_c/windows/system32/ntdll.dll", "drive_c/windows/system32/kernel32.dll",
+                                        "drive_c/windows/system32/cmd.exe", "drive_c/windows/syswow64/ntdll.dll")
+                                    val valid = required.all { path ->
+                                        val file = File(prefix, path)
+                                        file.isFile && file.length() > 0 && file.canonicalPath == file.absolutePath
+                                    }
+                                    if (valid) {
+                                        lines.add("PLAYFORGE_WINE11_PREFIX_OK")
+                                        val cmd = runFixed("PLAYFORGE_WINE11_CMD", listOf("/wine-wow64/bin/wine", "cmd.exe", "/c", "echo PLAYFORGE_WINDOWS_CMD_OK"), 0, 60) {
+                                            it.lineSequence().any { line -> line.trim() == "PLAYFORGE_WINDOWS_CMD_OK" }
+                                        }
+                                        if (cmd) lines.add("PLAYFORGE_WINE11_WINDOWS_PROBE_OK")
+                                    } else {
+                                        lines.add("PLAYFORGE_WINE11_PREFIX_FAILED: required registry or Windows components absent")
+                                        for (path in required) {
+                                            val file = File(prefix, path)
+                                            lines.add(path + ": " + if (file.canonicalPath == file.absolutePath && file.isFile) "present bytes=" + file.length() else "missing or redirected")
+                                        }
+                                    }
+                                }
+                            } finally {
+                                runFixed("PLAYFORGE_WINE11_SERVER_STOP", listOf("/wine-wow64/bin/wineserver", "-k"), 0, 15) { true }
+                            }
+                        }
+                    }
                 }
             }
-            lines.add("Version-only diagnostic. No wineboot, Windows application, host bind or X11 execution. Original environments unchanged.")
+            lines.add(if (prefixMode) "Headless fixed commands in a fresh private workspace. No host binds, X11 or arbitrary game execution. Original environments unchanged. PRoot is not a security sandbox." else "Version-only diagnostic. No wineboot, Windows application, host bind or X11 execution. Original environments unchanged.")
             lines.joinToString("\n")
         } catch (error: Exception) {
             lines.add("PLAYFORGE_WINE11_BRIDGE_FAILED: " + (error.message ?: error.javaClass.simpleName))
