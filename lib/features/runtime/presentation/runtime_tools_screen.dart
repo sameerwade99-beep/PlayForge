@@ -267,7 +267,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             trailing: _x11Operation == 'testWine11VersionBridge' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _x11Operation != null ? null : () => _x11('testWine11VersionBridge'),
           )),
-          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL') || _x11Result!['message'].toString().startsWith('PLAYFORGE_X86_64_EXEC') || _x11Result!['message'].toString().startsWith('WINE 11 BRIDGE')))
+          Card(child: ListTile(
+            leading: const Icon(Icons.verified_user),
+            title: Text(t('اختبار تهيئة Windows عبر Wine 11.0', 'Test Wine 11.0 Windows prefix')),
+            subtitle: Text(t('بيئة اختبار جديدة؛ تحتاج 3.5 GiB مساحة حرة. تهيئة Windows واختبار CMD دون X11.', 'Fresh diagnostic workspace; requires 3.5 GiB free. Initialize Windows and test CMD without X11.')),
+            trailing: _x11Operation == 'testWine11HeadlessPrefix' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testWine11HeadlessPrefix'),
+          )),
+          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL') || _x11Result!['message'].toString().startsWith('PLAYFORGE_X86_64_EXEC') || _x11Result!['message'].toString().startsWith('WINE 11 BRIDGE') || _x11Result!['message'].toString().startsWith('WINE 11 PREFIX')))
             Card(child: Padding(
               padding: const EdgeInsets.all(16),
               child: SelectableText(_x11Result!['message'].toString()),
