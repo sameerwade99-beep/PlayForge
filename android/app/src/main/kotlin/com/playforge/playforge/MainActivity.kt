@@ -553,6 +553,7 @@ class MainActivity : FlutterActivity() {
     private val wineCandidatePage = "https://github.com/sameerwade99-beep/PlayForge-Runtimes/actions/runs/47444051858/artifacts/15899097266"
     private val wineCandidateRequest = 7211
     private val wineSupplementRequest = 7212
+    private val nativePrefixDataRequest = 7213
     private fun importWineSupplement(uri: android.net.Uri): Map<String, Any> {
         val dir = wineCandidateDirectory()
         val pending = java.nio.file.Files.createTempFile(dir.toPath(), "supplement-", ".zip").toFile()
@@ -586,6 +587,93 @@ class MainActivity : FlutterActivity() {
     }
     private var wineCandidatePicker: MethodChannel.Result? = null
     private val wineCandidateBusy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private val nativePrefixDataSha = "67ea92a3d56351bf72110adf8cd06033c012d6cd31ed534f58eba9cd80656e9d"
+    private val nativePrefixDataMax = 200L * 1024L * 1024L
+
+    private fun nativePrefixDataFile(): File {
+        val dir = File(filesDir.canonicalFile, "wine11-native-prefix-data")
+        check(dir.canonicalPath == dir.absolutePath && (dir.isDirectory || dir.mkdir())) { "Native data directory invalid" }
+        return File(dir, "wine11-android-arm64-prefix-data.zip")
+    }
+
+    private fun verifyNativePrefixData(file: File): String {
+        check(file.isFile && file.canonicalPath == file.absolutePath && file.length() in 1L..nativePrefixDataMax) { "Archive missing or invalid" }
+        check(file.inputStream().use { candidateComponentHash(it, file.length()) } == nativePrefixDataSha) { "Native prefix archive SHA256 mismatch" }
+        val rows = linkedMapOf<String, Pair<Long, String>>()
+        var bytes = 0L
+        var peCount = 0
+        java.util.zip.ZipFile(file).use { zip ->
+            val manifest = zip.getEntry("manifest.jsonl") ?: error("Manifest missing")
+            check(manifest.size in 1L..1048576L)
+            zip.getInputStream(manifest).bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { line ->
+                    check(rows.size < 841)
+                    val row = org.json.JSONObject(line)
+                    val name = row.getString("path")
+                    val size = row.getLong("bytes")
+                    val sha = row.getString("sha256")
+                    check(name.length <= 512 && (name.startsWith("aarch64-windows/") || name.startsWith("share/wine/")) &&
+                        !name.contains('\\') && !name.contains(':') &&
+                        name.split('/').all { it.isNotEmpty() && it != "." && it != ".." })
+                    check(size in 0L..536870912L && sha.matches(Regex("[0-9a-f]{64}")))
+                    check(rows.put(name, size to sha) == null)
+                    bytes += size
+                    check(bytes <= 1052255674L)
+                    if (name.startsWith("aarch64-windows/")) peCount++
+                }
+            }
+            check(rows.size == 841 && bytes == 1052255674L && peCount == 754)
+            check(rows.keys.containsAll(listOf("aarch64-windows/ntdll.dll", "aarch64-windows/kernel32.dll", "aarch64-windows/kernelbase.dll", "aarch64-windows/wineboot.exe", "aarch64-windows/cmd.exe", "share/wine/wine.inf")))
+            val seen = hashSetOf<String>()
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val e = entries.nextElement()
+                check(!e.isDirectory && seen.add(e.name))
+                if (e.name == "manifest.jsonl" || e.name == "README.txt") continue
+                val pin = rows[e.name] ?: error("Unexpected archive member")
+                check(e.size == pin.first)
+                check(zip.getInputStream(e).use { candidateComponentHash(it, pin.first) } == pin.second) { "Member SHA256 mismatch: " + e.name }
+            }
+            check(seen.size == 843 && seen.containsAll(rows.keys) && seen.contains("README.txt") && seen.contains("manifest.jsonl"))
+        }
+        return "WINE 11 NATIVE PREFIX DATA — inert archive only\n" +
+            "PLAYFORGE_ANDROID_NATIVE_PREFIX_DATA_OK\n" +
+            "Archive SHA256: " + nativePrefixDataSha + "\n" +
+            "Regular files verified: " + rows.size + "\nARM64 PE files: " + peCount + "\nVerified bytes: " + bytes +
+            "\nNo files extracted, no links created, no guest execution. Not an initialized Windows prefix."
+    }
+
+    private fun importNativePrefixData(uri: android.net.Uri): Map<String, Any> {
+        val dest = nativePrefixDataFile()
+        if (dest.exists()) return mapOf("status" to "native_prefix_data", "message" to verifyNativePrefixData(dest))
+        val temp = File.createTempFile("prefix-data-", ".partial", dest.parentFile!!)
+        try {
+            val digest = MessageDigest.getInstance("SHA-256")
+            var total = 0L
+            val input = contentResolver.openInputStream(uri) ?: error("Cannot open archive")
+            input.use { stream ->
+                temp.outputStream().use { out ->
+                    val buffer = ByteArray(1024 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        check(total <= nativePrefixDataMax) { "Archive exceeds permitted size" }
+                        digest.update(buffer, 0, count)
+                        out.write(buffer, 0, count)
+                    }
+                    out.fd.sync()
+                }
+            }
+            check(digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) } == nativePrefixDataSha) { "Native prefix archive SHA256 mismatch" }
+            val report = verifyNativePrefixData(temp)
+            check(!dest.exists() && temp.renameTo(dest)) { "Cannot retain verified archive" }
+            return mapOf("status" to "native_prefix_data", "message" to report)
+        } finally {
+            if (temp.exists()) temp.delete()
+        }
+    }
 
     private fun wineCandidateDirectory(): File {
         val base = filesDir.canonicalFile
@@ -790,7 +878,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != wineCandidateRequest && requestCode != wineSupplementRequest) return
+        if (requestCode != wineCandidateRequest && requestCode != wineSupplementRequest && requestCode != nativePrefixDataRequest) return
         val reply = wineCandidatePicker ?: return
         wineCandidatePicker = null
         val uri = data?.data
@@ -801,7 +889,11 @@ class MainActivity : FlutterActivity() {
         }
         Thread {
             val report = try {
-                if (requestCode == wineSupplementRequest) importWineSupplement(uri) else importWineCandidate(uri)
+                when (requestCode) {
+                    nativePrefixDataRequest -> importNativePrefixData(uri)
+                    wineSupplementRequest -> importWineSupplement(uri)
+                    else -> importWineCandidate(uri)
+                }
             } catch (error: Exception) {
                 wineCandidateReport("rejected", error.message ?: "Import failed")
             } finally {
@@ -822,7 +914,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -1049,7 +1141,7 @@ class MainActivity : FlutterActivity() {
                     }
                     return@setMethodCallHandler
                 }
-                if (call.method == "importWine11Candidate" || call.method == "importWine11Supplement") {
+                if (call.method == "importWine11Candidate" || call.method == "importWine11Supplement" || call.method == "importNativePrefixData") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
                         result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
                         return@setMethodCallHandler
@@ -1060,12 +1152,31 @@ class MainActivity : FlutterActivity() {
                         picker.addCategory(android.content.Intent.CATEGORY_OPENABLE)
                         picker.type = "*/*"
                         picker.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        startActivityForResult(picker, if (call.method == "importWine11Supplement") wineSupplementRequest else wineCandidateRequest)
+                        startActivityForResult(picker, when (call.method) {
+                            "importNativePrefixData" -> nativePrefixDataRequest
+                            "importWine11Supplement" -> wineSupplementRequest
+                            else -> wineCandidateRequest
+                        })
                     } catch (error: Exception) {
                         wineCandidatePicker = null
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
                     }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "verifyNativePrefixData") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try {
+                            verifyNativePrefixData(nativePrefixDataFile())
+                        } catch (e: Exception) {
+                            "WINE 11 NATIVE PREFIX DATA — inert archive only\nPLAYFORGE_ANDROID_NATIVE_PREFIX_DATA_REJECTED: " + (e.message ?: e.javaClass.simpleName)
+                        } finally { wineCandidateBusy.set(false) }
+                        runOnUiThread { result.success(mapOf("status" to "native_prefix_data", "message" to report)) }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "verifyWine11Candidate") {
