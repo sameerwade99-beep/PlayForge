@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '83'
+        default: '84'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '83' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '84' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -95,6 +95,48 @@ jobs:
                       h.update(block)
               print(json.dumps(dict(path=m.name, sha256=h.hexdigest(), size=m.size)))
           ' "android/app/src/main/assets/reference/$name.links.jsonl" > "android/app/src/main/assets/reference/$name.jsonl"
+            if [ "$name" = linux-host ]; then
+              zstd -dc "$RUNNER_TEMP/reference.tar.zst" | python3 -c '
+          import hashlib, json, re, subprocess, sys, tarfile, tempfile
+          from pathlib import Path
+          specs = {
+              "uname": ["usr/bin/uname", "bin/uname"],
+              "cat": ["usr/bin/cat", "bin/cat"],
+              "version": ["etc/debian_version"],
+              "libc": ["lib/aarch64-linux-gnu/libc.so.6", "usr/lib/aarch64-linux-gnu/libc.so.6"],
+              "loader": ["lib/aarch64-linux-gnu/ld-linux-aarch64.so.1", "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1", "lib/ld-linux-aarch64.so.1", "usr/lib/ld-linux-aarch64.so.1"],
+          }
+          found = {key: [] for key in specs}
+          with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as archive:
+              for m in archive:
+                  path = m.name.removeprefix("./")
+                  if not m.isfile():
+                      continue
+                  for key, options in specs.items():
+                      if path in options:
+                          assert 0 < m.size <= 16777216
+                          data = archive.extractfile(m).read()
+                          found[key].append((path, data))
+          with tempfile.TemporaryDirectory() as folder:
+              for key, candidates in found.items():
+                  assert candidates, key
+                  assert len({hashlib.sha256(data).hexdigest() for _, data in candidates}) == 1, key
+                  path, data = candidates[0]
+                  print(key, path, len(data), hashlib.sha256(data).hexdigest())
+                  if key == "version":
+                      assert re.fullmatch(rb"12(?:\.\d+)*\s*", data), data
+                      continue
+                  f = Path(folder) / key
+                  f.write_bytes(data)
+                  report = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", str(f)], text=True)
+                  assert "AArch64" in report and "ELF64" in report
+                  needed = set(re.findall(r"Shared library: \[([^\]]+)\]", report))
+                  assert needed <= {"libc.so.6", "ld-linux-aarch64.so.1"}, (key, needed)
+                  if key in ("cat", "uname"):
+                      assert "/lib/ld-linux-aarch64.so.1" in report
+          print("Minimal Debian reference files and ELF dependencies verified without execution")
+          '
+            fi
             rm "$RUNNER_TEMP/reference.tar.zst"
           done <<'REFERENCES'
           linux-host linux-host-bookworm-46834219456/playforge-debian12-arm64.tar.zst 0a1543bfcad585f18d7eeb275125cb7269e344760f8332cfb42c2986b41294f6
@@ -118,7 +160,7 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
           probe = p.split("private fun box64VersionProbe(): String {", 1)[1].split("private val channelName", 1)[0]
@@ -132,6 +174,13 @@ jobs:
           assert 'de0ace1adc76ab0555b3dbbfbff0e78c1ac14017b255262707867aea70c49437' in proot
           assert 'env.remove("PROOT_NO_SECCOMP")' in proot
           assert 'if (call.method == "testPinnedPRootVersion")' in handler
+          debian = p.split("private fun testDebianProbe(): String {", 1)[1].split("private fun testProotExecution()", 1)[0]
+          assert 'if (call.method == "testPinnedDebianProbe")' in handler
+          assert 'runFixed(listOf("/usr/bin/uname", "-m"))' in debian
+          assert 'runFixed(listOf("/usr/bin/cat", "/etc/debian_version"))' in debian
+          assert 'env.remove("PROOT_NO_SECCOMP")' in debian
+          assert '"/bin/sh"' not in debian and '"-b"' not in debian
+          assert 'reference/linux-host.jsonl' in debian
           for key in ("nativeProbe", "processProbe", "box64VersionProbe", "prootVersionProbe"):
               assert f'"{key}" to "SECURITY_REVIEW: not executed"' in handler
           assert p.count('remove("PROOT_NO_SECCOMP")') == 7
@@ -230,7 +279,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '83' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '84' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -283,7 +332,7 @@ jobs:
                       assert "assets/reference/" + name + suffix in names
               print("Pinned Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 82
+      - name: Verify APK signing certificate against preview 83
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -291,7 +340,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-82 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-83 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -299,7 +348,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 82"
+          echo "Preview signing certificate matches build 83"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -317,7 +366,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '83' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '84' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
