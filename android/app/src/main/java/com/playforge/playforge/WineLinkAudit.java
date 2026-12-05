@@ -1,0 +1,154 @@
+package com.playforge.playforge;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.MessageDigest;
+import java.util.*;
+
+/** Read-only inventory and ELF64 dependency-name audit; never loads a guest binary. */
+final class WineLinkAudit {
+    private static final long MAX_BYTES = 8L*1024*1024*1024;
+    private static final int MAX_ROWS = 150000;
+    private static void require(boolean ok,String msg) throws IOException {
+        if (!ok) throw new IOException(msg);
+    }
+    private static File checked(File root,String path) throws IOException {
+        require(!path.isEmpty() && NestedWineReview.safePath(path).equals(path),"Invalid inventory path");
+        File f=new File(root,path);
+        require(f.getCanonicalPath().equals(f.getAbsolutePath()) &&
+                f.getCanonicalPath().startsWith(root.getCanonicalPath()+File.separator),"Redirected inventory path");
+        return f;
+    }
+    private static String hash(File f) throws Exception {
+        MessageDigest md=MessageDigest.getInstance("SHA-256");
+        byte[] buf=new byte[65536];
+        try(InputStream in=new BufferedInputStream(new FileInputStream(f))) {
+            int n; while((n=in.read(buf))!=-1) md.update(buf,0,n);
+        }
+        StringBuilder s=new StringBuilder(64);
+        for(byte b:md.digest()) {s.append(Character.forDigit((b>>>4)&15,16));s.append(Character.forDigit(b&15,16));}
+        return s.toString();
+    }
+    static final class Elf {
+        int machine;
+        String interpreter="",soname="";
+        final Set<String> needed=new TreeSet<>();
+    }
+    private static long u(byte[] a,int p,int n) throws IOException {
+        require(p>=0 && p<=a.length-n,"Truncated ELF field");
+        long v=0;for(int i=n-1;i>=0;i--)v=(v<<8)|(a[p+i]&255L);
+        require(v>=0,"Unsupported ELF unsigned value");return v;
+    }
+    private static byte[] read(RandomAccessFile f,long pos,int n) throws IOException {
+        require(pos>=0 && n>=0 && pos<=f.length()-n,"ELF range outside file");
+        byte[] b=new byte[n];f.seek(pos);f.readFully(b);return b;
+    }
+    private static String name(byte[] b,long off) throws IOException {
+        require(off>=0 && off<b.length,"Bad ELF string offset");
+        int i=(int)off,j=i;
+        while(j<b.length && b[j]!=0 && j-i<=4096)j++;
+        require(j<b.length && b[j]==0 && j>i,"Invalid ELF string");
+        String s=new String(b,i,j-i,StandardCharsets.UTF_8);
+        for(int k=0;k<s.length();k++)require(!Character.isISOControl(s.charAt(k)),"Control in ELF string");
+        return s;
+    }
+    static Elf inspect(File file) throws IOException {
+        try(RandomAccessFile f=new RandomAccessFile(file,"r")) {
+            if(f.length()<4)return null;
+            byte[] magic=read(f,0,4);
+            if(magic[0]!=0x7f || magic[1]!='E'||magic[2]!='L'||magic[3]!='F')return null;
+            byte[] h=read(f,0,64);
+            require(h[4]==2 && h[5]==1 && h[6]==1,"Unsupported ELF class or encoding");
+            Elf e=new Elf();e.machine=(int)u(h,18,2);
+            require(e.machine==62 || e.machine==183,"Unsupported ELF machine");
+            long phoff=u(h,32,8),phsize=u(h,54,2),phnum=u(h,56,2);
+            require(phnum<=4096 && (phnum==0 || phsize==56),"Invalid program header table");
+            require(phoff<=f.length() && phnum*phsize<=f.length()-phoff,"Program header table outside file");
+            List<long[]> loads=new ArrayList<>();
+            long dyn=-1,dynsize=0;
+            for(int i=0;i<phnum;i++){
+                byte[] p=read(f,phoff+i*phsize,56);
+                long type=u(p,0,4),off=u(p,8,8),va=u(p,16,8),size=u(p,32,8);
+                if(type==1 || type==2 || type==3)require(off<=f.length() && size<=f.length()-off,"Invalid ELF segment");
+                if(type==1)loads.add(new long[]{va,off,size});
+                if(type==2){require(dyn<0,"Duplicate PT_DYNAMIC");dyn=off;dynsize=size;}
+                if(type==3){require(size>1&&size<=4096,"Invalid interpreter length");e.interpreter=name(read(f,off,(int)size),0);}
+            }
+            if(dyn<0)return e;
+            require(dynsize>=16 && dynsize%16==0 && dynsize<=1024*1024,"Invalid dynamic segment");
+            long str=-1,strsize=-1,soname=-1;
+            List<Long> refs=new ArrayList<>();
+            boolean ended=false;
+            for(long i=0;i<dynsize;i+=16){
+                byte[] d=read(f,dyn+i,16);
+                // Unknown tags can be negative; ignore them rather than reading as unsigned.
+                if((d[7]&128)!=0)continue;
+                long tag=u(d,0,8);
+                if(tag==0){ended=true;break;}
+                if(tag==1)refs.add(u(d,8,8));
+                if(tag==5)str=u(d,8,8);
+                if(tag==10)strsize=u(d,8,8);
+                if(tag==14)soname=u(d,8,8);
+            }
+            require(ended,"Missing DT_NULL");
+            if(refs.isEmpty()&&soname<0)return e;
+            require(str>=0 && strsize>0 && strsize<=16*1024*1024,"Invalid dynamic string table");
+            long pos=-1;
+            for(long[] l:loads)if(str>=l[0] && str-l[0]<=l[2] && strsize<=l[2]-(str-l[0])){pos=l[1]+(str-l[0]);break;}
+            require(pos>=0,"Unmapped dynamic string table");
+            byte[] table=read(f,pos,(int)strsize);
+            for(long ref:refs)e.needed.add(name(table,ref));
+            if(soname>=0)e.soname=name(table,soname);
+            return e;
+        }
+    }
+    static String review(File root) throws Exception {
+        require(root.isDirectory() && root.getCanonicalPath().equals(root.getAbsolutePath()),"Missing or redirected quarantine");
+        File inventory=checked(root,"inventory.tsv");
+        require(inventory.isFile() && inventory.length()<=64L*1024*1024,"Invalid inventory");
+        Map<Integer,Set<String>> providers=new HashMap<>(),required=new HashMap<>(),interpreters=new HashMap<>();
+        for(int m:new int[]{62,183}){providers.put(m,new TreeSet<>());required.put(m,new TreeSet<>());interpreters.put(m,new TreeSet<>());}
+        Set<String> seen=new HashSet<>();
+        int rows=0,files=0,links=0,arm=0,x64=0;long bytes=0;
+        try(BufferedReader r=Files.newBufferedReader(inventory.toPath(),StandardCharsets.UTF_8)){
+            require("type\tarchive\tpath\tbytes\tsha256_or_link_target".equals(r.readLine()),"Unexpected inventory header");
+            String line;
+            while((line=r.readLine())!=null){
+                require(++rows<=MAX_ROWS && line.length()<=4096,"Inventory limit exceeded");
+                String[] v=line.split("\t",-1);
+                require(v.length==5 && (v[1].equals("wine")||v[1].matches("(arm64|amd64)/[^/]+\\.deb")),"Invalid inventory row");
+                String rel=v[1]+"/"+v[2]; require(seen.add(rel),"Duplicate inventory path");
+                File f=checked(root,rel);
+                if(v[0].equals("directory")){require(f.isDirectory(),"Missing directory: "+rel);continue;}
+                if(v[0].equals("symlink_metadata")||v[0].equals("hardlink_metadata")){
+                    require(!Files.exists(f.toPath(),LinkOption.NOFOLLOW_LINKS),"Unexpected materialized link: "+rel);links++;continue;
+                }
+                require(v[0].equals("file") && v[4].matches("[0-9a-f]{64}"),"Invalid file record");
+                long size=Long.parseLong(v[3]);
+                require(size>=0 && bytes<=MAX_BYTES-size && f.isFile() && f.length()==size && !f.canExecute(),"File or permission mismatch: "+rel);
+                require(hash(f).equals(v[4]),"SHA256 mismatch: "+rel);
+                bytes+=size;files++;
+                Elf e=inspect(f);if(e==null)continue;
+                require((v[1].startsWith("arm64/")&&e.machine==183)||(!v[1].startsWith("arm64/")&&e.machine==62),"ELF architecture mismatch: "+rel);
+                if(e.machine==183)arm++;else x64++;
+                providers.get(e.machine).add(f.getName());
+                if(!e.soname.isEmpty())providers.get(e.machine).add(e.soname);
+                required.get(e.machine).addAll(e.needed);
+                if(!e.interpreter.isEmpty())interpreters.get(e.machine).add(e.interpreter);
+            }
+        }
+        require(files>0 && arm>0 && x64>0,"Incomplete quarantine inventory");
+        StringBuilder out=new StringBuilder("WINE 11 CANDIDATE — read-only ELF dependency audit\nPLAYFORGE_WINE11_LINK_AUDIT_OK\n");
+        out.append("Regular files rehashed: ").append(files).append("\nVerified bytes: ").append(bytes).append("\nUnmaterialized links checked: ").append(links);
+        for(int m:new int[]{183,62}){
+            Set<String> missing=new TreeSet<>(required.get(m));missing.removeAll(providers.get(m));
+            out.append("\n").append(m==183?"ARM64":"x86_64").append(" ELF: ").append(m==183?arm:x64);
+            out.append("\nUnique DT_NEEDED: ").append(required.get(m).size()).append("; unmatched names: ").append(missing.size());
+            int n=0;for(String x:missing){if(n++>=40){out.append("\n  (additional names omitted)");break;}out.append("\n  ").append(x);}
+            out.append("\nPT_INTERP declarations: ").append(interpreters.get(m));
+        }
+        out.append("\nName matches only: no link resolution, loader search-path or GLIBC symbol-version validation. Unmatched names are findings, not a runtime test. No files changed or guest execution. Wine 8.0 unchanged; X11 suspended.");
+        return out.toString();
+    }
+}
