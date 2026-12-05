@@ -70,12 +70,18 @@ enter64:
     ; Guest RAM only: identity map the first 2 MiB and alias it at 2 MiB.
     xor eax, eax
     mov edi, 0x1000
-    mov ecx, 3072
+    mov ecx, 4096
     rep stosd
     mov dword [0x1000], 0x2003
     mov dword [0x2000], 0x3003
     mov dword [0x3000], 0x0083
     mov dword [0x3008], 0x0083
+    ; Separate 4 KiB mappings for fixed, non-contiguous guest RAM pages.
+    mov dword [0x3010], 0x4003
+    mov dword [0x4000], 0x9003
+    mov dword [0x4008], 0xb003
+    mov dword [0x4010], 0xd003
+    mov dword [0x4018], 0x11003
     mov eax, cr4
     or eax, 1 << 5
     mov cr4, eax
@@ -122,6 +128,47 @@ long64:
     mov qword [0x6000], 0
     cmp qword [0x206000], 0
     jne fail64
+    ; Copy 64 fixed bytes across two 4 KiB boundaries, with non-contiguous backing.
+    mov edi, 0x400ff0
+    mov ecx, 64
+    mov al, 0x31
+.fill:
+    stosb
+    add al, 3
+    loop .fill
+    mov byte [0xdfef], 0xa5
+    mov byte [0x11030], 0x5a
+    mov esi, 0x400ff0
+    mov edi, 0x402ff0
+    mov ecx, 64
+    rep movsb
+    mov esi, 0x400ff0
+    mov edi, 0x402ff0
+    mov ecx, 64
+    repe cmpsb
+    jne fail64
+    ; Check both physical destination spans against the expected byte sequence.
+    mov esi, 0xdff0
+    mov ecx, 16
+    mov al, 0x31
+.check_first:
+    cmp byte [rsi], al
+    jne fail64
+    inc rsi
+    add al, 3
+    loop .check_first
+    mov esi, 0x11000
+    mov ecx, 48
+.check_second:
+    cmp byte [rsi], al
+    jne fail64
+    inc rsi
+    add al, 3
+    loop .check_second
+    cmp byte [0xdfef], 0xa5
+    jne fail64
+    cmp byte [0x11030], 0x5a
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -153,7 +200,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
