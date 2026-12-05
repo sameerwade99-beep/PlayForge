@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '98'
+        default: '99'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '98' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '99' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -160,7 +160,7 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
           probe = p.split("private fun box64VersionProbe(): String {", 1)[1].split("private val channelName", 1)[0]
@@ -190,12 +190,24 @@ jobs:
           assert 'PLAYFORGE_ANDROID_NATIVE_PREFIX_STAGE_OK' in staging
           assert 'if (call.method == "auditNativePrefixReadiness")' in handler
           assert 'if (call.method == "testQemuTciVersion")' in handler
-          qemu = p.split("private fun qemuTciVersionProbe(): String {",1)[1].split("private fun nativeWineLoaderVersionProbe()",1)[0]
+          qemu = p.split("private fun qemuTciVersionProbe(): String {",1)[1].split("private fun qemuTciArithmeticProbe()",1)[0]
           assert 'ProcessBuilder(executable.absolutePath, "--version")' in qemu
           assert qemu.count('ProcessBuilder(') == 1 and 'env.clear()' in qemu and 'waitFor(3, TimeUnit.SECONDS)' in qemu
           assert '60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be' in qemu
           assert '66665008L' in qemu and 'no guest boot' in qemu
           assert 'setExecutable' not in qemu and 'Os.chmod' not in qemu
+          assert 'if (call.method == "testQemuTciArithmetic")' in handler
+          arithmetic = p.split("private fun qemuTciArithmeticProbe(): String {",1)[1].split("private fun nativeWineLoaderVersionProbe()",1)[0]
+          assert arithmetic.count('ProcessBuilder(') == 1
+          assert '"-machine", "pc,accel=tcg"' in arithmetic
+          assert '"-nodefaults", "-display", "none", "-monitor", "none"' in arithmetic
+          assert '"-serial", "none", "-nic", "none", "-no-reboot"' in arithmetic
+          assert '"-bios", rom.absolutePath, "-debugcon", "stdio"' in arithmetic
+          assert 'waitFor(20, TimeUnit.SECONDS)' in arithmetic and 'child.exitValue() == 85' in arithmetic
+          assert 'PLAYFORGE_TCI_X86_ARITHMETIC_OK' in arithmetic
+          assert 'candidateComponentHash(it, 65536L) == pin' in arithmetic or 'candidateComponentHash(it, 65536L) } == pin' in arithmetic
+          assert 'env.clear()' in arithmetic and 'setExecutable' not in arithmetic and 'Os.chmod' not in arithmetic
+          assert '"-drive"' not in arithmetic and '"-hda"' not in arithmetic and '"-netdev"' not in arithmetic
           readiness = p.split("private fun auditNativePrefixReadiness(): String {",1)[1].split("private fun qemuTciVersionProbe()",1)[0]
           assert 'NativePrefixStaging.verify' in readiness and 'verifyNativePrefixData(archive)' in readiness
           assert 'ProcessBuilder(executable.absolutePath)' in readiness
@@ -317,6 +329,28 @@ jobs:
           grep -q 'GNU GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/COPYING
           grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
           printf '%s\n' 'QEMU 10.2.0 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Version-only diagnostic, no guest boot.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
+      - name: Assemble and verify fixed offline guest diagnostic on Linux
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm qemu-system-x86
+          dest=android/app/src/main/assets/diagnostic
+          mkdir -p "$dest"
+          nasm -f bin android/app/src/main/cpp/qemu_arithmetic_rom.asm -o "$dest/qemu-arithmetic.rom"
+          test "$(stat -c %s "$dest/qemu-arithmetic.rom")" = 65536
+          sha256sum "$dest/qemu-arithmetic.rom" | cut -d' ' -f1 > "$dest/qemu-arithmetic.sha256"
+          set +e
+          timeout 20 qemu-system-x86_64 -machine pc,accel=tcg -smp 1 -m 32 -nodefaults \
+            -display none -monitor none -serial none -nic none -no-reboot \
+            -bios "$dest/qemu-arithmetic.rom" -debugcon stdio \
+            -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$RUNNER_TEMP/qemu-rom-test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/qemu-rom-test.log"
+          echo "Fixed ROM guest exit: $rc"
+          test "$rc" = 85
+          grep -Fx PLAYFORGE_TCI_X86_ARITHMETIC_OK "$RUNNER_TEMP/qemu-rom-test.log"
+          echo PLAYFORGE_QEMU_FIXED_ROM_HOST_OK
       - name: Compile packaged JNI diagnostic
         run: |
           set -euo pipefail
@@ -629,7 +663,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '98' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '99' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -659,6 +693,14 @@ jobs:
               assert names.count(qemu) == 1
               assert len(apk.read(qemu)) == 66665008
               assert hashlib.sha256(apk.read(qemu)).hexdigest() == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be"
+              for name in ("qemu-arithmetic.rom", "qemu-arithmetic.sha256"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1
+              rom = apk.read("assets/diagnostic/qemu-arithmetic.rom")
+              assert len(rom) == 65536
+              assert hashlib.sha256(rom).hexdigest() == apk.read("assets/diagnostic/qemu-arithmetic.sha256").decode().strip()
+              from pathlib import Path
+              assert rom == Path("android/app/src/main/assets/diagnostic/qemu-arithmetic.rom").read_bytes()
               assert "assets/licenses/qemu-tci-source.txt" in names
               for name in ("COPYING", "GLib-LGPL-2.1.txt", "libffi-LICENSE"):
                   assert "assets/licenses/qemu-tci/" + name in names
@@ -722,7 +764,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 97
+      - name: Verify APK signing certificate against preview 98
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -730,7 +772,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-97 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-98 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -738,7 +780,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 97"
+          echo "Preview signing certificate matches build 98"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -756,7 +798,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '98' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '99' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
