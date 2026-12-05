@@ -35,6 +35,8 @@ android {
             useLegacyPackaging = true
             // Preserve the exact reviewed Box64 ELF bytes; do not strip or rewrite this binary.
             keepDebugSymbols.add("**/libbox64.so")
+            keepDebugSymbols.add("**/libproot.so")
+            keepDebugSymbols.add("**/libproot-loader.so")
         }
     }
 
