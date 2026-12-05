@@ -8,5 +8,14 @@ void main() {
 
     expect(find.text('PLAYFORGE'), findsOneWidget);
     expect(find.text('مرحباً بك في PlayForge'), findsOneWidget);
+    await tester.tap(find.byTooltip('الإعدادات'));
+    await tester.pumpAndSettle();
+    expect(find.text('لغة التطبيق'), findsOneWidget);
+    await tester.tap(find.byTooltip('إغلاق الإعدادات'));
+    await tester.pumpAndSettle();
+    expect(find.text('مرحباً بك في PlayForge'), findsOneWidget);
+    await tester.tap(find.text('بيئة التشغيل'));
+    await tester.pumpAndSettle();
+    expect(find.text('مركز المحركات'), findsOneWidget);
   });
 }
