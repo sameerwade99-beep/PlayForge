@@ -651,13 +651,13 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
-                // Metadata, inert operations, explicit version probes and a fixed Debian probe only.
+                // Metadata, inert operations, explicit version probes and fixed Debian/x86_64 probes only.
                 val permitted = setOf(
                     "getDeviceInfo", "auditRuntime", "reviewWineLibraries",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -665,6 +665,19 @@ class MainActivity : FlutterActivity() {
                 }
                 if (call.method in setOf("auditRuntime", "getDeviceInfo", "testWineVersionProbe", "testX86Probe", "testDebianProbe")) {
                     diagnosticCheckpoint("request_" + call.method)
+                }
+                if (call.method == "testPinnedX86Guest") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Another diagnostic is running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        diagnosticCheckpoint("request_testPinnedX86Guest")
+                        val report = try { testPinnedX86Guest() } finally { wineCandidateBusy.set(false) }
+                        diagnosticCheckpoint("returned_testPinnedX86Guest")
+                        runOnUiThread { result.success(mapOf("status" to if (report.startsWith("PLAYFORGE_X86_64_EXEC_OK")) "guest_verified" else "guest_failed", "message" to report)) }
+                    }.start()
+                    return@setMethodCallHandler
                 }
                 if (call.method == "testPinnedDebianProbe") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
@@ -1008,8 +1021,8 @@ class MainActivity : FlutterActivity() {
             Triple("runtimes/x11/x11-arm64.tar.zst", 632605646L, "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83")
         )
         val lines = mutableListOf("READ ONLY — no runtime execution")
-        lines.add("SECURITY REVIEW: only explicit pinned version probes and a fixed minimal Debian probe are available; Wine and X11 remain suspended. Archive integrity does not establish runtime safety.")
-        lines.add("PLAYFORGE_LIMITED_RUNTIME_REVIEW: metadata, inert file operations and explicit version probes and fixed minimal Debian probe only.")
+        lines.add("SECURITY REVIEW: only explicit pinned version probes and fixed minimal Debian and x86_64 probes are available; Wine and X11 remain suspended. Archive integrity does not establish runtime safety.")
+        lines.add("PLAYFORGE_LIMITED_RUNTIME_REVIEW: metadata, inert file operations and explicit version probes and fixed minimal Debian and x86_64 probes only.")
         val nativeNames = File(applicationInfo.nativeLibraryDir).list()?.filter { name ->
             name.contains("box64", ignoreCase = true) || name.contains("proot", ignoreCase = true)
         }?.sorted()
@@ -1340,6 +1353,92 @@ class MainActivity : FlutterActivity() {
     }
 
     // Minimal static Linux x86-64 ELF: exit(42), no external libraries.
+    // Fixed bundled ELF, no user-supplied executable or shell command.
+    private fun testPinnedX86Guest(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        return try {
+            fun hash(file: File): String {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        digest.update(buffer, 0, n)
+                    }
+                }
+                return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            }
+            val box = File(applicationInfo.nativeLibraryDir, "libbox64.so")
+            check(box.isFile && box.canonicalPath == box.absolutePath && box.length() == 27513208L &&
+                hash(box) == "4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c") { "Box64 integrity failure" }
+            val expected = assets.open("diagnostic/x86-probe.sha256").bufferedReader().use { it.readLine() }.trim()
+            check(expected.matches(Regex("[0-9a-f]{64}"))) { "Invalid probe reference" }
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "x86-fixed-").toFile()
+            workspace = dir
+            val guest = File(dir, "probe.elf")
+            assets.open("diagnostic/x86-probe.elf").use { input ->
+                guest.outputStream().use { out ->
+                    val buffer = ByteArray(4096)
+                    var size = 0
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        size += n
+                        check(size <= 65536) { "Probe size limit" }
+                        out.write(buffer, 0, n)
+                    }
+                }
+            }
+            check(hash(guest) == expected) { "Probe SHA256 mismatch" }
+            check(guest.setExecutable(true, true) && guest.canExecute()) { "Guest file mode unavailable" }
+            val builder = ProcessBuilder(box.absolutePath, guest.absolutePath)
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.keys.filter { it.startsWith("BOX64_") || it.startsWith("LD_") }.toList().forEach { env.remove(it) }
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            env["LC_ALL"] = "C"
+            val child = builder.start()
+            process = child
+            child.outputStream.close()
+            val bytes = java.io.ByteArrayOutputStream()
+            val overflow = java.util.concurrent.atomic.AtomicBoolean(false)
+            val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buffer = ByteArray(1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            if (bytes.size() + n > 8192) { overflow.set(true); child.destroyForcibly(); break }
+                            bytes.write(buffer, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { readFailed.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            val finished = child.waitFor(10, TimeUnit.SECONDS)
+            if (!finished) child.destroyForcibly()
+            reader.join(1000)
+            check(finished && !reader.isAlive && !overflow.get() && !readFailed.get()) { "Probe timed out or output unavailable" }
+            val output = bytes.toString("UTF-8").trim()
+            val exit = child.exitValue()
+            val ok = exit == 42 && output.lineSequence().any { it.trim() == "PLAYFORGE_X86_64_ARITHMETIC_OK" }
+            (if (ok) "PLAYFORGE_X86_64_EXEC_OK" else "PLAYFORGE_X86_64_EXEC_FAILED") +
+                "\nExit code: " + exit + "\nProbe SHA256: " + expected + "\nOutput:\n" + output +
+                "\nFixed static guest only; no PRoot, Wine or X11 execution. Dynarec mode not independently verified."
+        } catch (error: Exception) {
+            "PLAYFORGE_X86_64_EXEC_FAILED: " + (error.message ?: error.javaClass.simpleName)
+        } finally {
+            process?.destroyForcibly()
+            workspace?.let { File(it, "probe.elf").delete(); it.delete() }
+        }
+    }
+
     private fun testX86Guest(): Map<String, Any> {
         val guest = File.createTempFile("x86-guest-", ".elf", cacheDir)
         val output = File.createTempFile("x86-output-", ".txt", cacheDir)
