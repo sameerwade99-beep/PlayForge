@@ -595,6 +595,104 @@ long64:
     mov ecx, 0x200
     repe cmpsb
     jne fail64
+    ; Fixed PE32+ DLL export fixture, mapped only from immutable ROM bytes.
+    mov edi, 0x60000
+    mov ecx, 0x3000
+    xor eax, eax
+    rep stosb
+    mov esi, ROM_BASE + export_image
+    mov edi, 0x60000
+    mov ecx, 0x200
+    rep movsb
+    mov esi, ROM_BASE + export_text
+    mov edi, 0x61000
+    mov ecx, 0x200
+    rep movsb
+    mov esi, ROM_BASE + export_data
+    mov edi, 0x62000
+    mov ecx, 0x200
+    rep movsb
+    cmp dword [0x60080], 0x4550
+    jne fail64
+    cmp dword [0x60084], 0x00028664
+    jne fail64
+    cmp word [0x60096], 0x2023
+    jne fail64
+    cmp qword [0x600b0], 0x60000
+    jne fail64
+    cmp dword [0x60108], 0x2000
+    jne fail64
+    cmp dword [0x6010c], 0x80
+    jne fail64
+    ; Reject an invalid ordinal, out-of-range function RVA and incorrect name.
+    mov edi, 0x62000
+    mov word [rdi + 0x50], 1
+    call validate_export
+    test eax, eax
+    jnz fail64
+    mov word [rdi + 0x50], 0
+    mov dword [rdi + 0x40], 0x3000
+    call validate_export
+    test eax, eax
+    jnz fail64
+    mov dword [rdi + 0x40], 0x1000
+    mov byte [rdi + 0x70], 'X'
+    call validate_export
+    test eax, eax
+    jnz fail64
+    mov byte [rdi + 0x70], 'P'
+    call validate_export
+    cmp eax, 1
+    jne fail64
+    mov esi, ROM_BASE + export_data
+    mov edi, 0x62000
+    mov ecx, 0x200
+    repe cmpsb
+    jne fail64
+    ; Resolve the verified name and ordinal to the export address table entry.
+    mov eax, [0x62020]
+    add eax, 0x60000
+    cmp dword [rax], 0x2070
+    jne fail64
+    mov eax, [0x62024]
+    add eax, 0x60000
+    movzx ecx, word [rax]
+    cmp ecx, [0x62014]
+    jae fail64
+    mov eax, [0x6201c]
+    add eax, 0x60000
+    mov eax, [rax + rcx*4]
+    add eax, 0x60000
+    cmp eax, 0x61000
+    jne fail64
+    ; Link the existing fixed importer to this mapped DLL's exported function.
+    mov [0x52050], rax
+    mov r13, rsp
+    mov ecx, 19
+    mov edx, 23
+    mov eax, [0x500a8]
+    add eax, 0x50000
+    sub rsp, 32
+    call rax
+    add rsp, 32
+    cmp eax, 42
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    cmp qword [0x52050], 0x61000
+    jne fail64
+    cmp qword [0x52058], 0
+    jne fail64
+    mov esi, ROM_BASE + export_text
+    mov edi, 0x61000
+    mov ecx, 0x200
+    repe cmpsb
+    jne fail64
+    mov esi, ROM_BASE + export_data
+    mov edi, 0x62000
+    mov ecx, 0x200
+    repe cmpsb
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -1009,6 +1107,98 @@ iat_provider:
     lea eax, [rcx + rdx]
     ret
 
+; Fixed PE32+ DLL fixture with one named export, no external DLL or OS loader.
+export_image:
+    dw 0x5a4d
+    times 0x3c-($-export_image) db 0
+    dd 0x80
+    times 0x80-($-export_image) db 0
+    dd 0x4550
+    dw 0x8664, 2
+    dd 0, 0, 0
+    dw 0xf0, 0x2023
+    dw 0x20b
+    db 0, 0
+    dd 0x200, 0x200, 0
+    dd 0, 0x1000
+    dq 0x60000
+    dd 0x1000, 0x200
+    dw 6, 0, 0, 0, 6, 0
+    dd 0, 0x3000, 0x200, 0
+    dw 3, 0
+    dq 0x100000, 0x1000, 0x100000, 0x1000
+    dd 0, 16
+    dd 0x2000, 0x80
+    times 15 dq 0
+    db '.text',0,0,0
+    dd 0x200, 0x1000, 0x200, 0x200
+    dd 0, 0
+    dw 0, 0
+    dd 0x60000020
+    db '.edata',0,0
+    dd 0x200, 0x2000, 0x200, 0x400
+    dd 0, 0
+    dw 0, 0
+    dd 0x40000040
+    times 0x200-($-export_image) db 0
+export_text:
+    lea eax, [rcx + rdx]
+    ret
+    times 0x200-($-export_text) db 0
+export_data:
+    dd 0, 0
+    dw 0, 0
+    dd 0x2060, 1, 1, 1, 0x2040, 0x2048, 0x2050
+    times 0x40-($-export_data) db 0
+    dd 0x1000
+    times 0x48-($-export_data) db 0
+    dd 0x2070
+    times 0x50-($-export_data) db 0
+    dw 0
+    times 0x60-($-export_data) db 0
+    db 'pfdiag.dll',0
+    times 0x70-($-export_data) db 0
+    db 'PfAdd',0
+    times 0x200-($-export_data) db 0
+; Accept exactly the known directory, tables and named export.
+validate_export:
+    xor eax, eax
+    cmp dword [rdi + 12], 0x2060
+    jne .invalid
+    cmp dword [rdi + 16], 1
+    jne .invalid
+    cmp dword [rdi + 20], 1
+    jne .invalid
+    cmp dword [rdi + 24], 1
+    jne .invalid
+    cmp dword [rdi + 28], 0x2040
+    jne .invalid
+    cmp dword [rdi + 32], 0x2048
+    jne .invalid
+    cmp dword [rdi + 36], 0x2050
+    jne .invalid
+    cmp dword [rdi + 0x40], 0x1000
+    jne .invalid
+    cmp dword [rdi + 0x48], 0x2070
+    jne .invalid
+    cmp word [rdi + 0x50], 0
+    jne .invalid
+    cmp dword [rdi + 0x60], 'pfdi'
+    jne .invalid
+    cmp dword [rdi + 0x64], 'ag.d'
+    jne .invalid
+    cmp word [rdi + 0x68], 'll'
+    jne .invalid
+    cmp byte [rdi + 0x6a], 0
+    jne .invalid
+    cmp dword [rdi + 0x70], 'PfAd'
+    jne .invalid
+    cmp word [rdi + 0x74], 'd'
+    jne .invalid
+    mov eax, 1
+.invalid:
+    ret
+
 align 8, db 0
 gdt:
     dq 0
@@ -1021,7 +1211,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
