@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '120'
+        default: '121'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '120' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '121' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -160,7 +160,7 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness", "testFixedLinuxGuestBoot", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic", "testQemuTciModes"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness", "testFixedLinuxGuestBoot", "importVmWineReview", "testFixedVmWineBoot", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic", "testQemuTciModes"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
           guest = p.split("private val linuxGuestReviewSha =",1)[1].split("private val nativePrefixDataSha =",1)[0]
@@ -194,12 +194,29 @@ jobs:
           assert 'linuxBootProcess?.destroyForcibly()' in p.split("override fun onStop()",1)[1].split("super.onStop()",1)[0]
           dispatch = handler.split('if (call.method == "testFixedLinuxGuestBoot")',1)[1].split('if (call.method == "auditLinuxGuestReadiness")',1)[0]
           assert 'AlertDialog.Builder(this)' in dispatch and dispatch.index('setPositiveButton') < dispatch.index('testFixedLinuxGuestBoot()')
+          vm_import = p.split("private val vmWineArchiveBytes =",1)[1].split("private fun testFixedVmWineBoot()",1)[0]
+          assert '340501814L' in vm_import and 'd37db9e7ea81adc229cb67544b05cc642dd0ca8140881281b5b80872954afcdd' in vm_import
+          assert 'entries.size == 6' in vm_import and 'pins.keys == vmWineMembers' in vm_import
+          assert 'candidateComponentHash(stream, vmWineArchiveBytes, out)' in vm_import and 'verifyVmWineStage(staged, pin)' in vm_import
+          assert 'ProcessBuilder(' not in vm_import and 'setExecutable(' not in vm_import
+          vm_boot = p.split("private fun testFixedVmWineBoot(): String {",1)[1].split("// Fixed, explicitly confirmed offline Linux boot.",1)[0]
+          assert vm_boot.count('ProcessBuilder(') == 1 and 'verifyVmWineArchive(archive)' in vm_boot and 'verifyVmWineStage(staged, pin)' in vm_boot
+          assert '"-m", "5120"' in vm_boot and '"-initrd", staged.absolutePath' in vm_boot
+          assert '"-nic", "none", "-no-reboot"' in vm_boot and '"-no-user-config"' in vm_boot
+          assert '"-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio"' in vm_boot
+          assert '2700000L' in vm_boot and 'THERMAL_STATUS_SEVERE' in vm_boot and 'memoryOkay(536870912L)' in vm_boot
+          assert 'positions == positions.sorted()' in vm_boot and 'exit == 0' in vm_boot and 'PLAYFORGE_VM_PE64_ARITHMETIC_OK' in vm_boot
+          assert all(token not in vm_boot for token in ('"-drive"', '"-hda"', '"-netdev"', 'setExecutable(', 'Os.chmod', 'runWine11Diagnostic('))
+          vm_dispatch = handler.split('if (call.method == "testFixedVmWineBoot")',1)[1].split('if (call.method == "testFixedLinuxGuestBoot")',1)[0]
+          assert 'AlertDialog.Builder(this)' in vm_dispatch and vm_dispatch.index('setPositiveButton') < vm_dispatch.index('testFixedVmWineBoot()')
+          assert 'vmWineReviewRequest -> importVmWineReview(uri)' in p
           assert 'if (call.method == "auditLinuxGuestReadiness")' in handler
           assert 'if (call.method == "stageLinuxGuestReview")' in handler
           assert 'if (call.method == "verifyLinuxGuestReview")' in handler
           assert 'linuxGuestReviewRequest -> importLinuxGuestReview(uri)' in p
           ui = Path("lib/features/runtime/presentation/runtime_tools_screen.dart").read_text()
           assert "'importLinuxGuestReview'" in ui and "'verifyLinuxGuestReview'" in ui and "'stageLinuxGuestReview'" in ui and "'auditLinuxGuestReadiness'" in ui and "'testFixedLinuxGuestBoot'" in ui
+          assert "'importVmWineReview'" in ui and "'testFixedVmWineBoot'" in ui
           inventory = p.split("private fun auditWineIntegration(): Map<String, Any> {",1)[1].split("private fun auditRuntime()",1)[0]
           assert 'PLAYFORGE_WINE_INTEGRATION_INVENTORY_OK' in inventory
           assert 'file.canonicalPath == file.absolutePath' in inventory
@@ -743,7 +760,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '120' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '121' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -851,7 +868,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 119
+      - name: Verify APK signing certificate against preview 120
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -859,7 +876,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-119 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-120 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -867,7 +884,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 119"
+          echo "Preview signing certificate matches build 120"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -885,7 +902,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '120' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '121' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
