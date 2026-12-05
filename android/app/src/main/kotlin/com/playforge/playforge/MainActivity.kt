@@ -126,6 +126,112 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun auditNativePrefixReadiness(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        var fixture: File? = null
+        return try {
+            val archive = nativePrefixDataFile()
+            verifyNativePrefixData(archive)
+            val pins = linkedMapOf<String, NativePrefixStaging.Pin>()
+            java.util.zip.ZipFile(archive).use { zip ->
+                val manifest = zip.getEntry("manifest.jsonl") ?: error("Manifest missing")
+                check(manifest.size in 1L..1048576L)
+                zip.getInputStream(manifest).bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    lines.forEach { line ->
+                        val row = org.json.JSONObject(line)
+                        check(pins.size < 841)
+                        check(pins.put(row.getString("path"), NativePrefixStaging.Pin(row.getLong("bytes"), row.getString("sha256"))) == null)
+                    }
+                }
+            }
+            check(pins.size == 841)
+            NativePrefixStaging.verify(File(archive.parentFile!!, "verified-inert-layout"), pins)
+            val componentPins = mapOf(
+                "libplayforge_native_wineserver.so" to "dc0c55d60f867edd24766cf5c4c7b7f368a61118a356875d05ce9532e23e02d7",
+                "libplayforge_native_wine.so" to "960a3f05495200e41ccf8945604ede697761c8a9221838e8f3370e21f331dd42",
+                "libplayforge_native_ntdll.so" to "3c9c535127ca2369503a9ca2e0142afd6c3461d652d70e5de87c77b9fff8cd56"
+            )
+            for ((name, sha) in componentPins) {
+                val file = File(applicationInfo.nativeLibraryDir, name)
+                check(file.isFile && file.canonicalPath == file.absolutePath && file.length() in 1L..16777216L) { "Native component absent or invalid: " + name }
+                check(file.inputStream().use { candidateComponentHash(it, file.length()) } == sha) { "Native component SHA256 mismatch: " + name }
+            }
+            val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_native_memory_probe.so")
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() in 1L..1048576L)
+            val probeSha = assets.open("diagnostic/native-memory.sha256").bufferedReader().use { it.readText().trim() }
+            check(probeSha.matches(Regex("[0-9a-f]{64}")))
+            check(executable.inputStream().use { candidateComponentHash(it, executable.length()) } == probeSha)
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "native-memory-audit-").toFile()
+            workspace = dir
+            val data = File(dir, "memory-data.bin")
+            check(data.createNewFile())
+            fixture = data
+            data.outputStream().use { it.write(ByteArray(65536)); it.fd.sync() }
+            val before = data.inputStream().use { candidateComponentHash(it, 65536L) }
+            val builder = ProcessBuilder(executable.absolutePath)
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.clear()
+            env["PATH"] = "/system/bin"
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            val child = builder.start()
+            process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val tooLarge = java.util.concurrent.atomic.AtomicBoolean(false)
+            val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 8192) {
+                                tooLarge.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { readFailed.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            if (!child.waitFor(5, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                reader.join(1000)
+                error("Native memory probe timed out")
+            } else {
+                reader.join(1000)
+                if (reader.isAlive || tooLarge.get() || readFailed.get()) {
+                    error("Native memory probe output incomplete or excessive")
+                } else {
+                    val report = output.toString("UTF-8").trim()
+                    check(child.exitValue() == 0 && report.lines().contains("PLAYFORGE_NATIVE_MEMORY_AUDIT_COMPLETE")) { "Incomplete native memory audit: exit=" + child.exitValue() + "\n" + report }
+                    check(data.inputStream().use { candidateComponentHash(it, 65536L) } == before) { "Diagnostic data changed" }
+                    val permitted = report.lines().contains("PLAYFORGE_NATIVE_MPROTECT_BOTH_PERMITTED") &&
+                        report.lines().any { it.startsWith("PRIVATE_R_TO_RX mprotect rc=0 errno=0 ") } &&
+                        report.lines().any { it.startsWith("PRIVATE_COW_RW_TO_RX mprotect rc=0 errno=0 ") }
+                    val verdict = if (permitted) "PLAYFORGE_NATIVE_PREFIX_MEMORY_PREFLIGHT_OK" else "PLAYFORGE_NATIVE_PREFIX_BLOCKED_MEMORY"
+                    "WINE 11 NATIVE PREFIX PREFLIGHT — diagnostic only\n" +
+                        "Staged files verified: " + pins.size + "\nVerified native component hashes: 3\n" +
+                        "Native probe SHA256: " + probeSha + "\n" + report + "\nDiagnostic data SHA256 unchanged: " + before +
+                        "\n" + verdict + "\nWineBoot not started; no Windows or mapped-byte execution. Memory result alone does not prove prefix compatibility. Android security policy unchanged."
+                }
+            }
+        } catch (error: Exception) {
+            "WINE 11 NATIVE PREFIX PREFLIGHT — diagnostic only\nPLAYFORGE_NATIVE_PREFIX_PREFLIGHT_FAILED: " + (error.message ?: error.javaClass.simpleName) + "\nWineBoot not started."
+        } finally {
+            process?.destroyForcibly()
+            fixture?.delete()
+            workspace?.delete()
+        }
+    }
+
     private fun nativeWineLoaderVersionProbe(): String {
         var process: Process? = null
         var workspace: File? = null
@@ -940,7 +1046,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -1188,6 +1294,19 @@ class MainActivity : FlutterActivity() {
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
                     }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "auditNativePrefixReadiness") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        diagnosticCheckpoint("request_auditNativePrefixReadiness")
+                        val report = try { auditNativePrefixReadiness() } finally { wineCandidateBusy.set(false) }
+                        diagnosticCheckpoint("returned_auditNativePrefixReadiness")
+                        runOnUiThread { result.success(mapOf("status" to "native_prefix_preflight", "message" to report)) }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "stageNativePrefixData") {
