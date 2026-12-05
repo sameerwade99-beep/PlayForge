@@ -1275,7 +1275,7 @@ class MainActivity : FlutterActivity() {
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
                 // Metadata, inert operations and explicit fixed diagnostics only, including Wine 11 version-only bridge.
                 val permitted = setOf(
-                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries",
+                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
@@ -1421,6 +1421,21 @@ class MainActivity : FlutterActivity() {
                         }
                         diagnosticCheckpoint("returned_testPinnedBox64Version")
                         runOnUiThread { result.success(mapOf("status" to if (report.startsWith("PLAYFORGE_BOX64_VERSION_OK")) "version_verified" else "version_failed", "message" to report)) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "auditWineIntegration") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Another diagnostic is running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        try {
+                            val report = auditWineIntegration()
+                            runOnUiThread { result.success(report) }
+                        } catch (error: Exception) {
+                            runOnUiThread { result.error("INVENTORY_FAILED", error.toString(), null) }
+                        } finally { wineCandidateBusy.set(false) }
                     }.start()
                     return@setMethodCallHandler
                 }
@@ -1790,6 +1805,59 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    // Read-only integration inventory: metadata only, no processes or file changes.
+    private fun auditWineIntegration(): Map<String, Any> {
+        val base = filesDir.canonicalFile
+        val native = File(applicationInfo.nativeLibraryDir).canonicalFile
+        fun present(parent: File, relative: String, directory: Boolean = false): Boolean {
+            return try {
+                val file = File(parent, relative)
+                file.canonicalPath == file.absolutePath &&
+                    (if (directory) file.isDirectory else file.isFile && file.length() > 0)
+            } catch (_: Exception) { false }
+        }
+        val nativeArchive = present(base, "wine11-native-prefix-data/wine11-android-arm64-prefix-data.zip")
+        val nativeLayout = present(base, "wine11-native-prefix-data/verified-inert-layout", true)
+        val nativeComponents = listOf("libplayforge_native_wineserver.so", "libplayforge_native_wine.so",
+            "libplayforge_native_ntdll.so", "libplayforge_native_memory_probe.so")
+        val candidateArchive = present(base, "wine11-candidate-quarantine/wine11-independent-candidate.zip")
+        val candidateLayout = present(base, "wine11-candidate-quarantine/inert-layout-v1", true)
+        val supplements = listOf("nested-quarantine", "base-supplement-arm64", "base-supplement-amd64")
+        val hostBox = present(base, "runtimes/linux-host/rootfs-arm64/usr/local/bin/box64")
+        val bridgeComponents = listOf("libproot.so", "libproot-loader.so")
+        fun state(value: Boolean): String = if (value) "PRESENT (unverified)" else "MISSING OR REDIRECTED"
+        val nativePresent = nativeComponents.all { present(native, it) }
+        val bridgePresent = bridgeComponents.all { present(native, it) } && hostBox &&
+            supplements.all { present(base, "wine11-candidate-quarantine/" + it, true) }
+        val lines = mutableListOf("WINE 11 INTEGRATION INVENTORY — read only",
+            "Android SDK: " + Build.VERSION.SDK_INT,
+            "ABI: " + Build.SUPPORTED_ABIS.joinToString(", "),
+            "Host page size: " + android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE),
+            "Available app storage bytes: " + base.usableSpace,
+            "Native ARM64 archive: " + state(nativeArchive),
+            "Native ARM64 staged layout: " + state(nativeLayout))
+        nativeComponents.forEach { lines.add(it + ": " + state(present(native, it))) }
+        lines.add("Box64 candidate archive: " + state(candidateArchive))
+        lines.add("Box64 inert layout: " + state(candidateLayout))
+        supplements.forEach { lines.add(it + ": " + state(present(base, "wine11-candidate-quarantine/" + it, true))) }
+        lines.add("Linux-host Box64: " + state(hostBox))
+        bridgeComponents.forEach { lines.add(it + ": " + state(present(native, it))) }
+        lines.add("Native next action: " + when {
+            !nativePresent -> "Check packaged native components."
+            !nativeArchive -> "Import reviewed native ARM64 data."
+            !nativeLayout -> "Verify and stage native ARM64 data."
+            else -> "Run Native Windows readiness preflight manually."
+        })
+        lines.add("Box64 next action: " + when {
+            !candidateArchive -> "Import reviewed Wine 11 candidate."
+            !candidateLayout || !bridgePresent -> "Verify required candidate files and bridge components."
+            else -> "Run guest mprotect audit manually."
+        })
+        lines.add("PLAYFORGE_WINE_INTEGRATION_INVENTORY_OK")
+        lines.add("Presence is not integrity or execution readiness. No Wine, WineBoot, X11, QEMU guest or external executable started. No security policy changes.")
+        return mapOf("status" to "inventory_only", "message" to lines.joinToString("\n"))
     }
 
     private fun auditRuntime(): Map<String, Any> {
