@@ -1514,6 +1514,7 @@ class MainActivity : FlutterActivity() {
         val lines = mutableListOf("WINE 11 MEMORY AUDIT — no guest execution")
         try {
             val page = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
+            check(page in 4096L..65536L) { "Unexpected host page size: " + page }
             lines.add("Android page size: " + page)
             lines.add("Android target SDK: " + applicationInfo.targetSdkVersion)
             fun flags(label: String, file: File) {
@@ -1529,7 +1530,7 @@ class MainActivity : FlutterActivity() {
                     it.canonicalPath == it.absolutePath && it.isDirectory
             }?.maxByOrNull { it.lastModified() }
             if (workspace == null) {
-                lines.add("No retained prefix diagnostic workspace")
+                lines.add("PLAYFORGE_WINE11_MEMORY_AUDIT_INCOMPLETE: No retained prefix diagnostic workspace")
                 return lines.joinToString("\n")
             }
             lines.add("Workspace: " + workspace.name)
@@ -1593,7 +1594,7 @@ class MainActivity : FlutterActivity() {
                 fun u32(): Long = java.lang.Integer.toUnsignedLong(java.lang.Integer.reverseBytes(pe.readInt()))
                 check(u16() == 0x5a4d)
                 pe.seek(60); val offset = u32()
-                check(offset in 64..(pe.length()-64))
+                check(offset in 64L..(pe.length()-64))
                 pe.seek(offset); check(u32() == 0x4550L)
                 val machine = u16(); val sections = u16()
                 pe.seek(offset+20); val optionalSize = u16()
