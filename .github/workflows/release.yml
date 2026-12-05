@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '124'
+        default: '125'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '124' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '125' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -186,7 +186,13 @@ jobs:
           assert '"-nic", "none", "-no-reboot"' in disk and '"-no-user-config"' in disk
           assert 'exit == 85' in disk and 'waitFor(60, TimeUnit.SECONDS)' in disk
           assert 'PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK' in disk and 'unchanged' in disk
-          assert 'listOf("CONTROL_NO_DISK", "RAW_READ_ONLY", "SNAPSHOT_PAUSED", "SNAPSHOT_GUEST_RW")' in disk
+          assert 'listOf("CONTROL_NO_DISK", "RAW_READ_ONLY", "SNAPSHOT_PAUSED", "ROM_WITH_SNAPSHOT", "BIOS_RAW_READ", "BIOS_SNAPSHOT_READ", "SNAPSHOT_GUEST_RW")' in disk
+          assert 'diagnostic/qemu-disk-read.raw' in disk and 'diagnostic/qemu-arithmetic.rom' in disk
+          assert 'readDisk.inputStream().use { candidateComponentHash(it, 1048576L) } == readPin' in disk
+          assert 'rom.inputStream().use { candidateComponentHash(it, 65536L) } == romPin' in disk
+          assert 'actual == expected' in disk and 'PLAYFORGE_DISK_BOOT_ENTRY' in disk
+          assert 'PLAYFORGE_DISK_READ_ONLY_OK' in disk and 'PLAYFORGE_DISK_WRITE_OK' in disk
+          assert 'format=raw,if=ide' in disk
           assert 'format=raw,if=none,id=pfdiag,readonly=on' in disk
           assert 'listOf("-S", "-qmp", "stdio")' in disk and 'query-block' in disk and 'query-status' in disk
           assert 'later stages not attempted' in disk and 'allOkay = false' in disk
@@ -521,6 +527,39 @@ jobs:
               assert hashlib.sha256(disk.read_bytes()).hexdigest()==original
               print("PLAYFORGE_DISK_HOST_"+stage+"_OK")
           PY
+          # Validate all three new execution stages using fixed, hash-checked inputs.
+          nasm -DREAD_ONLY=1 -f bin android/app/src/main/cpp/qemu_disk_fixture.asm -o "$dest/qemu-disk-read.raw"
+          test "$(stat -c %s "$dest/qemu-disk-read.raw")" = 1048576
+          sha256sum "$dest/qemu-disk-read.raw" | cut -d' ' -f1 > "$dest/qemu-disk-read.sha256"
+          python3 - "$dest" <<'PY'
+          import hashlib, pathlib, subprocess, sys
+          root=pathlib.Path(sys.argv[1]).resolve()
+          disk=root/"qemu-disk.raw"
+          read=root/"qemu-disk-read.raw"
+          rom=root/"qemu-arithmetic.rom"
+          inputs={f:hashlib.sha256(f.read_bytes()).hexdigest() for f in (disk,read,rom)}
+          common=["qemu-system-x86_64","-no-user-config","-machine","pc,accel=tcg",
+              "-cpu","qemu64","-smp","1","-m","64","-nodefaults","-display","none",
+              "-monitor","none","-serial","none","-nic","none","-no-reboot",
+              "-global","apic.vapic=off","-debugcon","stdio",
+              "-device","isa-debug-exit,iobase=0xf4,iosize=0x04"]
+          read_markers=["PLAYFORGE_DISK_BOOT_ENTRY","PLAYFORGE_DISK_EDD_OK",
+                        "PLAYFORGE_DISK_READ_OK","PLAYFORGE_DISK_READ_ONLY_OK"]
+          for stage,extra,expected in [
+              ("ROM_WITH_SNAPSHOT",["-bios",str(rom),"-drive",f"file={disk},format=raw,if=ide,snapshot=on"],["PLAYFORGE_TCI_X86_ARITHMETIC_OK"]),
+              ("BIOS_RAW_READ",["-boot","c","-drive",f"file={read},format=raw,if=ide"],read_markers),
+              ("BIOS_SNAPSHOT_READ",["-boot","c","-drive",f"file={read},format=raw,if=ide,snapshot=on"],read_markers),
+              ("SNAPSHOT_GUEST_RW",["-boot","c","-drive",f"file={disk},format=raw,if=ide,snapshot=on"],
+               ["PLAYFORGE_DISK_BOOT_ENTRY","PLAYFORGE_DISK_EDD_OK","PLAYFORGE_DISK_READ_OK",
+                "PLAYFORGE_DISK_WRITE_OK","PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK"])]:
+              result=subprocess.run(common+extra,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                                    text=True,timeout=60)
+              print(stage, result.returncode, result.stdout, flush=True)
+              assert result.returncode==85,(stage,result.returncode)
+              assert [l for l in result.stdout.splitlines() if l.startswith("PLAYFORGE_")]==expected,stage
+              assert all(hashlib.sha256(f.read_bytes()).hexdigest()==h for f,h in inputs.items())
+              print("PLAYFORGE_DISK_HOST_"+stage+"_OK")
+          PY
           echo PLAYFORGE_QEMU_DISK_SNAPSHOT_HOST_OK
       - name: Compile packaged JNI diagnostic
         run: |
@@ -834,7 +873,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '124' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '125' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -879,13 +918,16 @@ jobs:
               modes = apk.read("assets/diagnostic/qemu-modes.rom")
               assert len(modes) == 65536
               assert hashlib.sha256(modes).hexdigest() == apk.read("assets/diagnostic/qemu-modes.sha256").decode().strip()
-              for name in ("qemu-disk.raw", "qemu-disk.sha256"):
+              for name in ("qemu-disk.raw", "qemu-disk.sha256", "qemu-disk-read.raw", "qemu-disk-read.sha256"):
                   path = "assets/diagnostic/" + name
                   assert names.count(path) == 1
                   assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
               disk = apk.read("assets/diagnostic/qemu-disk.raw")
               assert len(disk) == 1048576
               assert hashlib.sha256(disk).hexdigest() == apk.read("assets/diagnostic/qemu-disk.sha256").decode().strip()
+              read_disk = apk.read("assets/diagnostic/qemu-disk-read.raw")
+              assert len(read_disk) == 1048576
+              assert hashlib.sha256(read_disk).hexdigest() == apk.read("assets/diagnostic/qemu-disk-read.sha256").decode().strip()
               assert "assets/licenses/qemu-tci-source.txt" in names
               for name in ("COPYING", "GLib-LGPL-2.1.txt", "libffi-LICENSE"):
                   assert "assets/licenses/qemu-tci/" + name in names
@@ -949,7 +991,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 123
+      - name: Verify APK signing certificate against preview 124
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -957,7 +999,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-123 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-124 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -965,7 +1007,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 123"
+          echo "Preview signing certificate matches build 124"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -983,7 +1025,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '124' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '125' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
