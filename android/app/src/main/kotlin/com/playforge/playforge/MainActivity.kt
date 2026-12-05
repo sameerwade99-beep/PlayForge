@@ -697,7 +697,7 @@ class MainActivity : FlutterActivity() {
                     }
                     Thread {
                         diagnosticCheckpoint("request_testWine11HeadlessPrefix")
-                        val report = try { runWine11Diagnostic(true) } finally { wineCandidateBusy.set(false) }
+                        val report = try { runWine11PrefixWithMemoryGate() } finally { wineCandidateBusy.set(false) }
                         diagnosticCheckpoint("returned_testWine11HeadlessPrefix")
                         runOnUiThread { result.success(mapOf("status" to if (report.lineSequence().any { it == "PLAYFORGE_WINE11_WINDOWS_PROBE_OK" }) "windows_verified" else "prefix_incomplete", "message" to report)) }
                     }.start()
@@ -1652,6 +1652,19 @@ class MainActivity : FlutterActivity() {
 
     private fun testWine11VersionBridge(): String {
         return runWine11Diagnostic(false)
+    }
+
+    // A failed or incomplete capability test must never trigger full prefix staging.
+    private fun runWine11PrefixWithMemoryGate(): String {
+        val report = runWine11Diagnostic(false, true)
+        val markers = report.lineSequence().map { it.trim() }.toSet()
+        val allowed = markers.contains("PLAYFORGE_WINE11_GUEST_MEMORY_AUDIT_COMPLETE") &&
+            markers.contains("PLAYFORGE_GUEST_MPROTECT_BOTH_PERMITTED") &&
+            !markers.contains("PLAYFORGE_GUEST_MPROTECT_REFUSED_OR_FAILED")
+        if (!allowed) return "WINE 11 PREFIX — memory compatibility preflight\n" + report +
+            "\nPLAYFORGE_WINE11_PREFIX_BLOCKED_MEMORY\n" +
+            "Current memory compatibility is unsupported or unverified. No full prefix workspace created; WineBoot not started. Android security policy unchanged."
+        return runWine11Diagnostic(true)
     }
 
     private fun runWine11Diagnostic(prefixMode: Boolean, memoryOnly: Boolean = false): String {
