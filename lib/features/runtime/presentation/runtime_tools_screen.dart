@@ -281,7 +281,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             trailing: _x11Operation == 'auditWine11PrefixMemory' ? const CircularProgressIndicator() : const Icon(Icons.search),
             onTap: _x11Operation != null ? null : () => _x11('auditWine11PrefixMemory'),
           )),
-          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL') || _x11Result!['message'].toString().startsWith('PLAYFORGE_X86_64_EXEC') || _x11Result!['message'].toString().startsWith('WINE 11 BRIDGE') || _x11Result!['message'].toString().startsWith('WINE 11 PREFIX') || _x11Result!['message'].toString().startsWith('WINE 11 MEMORY AUDIT')))
+          Card(child: ListTile(
+            leading: const Icon(Icons.verified_user),
+            title: Text(t('فحص mprotect داخل Box64 وPRoot', 'Audit guest mprotect through Box64 and PRoot')),
+            subtitle: Text(t('اختبار ذاكرة مصغر دون تشغيل Wine أو تغيير إعدادات الحماية.', 'Small memory diagnostic without running Wine or changing security settings.')),
+            trailing: _x11Operation == 'auditWine11GuestMemory' ? const CircularProgressIndicator() : const Icon(Icons.search),
+            onTap: _x11Operation != null ? null : () => _x11('auditWine11GuestMemory'),
+          )),
+          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL') || _x11Result!['message'].toString().startsWith('PLAYFORGE_X86_64_EXEC') || _x11Result!['message'].toString().startsWith('WINE 11 BRIDGE') || _x11Result!['message'].toString().startsWith('WINE 11 PREFIX') || _x11Result!['message'].toString().startsWith('WINE 11 MEMORY AUDIT') || _x11Result!['message'].toString().startsWith('WINE 11 GUEST MEMORY')))
             Card(child: Padding(
               padding: const EdgeInsets.all(16),
               child: SelectableText(_x11Result!['message'].toString()),
