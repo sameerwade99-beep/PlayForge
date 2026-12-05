@@ -284,6 +284,13 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                   trailing: _x11Operation == 'reviewWine11Nested' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
                   onTap: _x11Operation != null ? null : () => _x11('reviewWine11Nested'),
                 ),
+                ListTile(
+                  leading: const Icon(Icons.fact_check_outlined),
+                  title: Text(t('فحص توافق مكتبات Wine 11.0', 'Audit Wine 11.0 ELF dependencies')),
+                  subtitle: Text(t('إعادة فحص SHA256 واعتماديات ELF دون استخراج أو تشغيل.', 'Recheck SHA256 and ELF dependency names without extraction or execution.')),
+                  trailing: _x11Operation == 'auditWine11Links' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+                  onTap: _x11Operation != null ? null : () => _x11('auditWine11Links'),
+                ),
                 if (_x11Result != null && _x11Result!['message'].toString().startsWith('WINE 11 CANDIDATE'))
                   Padding(
                     padding: const EdgeInsets.all(16),
