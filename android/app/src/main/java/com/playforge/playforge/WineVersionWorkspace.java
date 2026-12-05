@@ -151,7 +151,9 @@ final class WineVersionWorkspace {
             copiedBytes+=ref.size;copiedFiles++;
         }
         for(String arch:Arrays.asList("x86_64","i386")){
-            for(String name:Arrays.asList("ntdll.dll","kernel32.dll","kernelbase.dll","cmd.exe","wineboot.exe")){
+            List<String> required=new ArrayList<>(Arrays.asList("ntdll.dll","kernel32.dll","kernelbase.dll"));
+            if(arch.equals("x86_64"))required.addAll(Arrays.asList("cmd.exe","wineboot.exe"));
+            for(String name:required){
                 File target=safe(root,"wine-wow64/lib/wine/"+arch+"-windows/"+name);
                 require(target.isFile()&&target.length()>0,"Missing Windows runtime component: "+target);
                 try(RandomAccessFile pe=new RandomAccessFile(target,"r")){
