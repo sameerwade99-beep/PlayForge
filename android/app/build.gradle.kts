@@ -40,6 +40,7 @@ android {
             keepDebugSymbols.add("**/libplayforge_native_wineserver.so")
             keepDebugSymbols.add("**/libplayforge_native_wine.so")
             keepDebugSymbols.add("**/libplayforge_native_ntdll.so")
+            keepDebugSymbols.add("**/libplayforge_native_memory_probe.so")
         }
     }
 
