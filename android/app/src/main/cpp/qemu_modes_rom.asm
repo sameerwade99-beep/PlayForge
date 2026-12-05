@@ -597,7 +597,7 @@ long64:
     jne fail64
     ; Fixed PE32+ DLL export fixture, mapped only from immutable ROM bytes.
     mov edi, 0x60000
-    mov ecx, 0x3000
+    mov ecx, 0x4000
     xor eax, eax
     rep stosb
     mov esi, ROM_BASE + export_image
@@ -612,9 +612,21 @@ long64:
     mov edi, 0x62000
     mov ecx, 0x200
     rep movsb
+    mov esi, ROM_BASE + export_state
+    mov edi, 0x63000
+    mov ecx, 0x200
+    rep movsb
+    cmp dword [0x600a8], 0x1040
+    jne fail64
+    cmp dword [0x600d0], 0x4000
+    jne fail64
+    cmp dword [0x63000], 0
+    jne fail64
+    cmp dword [0x63004], 0x11223344
+    jne fail64
     cmp dword [0x60080], 0x4550
     jne fail64
-    cmp dword [0x60084], 0x00028664
+    cmp dword [0x60084], 0x00038664
     jne fail64
     cmp word [0x60096], 0x2023
     jne fail64
@@ -665,8 +677,40 @@ long64:
     add eax, 0x60000
     cmp eax, 0x61000
     jne fail64
-    ; Link the existing fixed importer to this mapped DLL's exported function.
+    ; Link the fixed importer, but require lifecycle initialization before use.
     mov [0x52050], rax
+    mov r13, rsp
+    mov ecx, 19
+    mov edx, 23
+    mov eax, [0x500a8]
+    add eax, 0x50000
+    sub rsp, 32
+    call rax
+    add rsp, 32
+    cmp eax, -1
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    ; Reject an unsupported lifecycle reason without changing state.
+    mov edx, 99
+    call call_fixed_dllmain
+    test eax, eax
+    jnz fail64
+    cmp dword [0x63000], 0
+    jne fail64
+    ; DLL_PROCESS_ATTACH succeeds once.
+    mov edx, 1
+    call call_fixed_dllmain
+    cmp eax, 1
+    jne fail64
+    cmp dword [0x63000], 1
+    jne fail64
+    mov edx, 1
+    call call_fixed_dllmain
+    test eax, eax
+    jnz fail64
+    cmp dword [0x63000], 1
+    jne fail64
     mov r13, rsp
     mov ecx, 19
     mov edx, 23
@@ -690,6 +734,34 @@ long64:
     jne fail64
     mov esi, ROM_BASE + export_data
     mov edi, 0x62000
+    mov ecx, 0x200
+    repe cmpsb
+    jne fail64
+    ; DLL_PROCESS_DETACH clears only the fixture's state.
+    mov edx, 0
+    call call_fixed_dllmain
+    cmp eax, 1
+    jne fail64
+    cmp dword [0x63000], 0
+    jne fail64
+    mov edx, 0
+    call call_fixed_dllmain
+    test eax, eax
+    jnz fail64
+    mov r13, rsp
+    mov ecx, 19
+    mov edx, 23
+    mov eax, [0x500a8]
+    add eax, 0x50000
+    sub rsp, 32
+    call rax
+    add rsp, 32
+    cmp eax, -1
+    jne fail64
+    cmp rsp, r13
+    jne fail64
+    mov esi, ROM_BASE + export_state
+    mov edi, 0x63000
     mov ecx, 0x200
     repe cmpsb
     jne fail64
@@ -1114,17 +1186,17 @@ export_image:
     dd 0x80
     times 0x80-($-export_image) db 0
     dd 0x4550
-    dw 0x8664, 2
+    dw 0x8664, 3
     dd 0, 0, 0
     dw 0xf0, 0x2023
     dw 0x20b
     db 0, 0
-    dd 0x200, 0x200, 0
-    dd 0, 0x1000
+    dd 0x200, 0x400, 0
+    dd 0x1040, 0x1000
     dq 0x60000
     dd 0x1000, 0x200
     dw 6, 0, 0, 0, 6, 0
-    dd 0, 0x3000, 0x200, 0
+    dd 0, 0x4000, 0x200, 0
     dw 3, 0
     dq 0x100000, 0x1000, 0x100000, 0x1000
     dd 0, 16
@@ -1140,9 +1212,42 @@ export_image:
     dd 0, 0
     dw 0, 0
     dd 0x40000040
+    db '.data',0,0,0
+    dd 0x200, 0x3000, 0x200, 0x600
+    dd 0, 0
+    dw 0, 0
+    dd 0xc0000040
     times 0x200-($-export_image) db 0
 export_text:
+    cmp dword [abs 0x63000], 1
+    jne .uninitialized
     lea eax, [rcx + rdx]
+    ret
+.uninitialized:
+    mov eax, -1
+    ret
+    times 0x40-($-export_text) db 0
+export_dllmain:
+    xor eax, eax
+    cmp rcx, 0x60000
+    jne .invalid
+    test r8, r8
+    jnz .invalid
+    cmp edx, 1
+    je .attach
+    test edx, edx
+    jnz .invalid
+    cmp dword [abs 0x63000], 1
+    jne .invalid
+    mov dword [abs 0x63000], 0
+    jmp .success
+.attach:
+    cmp dword [abs 0x63000], 0
+    jne .invalid
+    mov dword [abs 0x63000], 1
+.success:
+    mov eax, 1
+.invalid:
     ret
     times 0x200-($-export_text) db 0
 export_data:
@@ -1160,6 +1265,20 @@ export_data:
     times 0x70-($-export_data) db 0
     db 'PfAdd',0
     times 0x200-($-export_data) db 0
+export_state:
+    dd 0, 0x11223344
+    times 0x200-($-export_state) db 0
+; Fixed DllMain call wrapper, Microsoft x64 shadow space and alignment.
+call_fixed_dllmain:
+    mov ecx, 0x60000
+    xor r8d, r8d
+    mov eax, [0x600a8]
+    add eax, 0x60000
+    sub rsp, 40
+    call rax
+    add rsp, 40
+    ret
+
 ; Accept exactly the known directory, tables and named export.
 validate_export:
     xor eax, eax
@@ -1211,7 +1330,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,'PLAYFORGE_TCI_STAGE_HANDOFF_OK',10,'PLAYFORGE_TCI_IMAGE_HEADER_OK',10,'PLAYFORGE_TCI_ELF64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_LOAD_OK',10,'PLAYFORGE_TCI_PE64_RELOC_OK',10,'PLAYFORGE_TCI_PE64_IAT_OK',10,'PLAYFORGE_TCI_PE64_EXPORT_OK',10,'PLAYFORGE_TCI_PE64_DLLMAIN_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
