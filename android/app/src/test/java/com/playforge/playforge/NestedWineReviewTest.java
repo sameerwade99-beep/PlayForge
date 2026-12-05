@@ -85,4 +85,30 @@ public class NestedWineReviewTest {
         assertTrue(new File(dest,"inventory.tsv").isFile());
         try {NestedWineReview.stage(base,dest);fail("Overwrote quarantine");} catch(IOException expected){}
     }
+
+    @Test public void stagesPinnedSupplementAndRejectsIncorrectDigest() throws Exception {
+        File deb=tmp.newFile("sample_arm64.deb");
+        try(ArArchiveOutputStream ar=new ArArchiveOutputStream(new FileOutputStream(deb))){
+            arEntry(ar,"debian-binary",new byte[]{'2','.','0','\n'});
+            arEntry(ar,"data.tar.gz",payload(183,false));
+        }
+        File zip=tmp.newFile("supplement.zip");
+        try(java.util.zip.ZipOutputStream out=new java.util.zip.ZipOutputStream(new FileOutputStream(zip))){
+            out.putNextEntry(new java.util.zip.ZipEntry("debs/sample_arm64.deb"));
+            Files.copy(deb.toPath(),out);out.closeEntry();
+        }
+        StringBuilder sha=new StringBuilder();
+        for(byte b:java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(zip.toPath())))sha.append(String.format("%02x",b&255));
+        File dest=new File(zip.getParentFile(),"supplement-quarantine");
+        try{NestedWineReview.stageSupplement(zip,dest,"arm64",zip.length(),"wrong",1);fail("Accepted incorrect hash");}
+        catch(IOException expected){assertFalse(dest.exists());}
+        String report=NestedWineReview.stageSupplement(zip,dest,"arm64",zip.length(),sha.toString(),1);
+        assertTrue(report.contains("PLAYFORGE_WINE11_BASE_SUPPLEMENT_OK"));
+        assertTrue(report.contains("Packages reviewed: 1"));
+        File file=new File(dest,"arm64/sample_arm64.deb/usr/lib/example.so");
+        assertTrue(file.isFile());assertFalse(file.canExecute());
+        assertTrue(new File(dest,"inventory.tsv").isFile());
+        try{NestedWineReview.stageSupplement(zip,dest,"arm64",zip.length(),sha.toString(),1);fail("Overwrote existing supplement");}
+        catch(IOException expected){assertTrue(file.isFile());}
+    }
 }
