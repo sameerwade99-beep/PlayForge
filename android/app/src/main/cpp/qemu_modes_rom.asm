@@ -169,6 +169,28 @@ long64:
     jne fail64
     cmp byte [0x11030], 0x5a
     jne fail64
+    ; Fixed guest function: indirect call, nested direct call, stack and ABI checks.
+    mov qword [0x7fc0], 0x13579bdf
+    mov qword [0x8000], 0x2468ace0
+    mov rbx, 0x1122334455667788
+    mov r12, rsp
+    mov edi, 0x402ff0
+    mov esi, 64
+    lea rax, [rel sum_fixture]
+    call rax
+    cmp rax, 9184
+    jne fail64
+    cmp rsp, r12
+    jne fail64
+    cmp rsp, 0x8000
+    jne fail64
+    mov rax, 0x1122334455667788
+    cmp rbx, rax
+    jne fail64
+    cmp qword [0x7fc0], 0x13579bdf
+    jne fail64
+    cmp qword [0x8000], 0x2468ace0
+    jne fail64
     mov esi, ROM_BASE + msg64
     mov dx, 0xe9
 .print:
@@ -188,6 +210,31 @@ fail64:
     out dx, al
     jmp $
 
+; Private fixed guest function. System V integer argument and return convention.
+sum_fixture:
+    push rbp
+    mov rbp, rsp
+    push rbx
+    sub rsp, 8
+    mov ebx, esi
+    call sum_bytes
+    add rsp, 8
+    pop rbx
+    pop rbp
+    ret
+sum_bytes:
+    xor eax, eax
+    test ebx, ebx
+    jz .done
+.next:
+    movzx edx, byte [rdi]
+    add rax, rdx
+    inc rdi
+    dec ebx
+    jnz .next
+.done:
+    ret
+
 align 8, db 0
 gdt:
     dq 0
@@ -200,7 +247,7 @@ gdtr:
     dd ROM_BASE + gdt
 msg16 db 'PLAYFORGE_TCI_REAL16_OK',10,0
 msg32 db 'PLAYFORGE_TCI_PROTECTED32_OK',10,0
-msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,0
+msg64 db 'PLAYFORGE_TCI_LONG64_OK',10,'PLAYFORGE_TCI_MEMORY_ALIAS_OK',10,'PLAYFORGE_TCI_PAGE_COPY_OK',10,'PLAYFORGE_TCI_FUNCTION_CALL_OK',10,0
 bits 16
 times 0xfff0-($-$$) db 0xff
     jmp 0xf000:0x0000
