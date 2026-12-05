@@ -657,7 +657,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -665,6 +665,17 @@ class MainActivity : FlutterActivity() {
                 }
                 if (call.method in setOf("auditRuntime", "getDeviceInfo", "testWineVersionProbe", "testX86Probe", "testDebianProbe")) {
                     diagnosticCheckpoint("request_" + call.method)
+                }
+                if (call.method == "auditWine11PrefixMemory") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Another diagnostic is running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try { auditWine11PrefixMemory() } finally { wineCandidateBusy.set(false) }
+                        runOnUiThread { result.success(mapOf("status" to "memory_audit", "message" to report)) }
+                    }.start()
+                    return@setMethodCallHandler
                 }
                 if (call.method == "testWine11HeadlessPrefix") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
@@ -1498,6 +1509,133 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // Inspect the existing failed prefix; never run Wine or create another workspace.
+    private fun auditWine11PrefixMemory(): String {
+        val lines = mutableListOf("WINE 11 MEMORY AUDIT — no guest execution")
+        try {
+            val page = android.system.Os.sysconf(android.system.OsConstants._SC_PAGESIZE)
+            lines.add("Android page size: " + page)
+            lines.add("Android target SDK: " + applicationInfo.targetSdkVersion)
+            fun flags(label: String, file: File) {
+                val stat = android.system.Os.statvfs(file.absolutePath)
+                lines.add(label + " mount flags=0x" + stat.f_flag.toString(16) +
+                    " noexec=" + ((stat.f_flag and android.system.OsConstants.ST_NOEXEC.toLong()) != 0L))
+            }
+            flags("App cache", cacheDir)
+            flags("App files", filesDir)
+            val cache = cacheDir.canonicalFile
+            val workspace = cache.listFiles()?.filter {
+                it.name.matches(Regex("wine11-prefix-[0-9]+")) &&
+                    it.canonicalPath == it.absolutePath && it.isDirectory
+            }?.maxByOrNull { it.lastModified() }
+            if (workspace == null) {
+                lines.add("No retained prefix diagnostic workspace")
+                return lines.joinToString("\n")
+            }
+            lines.add("Workspace: " + workspace.name)
+            val root = File(workspace, "root")
+            check(root.isDirectory && root.canonicalPath == root.absolutePath)
+            flags("Workspace root", root)
+            // lstat each path component; never traverse a guest symlink.
+            fun inspect(relative: String): File? {
+                var file = root
+                val parts = relative.split("/")
+                for ((index, part) in parts.withIndex()) {
+                    file = File(file, part)
+                    val stat = try { android.system.Os.lstat(file.absolutePath) }
+                    catch (e: android.system.ErrnoException) {
+                        lines.add(relative + ": lstat " + part + " errno=" + e.errno)
+                        return null
+                    }
+                    if (android.system.OsConstants.S_ISLNK(stat.st_mode)) {
+                        val target = android.system.Os.readlink(file.absolutePath)
+                        lines.add(relative + ": symbolic link at " + part + " -> " + target.take(512) + " (not followed)")
+                        return null
+                    }
+                    if (index < parts.lastIndex && !android.system.OsConstants.S_ISDIR(stat.st_mode)) {
+                        lines.add(relative + ": non-directory parent " + part)
+                        return null
+                    }
+                    if (index == parts.lastIndex) {
+                        lines.add(relative + ": mode=" + stat.st_mode.toString(8) + " bytes=" + stat.st_size)
+                        return if (android.system.OsConstants.S_ISREG(stat.st_mode)) file else null
+                    }
+                }
+                return null
+            }
+            for (path in listOf("home/prefix/system.reg", "home/prefix/user.reg",
+                "home/prefix/drive_c/windows/system32/ntdll.dll", "home/prefix/drive_c/windows/system32/kernel32.dll",
+                "home/prefix/drive_c/windows/system32/cmd.exe", "home/prefix/drive_c/windows/syswow64/ntdll.dll")) inspect(path)
+            val relative = "wine-wow64/lib/wine/x86_64-windows/ntdll.dll"
+            val source = inspect(relative) ?: error("Reviewed ntdll source is missing")
+            val inventory = File(wineCandidateDirectory(), "nested-quarantine/inventory.tsv")
+            check(inventory.isFile && inventory.canonicalPath == inventory.absolutePath)
+            val pins = mutableListOf<Pair<Long,String>>()
+            inventory.bufferedReader().useLines { rows ->
+                rows.forEach { row ->
+                    val v = row.split("\t")
+                    if (v.size == 5 && v[0] == "file" && v[1] == "wine" && v[2] == relative)
+                        pins.add(v[3].toLong() to v[4])
+                }
+            }
+            val pin = pins.single()
+            check(pin.first == source.length() && pin.first in page..67108864L && pin.second.matches(Regex("[0-9a-f]{64}"))) { "Invalid DLL reference" }
+            val md = MessageDigest.getInstance("SHA-256")
+            source.inputStream().use { input ->
+                val buf = ByteArray(65536)
+                while (true) { val n = input.read(buf); if (n < 0) break; md.update(buf, 0, n) }
+            }
+            val digest = md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(digest == pin.second) { "DLL reference mismatch" }
+            lines.add("Source ntdll SHA256: " + digest)
+            java.io.RandomAccessFile(source, "r").use { pe ->
+                fun u16(): Int = java.lang.Short.toUnsignedInt(java.lang.Short.reverseBytes(pe.readShort()))
+                fun u32(): Long = java.lang.Integer.toUnsignedLong(java.lang.Integer.reverseBytes(pe.readInt()))
+                check(u16() == 0x5a4d)
+                pe.seek(60); val offset = u32()
+                check(offset in 64..(pe.length()-64))
+                pe.seek(offset); check(u32() == 0x4550L)
+                val machine = u16(); val sections = u16()
+                pe.seek(offset+20); val optionalSize = u16()
+                pe.seek(offset+24); val magic = u16()
+                check(machine == 0x8664 && magic == 0x20b && sections in 1..96 && optionalSize >= 40)
+                pe.seek(offset+24+32); val sectionAlign = u32(); val fileAlign = u32()
+                lines.add("PE machine=0x" + machine.toString(16) + " section alignment=" + sectionAlign + " file alignment=" + fileAlign)
+                lines.add("PE section alignment below host page: " + (sectionAlign < page))
+                val table = offset+24+optionalSize
+                check(table+sections*40L <= pe.length())
+                for(i in 0 until sections) {
+                    pe.seek(table+i*40L)
+                    val name = ByteArray(8); pe.readFully(name)
+                    val sectionName = String(name, Charsets.US_ASCII).trimEnd('\u0000')
+                    val virtualSize=u32(); val rva=u32(); val rawSize=u32(); val rawOffset=u32()
+                    pe.skipBytes(12); val characteristics=u32()
+                    if ((characteristics and 0x20000000L) != 0L)
+                        lines.add("Executable PE section " + sectionName + " RVA=" + rva + " raw offset=" + rawOffset + " raw size=" + rawSize + " virtual size=" + virtualSize + " host-page-aligned=" + (rva%page==0L && rawOffset%page==0L))
+                }
+            }
+            // Ask the OS for an ordinary file-backed mapping; never call into it.
+            // A refusal is reported as-is. No alternate mapping or security-policy change.
+            val fd = android.system.Os.open(source.absolutePath,
+                android.system.OsConstants.O_RDONLY or android.system.OsConstants.O_NOFOLLOW, 0)
+            try {
+                for ((label, prot) in listOf("READ" to android.system.OsConstants.PROT_READ,
+                    "READ_EXEC" to (android.system.OsConstants.PROT_READ or android.system.OsConstants.PROT_EXEC))) {
+                    try {
+                        val addr = android.system.Os.mmap(0, page, prot, android.system.OsConstants.MAP_PRIVATE, fd, 0)
+                        try { lines.add("ntdll file-backed mmap " + label + ": permitted (not executed)") }
+                        finally { android.system.Os.munmap(addr,page) }
+                    } catch (e: android.system.ErrnoException) {
+                        lines.add("ntdll file-backed mmap " + label + ": errno=" + e.errno + " " + android.system.Os.strerror(e.errno))
+                    }
+                }
+            } finally { android.system.Os.close(fd) }
+            lines.add("PLAYFORGE_WINE11_MEMORY_AUDIT_OK")
+        } catch (e: Exception) { lines.add("PLAYFORGE_WINE11_MEMORY_AUDIT_FAILED: " + (e.message ?: e.javaClass.simpleName)) }
+        lines.add("No guest execution, no file modification, no permission change. Android mapping result alone does not prove guest mprotect compatibility.")
+        return lines.joinToString("\n")
+    }
+
     private fun testWine11VersionBridge(): String {
         return runWine11Diagnostic(false)
     }
@@ -1613,7 +1751,13 @@ class MainActivity : FlutterActivity() {
                         line.contains("cannot apply R_X86_64_", ignoreCase = true) ||
                         line.contains("Error: relocating", ignoreCase = true)
                     }.count()
-                    val ok = complete && exit == expectedExit && marker(plain) && linkErrors == 0
+                    val virtualErrors = plain.lineSequence().count { line ->
+                        line.contains("err:virtual:", ignoreCase = true) ||
+                        line.contains("stack overflow", ignoreCase = true) ||
+                        line.contains("failed to set", ignoreCase = true) && line.contains("protection", ignoreCase = true)
+                    }
+                    val ok = complete && exit == expectedExit && marker(plain) && linkErrors == 0 && virtualErrors == 0
+                    lines.add(label + " virtual memory errors=" + virtualErrors)
                     lines.add(label + " loader errors=" + linkErrors)
                     lines.add(label + " exit=" + exit + " complete=" + complete + "\n" + (if (prefixMode) text.takeLast(16000) else text))
                     lines.add(label + if (ok) "_OK" else "_FAILED")
