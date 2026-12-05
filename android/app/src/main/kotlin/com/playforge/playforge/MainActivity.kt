@@ -649,6 +649,28 @@ class MainActivity : FlutterActivity() {
                     }.start()
                     return@setMethodCallHandler
                 }
+                if (call.method == "reviewWine11Nested") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try {
+                            stageWineCandidate()
+                            val dir = wineCandidateDirectory()
+                            val dest = File(dir, "nested-quarantine")
+                            check(dest.canonicalPath == dest.absolutePath) { "Nested directory redirected" }
+                            val message = NestedWineReview.stage(File(dir, "verified-components"), dest)
+                            mapOf("status" to "nested_verified", "message" to message)
+                        } catch (error: Exception) {
+                            wineCandidateReport("rejected", error.message ?: "Nested archive review failed")
+                        } finally {
+                            wineCandidateBusy.set(false)
+                        }
+                        runOnUiThread { result.success(report) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
                 // Security hold: other runtime operations remain suspended.
                 if (call.method != "getDeviceInfo") {
                     result.error("SECURITY_REVIEW", "Runtime operations suspended pending investigation of Android security warning.", null)
