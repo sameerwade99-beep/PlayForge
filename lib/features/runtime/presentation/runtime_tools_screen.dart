@@ -316,7 +316,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             trailing: _x11Operation == 'verifyNativePrefixData' ? const CircularProgressIndicator() : const Icon(Icons.search),
             onTap: _x11Operation != null ? null : () => _x11('verifyNativePrefixData'),
           )),
-          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL') || _x11Result!['message'].toString().startsWith('PLAYFORGE_X86_64_EXEC') || _x11Result!['message'].toString().startsWith('WINE 11 BRIDGE') || _x11Result!['message'].toString().startsWith('WINE 11 PREFIX') || _x11Result!['message'].toString().startsWith('WINE 11 MEMORY AUDIT') || _x11Result!['message'].toString().startsWith('WINE 11 GUEST MEMORY') || _x11Result!['message'].toString().startsWith('PLAYFORGE_ANDROID_NATIVE_WINESERVER_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_ANDROID_NATIVE_WINE_VERSION') || _x11Result!['message'].toString().startsWith('WINE 11 NATIVE PREFIX DATA')))
+          Card(child: ListTile(
+            leading: const Icon(Icons.folder_copy),
+            title: Text(t('تجهيز ملفات Windows ARM64 الأصلية', 'Stage native ARM64 Windows data')),
+            subtitle: Text(t('نسخ وفحص معزول؛ يحتاج نحو 1.2 غيغابايت حرة. لا تهيئة أو تشغيل.', 'Inert copy and verification; allow about 1.2 GB free. No initialization or execution.')),
+            trailing: _x11Operation == 'stageNativePrefixData' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
+            onTap: _x11Operation != null ? null : () => _x11('stageNativePrefixData'),
+          )),
+          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL') || _x11Result!['message'].toString().startsWith('PLAYFORGE_X86_64_EXEC') || _x11Result!['message'].toString().startsWith('WINE 11 BRIDGE') || _x11Result!['message'].toString().startsWith('WINE 11 PREFIX') || _x11Result!['message'].toString().startsWith('WINE 11 MEMORY AUDIT') || _x11Result!['message'].toString().startsWith('WINE 11 GUEST MEMORY') || _x11Result!['message'].toString().startsWith('PLAYFORGE_ANDROID_NATIVE_WINESERVER_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_ANDROID_NATIVE_WINE_VERSION') || _x11Result!['message'].toString().startsWith('WINE 11 NATIVE PREFIX DATA') || _x11Result!['message'].toString().startsWith('WINE 11 NATIVE PREFIX STAGING')))
             Card(child: Padding(
               padding: const EdgeInsets.all(16),
               child: SelectableText(_x11Result!['message'].toString()),
