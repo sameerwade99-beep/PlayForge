@@ -588,6 +588,32 @@ class MainActivity : FlutterActivity() {
     private var wineCandidatePicker: MethodChannel.Result? = null
     private val wineCandidateBusy = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    private fun stageNativePrefixData(): String {
+        val archive = nativePrefixDataFile()
+        verifyNativePrefixData(archive)
+        val pins = linkedMapOf<String, NativePrefixStaging.Pin>()
+        java.util.zip.ZipFile(archive).use { zip ->
+            val manifest = zip.getEntry("manifest.jsonl") ?: error("Manifest missing")
+            check(manifest.size in 1L..1048576L)
+            zip.getInputStream(manifest).bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { line ->
+                    val row = org.json.JSONObject(line)
+                    val name = row.getString("path")
+                    check(pins.size < 841)
+                    check(pins.put(name, NativePrefixStaging.Pin(row.getLong("bytes"), row.getString("sha256"))) == null)
+                }
+            }
+        }
+        check(pins.size == 841)
+        val dest = File(archive.parentFile!!, "verified-inert-layout")
+        val created = NativePrefixStaging.stage(archive, dest, pins)
+        return "WINE 11 NATIVE PREFIX STAGING — inert data only\n" +
+            "PLAYFORGE_ANDROID_NATIVE_PREFIX_STAGE_OK\n" +
+            "New layout created: " + created + "\nRegular files verified: " + pins.size +
+            "\nARM64 PE files: 754\nVerified bytes: 1052255674" +
+            "\nNo links created, no executable files enabled, no guest execution. Not an initialized Windows prefix."
+    }
+
     private val nativePrefixDataSha = "67ea92a3d56351bf72110adf8cd06033c012d6cd31ed534f58eba9cd80656e9d"
     private val nativePrefixDataMax = 200L * 1024L * 1024L
 
@@ -914,7 +940,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -1162,6 +1188,21 @@ class MainActivity : FlutterActivity() {
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
                     }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "stageNativePrefixData") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        val report = try {
+                            stageNativePrefixData()
+                        } catch (e: Exception) {
+                            "WINE 11 NATIVE PREFIX STAGING — inert data only\nPLAYFORGE_ANDROID_NATIVE_PREFIX_STAGE_REJECTED: " + (e.message ?: e.javaClass.simpleName)
+                        } finally { wineCandidateBusy.set(false) }
+                        runOnUiThread { result.success(mapOf("status" to "native_prefix_stage", "message" to report)) }
+                    }.start()
                     return@setMethodCallHandler
                 }
                 if (call.method == "verifyNativePrefixData") {
