@@ -668,7 +668,7 @@ validate_pe:
     jne .invalid
     cmp dword [rdi + 0xd4], 0x200
     jne .invalid
-    cmp dword [rdi + 0x10c], 16
+    cmp dword [rdi + 0x104], 16
     jne .invalid
     cmp dword [rdi + 0x190], 0x220
     jne .invalid
