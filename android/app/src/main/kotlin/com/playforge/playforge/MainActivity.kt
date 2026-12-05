@@ -737,12 +737,21 @@ class MainActivity : FlutterActivity() {
             .getString("entries", "").orEmpty().lineSequence().filter { it.isNotBlank() }.take(24).toList()
     }
 
+    private val linuxBootLock = Any()
+    private var linuxBootForeground = false
+    private var linuxBootProcess: Process? = null
+
     override fun onStart() {
         super.onStart()
+        synchronized(linuxBootLock) { linuxBootForeground = true }
         diagnosticCheckpoint("activity_start")
     }
 
     override fun onStop() {
+        synchronized(linuxBootLock) {
+            linuxBootForeground = false
+            linuxBootProcess?.destroyForcibly()
+        }
         diagnosticCheckpoint("activity_stop")
         super.onStop()
     }
@@ -1128,7 +1137,7 @@ class MainActivity : FlutterActivity() {
             "\nHost low memory: " + memory.lowMemory +
             "\nCache free MiB: " + cacheDir.usableSpace / 1048576L +
             "\n" + (if (resources) "PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK" else "PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_INSUFFICIENT") +
-            "\nBoot authorization: NOT GRANTED\nNo process started. Resource thresholds are preliminary; Android guest boot and license review remain unverified."
+            "\nBoot authorization: NOT GRANTED\nNo process started by this audit. A separate explicit fixed boot diagnostic is required. Android guest boot and redistribution license review remain unverified."
     }
 
     private val nativePrefixDataSha = "67ea92a3d56351bf72110adf8cd06033c012d6cd31ed534f58eba9cd80656e9d"
@@ -1454,7 +1463,7 @@ class MainActivity : FlutterActivity() {
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
                 // Metadata, inert operations and explicit fixed diagnostics only, including Wine 11 version-only bridge.
                 val permitted = setOf(
-                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness",
+                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness", "testFixedLinuxGuestBoot",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
@@ -1721,6 +1730,38 @@ class MainActivity : FlutterActivity() {
                         wineCandidatePicker = null
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
+                    }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testFixedLinuxGuestBoot") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Linux / اختبار إقلاع Linux")
+                            .setMessage("Boot the pinned offline Linux diagnostic (512 MiB guest RAM, max 180 s). No Wine, disk or network. Stop by leaving the app. / اختبار محدود دون ويندوز أو شبكة أو قرص.")
+                            .setPositiveButton("Start / بدء") { _, _ ->
+                                Thread {
+                                    diagnosticCheckpoint("request_testFixedLinuxGuestBoot")
+                                    val report = try { testFixedLinuxGuestBoot() } finally { wineCandidateBusy.set(false) }
+                                    diagnosticCheckpoint("returned_testFixedLinuxGuestBoot")
+                                    runOnUiThread { result.success(mapOf("status" to "linux_guest_boot", "message" to report)) }
+                                }.start()
+                            }
+                            .setNegativeButton("Cancel / إلغاء") { _, _ ->
+                                wineCandidateBusy.set(false)
+                                result.success(mapOf("status" to "cancelled", "message" to "Linux boot cancelled"))
+                            }
+                            .setOnCancelListener {
+                                wineCandidateBusy.set(false)
+                                result.success(mapOf("status" to "cancelled", "message" to "Linux boot cancelled"))
+                            }
+                            .show()
+                    } catch (error: Exception) {
+                        wineCandidateBusy.set(false)
+                        result.error("LINUX_BOOT_CONFIRMATION_FAILED", error.message, null)
                     }
                     return@setMethodCallHandler
                 }
@@ -2033,6 +2074,96 @@ class MainActivity : FlutterActivity() {
     }
 
     // Read-only integration inventory: metadata only, no processes or file changes.
+    // Fixed, explicitly confirmed offline Linux boot. User-supplied research bytes
+    // are pinned; no general guest loader or Android permission changes.
+    private fun testFixedLinuxGuestBoot(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        try {
+            val readiness = auditLinuxGuestReadiness()
+            check(readiness.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK") &&
+                readiness.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK")) { "Boot preflight failed" }
+            val root = File(filesDir.canonicalFile, "linux-guest-review/verified-inert-linux-v1")
+            val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-linux-fixed-").toFile()
+            workspace = dir
+            val builder = ProcessBuilder(executable.absolutePath,
+                "-no-user-config", "-L", File(root, "firmware").absolutePath,
+                "-bios", File(root, "firmware/bios-256k.bin").absolutePath,
+                "-machine", "pc,accel=tcg", "-cpu", "qemu64", "-smp", "1", "-m", "512",
+                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio",
+                "-nic", "none", "-no-reboot", "-global", "apic.vapic=off",
+                "-kernel", File(root, "guest/bzImage").absolutePath,
+                "-initrd", File(root, "guest/initramfs.cpio.gz").absolutePath,
+                "-append", "console=ttyS0 rdinit=/init panic=1")
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.clear()
+            env["PATH"] = "/system/bin"
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            val child = synchronized(linuxBootLock) {
+                check(linuxBootForeground) { "Activity not in foreground" }
+                check(linuxBootProcess == null)
+                builder.start().also { linuxBootProcess = it }
+            }
+            process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val overflow = java.util.concurrent.atomic.AtomicBoolean(false)
+            val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(4096)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 262144) {
+                                overflow.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { readFailed.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            val finished = child.waitFor(180, TimeUnit.SECONDS)
+            if (!finished) child.destroyForcibly()
+            reader.join(1500)
+            val report = if (reader.isAlive) "" else output.toString("UTF-8").replace("\r", "")
+            val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
+            val unchanged = verifyLinuxGuestStage(root) == 15731354L
+            verifyLinuxGuestReview(File(root.parentFile!!, "android-linux-guest-review.zip"))
+            val exit = if (finished) child.exitValue() else -1
+            val ok = finished && !reader.isAlive && !overflow.get() && !readFailed.get() && exit == 0 && unchanged &&
+                report.lines().any { it == "PLAYFORGE_TCI_LINUX_PID1_OK" } &&
+                report.lines().any { it.startsWith("Guest kernel: Linux 6.8.0-155-generic x86_64") } &&
+                !report.contains("Kernel panic", true) && !report.contains("PLAYFORGE_GUEST_POWEROFF_FAILED") &&
+                !report.contains("PLAYFORGE_LINUX_GUEST_FAILED")
+            return "LINUX GUEST BOOT — fixed offline diagnostic\n" +
+                (if (ok) "PLAYFORGE_ANDROID_LINUX_GUEST_BOOT_OK" else "PLAYFORGE_ANDROID_LINUX_GUEST_BOOT_FAILED") +
+                "\nQEMU exit: " + exit + "\nElapsed ms including verification: " + elapsed +
+                "\nOutput complete: " + (finished && !reader.isAlive && !overflow.get() && !readFailed.get()) +
+                "\nStaged files unchanged: " + unchanged +
+                "\n" + report.takeLast(18000) +
+                "\nFixed Linux initramfs only; no disk, network, Wine, X11 or Android policy changes."
+        } catch (error: Exception) {
+            return "LINUX GUEST BOOT — fixed offline diagnostic\nPLAYFORGE_ANDROID_LINUX_GUEST_BOOT_FAILED: " +
+                (error.message ?: error.javaClass.simpleName)
+        } finally {
+            synchronized(linuxBootLock) {
+                process?.destroyForcibly()
+                if (linuxBootProcess === process) linuxBootProcess = null
+            }
+            workspace?.delete()
+        }
+    }
+
     private fun auditWineIntegration(): Map<String, Any> {
         val base = filesDir.canonicalFile
         val native = File(applicationInfo.nativeLibraryDir).canonicalFile
