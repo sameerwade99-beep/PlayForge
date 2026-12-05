@@ -449,8 +449,8 @@ class MainActivity : FlutterActivity() {
                 } else {
                     val report = output.toString("UTF-8").trim()
                     check(rom.inputStream().use { candidateComponentHash(it, 65536L) } == pin) { "ROM changed" }
-                    if (child.exitValue() == 85 && report.lines().filter { it.startsWith("PLAYFORGE_TCI_") } == listOf("PLAYFORGE_TCI_REAL16_OK", "PLAYFORGE_TCI_PROTECTED32_OK", "PLAYFORGE_TCI_LONG64_OK", "PLAYFORGE_TCI_MEMORY_ALIAS_OK", "PLAYFORGE_TCI_PAGE_COPY_OK", "PLAYFORGE_TCI_FUNCTION_CALL_OK", "PLAYFORGE_TCI_STAGE_HANDOFF_OK"))
-                        "PLAYFORGE_ANDROID_QEMU_TCI_MODES_OK\n" + report + "\nGuest exit: 85\nROM SHA256: " + pin + "\nEngine SHA256: " + sha + "\nFixed guest arithmetic, memory, function call and embedded second-stage RAM handoff verification only; no Windows, disk or network attached."
+                    if (child.exitValue() == 85 && report.lines().filter { it.startsWith("PLAYFORGE_TCI_") } == listOf("PLAYFORGE_TCI_REAL16_OK", "PLAYFORGE_TCI_PROTECTED32_OK", "PLAYFORGE_TCI_LONG64_OK", "PLAYFORGE_TCI_MEMORY_ALIAS_OK", "PLAYFORGE_TCI_PAGE_COPY_OK", "PLAYFORGE_TCI_FUNCTION_CALL_OK", "PLAYFORGE_TCI_STAGE_HANDOFF_OK", "PLAYFORGE_TCI_IMAGE_HEADER_OK"))
+                        "PLAYFORGE_ANDROID_QEMU_TCI_MODES_OK\n" + report + "\nGuest exit: 85\nROM SHA256: " + pin + "\nEngine SHA256: " + sha + "\nFixed guest arithmetic, memory, function calls, stage handoff and embedded image header verification only; no Windows, disk or network attached."
                     else "PLAYFORGE_ANDROID_QEMU_TCI_MODES_FAILED: exit=" + child.exitValue() + " output=" + report
                 }
             }
