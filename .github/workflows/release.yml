@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '89'
+        default: '90'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '89' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '90' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -160,7 +160,7 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
           probe = p.split("private fun box64VersionProbe(): String {", 1)[1].split("private val channelName", 1)[0]
@@ -209,6 +209,15 @@ jobs:
           assert 'file.canonicalPath == file.absolutePath' in bridge
           assert 'PLAYFORGE_WINE11_PREFIX_OK' in bridge
           assert 'PLAYFORGE_WINE11_WINDOWS_PROBE_OK' in bridge
+          assert 'virtualErrors == 0' in bridge
+          memory = p.split("private fun auditWine11PrefixMemory(): String {",1)[1].split("private fun testWine11VersionBridge()",1)[0]
+          assert 'if (call.method == "auditWine11PrefixMemory")' in handler
+          assert 'ST_NOEXEC' in memory and '_SC_PAGESIZE' in memory
+          assert 'Os.mmap' in memory and 'Os.munmap' in memory
+          assert 'PROT_WRITE' not in memory and 'ProcessBuilder' not in memory
+          assert 'O_NOFOLLOW' in memory and 'Os.lstat' in memory
+          assert 'DLL reference mismatch' in memory
+          assert 'Os.chmod' not in memory and 'setExecutable' not in memory
           assert 'w.stageWineTree()' in workspace and 'copyVerified(from,safe(root,path.substring(1)),ref.sha,ref.size,false)' in workspace
           for key in ("nativeProbe", "processProbe", "box64VersionProbe", "prootVersionProbe"):
               assert f'"{key}" to "SECURITY_REVIEW: not executed"' in handler
@@ -428,7 +437,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '89' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '90' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -496,7 +505,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 88
+      - name: Verify APK signing certificate against preview 89
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -504,7 +513,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-88 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-89 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -512,7 +521,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 88"
+          echo "Preview signing certificate matches build 89"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -530,7 +539,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '89' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '90' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
