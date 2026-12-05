@@ -651,13 +651,13 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
-                // Metadata, inert archive operations and explicit pinned version probes only.
+                // Metadata, inert operations, explicit version probes and a fixed Debian probe only.
                 val permitted = setOf(
                     "getDeviceInfo", "auditRuntime", "reviewWineLibraries",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -665,6 +665,19 @@ class MainActivity : FlutterActivity() {
                 }
                 if (call.method in setOf("auditRuntime", "getDeviceInfo", "testWineVersionProbe", "testX86Probe", "testDebianProbe")) {
                     diagnosticCheckpoint("request_" + call.method)
+                }
+                if (call.method == "testPinnedDebianProbe") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Another diagnostic is running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        diagnosticCheckpoint("request_testPinnedDebianProbe")
+                        val report = try { testDebianProbe() } finally { wineCandidateBusy.set(false) }
+                        diagnosticCheckpoint("returned_testPinnedDebianProbe")
+                        runOnUiThread { result.success(mapOf("status" to if (report.startsWith("PLAYFORGE_DEBIAN_MINIMAL_OK")) "guest_verified" else "guest_failed", "message" to report)) }
+                    }.start()
+                    return@setMethodCallHandler
                 }
                 if (call.method == "testPinnedPRootVersion") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
@@ -995,8 +1008,8 @@ class MainActivity : FlutterActivity() {
             Triple("runtimes/x11/x11-arm64.tar.zst", 632605646L, "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83")
         )
         val lines = mutableListOf("READ ONLY — no runtime execution")
-        lines.add("SECURITY REVIEW: guest execution remains suspended; only explicit pinned Box64 and PRoot version probes are available. Archive integrity does not establish runtime safety.")
-        lines.add("PLAYFORGE_LIMITED_RUNTIME_REVIEW: metadata, inert file operations and explicit pinned Box64 and PRoot version probes only.")
+        lines.add("SECURITY REVIEW: only explicit pinned version probes and a fixed minimal Debian probe are available; Wine and X11 remain suspended. Archive integrity does not establish runtime safety.")
+        lines.add("PLAYFORGE_LIMITED_RUNTIME_REVIEW: metadata, inert file operations and explicit version probes and fixed minimal Debian probe only.")
         val nativeNames = File(applicationInfo.nativeLibraryDir).list()?.filter { name ->
             name.contains("box64", ignoreCase = true) || name.contains("proot", ignoreCase = true)
         }?.sorted()
@@ -1501,43 +1514,127 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    // A fixed minimal Debian probe, not a shell or arbitrary guest launcher.
+    // PRoot is a compatibility tool, not a security sandbox.
     private fun testDebianProbe(): String {
-        val root = File(filesDir, "runtimes/linux-host/rootfs-arm64")
-        if (!root.isDirectory || !File(root.parentFile, "rootfs-arm64.complete").isFile)
-            return "PLAYFORGE_DEBIAN_NOT_READY"
-        val native = File(applicationInfo.nativeLibraryDir)
-        var log: File? = null
-        var child: Process? = null
         return try {
-            val outputFile = File.createTempFile("debian-probe-", ".log", cacheDir)
-            log = outputFile
-            val builder = ProcessBuilder(File(native, "libproot.so").absolutePath,
-                "-r", root.absolutePath, "-w", "/", "/bin/sh", "-c",
-                "set -e; /bin/true; /bin/uname -m; /bin/cat /etc/debian_version; echo PLAYFORGE_DEBIAN_OK")
-                .redirectErrorStream(true).redirectOutput(outputFile)
-            builder.environment()["PROOT_LOADER"] = File(native, "libproot-loader.so").absolutePath
-            builder.environment()["PROOT_TMP_DIR"] = cacheDir.absolutePath
-            builder.environment().remove("PROOT_NO_SECCOMP")
-            builder.environment()["PATH"] = "/usr/bin:/bin"
-            val process = builder.start()
-            child = process
-            if (!process.waitFor(20, TimeUnit.SECONDS)) {
-                "PLAYFORGE_DEBIAN_TIMEOUT"
-            } else {
-                val output = outputFile.inputStream().bufferedReader().use { reader ->
-                    val chars = CharArray(4096)
-                    val count = reader.read(chars)
-                    if (count > 0) String(chars, 0, count) else ""
+            val root = File(filesDir.canonicalFile, "runtimes/linux-host/rootfs-arm64")
+            check(root.isDirectory && root.canonicalPath == root.absolutePath) { "Debian source missing or redirected" }
+            check(File(root.parentFile, "rootfs-arm64.complete").isFile) { "Debian source not ready" }
+            fun hash(file: File): String {
+                val digest = MessageDigest.getInstance("SHA-256")
+                file.inputStream().use { input ->
+                    val buffer = ByteArray(65536)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        digest.update(buffer, 0, n)
+                    }
                 }
-                if (process.exitValue() == 0 && output.lineSequence().any { it.trim() == "PLAYFORGE_DEBIAN_OK" })
-                    output
-                else "PLAYFORGE_DEBIAN_FAILED: exit=${process.exitValue()}\n$output"
+                return digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
             }
+            fun verifyNative(name: String, size: Long, sha: String): File {
+                val f = File(applicationInfo.nativeLibraryDir, name)
+                check(f.isFile && f.canonicalPath == f.absolutePath && f.length() == size && hash(f) == sha) { "Native integrity failure: " + name }
+                return f
+            }
+            val proot = verifyNative("libproot.so", 213368L, "297abc237247682a84a3fd4283b28f69506502b4b852faf71fd726fb5d955d60")
+            val loader = verifyNative("libproot-loader.so", 5560L, "de0ace1adc76ab0555b3dbbfbff0e78c1ac14017b255262707867aea70c49437")
+            val specs = linkedMapOf(
+                "usr/bin/uname" to setOf("usr/bin/uname", "bin/uname"),
+                "usr/bin/cat" to setOf("usr/bin/cat", "bin/cat"),
+                "etc/debian_version" to setOf("etc/debian_version"),
+                "lib/aarch64-linux-gnu/libc.so.6" to setOf("lib/aarch64-linux-gnu/libc.so.6", "usr/lib/aarch64-linux-gnu/libc.so.6"),
+                "lib/ld-linux-aarch64.so.1" to setOf("lib/aarch64-linux-gnu/ld-linux-aarch64.so.1", "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1", "lib/ld-linux-aarch64.so.1", "usr/lib/ld-linux-aarch64.so.1")
+            )
+            val refs = mutableMapOf<String, org.json.JSONObject>()
+            assets.open("reference/linux-host.jsonl").bufferedReader().useLines { lines ->
+                lines.forEach { row ->
+                    val item = org.json.JSONObject(row)
+                    val path = item.getString("path").removePrefix("./")
+                    if (specs.values.any { path in it }) check(refs.put(path, item) == null) { "Duplicate reference path" }
+                }
+            }
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "debian-minimal-").toFile()
+            val guest = File(dir, "root")
+            check(guest.mkdir())
+            var copied = 0
+            for ((target, options) in specs) {
+                val found = options.filter { refs.containsKey(it) }
+                check(found.isNotEmpty()) { "Reference missing: " + target }
+                val ref = refs.getValue(found.first())
+                check(found.all { refs.getValue(it).getString("sha256") == ref.getString("sha256") }) { "Ambiguous reference: " + target }
+                val source = File(root, found.first())
+                val size = ref.getLong("size")
+                val sha = ref.getString("sha256")
+                check(size in 1L..16777216L && source.isFile && source.canonicalPath == source.absolutePath &&
+                    android.system.OsConstants.S_ISREG(android.system.Os.lstat(source.absolutePath).st_mode) &&
+                    source.length() == size && hash(source) == sha) { "Source integrity failure: " + target }
+                val dest = File(guest, target)
+                check(dest.parentFile!!.isDirectory || dest.parentFile!!.mkdirs())
+                source.copyTo(dest, overwrite = false)
+                check(dest.length() == size && hash(dest) == sha) { "Copy integrity failure: " + target }
+                if (target != "etc/debian_version") check(dest.setExecutable(true, true)) { "Guest executable permission unavailable" }
+                copied++
+                if (target == "lib/ld-linux-aarch64.so.1") {
+                    val alias = File(guest, "lib/aarch64-linux-gnu/ld-linux-aarch64.so.1")
+                    dest.copyTo(alias, overwrite = false)
+                    check(hash(alias) == sha && alias.setExecutable(true, true))
+                    copied++
+                }
+            }
+            fun runFixed(command: List<String>): String {
+                val builder = ProcessBuilder(listOf(proot.absolutePath, "-r", guest.absolutePath, "-w", "/") + command)
+                    .directory(dir).redirectErrorStream(true)
+                val env = builder.environment()
+                env.keys.filter { it.startsWith("PROOT_") || it.startsWith("LD_") || it.startsWith("BOX64_") }.toList().forEach { env.remove(it) }
+                env["PROOT_LOADER"] = loader.absolutePath
+                env["PROOT_TMP_DIR"] = dir.absolutePath
+                env.remove("PROOT_NO_SECCOMP")
+                env["PATH"] = "/usr/bin:/bin"
+                env["HOME"] = "/"
+                env["TMPDIR"] = "/"
+                env["LC_ALL"] = "C"
+                val child = builder.start()
+                try {
+                    child.outputStream.close()
+                    val bytes = java.io.ByteArrayOutputStream()
+                    val overflow = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val failed = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val reader = Thread {
+                        try {
+                            child.inputStream.use { input ->
+                                val buf = ByteArray(1024)
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n < 0) break
+                                    if (bytes.size() + n > 8192) { overflow.set(true); child.destroyForcibly(); break }
+                                    bytes.write(buf, 0, n)
+                                }
+                            }
+                        } catch (_: Exception) { failed.set(true) }
+                    }
+                    reader.isDaemon = true
+                    reader.start()
+                    val finished = child.waitFor(10, TimeUnit.SECONDS)
+                    if (!finished) child.destroyForcibly()
+                    reader.join(1000)
+                    check(finished && !reader.isAlive && !overflow.get() && !failed.get()) { "Probe timed out or output unavailable" }
+                    val output = bytes.toString("UTF-8").trim()
+                    check(child.exitValue() == 0) { "Guest exit=" + child.exitValue() + "\n" + output }
+                    return output
+                } finally { if (child.isAlive) child.destroyForcibly() }
+            }
+            val arch = runFixed(listOf("/usr/bin/uname", "-m"))
+            val version = runFixed(listOf("/usr/bin/cat", "/etc/debian_version"))
+            check(arch == "aarch64" && version.matches(Regex("12(?:\\.\\d+)*"))) { "Unexpected Debian probe output: " + arch + " / " + version }
+            "PLAYFORGE_DEBIAN_MINIMAL_OK\nArchitecture: " + arch + "\nDebian version: " + version +
+                "\nVerified copies: " + copied + "\nPRoot default policy; no shell, host binds or Wine/X11 execution."
         } catch (error: Exception) {
-            "PLAYFORGE_DEBIAN_FAILED: ${error.message}"
+            "PLAYFORGE_DEBIAN_MINIMAL_FAILED: " + (error.message ?: error.javaClass.simpleName)
         } finally {
-            child?.let { if (it.isAlive) it.destroyForcibly() }
-            log?.delete()
+            // No recursive traversal of files created by a guest.
+            // Small isolated diagnostic directory retained for review.
         }
     }
 
