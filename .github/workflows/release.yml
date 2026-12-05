@@ -224,6 +224,8 @@ jobs:
             sleep "$((attempt * 120))"
           done
           cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
+          echo "Box64 copies at Gradle build stages (diagnostic only):"
+          find build/app android/app/build -type f -name libbox64.so -exec sha256sum {} \; 2>/dev/null || true
       - name: Test inert nested archive staging and ELF dependency audit before publication
         working-directory: android
         env:
@@ -241,7 +243,11 @@ jobs:
               assert "lib/arm64-v8a/libplayforge_vulkan_probe.so" in names
               approved = "lib/arm64-v8a/libbox64.so"
               assert names.count(approved) == 1
-              assert hashlib.sha256(apk.read(approved)).hexdigest() == "4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c"
+              data = apk.read(approved)
+              actual = hashlib.sha256(data).hexdigest()
+              expected = "4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c"
+              print("Box64 APK payload bytes:", len(data), "SHA256:", actual, flush=True)
+              assert len(data) == 27513208 and actual == expected, "Reviewed Box64 ELF changed during packaging"
               forbidden = [n for n in names if n.startswith("lib/") and n != approved and re.search(r"(proot|box64|zstdtool|talloc|android-shmem)", n, re.I)]
               if forbidden:
                   raise SystemExit("Unexpected runtime payload: " + repr(forbidden))
