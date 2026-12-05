@@ -38,6 +38,8 @@ android {
             keepDebugSymbols.add("**/libproot.so")
             keepDebugSymbols.add("**/libproot-loader.so")
             keepDebugSymbols.add("**/libplayforge_native_wineserver.so")
+            keepDebugSymbols.add("**/libplayforge_native_wine.so")
+            keepDebugSymbols.add("**/libplayforge_native_ntdll.so")
         }
     }
 
