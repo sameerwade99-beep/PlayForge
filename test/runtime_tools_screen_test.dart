@@ -13,10 +13,11 @@ void main() {
     expect(find.text('Import Linux guest review archive'), findsOneWidget);
     expect(find.text('Test pinned Box64 version'), findsNothing);
     final advanced = find.text('Advanced diagnostics');
-    await tester.scrollUntilVisible(advanced, 250);
+    final mainScroll = find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first;
+    await tester.scrollUntilVisible(advanced, 250, scrollable: mainScroll);
     await tester.tap(advanced);
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('Test pinned Box64 version'), 200);
+    await tester.scrollUntilVisible(find.text('Test pinned Box64 version'), 200, scrollable: mainScroll);
     expect(find.text('Test pinned Box64 version'), findsOneWidget);
   });
 
