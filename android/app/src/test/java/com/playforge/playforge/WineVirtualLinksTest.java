@@ -25,6 +25,9 @@ public class WineVirtualLinksTest {
         v.add(X,"usr/lib/only-x.so","file","digest",62);
         assertTrue(v.resolvedNames(183).isEmpty());
         assertEquals(4,v.unresolvedLinks(183));
+        assertEquals(4,v.unresolvedDetails(183).size());
+        assertTrue(v.unresolvedDetails(183).stream().anyMatch(x->x.contains("/escape -> ../../etc/passwd")));
+        assertTrue(v.unresolvedDetails(62).isEmpty());
     }
     @Test public void hardlinksMustTargetRegularFileInSameArchive() throws Exception {
         WineVirtualLinks v=new WineVirtualLinks();
