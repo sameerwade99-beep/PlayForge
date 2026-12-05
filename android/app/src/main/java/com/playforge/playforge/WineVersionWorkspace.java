@@ -125,6 +125,19 @@ final class WineVersionWorkspace {
         File box=safe(root,"usr/local/bin/box64");
         copy(linuxBox,box,linuxBoxSha,linuxBoxSize);
         w.dependencies(183,"/usr/local/bin/box64",WineLinkAudit.inspect(box));
+        // Box64 wrappers dlopen native libraries at runtime; they are not all DT_NEEDED
+        // entries of the Box64 executable. Stage both architectures independently.
+        for(int machine:new int[]{183,62}){
+            String triplet=machine==183?"aarch64-linux-gnu":"x86_64-linux-gnu";
+            for(String name:Arrays.asList("libpthread.so.0","liblzma.so.5","libdl.so.2","librt.so.1","libm.so.6","libgcc_s.so.1")){
+                String canonical="/lib/"+triplet+"/"+name;
+                String alternative="/usr/lib/"+triplet+"/"+name;
+                String selected=w.graph.elfDigestAt(machine,canonical)!=null?canonical:alternative;
+                require(w.graph.elfDigestAt(machine,selected)!=null,"Required wrapper provider absent: "+selected);
+                w.stage(machine,selected);
+            }
+        }
+
         require(fixture.length()>0&&fixture.length()<=65536,"Fixture size limit");
         File guest=safe(root,"probe/dynamic.elf");
         copy(fixture,guest,fixtureSha,fixture.length());
@@ -134,6 +147,6 @@ final class WineVersionWorkspace {
         // Wine locates its own loader relative to the installed bin/lib tree.
         if(w.graph.elfDigestAt(62,UNIX+"/wine")!=null)w.stage(62,UNIX+"/wine");
         require(new File(root,"tmp").mkdir()&&new File(root,"home").mkdir(),"Cannot create private probe directories");
-        return "Verified candidate ELF copies: "+w.copiedFiles+"\nVerified candidate bytes: "+w.copiedBytes+"\nLinux Box64 SHA256: "+linuxBoxSha+"\nDynamic fixture SHA256: "+fixtureSha;
+        return "Native and guest pthread/lzma/dl/rt/m/gcc providers staged and verified.\nVerified candidate ELF copies: "+w.copiedFiles+"\nVerified candidate bytes: "+w.copiedBytes+"\nLinux Box64 SHA256: "+linuxBoxSha+"\nDynamic fixture SHA256: "+fixtureSha;
     }
 }
