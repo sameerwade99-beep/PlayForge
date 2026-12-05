@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '123'
+        default: '124'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '123' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '124' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -186,6 +186,13 @@ jobs:
           assert '"-nic", "none", "-no-reboot"' in disk and '"-no-user-config"' in disk
           assert 'exit == 85' in disk and 'waitFor(60, TimeUnit.SECONDS)' in disk
           assert 'PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK' in disk and 'unchanged' in disk
+          assert 'listOf("CONTROL_NO_DISK", "RAW_READ_ONLY", "SNAPSHOT_PAUSED", "SNAPSHOT_GUEST_RW")' in disk
+          assert 'format=raw,if=none,id=pfdiag,readonly=on' in disk
+          assert 'listOf("-S", "-qmp", "stdio")' in disk and 'query-block' in disk and 'query-status' in disk
+          assert 'later stages not attempted' in disk and 'allOkay = false' in disk
+          assert 'messages.none { it.has("error") }' in disk and 'exit == 132' in disk
+          assert 'stream.write((commands.joinToString' in disk
+          assert disk.count('"execute":') == 4
           assert 'env.clear()' in disk and 'linuxBootForeground && linuxBootProcess == null' in disk
           assert 'candidateComponentHash(it, 1048576L)' in disk and 'candidateComponentHash(it, 1048576L, out)' in disk
           assert all(token not in disk for token in ('setExecutable(', 'Os.chmod', '"-hda"', '"-netdev"', 'runWine11Diagnostic('))
@@ -476,6 +483,44 @@ jobs:
           test "$rc" = 85
           grep -Fx PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK "$RUNNER_TEMP/qemu-disk-test.log"
           test "$(sha256sum "$dest/qemu-disk.raw" | cut -d' ' -f1)" = "$(cat "$dest/qemu-disk.sha256")"
+          # Independently exercise the same fixed paused QMP stages on Linux.
+          python3 - "$dest/qemu-disk.raw" <<'PY'
+          import hashlib,json,pathlib,subprocess,sys
+          disk=pathlib.Path(sys.argv[1]).resolve()
+          original=hashlib.sha256(disk.read_bytes()).hexdigest()
+          commands=[{"execute":c,"id":i} for c,i in [
+              ("qmp_capabilities","caps"),("query-status","status"),
+              ("query-block","blocks"),("quit","quit")]]
+          payload="\n".join(json.dumps(c) for c in commands)+"\n"
+          for stage,extra in [
+              ("CONTROL_NO_DISK",[]),
+              ("RAW_READ_ONLY",["-drive",f"file={disk},format=raw,if=none,id=pfdiag,readonly=on"]),
+              ("SNAPSHOT_PAUSED",["-drive",f"file={disk},format=raw,if=ide,snapshot=on"])]:
+              p=subprocess.run(["qemu-system-x86_64","-no-user-config","-machine","pc,accel=tcg",
+                  "-cpu","qemu64","-smp","1","-m","64","-nodefaults","-display","none",
+                  "-monitor","none","-serial","none","-nic","none","-no-reboot",
+                  "-global","apic.vapic=off","-S","-qmp","stdio",*extra],
+                  input=payload,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+              assert p.returncode==0,(stage,p.returncode,p.stdout)
+              messages=[]
+              for line in p.stdout.splitlines():
+                  try: messages.append(json.loads(line))
+                  except json.JSONDecodeError: pass
+              assert any("QMP" in m for m in messages),p.stdout
+              assert not any("error" in m for m in messages),p.stdout
+              replies={m["id"]:m["return"] for m in messages if "id" in m and "return" in m}
+              assert "caps" in replies and replies["status"]["running"] is False
+              blocks=replies["blocks"]
+              if stage=="CONTROL_NO_DISK":
+                  assert not blocks,blocks
+              else:
+                  assert len(blocks)==1,blocks
+                  inserted=blocks[0]["inserted"]
+                  assert inserted["drv"]==("raw" if stage=="RAW_READ_ONLY" else "qcow2"),inserted
+                  assert inserted["ro"]==(stage=="RAW_READ_ONLY"),inserted
+              assert hashlib.sha256(disk.read_bytes()).hexdigest()==original
+              print("PLAYFORGE_DISK_HOST_"+stage+"_OK")
+          PY
           echo PLAYFORGE_QEMU_DISK_SNAPSHOT_HOST_OK
       - name: Compile packaged JNI diagnostic
         run: |
@@ -789,7 +834,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '123' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '124' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -904,7 +949,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 122
+      - name: Verify APK signing certificate against preview 123
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -912,7 +957,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-122 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-123 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -920,7 +965,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 122"
+          echo "Preview signing certificate matches build 123"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -938,7 +983,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '123' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '124' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
