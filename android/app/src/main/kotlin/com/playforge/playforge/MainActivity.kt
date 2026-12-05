@@ -1593,7 +1593,7 @@ class MainActivity : FlutterActivity() {
                                 val buf = ByteArray(1024)
                                 while (true) {
                                     val n = input.read(buf); if (n < 0) break
-                                    if (output.size() + n > if (prefixMode) 262144 else 32768) { overflow.set(true); child.destroyForcibly(); break }
+                                    if (output.size() + n > (if (prefixMode) 262144 else 32768)) { overflow.set(true); child.destroyForcibly(); break }
                                     output.write(buf, 0, n)
                                 }
                             }
@@ -1615,7 +1615,7 @@ class MainActivity : FlutterActivity() {
                     }.count()
                     val ok = complete && exit == expectedExit && marker(plain) && linkErrors == 0
                     lines.add(label + " loader errors=" + linkErrors)
-                    lines.add(label + " exit=" + exit + " complete=" + complete + "\n" + text)
+                    lines.add(label + " exit=" + exit + " complete=" + complete + "\n" + (if (prefixMode) text.takeLast(16000) else text))
                     lines.add(label + if (ok) "_OK" else "_FAILED")
                     return ok
                 } finally { if (child.isAlive) child.destroyForcibly() }
