@@ -300,8 +300,8 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
                 ),
                 ListTile(
                   leading: const Icon(Icons.fact_check_outlined),
-                  title: Text(t('فحص Wine 11.0 مع المكتبات الإضافية وGLIBC', 'Audit Wine 11.0 with both base supplements and GLIBC')),
-                  subtitle: Text(t('فحص أسماء المكتبات وإصدارات الرموز والروابط دون تشغيل المحرك.', 'Combined name, version-definition and link audit without guest execution.')),
+                  title: Text(t('فحص خطة بيئة Wine 11.0 وGLIBC', 'Audit Wine 11.0 layout plan and GLIBC')),
+                  subtitle: Text(t('فحص خطة المسارات والمكتبات والرموز دون إنشاء بيئة تنفيذية.', 'Read-only layout, dependency and GNU version inspection.')),
                   trailing: _x11Operation == 'auditWine11Combined' ? const CircularProgressIndicator() : const Icon(Icons.chevron_right),
                   onTap: _x11Operation != null ? null : () => _x11('auditWine11Combined'),
                 ),
