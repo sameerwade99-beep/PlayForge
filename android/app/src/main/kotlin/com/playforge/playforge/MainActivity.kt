@@ -126,6 +126,95 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun nativeWineLoaderVersionProbe(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        return try {
+            val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_native_wine.so")
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath) { "Packaged native WineServer absent or redirected" }
+            check(executable.length() in 1L..16777216L) { "Native Wine loader size invalid" }
+            val digest = MessageDigest.getInstance("SHA-256")
+            executable.inputStream().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            val sha = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(sha == "960a3f05495200e41ccf8945604ede697761c8a9221838e8f3370e21f331dd42") { "Native Wine loader SHA256 mismatch" }
+            val ntdll = File(applicationInfo.nativeLibraryDir, "libplayforge_native_ntdll.so")
+            check(ntdll.isFile && ntdll.canonicalPath == ntdll.absolutePath && ntdll.length() == 2893808L) { "Native ntdll absent or invalid" }
+            val ntdllDigest = MessageDigest.getInstance("SHA-256")
+            ntdll.inputStream().use { input ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    ntdllDigest.update(buffer, 0, count)
+                }
+            }
+            val ntdllSha = ntdllDigest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+            check(ntdllSha == "3c9c535127ca2369503a9ca2e0142afd6c3461d652d70e5de87c77b9fff8cd56") { "Native ntdll SHA256 mismatch" }
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "native-wine-loader-version-").toFile()
+            workspace = dir
+            val builder = ProcessBuilder(executable.absolutePath, "--version")
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.clear()
+            env["PATH"] = "/system/bin"
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            val child = builder.start()
+            process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val tooLarge = java.util.concurrent.atomic.AtomicBoolean(false)
+            val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(1024)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 8192) {
+                                tooLarge.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { readFailed.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            if (!child.waitFor(3, TimeUnit.SECONDS)) {
+                child.destroyForcibly()
+                reader.join(1000)
+                "PLAYFORGE_ANDROID_NATIVE_WINE_VERSION_TIMEOUT"
+            } else {
+                reader.join(1000)
+                if (reader.isAlive || tooLarge.get() || readFailed.get()) {
+                    "PLAYFORGE_ANDROID_NATIVE_WINE_VERSION_FAILED: incomplete or excessive output"
+                } else {
+                    val version = output.toString("UTF-8").trim()
+                    if (child.exitValue() == 0 && version.equals("wine-11.0", ignoreCase = true))
+                        "PLAYFORGE_ANDROID_NATIVE_WINE_VERSION_OK: " + version + "\nLoader SHA256: " + sha + "\nntdll SHA256: " + ntdllSha
+                    else "PLAYFORGE_ANDROID_NATIVE_WINE_VERSION_FAILED: exit=" + child.exitValue() + " output=" + version
+                }
+            }
+        } catch (error: Exception) {
+            "PLAYFORGE_ANDROID_NATIVE_WINE_VERSION_FAILED: " + (error.message ?: error.javaClass.simpleName)
+        } finally {
+            process?.destroyForcibly()
+            // The directory is intentionally not recursively deleted or reused.
+            workspace?.delete()
+        }
+    }
+
     private fun nativeWineServerVersionProbe(): String {
         var process: Process? = null
         var workspace: File? = null
@@ -733,7 +822,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -832,6 +921,19 @@ class MainActivity : FlutterActivity() {
                         }
                         diagnosticCheckpoint("returned_testPinnedPRootVersion")
                         runOnUiThread { result.success(mapOf("status" to if (report.startsWith("PLAYFORGE_PROOT_VERSION_OK")) "version_verified" else "version_failed", "message" to report)) }
+                    }.start()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testNativeWineLoaderVersion") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Another diagnostic is running", null)
+                        return@setMethodCallHandler
+                    }
+                    Thread {
+                        diagnosticCheckpoint("request_testNativeWineLoaderVersion")
+                        val report = try { nativeWineLoaderVersionProbe() } finally { wineCandidateBusy.set(false) }
+                        diagnosticCheckpoint("returned_testNativeWineLoaderVersion")
+                        runOnUiThread { result.success(mapOf("status" to if (report.startsWith("PLAYFORGE_ANDROID_NATIVE_WINE_VERSION_OK")) "version_verified" else "version_failed", "message" to report)) }
                     }.start()
                     return@setMethodCallHandler
                 }
