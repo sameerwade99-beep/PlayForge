@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '87'
+        default: '88'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '87' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '88' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -361,12 +361,32 @@ jobs:
           int main(void) {
               pthread_t thread;
               void *ret = 0;
-              if (pthread_create(&thread,0,work,0) || pthread_join(thread,&ret) || ret || result!=42) return 11;
+              if (pthread_create(&thread,0,work,0) || pthread_join(thread,&ret) || ret || result!=42) {
+                  fputs("pthread create/join/mutex verification failed\n", stderr);
+                  return 11;
+              }
+              puts("PLAYFORGE_X86_PTHREAD_OK");
+              fflush(stdout);
               void *lib=dlopen("liblzma.so.5",RTLD_NOW|RTLD_LOCAL);
               if (!lib) { fprintf(stderr,"lzma dlopen: %s\n",dlerror()); return 12; }
-              uint32_t (*version)(void)=(uint32_t(*)(void))dlsym(lib,"lzma_version_number");
-              if (!version || !version()) return 13;
-              if (dlclose(lib)) return 14;
+              // Box64 50da984f1 wraps lzma_version_string and lzma_crc32,
+              // not lzma_version_number. Verify real computation rather than
+              // requiring an unsupported informational wrapper.
+              dlerror();
+              const char *(*version)(void)=(const char *(*)(void))dlsym(lib,"lzma_version_string");
+              const char *error=dlerror();
+              if (error || !version) { fprintf(stderr,"lzma_version_string lookup: %s\n",error?error:"null symbol"); return 13; }
+              const char *label=version();
+              if (!label || !label[0]) { fputs("lzma version string empty\n",stderr); return 15; }
+              dlerror();
+              uint32_t (*crc)(const uint8_t *,size_t,uint32_t)=(uint32_t(*)(const uint8_t *,size_t,uint32_t))dlsym(lib,"lzma_crc32");
+              error=dlerror();
+              if (error || !crc) { fprintf(stderr,"lzma_crc32 lookup: %s\n",error?error:"null symbol"); return 16; }
+              static const uint8_t sample[]="123456789";
+              uint32_t value=crc(sample,sizeof(sample)-1,0);
+              if (value != UINT32_C(0xcbf43926)) { fprintf(stderr,"lzma CRC32 mismatch: %08x\n",(unsigned)value); return 17; }
+              if (dlclose(lib)) { fputs("lzma dlclose failed\n",stderr); return 14; }
+              puts("PLAYFORGE_X86_LZMA_CRC32_OK");
               puts("PLAYFORGE_X86_DYNAMIC_LIBC_OK");
               puts("PLAYFORGE_X86_PTHREAD_LZMA_OK");
               return 42;
@@ -389,7 +409,7 @@ jobs:
           code=$?
           set -e
           test "$code" -eq 42
-          test "$output" = "$(printf '%s\n%s' PLAYFORGE_X86_DYNAMIC_LIBC_OK PLAYFORGE_X86_PTHREAD_LZMA_OK)"
+          test "$output" = "$(printf '%s\n' PLAYFORGE_X86_PTHREAD_OK PLAYFORGE_X86_LZMA_CRC32_OK PLAYFORGE_X86_DYNAMIC_LIBC_OK PLAYFORGE_X86_PTHREAD_LZMA_OK)"
           sha256sum "$dest/x86-dynamic.elf" | cut -d' ' -f1 > "$dest/x86-dynamic.sha256"
           echo "Dynamic x86_64 native baseline verified: exit 42"
       - name: Set up Gradle dependency cache
@@ -399,7 +419,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '87' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '88' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -467,7 +487,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 86
+      - name: Verify APK signing certificate against preview 87
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -475,7 +495,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-86 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-87 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -483,7 +503,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 86"
+          echo "Preview signing certificate matches build 87"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -501,7 +521,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '87' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '88' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
