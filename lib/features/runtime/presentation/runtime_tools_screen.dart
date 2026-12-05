@@ -239,7 +239,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             trailing: _x11Operation == 'testPinnedBox64Version' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _x11Operation != null ? null : () => _x11('testPinnedBox64Version'),
           )),
-          if (_x11Result != null && _x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION'))
+          Card(child: ListTile(
+            leading: const Icon(Icons.verified_user),
+            title: Text(t('اختبار إصدار PRoot المعتمد', 'Test pinned PRoot version')),
+            subtitle: Text(t('اختبار إصدار فقط مع التحقق من بصمة المحرك والمحمل؛ دون تشغيل نظام ضيف.', 'Version-only test with binary and loader hash verification; no guest execution.')),
+            trailing: _x11Operation == 'testPinnedPRootVersion' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testPinnedPRootVersion'),
+          )),
+          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION')))
             Card(child: Padding(
               padding: const EdgeInsets.all(16),
               child: SelectableText(_x11Result!['message'].toString()),
