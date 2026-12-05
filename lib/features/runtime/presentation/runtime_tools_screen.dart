@@ -253,7 +253,14 @@ class _RuntimeToolsScreenState extends State<RuntimeToolsScreen> {
             trailing: _x11Operation == 'testPinnedDebianProbe' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
             onTap: _x11Operation != null ? null : () => _x11('testPinnedDebianProbe'),
           )),
-          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL')))
+          Card(child: ListTile(
+            leading: const Icon(Icons.verified_user),
+            title: Text(t('اختبار تنفيذ x86_64 المعتمد', 'Test pinned x86_64 execution')),
+            subtitle: Text(t('برنامج حسابي ثابت عبر Box64؛ دون تشغيل Wine أو X11.', 'Fixed arithmetic program via Box64; no Wine or X11 execution.')),
+            trailing: _x11Operation == 'testPinnedX86Guest' ? const CircularProgressIndicator() : const Icon(Icons.play_arrow),
+            onTap: _x11Operation != null ? null : () => _x11('testPinnedX86Guest'),
+          )),
+          if (_x11Result != null && (_x11Result!['message'].toString().startsWith('PLAYFORGE_BOX64_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_PROOT_VERSION') || _x11Result!['message'].toString().startsWith('PLAYFORGE_DEBIAN_MINIMAL') || _x11Result!['message'].toString().startsWith('PLAYFORGE_X86_64_EXEC')))
             Card(child: Padding(
               padding: const EdgeInsets.all(16),
               child: SelectableText(_x11Result!['message'].toString()),
