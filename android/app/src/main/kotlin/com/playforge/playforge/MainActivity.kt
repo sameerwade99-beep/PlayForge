@@ -541,6 +541,18 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
+                // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
+                // Only metadata and explicitly inert archive operations may run.
+                val permitted = setOf(
+                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries",
+                    "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
+                    "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
+                    "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout"
+                )
+                if (call.method !in permitted) {
+                    result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
+                    return@setMethodCallHandler
+                }
                 if (call.method in setOf("auditRuntime", "getDeviceInfo", "testWineVersionProbe", "testX86Probe", "testDebianProbe")) {
                     diagnosticCheckpoint("request_" + call.method)
                 }
@@ -757,10 +769,10 @@ class MainActivity : FlutterActivity() {
                 when (call.method) {
                     "getDeviceInfo" -> result.success(
                         mapOf(
-                            "nativeProbe" to probeResult(),
-                            "processProbe" to processProbeResult(),
-                            "box64VersionProbe" to box64VersionProbe(),
-                            "prootVersionProbe" to prootVersionProbe(),
+                            "nativeProbe" to "SECURITY_REVIEW: not executed",
+                            "processProbe" to "SECURITY_REVIEW: not executed",
+                            "box64VersionProbe" to "SECURITY_REVIEW: not executed",
+                            "prootVersionProbe" to "SECURITY_REVIEW: not executed",
                             "manufacturer" to Build.MANUFACTURER,
                             "model" to Build.MODEL,
                             "device" to Build.DEVICE,
@@ -839,7 +851,12 @@ class MainActivity : FlutterActivity() {
             Triple("runtimes/x11/x11-arm64.tar.zst", 632605646L, "fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83")
         )
         val lines = mutableListOf("READ ONLY — no runtime execution")
-        lines.add("SECURITY REVIEW: X11 execution remains suspended; archive integrity does not establish runtime safety.")
+        lines.add("SECURITY REVIEW: all guest and native diagnostic execution remains suspended; archive integrity does not establish runtime safety.")
+        lines.add("PLAYFORGE_STRICT_SECURITY_HOLD: allowlisted metadata and inert file operations only.")
+        val nativeNames = File(applicationInfo.nativeLibraryDir).list()?.filter { name ->
+            name.contains("box64", ignoreCase = true) || name.contains("proot", ignoreCase = true)
+        }?.sorted()
+        lines.add("Packaged Box64/PRoot entries: " + (nativeNames?.joinToString(", ")?.ifEmpty { "none" } ?: "directory unavailable"))
         lines.add("X11 static review: compare reference hashes and link metadata below. Android warning origin remains unresolved.")
         val packageInfo = packageManager.getPackageInfo(packageName, 0)
         lines.add("APK version: ${packageInfo.versionName} (${if (Build.VERSION.SDK_INT >= 28) packageInfo.longVersionCode else packageInfo.versionCode.toLong()})")
