@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '96'
+        default: '97'
 
 concurrency:
   group: playforge-preview-publish
@@ -32,7 +32,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '96' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '97' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -160,7 +160,7 @@ jobs:
           assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
           allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
           import re
-          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData"}
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness"}
           assert set(re.findall(r'"([^"]+)"', allowed)) == expected
           assert 'if (call.method !in permitted)' in handler
           probe = p.split("private fun box64VersionProbe(): String {", 1)[1].split("private val channelName", 1)[0]
@@ -188,6 +188,19 @@ jobs:
           assert 'verifyNativePrefixData(archive)' in staging and 'NativePrefixStaging.stage(archive, dest, pins)' in staging
           assert 'ProcessBuilder' not in staging
           assert 'PLAYFORGE_ANDROID_NATIVE_PREFIX_STAGE_OK' in staging
+          assert 'if (call.method == "auditNativePrefixReadiness")' in handler
+          readiness = p.split("private fun auditNativePrefixReadiness(): String {",1)[1].split("private fun nativeWineLoaderVersionProbe()",1)[0]
+          assert 'NativePrefixStaging.verify' in readiness and 'verifyNativePrefixData(archive)' in readiness
+          assert 'ProcessBuilder(executable.absolutePath)' in readiness
+          assert 'env.clear()' in readiness and 'waitFor(5, TimeUnit.SECONDS)' in readiness
+          assert 'PLAYFORGE_NATIVE_PREFIX_BLOCKED_MEMORY' in readiness
+          assert 'PLAYFORGE_NATIVE_MPROTECT_BOTH_PERMITTED' in readiness
+          assert 'setExecutable' not in readiness and 'Os.chmod' not in readiness
+          assert 'WineBoot not started' in readiness
+          probe = Path("android/app/src/main/cpp/native_memory_probe.c").read_text()
+          assert 'O_RDONLY | O_NOFOLLOW | O_CLOEXEC' in probe
+          assert 'MAP_PRIVATE' in probe and 'mprotect(p, size, PROT_READ | PROT_EXEC)' in probe
+          assert 'PLAYFORGE_NATIVE_MEMORY_AUDIT_COMPLETE' in probe
           helper = Path("android/app/src/main/java/com/playforge/playforge/NativePrefixStaging.java").read_text()
           assert 'verify(tmp,pins)' in helper and 'tmp.renameTo(dest)' in helper
           assert 'ProcessBuilder' not in helper and 'createSymbolicLink' not in helper and 'setExecutable' not in helper
@@ -300,6 +313,31 @@ jobs:
           int main(void) { puts("PLAYFORGE_ANDROID_PROCESS_OK"); return 0; }
           EOF
           "$TOOL/aarch64-linux-android31-clang" -fPIE -pie -Wl,-z,max-page-size=16384 "$RUNNER_TEMP/process-probe.c" -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_process_probe.so
+      - name: Compile and verify fixed native memory diagnostic
+        run: |
+          set -euo pipefail
+          source=android/app/src/main/cpp/native_memory_probe.c
+          gcc -std=c11 -Wall -Wextra -Werror "$source" -o "$RUNNER_TEMP/native-memory-baseline"
+          mkdir -p "$RUNNER_TEMP/native-memory-fixture"
+          dd if=/dev/zero of="$RUNNER_TEMP/native-memory-fixture/memory-data.bin" bs=65536 count=1 status=none
+          (
+            cd "$RUNNER_TEMP/native-memory-fixture"
+            before=$(sha256sum memory-data.bin)
+            timeout 5 "$RUNNER_TEMP/native-memory-baseline" | tee baseline.log
+            grep -Fx PLAYFORGE_NATIVE_MPROTECT_BOTH_PERMITTED baseline.log
+            grep -Fx PLAYFORGE_NATIVE_MEMORY_AUDIT_COMPLETE baseline.log
+            test "$before" = "$(sha256sum memory-data.bin)"
+          )
+          NDK=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          native=android/app/src/main/jniLibs/arm64-v8a/libplayforge_native_memory_probe.so
+          "$TOOL/aarch64-linux-android31-clang" -std=c11 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 "$source" -o "$native"
+          readelf -W -h -l -d "$native" > "$RUNNER_TEMP/native-memory-elf.txt"
+          grep -q AArch64 "$RUNNER_TEMP/native-memory-elf.txt"
+          grep -q '/system/bin/linker64' "$RUNNER_TEMP/native-memory-elf.txt"
+          mkdir -p android/app/src/main/assets/diagnostic
+          sha256sum "$native" | cut -d' ' -f1 > android/app/src/main/assets/diagnostic/native-memory.sha256
+          echo "Fixed native diagnostic baseline verified; no mapped bytes executed."
       - name: Verify Vulkan command and readback on Linux software driver
         run: |
           set -euo pipefail
@@ -568,7 +606,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '96' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '97' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -594,6 +632,9 @@ jobs:
           with zipfile.ZipFile("PlayForge-preview.apk") as apk:
               names = apk.namelist()
               assert "lib/arm64-v8a/libplayforge_probe.so" in names
+              memory = "lib/arm64-v8a/libplayforge_native_memory_probe.so"
+              assert names.count(memory) == 1
+              assert hashlib.sha256(apk.read(memory)).hexdigest() == apk.read("assets/diagnostic/native-memory.sha256").decode().strip()
               assert "lib/arm64-v8a/libplayforge_process_probe.so" in names
               assert "lib/arm64-v8a/libplayforge_vulkan_probe.so" in names
               approved = "lib/arm64-v8a/libbox64.so"
@@ -651,7 +692,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 95
+      - name: Verify APK signing certificate against preview 96
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -659,7 +700,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-95 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-96 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -667,7 +708,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 95"
+          echo "Preview signing certificate matches build 96"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -685,7 +726,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '96' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '97' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
