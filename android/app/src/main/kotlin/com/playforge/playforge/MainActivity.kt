@@ -13,6 +13,125 @@ import java.util.zip.ZipInputStream
 import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
+    // Fixed, separately confirmed Linux disk diagnostic; no external images or arbitrary commands.
+    private fun testFixedLinuxDiskBoot(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        val started = android.os.SystemClock.elapsedRealtime()
+        return try {
+            val ready = auditLinuxGuestReadiness()
+            check(ready.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK") &&
+                ready.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK"))
+            val power = getSystemService(android.os.PowerManager::class.java)
+            fun temperatureOkay(): Boolean = Build.VERSION.SDK_INT < 29 ||
+                power.currentThermalStatus < android.os.PowerManager.THERMAL_STATUS_SEVERE
+            check(temperatureOkay()) { "Thermal status too high" }
+            val root = File(filesDir.canonicalFile, "linux-guest-review/verified-inert-linux-v1")
+            val engine = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
+            val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-linux-disk-fixed-").toFile()
+            workspace = dir
+            val disk = File(dir, "fixture.raw")
+            val ramdisk = File(dir, "probe.cpio.gz")
+            fun stageFixed(asset: String, hashAsset: String, dest: File, maximum: Long): String {
+                val pin = assets.open("diagnostic/" + hashAsset).bufferedReader().use { it.readText().trim() }
+                check(pin.matches(Regex("[0-9a-f]{64}")) && dest.createNewFile())
+                dest.outputStream().use { out ->
+                    check(assets.open("diagnostic/" + asset).use { candidateComponentHash(it, maximum, out) } == pin)
+                    out.fd.sync()
+                }
+                check(dest.length() in 1L..maximum)
+                check(dest.inputStream().use { candidateComponentHash(it, maximum) } == pin)
+                return pin
+            }
+            val diskPin = stageFixed("qemu-disk.raw", "qemu-disk.sha256", disk, 1048576L)
+            check(disk.length() == 1048576L)
+            val ramPin = stageFixed("qemu-linux-disk-initramfs.cpio.gz", "qemu-linux-disk-initramfs.sha256", ramdisk, 8388608L)
+            val builder = ProcessBuilder(engine.absolutePath,
+                "-no-user-config", "-L", File(root, "firmware").absolutePath,
+                "-bios", File(root, "firmware/bios-256k.bin").absolutePath,
+                "-machine", "pc,accel=tcg", "-cpu", "qemu64", "-smp", "1", "-m", "512",
+                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio",
+                "-nic", "none", "-no-reboot", "-global", "apic.vapic=off",
+                "-kernel", File(root, "guest/bzImage").absolutePath,
+                "-initrd", ramdisk.absolutePath,
+                "-append", "console=ttyS0 rdinit=/init panic=1",
+                "-drive", "file=" + disk.absolutePath + ",format=raw,if=ide,snapshot=on")
+                .directory(dir).redirectErrorStream(true)
+            val env = builder.environment()
+            env.clear()
+            env["PATH"] = "/system/bin"
+            env["HOME"] = dir.absolutePath
+            env["TMPDIR"] = dir.absolutePath
+            val child = synchronized(linuxBootLock) {
+                check(linuxBootForeground && linuxBootProcess == null) { "App not foreground or another test is running" }
+                builder.start().also { linuxBootProcess = it }
+            }
+            process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val incomplete = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(4096)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 262144) {
+                                incomplete.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { incomplete.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            val deadline = android.os.SystemClock.elapsedRealtime() + 180000L
+            var finished = false
+            var stop = ""
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                if (child.waitFor(1, TimeUnit.SECONDS)) { finished = true; break }
+                if (!temperatureOkay()) { stop = "thermal"; break }
+                if (!synchronized(linuxBootLock) { linuxBootForeground }) { stop = "background"; break }
+            }
+            if (!finished) { if (stop.isEmpty()) stop = "timeout"; child.destroyForcibly() }
+            reader.join(1500)
+            val report = if (reader.isAlive) "" else output.toString("UTF-8").replace("\r", "")
+            val unchanged = disk.inputStream().use { candidateComponentHash(it, 1048576L) } == diskPin &&
+                ramdisk.inputStream().use { candidateComponentHash(it, 8388608L) } == ramPin &&
+                verifyLinuxGuestStage(root) == 15731354L
+            val exit = if (finished) child.exitValue() else -1
+            val complete = finished && !reader.isAlive && !incomplete.get()
+            val expected = listOf("PLAYFORGE_LINUX_DISK_PID1_OK", "PLAYFORGE_LINUX_DISK_DEVICE_OK",
+                "PLAYFORGE_LINUX_DISK_READ_OK", "PLAYFORGE_LINUX_DISK_WRITE_READBACK_OK",
+                "PLAYFORGE_LINUX_DISK_FIXED_TEST_OK")
+            val actual = report.lines().filter { it.startsWith("PLAYFORGE_LINUX_DISK_") }
+            val ok = complete && exit == 0 && unchanged && actual == expected &&
+                report.contains("reboot: Power down") && !report.contains("Kernel panic", true)
+            "FIXED LINUX DISK — offline diagnostic\n" +
+                (if (ok) "PLAYFORGE_ANDROID_LINUX_DISK_OK" else "PLAYFORGE_ANDROID_LINUX_DISK_FAILED") +
+                "\nProcess exit: " + exit + "\nOutput complete: " + complete +
+                "\nVerified input data unchanged: " + unchanged + "\nStop reason: " + stop +
+                "\nElapsed ms: " + (android.os.SystemClock.elapsedRealtime() - started) +
+                "\n" + report.takeLast(24000) +
+                "\nFixed 1 MiB snapshot and bounded Linux guest only; no Wine, external disk, network or policy changes."
+        } catch (error: Exception) {
+            "PLAYFORGE_ANDROID_LINUX_DISK_FAILED: " + (error.message ?: error.javaClass.simpleName)
+        } finally {
+            synchronized(linuxBootLock) {
+                process?.destroyForcibly()
+                if (linuxBootProcess === process) linuxBootProcess = null
+            }
+            workspace?.let { dir ->
+                dir.listFiles()?.filter { it.isFile && it.canonicalPath == it.absolutePath }?.forEach { it.delete() }
+                dir.delete()
+            }
+        }
+    }
+
     // Fixed internal disk image, not a user-provided guest or a general disk loader.
     private fun testFixedQemuDiskSnapshot(): String {
         var process: Process? = null
@@ -1658,7 +1777,7 @@ class MainActivity : FlutterActivity() {
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
-                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic", "testQemuTciModes", "testFixedQemuDiskSnapshot"
+                    "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic", "testQemuTciModes", "testFixedQemuDiskSnapshot", "testFixedLinuxDiskBoot"
                 )
                 if (call.method !in permitted) {
                     result.error("SECURITY_REVIEW", "Execution is suspended pending investigation of the Android security warning.", null)
@@ -2034,6 +2153,36 @@ class MainActivity : FlutterActivity() {
                             runOnUiThread { result.error("LINUX_GUEST_REVIEW_FAILED", error.message, null) }
                         } finally { wineCandidateBusy.set(false) }
                     }.start()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testFixedLinuxDiskBoot") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Fixed Linux disk / اختبار قرص Linux")
+                            .setMessage("Manual 512 MiB guest, fixed 1 MiB snapshot, max 180 s. No Wine or network. Leave app to stop. / اختبار يدوي محدود للقرص دون تشغيل Wine أو شبكة.")
+                            .setPositiveButton("Start / بدء") { _, _ ->
+                                Thread {
+                                    val report = try { testFixedLinuxDiskBoot() } finally { wineCandidateBusy.set(false) }
+                                    runOnUiThread { result.success(mapOf("status" to "linux_disk", "message" to report)) }
+                                }.start()
+                            }
+                            .setNegativeButton("Cancel / إلغاء") { _, _ ->
+                                wineCandidateBusy.set(false)
+                                result.success(mapOf("status" to "cancelled", "message" to "Linux disk test cancelled"))
+                            }
+                            .setOnCancelListener {
+                                wineCandidateBusy.set(false)
+                                result.success(mapOf("status" to "cancelled", "message" to "Linux disk test cancelled"))
+                            }
+                            .show()
+                    } catch (error: Exception) {
+                        wineCandidateBusy.set(false)
+                        result.error("LINUX_DISK_CONFIRMATION_FAILED", error.message, null)
+                    }
                     return@setMethodCallHandler
                 }
                 if (call.method == "testFixedQemuDiskSnapshot") {
