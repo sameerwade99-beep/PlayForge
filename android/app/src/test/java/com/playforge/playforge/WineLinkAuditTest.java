@@ -63,4 +63,26 @@ public class WineLinkAuditTest {
         Files.write(new File(root,"wine/libself.so").toPath(),changed);
         try{WineLinkAudit.review(root);fail("Accepted changed file");}catch(IOException expected){assertTrue(expected.getMessage().contains("SHA256 mismatch"));}
     }
+
+    private void appendElf(File root,StringBuilder inventory,String group,String name,int machine) throws Exception {
+        byte[] data=elf(machine);
+        File f=new File(root,group+"/"+name);
+        if(!f.getParentFile().isDirectory())assertTrue(f.getParentFile().mkdirs());
+        Files.write(f.toPath(),data);
+        inventory.append("file\t").append(group).append("\t").append(name).append("\t").append(data.length).append("\t").append(sha(data)).append("\n");
+    }
+    @Test public void combinedAuditFindsProvidersInSeparateQuarantines() throws Exception {
+        String header="type\tarchive\tpath\tbytes\tsha256_or_link_target\n";
+        File original=tmp.newFolder("original"),arm=tmp.newFolder("arm"),amd=tmp.newFolder("amd");
+        StringBuilder o=new StringBuilder(header),a=new StringBuilder(header),x=new StringBuilder(header);
+        appendElf(original,o,"arm64/p_arm64.deb","libself.so",183);
+        appendElf(original,o,"wine","libself.so",62);
+        appendElf(arm,a,"arm64/s_arm64.deb","libneed.so",183);
+        appendElf(amd,x,"amd64/s_amd64.deb","libneed.so",62);
+        for(Object[] pair:new Object[][]{{original,o},{arm,a},{amd,x}}){
+            Files.write(new File((File)pair[0],"inventory.tsv").toPath(),pair[1].toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        assertTrue(WineLinkAudit.review(original,arm,amd).contains("PLAYFORGE_WINE11_COMBINED_NAMES_OK"));
+        assertFalse(new File(original,"arm64/s_arm64.deb").exists());
+    }
 }
