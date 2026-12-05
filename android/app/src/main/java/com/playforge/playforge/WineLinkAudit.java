@@ -34,6 +34,9 @@ final class WineLinkAudit {
         int machine;
         String interpreter="",soname="";
         final Set<String> needed=new TreeSet<>();
+        final Set<String> definitions=new TreeSet<>();
+        final Map<String,Set<String>> versionNeeds=new TreeMap<>();
+        String digest="";
     }
     private static long u(byte[] a,int p,int n) throws IOException {
         require(p>=0 && p<=a.length-n,"Truncated ELF field");
@@ -52,6 +55,64 @@ final class WineLinkAudit {
         String s=new String(b,i,j-i,StandardCharsets.UTF_8);
         for(int k=0;k<s.length();k++)require(!Character.isISOControl(s.charAt(k)),"Control in ELF string");
         return s;
+    }
+    private static long plus(long a,long b) throws IOException {
+        require(a>=0 && b>=0 && a<=Long.MAX_VALUE-b,"ELF address overflow");
+        return a+b;
+    }
+    private static byte[] mapped(RandomAccessFile f,List<long[]> loads,long address,int length) throws IOException {
+        for(long[] l:loads)if(address>=l[0] && address-l[0]<=l[2] && length<=l[2]-(address-l[0]))
+            return read(f,plus(l[1],address-l[0]),length);
+        throw new IOException("Unmapped GNU version table");
+    }
+    private static long next(long base,long delta,int minimum) throws IOException {
+        require(delta>=minimum,"Invalid GNU version record offset");
+        return plus(base,delta);
+    }
+    private static void versions(RandomAccessFile f,List<long[]> loads,byte[] strings,Elf e,
+                                 long def,long defnum,long need,long neednum) throws IOException {
+        require(defnum>=0 && defnum<=4096 && neednum>=0 && neednum<=4096,"GNU version table count limit");
+        require((defnum==0)==(def<0) && (neednum==0)==(need<0),"Incomplete GNU version metadata");
+        long totalAux=0;
+        long cursor=def;
+        for(long i=0;i<defnum;i++){
+            byte[] d=mapped(f,loads,cursor,20);
+            require(u(d,0,2)==1,"Unsupported VERDEF revision");
+            long count=u(d,6,2);
+            require(count>0 && count<=4096 && (totalAux+=count)<=65536,"Invalid VERDEF auxiliary count");
+            long aux=next(cursor,u(d,12,4),20);
+            for(long j=0;j<count;j++){
+                byte[] a=mapped(f,loads,aux,8);
+                String label=name(strings,u(a,0,4));
+                if(j==0)e.definitions.add(label); // Parents are not additional definitions.
+                long delta=u(a,4,4);
+                if(j+1<count)aux=next(aux,delta,8);
+                else require(delta==0,"Unexpected final VERDAUX offset");
+            }
+            long delta=u(d,16,4);
+            if(i+1<defnum)cursor=next(cursor,delta,20);
+            else require(delta==0,"Unexpected final VERDEF offset");
+        }
+        cursor=need;
+        for(long i=0;i<neednum;i++){
+            byte[] d=mapped(f,loads,cursor,16);
+            require(u(d,0,2)==1,"Unsupported VERNEED revision");
+            long count=u(d,2,2);
+            require(count>0 && count<=4096 && (totalAux+=count)<=65536,"Invalid VERNEED auxiliary count");
+            String library=name(strings,u(d,4,4));
+            Set<String> requested=e.versionNeeds.computeIfAbsent(library,k->new TreeSet<>());
+            long aux=next(cursor,u(d,8,4),16);
+            for(long j=0;j<count;j++){
+                byte[] a=mapped(f,loads,aux,16);
+                requested.add(name(strings,u(a,8,4)));
+                long delta=u(a,12,4);
+                if(j+1<count)aux=next(aux,delta,16);
+                else require(delta==0,"Unexpected final VERNAUX offset");
+            }
+            long delta=u(d,12,4);
+            if(i+1<neednum)cursor=next(cursor,delta,16);
+            else require(delta==0,"Unexpected final VERNEED offset");
+        }
     }
     static Elf inspect(File file) throws IOException {
         try(RandomAccessFile f=new RandomAccessFile(file,"r")) {
@@ -77,7 +138,7 @@ final class WineLinkAudit {
             }
             if(dyn<0)return e;
             require(dynsize>=16 && dynsize%16==0 && dynsize<=1024*1024,"Invalid dynamic segment");
-            long str=-1,strsize=-1,soname=-1;
+            long str=-1,strsize=-1,soname=-1,def=-1,defnum=0,need=-1,neednum=0;
             List<Long> refs=new ArrayList<>();
             boolean ended=false;
             for(long i=0;i<dynsize;i+=16){
@@ -90,9 +151,13 @@ final class WineLinkAudit {
                 if(tag==5)str=u(d,8,8);
                 if(tag==10)strsize=u(d,8,8);
                 if(tag==14)soname=u(d,8,8);
+                if(tag==0x6ffffffcL)def=u(d,8,8);
+                if(tag==0x6ffffffdL)defnum=u(d,8,8);
+                if(tag==0x6ffffffeL)need=u(d,8,8);
+                if(tag==0x6fffffffL)neednum=u(d,8,8);
             }
             require(ended,"Missing DT_NULL");
-            if(refs.isEmpty()&&soname<0)return e;
+            if(refs.isEmpty()&&soname<0&&def<0&&need<0&&defnum==0&&neednum==0)return e;
             require(str>=0 && strsize>0 && strsize<=16*1024*1024,"Invalid dynamic string table");
             long pos=-1;
             for(long[] l:loads)if(str>=l[0] && str-l[0]<=l[2] && strsize<=l[2]-(str-l[0])){pos=l[1]+(str-l[0]);break;}
@@ -100,13 +165,51 @@ final class WineLinkAudit {
             byte[] table=read(f,pos,(int)strsize);
             for(long ref:refs)e.needed.add(name(table,ref));
             if(soname>=0)e.soname=name(table,soname);
+            versions(f,loads,table,e,def,defnum,need,neednum);
             return e;
         }
+    }
+    static final class VersionResult {
+        int checks;
+        final Set<String> missing=new TreeSet<>(),ambiguous=new TreeSet<>();
+        String maxGlibc="none";
+    }
+    private static int compareNumeric(String a,String b) {
+        String[] x=a.substring(6).split("\\."),y=b.substring(6).split("\\.");
+        for(int i=0;i<Math.max(x.length,y.length);i++){
+            String p=i<x.length?x[i]:"0",q=i<y.length?y[i]:"0";
+            p=p.replaceFirst("^0+(?!$)","");q=q.replaceFirst("^0+(?!$)","");
+            int c=Integer.compare(p.length(),q.length());
+            if(c==0)c=p.compareTo(q);
+            if(c!=0)return c;
+        }
+        return 0;
+    }
+    static VersionResult compareVersions(List<Elf> consumers,Map<String,List<Elf>> providers){
+        VersionResult result=new VersionResult();
+        for(Elf e:consumers)for(Map.Entry<String,Set<String>> req:e.versionNeeds.entrySet()){
+            String library=req.getKey();Set<String> required=req.getValue();
+            List<Elf> options=providers.getOrDefault(library,Collections.emptyList());
+            Set<String> distinct=new HashSet<>();boolean match=false;
+            for(Elf p:options){distinct.add(p.digest);if(p.definitions.containsAll(required))match=true;}
+            if(distinct.size()>1)result.ambiguous.add(library);
+            for(String v:required){
+                result.checks++;
+                if(v.matches("GLIBC_[0-9]+(?:\\.[0-9]+)+")&&(result.maxGlibc.equals("none")||compareNumeric(v,result.maxGlibc)>0))result.maxGlibc=v;
+                if(!match&&!options.stream().anyMatch(p->p.definitions.contains(v)))result.missing.add(library+" : "+v);
+            }
+            if(!match&&!options.isEmpty()&&required.stream().allMatch(v->options.stream().anyMatch(p->p.definitions.contains(v))))
+                result.missing.add(library+" : no single provider covers the version set");
+        }
+        return result;
     }
     static String review(File... roots) throws Exception {
         require(roots.length==1 || roots.length==3,"Expected original quarantine or original plus both supplements");
         Map<Integer,Set<String>> providers=new HashMap<>(),required=new HashMap<>(),interpreters=new HashMap<>();
         for(int m:new int[]{62,183}){providers.put(m,new TreeSet<>());required.put(m,new TreeSet<>());interpreters.put(m,new TreeSet<>());}
+        Map<Integer,List<Elf>> consumers=new HashMap<>();
+        Map<Integer,Map<String,List<Elf>>> versionProviders=new HashMap<>();
+        for(int m:new int[]{62,183}){consumers.put(m,new ArrayList<>());versionProviders.put(m,new HashMap<>());}
         WineVirtualLinks virtual=new WineVirtualLinks();
         Set<String> seen=new HashSet<>();
         int rows=0,files=0,links=0,arm=0,x64=0;long bytes=0;
@@ -135,6 +238,11 @@ final class WineLinkAudit {
                 Elf e=inspect(f);virtual.add(v[1],v[2],v[0],v[4],e==null?0:e.machine);if(e==null)continue;
                 require((v[1].startsWith("arm64/")&&e.machine==183)||(!v[1].startsWith("arm64/")&&e.machine==62),"ELF architecture mismatch: "+rel);
                 if(e.machine==183)arm++;else x64++;
+                e.digest=v[4];
+                consumers.get(e.machine).add(e);
+                Set<String> offered=new HashSet<>();
+                offered.add(f.getName());if(!e.soname.isEmpty())offered.add(e.soname);
+                for(String n:offered)versionProviders.get(e.machine).computeIfAbsent(n,k->new ArrayList<>()).add(e);
                 providers.get(e.machine).add(f.getName());
                 if(!e.soname.isEmpty())providers.get(e.machine).add(e.soname);
                 required.get(e.machine).addAll(e.needed);
@@ -145,7 +253,7 @@ final class WineLinkAudit {
         require(files>0 && arm>0 && x64>0,"Incomplete quarantine inventory");
         StringBuilder out=new StringBuilder("WINE 11 CANDIDATE — virtual link dependency audit\nPLAYFORGE_WINE11_LINK_AUDIT_OK\nPLAYFORGE_WINE11_VIRTUAL_LINKS_OK\n");
         out.append("Regular files rehashed: ").append(files).append("\nVerified bytes: ").append(bytes).append("\nUnmaterialized links checked: ").append(links);
-        boolean allNamesMatched=true;
+        boolean allNamesMatched=true,allVersionDefinitionsMatched=true;
         for(int m:new int[]{183,62}){
             Set<String> missing=new TreeSet<>(required.get(m));missing.removeAll(providers.get(m));
             out.append("\n").append(m==183?"ARM64":"x86_64").append(" ELF: ").append(m==183?arm:x64);
@@ -159,11 +267,20 @@ final class WineLinkAudit {
             out.append("\nStill unmatched names: ").append(remaining.size()).append(" ").append(remaining);
             out.append("\nConflicting logical paths: ").append(virtual.conflicts(m));
             out.append("\nUnresolved logical link paths: ").append(virtual.unresolvedLinks(m));
+            for(String issue:virtual.unresolvedDetails(m))out.append("\n  ").append(issue);
+            VersionResult vr=compareVersions(consumers.get(m),versionProviders.get(m));
+            out.append("\nGNU version requirements checked: ").append(vr.checks);
+            out.append("\nMaximum numeric GLIBC requirement: ").append(vr.maxGlibc);
+            out.append("\nMissing GNU version definitions: ").append(vr.missing.size());
+            int count=0;for(String issue:vr.missing){if(count++>=40){out.append("\n  (additional version findings omitted)");break;}out.append("\n  ").append(issue);}
+            out.append("\nAmbiguous version provider names: ").append(vr.ambiguous);
+            if(vr.checks==0||!vr.missing.isEmpty()||!vr.ambiguous.isEmpty())allVersionDefinitionsMatched=false;
             out.append("\nPT_INTERP declarations: ").append(interpreters.get(m));
             for(String p:interpreters.get(m))out.append("\n  ").append(p).append(": ").append(virtual.interpreterPresent(m,p)?"logical ELF target found":"not resolved");
         }
         if(roots.length==3)out.append("\n").append(allNamesMatched?"PLAYFORGE_WINE11_COMBINED_NAMES_OK":"PLAYFORGE_WINE11_COMBINED_NAMES_INCOMPLETE");
-        out.append("\nLexical archive-path links and name matches only: no installed layout, loader search-path or GLIBC symbol-version validation. Unmatched names and conflicts are findings, not a runtime test. No files changed or guest execution. Wine 8.0 unchanged; X11 suspended.");
+        if(roots.length==3)out.append("\n").append(allNamesMatched&&allVersionDefinitionsMatched?"PLAYFORGE_WINE11_VERSION_DEFS_OK":"PLAYFORGE_WINE11_VERSION_DEFS_INCOMPLETE");
+        out.append("\nStatic names, lexical paths and GNU version definitions only: not individual symbol relocation, actual loader search paths or runtime compatibility. No files changed or guest execution. Wine 8.0 unchanged; X11 suspended.");
         return out.toString();
     }
 }
