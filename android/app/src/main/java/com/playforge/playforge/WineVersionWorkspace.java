@@ -12,7 +12,7 @@ final class WineVersionWorkspace {
     private static final String ARM_LOADER="/lib/ld-linux-aarch64.so.1", AMD_LOADER="/lib64/ld-linux-x86-64.so.2";
     private static final String WINE="/wine-wow64/bin/wine", SERVER="/wine-wow64/bin/wineserver";
     private static final String UNIX="/wine-wow64/lib/wine/x86_64-unix";
-    private static final long MAX_BYTES=512L*1024*1024;
+    private static final long MAX_BYTES=512L*1024*1024, PREFIX_MAX_BYTES=3L*1024*1024*1024;
     private static void require(boolean condition,String msg)throws IOException{if(!condition)throw new IOException(msg);}
     private static String hash(File f)throws Exception{
         MessageDigest md=MessageDigest.getInstance("SHA-256");
@@ -35,6 +35,9 @@ final class WineVersionWorkspace {
     private final WineVirtualLinks graph=new WineVirtualLinks();
     private final Map<String,Ref> refs=new HashMap<>();
     private final Set<String> done=new HashSet<>();
+    private final Set<String> winePaths=new TreeSet<>();
+    private boolean prefixMode;
+    private long limit(){return prefixMode?PREFIX_MAX_BYTES:MAX_BYTES;}
     private long copiedBytes;
     private int copiedFiles;
     private WineVersionWorkspace(File inert,File root){this.inert=inert;this.root=root;}
@@ -49,6 +52,7 @@ final class WineVersionWorkspace {
                     int machine=v[1].startsWith("arm64/")?183:62;
                     String arch=machine==183?ARM:AMD;
                     graph.add(v[1],v[2],v[0],v[4],v[0].equals("file")?machine:0);
+                    if(v[1].equals("wine")&&!v[0].equals("directory")&&prefixRuntimePath(v[2]))winePaths.add("/"+v[2]);
                     if(v[0].equals("file")){
                         require(v[4].matches("[0-9a-f]{64}"),"Invalid reference digest");
                         refs.putIfAbsent(arch+"/"+v[4],new Ref(arch+"/"+v[2],v[4],Long.parseLong(v[3])));
@@ -57,12 +61,19 @@ final class WineVersionWorkspace {
             }
         }
     }
+    static boolean prefixRuntimePath(String path){
+        return (path.startsWith("wine-wow64/bin/")||path.startsWith("wine-wow64/lib/wine/")||path.startsWith("wine-wow64/share/wine/"))
+            && !path.endsWith(".a") && !path.endsWith(".la") && !path.endsWith(".debug");
+    }
     private static void copy(File from,File to,String expected,long size)throws Exception{
+        copyVerified(from,to,expected,size,true);
+    }
+    static void copyVerified(File from,File to,String expected,long size,boolean executable)throws Exception{
         require(Files.isRegularFile(from.toPath(),LinkOption.NOFOLLOW_LINKS)&&from.length()==size&&hash(from).equals(expected),"Source integrity mismatch: "+from.getName());
         require(to.getParentFile().isDirectory()||to.getParentFile().mkdirs(),"Cannot create diagnostic parent");
         Files.copy(from.toPath(),to.toPath());
         require(to.length()==size&&hash(to).equals(expected),"Copy integrity mismatch: "+to.getName());
-        require(to.setExecutable(true,true),"Cannot mark verified ELF executable");
+        require(to.setExecutable(executable,true)&&to.canExecute()==executable,"Cannot set verified file mode");
     }
     private WineLinkAudit.Elf stage(int machine,String path)throws Exception{
         require(path.startsWith("/"),"Expected guest path");
@@ -72,7 +83,7 @@ final class WineVersionWorkspace {
         require(ref!=null,"No verified source for "+path);
         File to=safe(root,path.substring(1));
         if(done.add(path)){
-            require(ref.size>0&&ref.size<=MAX_BYTES-copiedBytes,"Diagnostic size limit");
+            require(ref.size>0&&ref.size<=limit()-copiedBytes,"Diagnostic size limit");
             File from=safe(inert,ref.path);
             require(!from.canExecute(),"Source layout no longer inert");
             WineLinkAudit.Elf elf=WineLinkAudit.inspect(from);
@@ -110,17 +121,61 @@ final class WineVersionWorkspace {
             WineLinkAudit.Elf provider=stage(machine,selected);
             Set<String> versions=elf.versionNeeds.get(needed);
             require(versions==null||provider.definitions.containsAll(versions),"Provider version mismatch: "+selected);
+            if(prefixMode&&machine==62){
+                // Wrapped native providers may be loaded independently of guest DT_NEEDED.
+                for(String nativeDir:Arrays.asList("/lib/aarch64-linux-gnu","/usr/lib/aarch64-linux-gnu")){
+                    String nativePath=nativeDir+"/"+needed;
+                    if(graph.elfDigestAt(183,nativePath)!=null){stage(183,nativePath);break;}
+                }
+            }
+        }
+    }
+    private void stageWineTree()throws Exception{
+        require(!winePaths.isEmpty()&&winePaths.size()<20000,"Invalid Wine runtime inventory");
+        for(String path:winePaths){
+            String digest=graph.elfDigestAt(62,path);
+            if(digest==null){
+                require(graph.directoryAt(62,path),"Unresolved Wine runtime path: "+path);
+                // Directory aliases are deliberately not materialized.
+                continue;
+            }
+            Ref ref=refs.get(AMD+"/"+digest);
+            require(ref!=null,"Missing Wine runtime reference: "+path);
+            File from=safe(inert,ref.path);
+            require(!from.canExecute(),"Wine source no longer inert");
+            WineLinkAudit.Elf elf=WineLinkAudit.inspect(from);
+            if(elf!=null){stage(62,path);continue;}
+            if(!done.add(path))continue;
+            require(ref.size>=0&&ref.size<=limit()-copiedBytes,"Prefix workspace size limit");
+            copyVerified(from,safe(root,path.substring(1)),ref.sha,ref.size,false);
+            copiedBytes+=ref.size;copiedFiles++;
+        }
+        for(String arch:Arrays.asList("x86_64","i386")){
+            for(String name:Arrays.asList("ntdll.dll","kernel32.dll","kernelbase.dll","cmd.exe","wineboot.exe")){
+                File target=safe(root,"wine-wow64/lib/wine/"+arch+"-windows/"+name);
+                require(target.isFile()&&target.length()>0,"Missing Windows runtime component: "+target);
+                try(RandomAccessFile pe=new RandomAccessFile(target,"r")){
+                    require(pe.readUnsignedByte()==0x4d&&pe.readUnsignedByte()==0x5a,"Invalid PE signature");
+                }
+            }
         }
     }
     static String prepare(File root,File inert,File[] quarantines,File linuxBox,String linuxBoxSha,long linuxBoxSize,
                           File fixture,String fixtureSha)throws Exception{
+        return prepare(root,inert,quarantines,linuxBox,linuxBoxSha,linuxBoxSize,fixture,fixtureSha,false);
+    }
+    static String prepare(File root,File inert,File[] quarantines,File linuxBox,String linuxBoxSha,long linuxBoxSize,
+                          File fixture,String fixtureSha,boolean prefixMode)throws Exception{
         require(root.isDirectory()&&root.getCanonicalPath().equals(root.getAbsolutePath())&&Objects.requireNonNull(root.list()).length==0,"Diagnostic root is not empty");
         require(inert.isDirectory()&&inert.getCanonicalPath().equals(inert.getAbsolutePath()),"Missing inert layout");
         String audit=WineLinkAudit.review(quarantines);
         require(audit.contains("\nPLAYFORGE_WINE11_INERT_PROFILE_OK\n")&&
             audit.contains("Logical layout plan SHA256: f534bf5d8dc8704704b6a9c985e3bbc51936617d6f9388a9050eab294c211de2")&&
             audit.contains("Logical layout plan SHA256: 273dbff2b6e0294ea77b22ff1f11013fa73dce474e0bcb8501e66689c93010fd"),"Candidate differs from reviewed layout");
-        WineVersionWorkspace w=new WineVersionWorkspace(inert,root);w.inventory(quarantines);
+        WineVersionWorkspace w=new WineVersionWorkspace(inert,root);
+        w.prefixMode=prefixMode;
+        w.inventory(quarantines);
+        if(prefixMode)require(root.getUsableSpace()>PREFIX_MAX_BYTES+512L*1024*1024,"Need at least 3.5 GiB free for fresh prefix diagnostic");
         require(linuxBox.getCanonicalPath().equals(linuxBox.getAbsolutePath())&&linuxBoxSize>0&&linuxBoxSize<=64L*1024*1024,"Invalid Linux Box64 reference");
         File box=safe(root,"usr/local/bin/box64");
         copy(linuxBox,box,linuxBoxSha,linuxBoxSize);
@@ -146,6 +201,7 @@ final class WineVersionWorkspace {
         w.stage(62,UNIX+"/ntdll.so");
         // Wine locates its own loader relative to the installed bin/lib tree.
         if(w.graph.elfDigestAt(62,UNIX+"/wine")!=null)w.stage(62,UNIX+"/wine");
+        if(prefixMode)w.stageWineTree();
         require(new File(root,"tmp").mkdir()&&new File(root,"home").mkdir(),"Cannot create private probe directories");
         return "Native and guest pthread/lzma/dl/rt/m/gcc providers staged and verified.\nVerified candidate ELF copies: "+w.copiedFiles+"\nVerified candidate bytes: "+w.copiedBytes+"\nLinux Box64 SHA256: "+linuxBoxSha+"\nDynamic fixture SHA256: "+fixtureSha;
     }
