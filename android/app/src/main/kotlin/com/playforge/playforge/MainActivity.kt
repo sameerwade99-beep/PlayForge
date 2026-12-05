@@ -903,6 +903,7 @@ class MainActivity : FlutterActivity() {
     private val wineSupplementRequest = 7212
     private val nativePrefixDataRequest = 7213
     private val linuxGuestReviewRequest = 7214
+    private val vmWineReviewRequest = 7215
     private fun importWineSupplement(uri: android.net.Uri): Map<String, Any> {
         val dir = wineCandidateDirectory()
         val pending = java.nio.file.Files.createTempFile(dir.toPath(), "supplement-", ".zip").toFile()
@@ -1430,7 +1431,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != wineCandidateRequest && requestCode != wineSupplementRequest && requestCode != nativePrefixDataRequest && requestCode != linuxGuestReviewRequest) return
+        if (requestCode != wineCandidateRequest && requestCode != wineSupplementRequest && requestCode != nativePrefixDataRequest && requestCode != linuxGuestReviewRequest && requestCode != vmWineReviewRequest) return
         val reply = wineCandidatePicker ?: return
         wineCandidatePicker = null
         val uri = data?.data
@@ -1442,6 +1443,7 @@ class MainActivity : FlutterActivity() {
         Thread {
             val report = try {
                 when (requestCode) {
+                    vmWineReviewRequest -> importVmWineReview(uri)
                     linuxGuestReviewRequest -> importLinuxGuestReview(uri)
                     nativePrefixDataRequest -> importNativePrefixData(uri)
                     wineSupplementRequest -> importWineSupplement(uri)
@@ -1463,7 +1465,7 @@ class MainActivity : FlutterActivity() {
                 // SECURITY_HOLD_ENTRY: deny execution before any diagnostic dispatch.
                 // Metadata, inert operations and explicit fixed diagnostics only, including Wine 11 version-only bridge.
                 val permitted = setOf(
-                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness", "testFixedLinuxGuestBoot",
+                    "getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness", "testFixedLinuxGuestBoot", "importVmWineReview", "testFixedVmWineBoot",
                     "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement",
                     "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested",
                     "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout",
@@ -1709,7 +1711,7 @@ class MainActivity : FlutterActivity() {
                     }
                     return@setMethodCallHandler
                 }
-                if (call.method == "importWine11Candidate" || call.method == "importWine11Supplement" || call.method == "importNativePrefixData" || call.method == "importLinuxGuestReview") {
+                if (call.method == "importWine11Candidate" || call.method == "importWine11Supplement" || call.method == "importNativePrefixData" || call.method == "importLinuxGuestReview" || call.method == "importVmWineReview") {
                     if (!wineCandidateBusy.compareAndSet(false, true)) {
                         result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
                         return@setMethodCallHandler
@@ -1721,6 +1723,7 @@ class MainActivity : FlutterActivity() {
                         picker.type = "*/*"
                         picker.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         startActivityForResult(picker, when (call.method) {
+                            "importVmWineReview" -> vmWineReviewRequest
                             "importLinuxGuestReview" -> linuxGuestReviewRequest
                             "importNativePrefixData" -> nativePrefixDataRequest
                             "importWine11Supplement" -> wineSupplementRequest
@@ -1730,6 +1733,40 @@ class MainActivity : FlutterActivity() {
                         wineCandidatePicker = null
                         wineCandidateBusy.set(false)
                         result.error("CANDIDATE_PICKER_FAILED", error.javaClass.simpleName, null)
+                    }
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testFixedVmWineBoot") {
+                    if (!wineCandidateBusy.compareAndSet(false, true)) {
+                        result.error("CANDIDATE_BUSY", "Candidate operation already running", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        android.app.AlertDialog.Builder(this)
+                            .setTitle("Wine VM / اختبار Wine")
+                            .setMessage("Fixed Wine 8.0 console test, 5 GiB guest RAM, max 45 minutes. May heat the device. No network or disk. Leave the app to stop. / اختبار طويل ومعزول، قد ترتفع الحرارة. غادر التطبيق للإيقاف.")
+                            .setPositiveButton("Start / بدء") { _, _ ->
+                                window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                Thread {
+                                    val report = try { testFixedVmWineBoot() } finally { wineCandidateBusy.set(false) }
+                                    runOnUiThread {
+                                        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                                        result.success(mapOf("status" to "vm_wine_boot", "message" to report))
+                                    }
+                                }.start()
+                            }
+                            .setNegativeButton("Cancel / إلغاء") { _, _ ->
+                                wineCandidateBusy.set(false)
+                                result.success(mapOf("status" to "cancelled", "message" to "Wine VM test cancelled"))
+                            }
+                            .setOnCancelListener {
+                                wineCandidateBusy.set(false)
+                                result.success(mapOf("status" to "cancelled", "message" to "Wine VM test cancelled"))
+                            }
+                            .show()
+                    } catch (error: Exception) {
+                        wineCandidateBusy.set(false)
+                        result.error("VM_WINE_CONFIRMATION_FAILED", error.message, null)
                     }
                     return@setMethodCallHandler
                 }
@@ -2074,6 +2111,216 @@ class MainActivity : FlutterActivity() {
     }
 
     // Read-only integration inventory: metadata only, no processes or file changes.
+    // Exact research fixture from successful guest run 47572037030, revalidated by 47574657805.
+    private val vmWineArchiveBytes = 340501814L
+    private val vmWineArchiveSha = "d37db9e7ea81adc229cb67544b05cc642dd0ca8140881281b5b80872954afcdd"
+    private val vmWineMembers = setOf("wine-initramfs.cpio.gz", "packages.tsv", "init", "pf-win.c", "poweroff.c")
+
+    private fun vmWineDir(create: Boolean): File {
+        val dir = File(filesDir.canonicalFile, "vm-wine-baseline-8")
+        check(dir.canonicalPath == dir.absolutePath)
+        check(dir.isDirectory || (create && dir.mkdir())) { "Import the fixed Wine research archive first" }
+        return dir
+    }
+
+    private fun verifyVmWineArchive(file: File): Pair<Long, String> {
+        check(file.isFile && file.canonicalPath == file.absolutePath && file.length() == vmWineArchiveBytes)
+        check(file.inputStream().use { candidateComponentHash(it, vmWineArchiveBytes) } == vmWineArchiveSha) { "Wine archive SHA256 mismatch" }
+        java.util.zip.ZipFile(file).use { zip ->
+            val entries = java.util.Collections.list(zip.entries())
+            check(entries.size == 6 && entries.map { it.name }.toSet() == vmWineMembers + "SHA256SUMS")
+            check(entries.none { it.isDirectory })
+            val manifest = zip.getEntry("SHA256SUMS") ?: error("Missing SHA256SUMS")
+            check(manifest.size in 1L..4096L)
+            val pins = linkedMapOf<String, String>()
+            val pattern = Regex("""^([a-f0-9]{64})  ([a-zA-Z0-9._-]+)$""")
+            zip.getInputStream(manifest).bufferedReader(Charsets.US_ASCII).useLines { lines ->
+                lines.forEach { line ->
+                    val match = pattern.matchEntire(line) ?: error("Invalid research manifest")
+                    check(pins.put(match.groupValues[2], match.groupValues[1]) == null)
+                }
+            }
+            check(pins.keys == vmWineMembers)
+            for ((name, sha) in pins) {
+                val member = zip.getEntry(name) ?: error("Missing member: " + name)
+                check(member.size in 1L..(if (name == "wine-initramfs.cpio.gz") 400000000L else 1048576L))
+                check(zip.getInputStream(member).use { candidateComponentHash(it, member.size) } == sha) { "Member SHA256 mismatch: " + name }
+            }
+            val member = zip.getEntry("wine-initramfs.cpio.gz")
+            return Pair(member.size, pins.getValue(member.name))
+        }
+    }
+
+    private fun verifyVmWineStage(file: File, pin: Pair<Long, String>) {
+        check(file.isFile && file.canonicalPath == file.absolutePath && !file.canExecute() && file.length() == pin.first)
+        check(file.inputStream().use { candidateComponentHash(it, pin.first) } == pin.second) { "Staged Wine initramfs mismatch" }
+        java.io.DataInputStream(file.inputStream()).use {
+            check(it.readUnsignedByte() == 0x1f && it.readUnsignedByte() == 0x8b)
+        }
+    }
+
+    private fun importVmWineReview(uri: android.net.Uri): Map<String, Any> {
+        val dir = vmWineDir(true)
+        val archive = File(dir, "fixed-wine-baseline.zip")
+        check(archive.canonicalPath == archive.absolutePath)
+        val staged = File(dir, "wine-initramfs.cpio.gz")
+        check(staged.canonicalPath == staged.absolutePath)
+        check(dir.usableSpace >= 1073741824L) { "At least 1 GiB free storage required for import" }
+        if (!archive.exists()) {
+            val tmp = File.createTempFile("wine-archive-", ".partial", dir)
+            try {
+                val input = contentResolver.openInputStream(uri) ?: error("Cannot open Wine research archive")
+                input.use { stream ->
+                    tmp.outputStream().use { out ->
+                        check(candidateComponentHash(stream, vmWineArchiveBytes, out) == vmWineArchiveSha) { "Archive SHA256 mismatch" }
+                        out.fd.sync()
+                    }
+                }
+                verifyVmWineArchive(tmp)
+                check(!archive.exists() && tmp.renameTo(archive))
+            } finally { if (tmp.exists()) tmp.delete() }
+        }
+        val pin = verifyVmWineArchive(archive)
+        if (!staged.exists()) {
+            val tmp = File.createTempFile("wine-initramfs-", ".partial", dir)
+            try {
+                java.util.zip.ZipFile(archive).use { zip ->
+                    tmp.outputStream().use { out ->
+                        check(zip.getInputStream(zip.getEntry("wine-initramfs.cpio.gz")).use {
+                            candidateComponentHash(it, pin.first, out)
+                        } == pin.second)
+                        out.fd.sync()
+                    }
+                }
+                verifyVmWineStage(tmp, pin)
+                check(!staged.exists() && tmp.renameTo(staged))
+            } finally { if (tmp.exists()) tmp.delete() }
+        }
+        verifyVmWineStage(staged, pin)
+        return mapOf("status" to "vm_wine_staged", "message" to
+            "WINE VM RESEARCH — verified data only\nPLAYFORGE_ANDROID_VM_WINE_STAGE_OK\n" +
+            "Archive SHA256: " + vmWineArchiveSha + "\nInitramfs SHA256: " + pin.second +
+            "\nInitramfs bytes: " + pin.first + "\nVerified members: 5\nNo Wine execution or redistribution approval.")
+    }
+
+    private fun testFixedVmWineBoot(): String {
+        var process: Process? = null
+        var workspace: File? = null
+        val started = android.os.SystemClock.elapsedRealtime()
+        try {
+            val readiness = auditLinuxGuestReadiness()
+            check(readiness.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK") &&
+                readiness.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK"))
+            val dir = vmWineDir(false)
+            val archive = File(dir, "fixed-wine-baseline.zip")
+            val staged = File(dir, "wine-initramfs.cpio.gz")
+            val pin = verifyVmWineArchive(archive)
+            verifyVmWineStage(staged, pin)
+            val manager = getSystemService(android.app.ActivityManager::class.java)
+            val power = getSystemService(android.os.PowerManager::class.java)
+            fun memoryOkay(minimum: Long): Boolean {
+                val info = android.app.ActivityManager.MemoryInfo()
+                manager.getMemoryInfo(info)
+                return !info.lowMemory && info.availMem >= minimum
+            }
+            fun temperatureOkay(): Boolean = Build.VERSION.SDK_INT < 29 ||
+                power.currentThermalStatus < android.os.PowerManager.THERMAL_STATUS_SEVERE
+            check(memoryOkay(6L * 1024 * 1024 * 1024)) { "6 GiB available host RAM required" }
+            check(temperatureOkay()) { "Device thermal status too high" }
+            val root = File(filesDir.canonicalFile, "linux-guest-review/verified-inert-linux-v1")
+            val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
+            val scratch = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-wine-fixed-").toFile()
+            workspace = scratch
+            val builder = ProcessBuilder(executable.absolutePath,
+                "-no-user-config", "-L", File(root, "firmware").absolutePath,
+                "-bios", File(root, "firmware/bios-256k.bin").absolutePath,
+                "-machine", "pc,accel=tcg", "-cpu", "qemu64", "-smp", "1", "-m", "5120",
+                "-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio",
+                "-nic", "none", "-no-reboot", "-global", "apic.vapic=off",
+                "-kernel", File(root, "guest/bzImage").absolutePath,
+                "-initrd", staged.absolutePath, "-append", "console=ttyS0 rdinit=/init panic=1")
+                .directory(scratch).redirectErrorStream(true)
+            val env = builder.environment()
+            env.clear()
+            env["PATH"] = "/system/bin"
+            env["HOME"] = scratch.absolutePath
+            env["TMPDIR"] = scratch.absolutePath
+            val child = synchronized(linuxBootLock) {
+                check(linuxBootForeground && linuxBootProcess == null) { "App not in foreground" }
+                builder.start().also { linuxBootProcess = it }
+            }
+            process = child
+            child.outputStream.close()
+            val output = java.io.ByteArrayOutputStream()
+            val overflow = java.util.concurrent.atomic.AtomicBoolean(false)
+            val readFailed = java.util.concurrent.atomic.AtomicBoolean(false)
+            val reader = Thread {
+                try {
+                    child.inputStream.use { input ->
+                        val buf = ByteArray(4096)
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            if (output.size() + n > 1048576) {
+                                overflow.set(true)
+                                child.destroyForcibly()
+                                break
+                            }
+                            output.write(buf, 0, n)
+                        }
+                    }
+                } catch (_: Exception) { readFailed.set(true) }
+            }
+            reader.isDaemon = true
+            reader.start()
+            val deadline = android.os.SystemClock.elapsedRealtime() + 2700000L
+            var stopped = ""
+            var finished = false
+            while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                if (child.waitFor(5, TimeUnit.SECONDS)) { finished = true; break }
+                if (!temperatureOkay()) { stopped = "thermal limit"; break }
+                if (!memoryOkay(536870912L)) { stopped = "host memory limit"; break }
+                if (!synchronized(linuxBootLock) { linuxBootForeground }) { stopped = "app left foreground"; break }
+            }
+            if (!finished) {
+                if (stopped.isEmpty()) stopped = "timeout"
+                child.destroyForcibly()
+            }
+            reader.join(2000)
+            val report = if (reader.isAlive) "" else output.toString("UTF-8")
+                .replace(Regex("\u001b\\[[0-?]*[ -/]*[@-~]"), "").replace("\r", "")
+            val markers = listOf("PLAYFORGE_VM_LINUX_USERSPACE_OK", "PLAYFORGE_VM_WINE_STORAGE_OK",
+                "PLAYFORGE_VM_WINE_VERSION_OK", "PLAYFORGE_VM_WINE_PREFIX_OK", "PLAYFORGE_VM_WINDOWS_CMD_OK",
+                "PLAYFORGE_VM_PE64_ARITHMETIC_OK", "PLAYFORGE_VM_WINE_FIXED_TESTS_OK")
+            val lines = report.lines()
+            val positions = markers.map { lines.indexOf(it) }
+            val verified = markers.all { marker -> lines.count { it == marker } == 1 } &&
+                positions == positions.sorted()
+            val fatal = Regex("Kernel panic|PLAYFORGE_VM_WINE_FAILED|error[= ]112([^0-9]|$)|No space left on device", RegexOption.IGNORE_CASE).containsMatchIn(report)
+            verifyVmWineStage(staged, pin)
+            verifyVmWineArchive(archive)
+            verifyLinuxGuestStage(root)
+            val exit = if (finished) child.exitValue() else -1
+            val ok = finished && exit == 0 && !reader.isAlive && !overflow.get() && !readFailed.get() &&
+                verified && !fatal && report.contains("reboot: Power down")
+            return "WINE VM BOOT — fixed offline diagnostic\n" +
+                (if (ok) "PLAYFORGE_ANDROID_VM_WINE_BOOT_OK" else "PLAYFORGE_ANDROID_VM_WINE_BOOT_FAILED") +
+                "\nQEMU exit: " + exit + "\nElapsed ms: " + (android.os.SystemClock.elapsedRealtime() - started) +
+                "\nStop reason: " + stopped + "\nVerified input data unchanged: true\n" +
+                markers.joinToString("\n") { it + ": " + (it in lines) } + "\n" + report.takeLast(20000) +
+                "\nWine 8.0 fixed console diagnostic only. No external EXE, disk, network, graphics or Android policy changes."
+        } catch (error: Exception) {
+            return "WINE VM BOOT — fixed offline diagnostic\nPLAYFORGE_ANDROID_VM_WINE_BOOT_FAILED: " +
+                (error.message ?: error.javaClass.simpleName)
+        } finally {
+            synchronized(linuxBootLock) {
+                process?.destroyForcibly()
+                if (linuxBootProcess === process) linuxBootProcess = null
+            }
+            workspace?.delete()
+        }
+    }
+
     // Fixed, explicitly confirmed offline Linux boot. User-supplied research bytes
     // are pinned; no general guest loader or Android permission changes.
     private fun testFixedLinuxGuestBoot(): String {
