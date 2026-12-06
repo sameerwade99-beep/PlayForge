@@ -527,7 +527,7 @@ jobs:
               Center(child: SizedBox(width: 480, child: Image.memory(
                 widget.frames[_index], fit: BoxFit.contain, filterQuality: FilterQuality.none,
                 gaplessPlayback: true))),
-              Text((_index + 1).toString() + ' / 4'),
+              Text('${_index + 1} / 4'),
               TextButton(onPressed: _replay, child: Text(widget.label)),
             ]);
           }
