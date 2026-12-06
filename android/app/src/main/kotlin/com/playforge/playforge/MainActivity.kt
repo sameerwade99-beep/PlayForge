@@ -546,10 +546,11 @@ class MainActivity : FlutterActivity() {
         var process: Process? = null
         var workspace: File? = null
         return try {
+            check(Build.VERSION.SDK_INT >= 34) { "QEMU 11.1.4 requires Android 14 (API 34) or newer" }
             val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66656448L) { "Reviewed QEMU component absent or invalid" }
-            val sha = executable.inputStream().use { candidateComponentHash(it, 66656448L) }
-            check(sha == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859") { "Reviewed QEMU SHA256 mismatch" }
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 67391712L) { "Reviewed QEMU component absent or invalid" }
+            val sha = executable.inputStream().use { candidateComponentHash(it, 67391712L) }
+            check(sha == "c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26") { "Reviewed QEMU SHA256 mismatch" }
             val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-tci-version-").toFile()
             workspace = dir
             val builder = ProcessBuilder(executable.absolutePath, "--version")
@@ -594,7 +595,7 @@ class MainActivity : FlutterActivity() {
                     "PLAYFORGE_ANDROID_QEMU_TCI_VERSION_FAILED: incomplete or excessive output"
                 } else {
                     val version = output.toString("UTF-8").trim()
-                    if (child.exitValue() == 0 && version.lineSequence().firstOrNull()?.startsWith("QEMU emulator version 10.2.0") == true)
+                    if (child.exitValue() == 0 && version.lineSequence().firstOrNull()?.startsWith("QEMU emulator version 11.1.4") == true)
                         "PLAYFORGE_ANDROID_QEMU_TCI_VERSION_OK\n" + version + "\nSHA256: " + sha + "\nVersion only; no guest boot or Windows execution."
                     else "PLAYFORGE_ANDROID_QEMU_TCI_VERSION_FAILED: exit=" + child.exitValue() + " output=" + version
                 }
@@ -612,10 +613,11 @@ class MainActivity : FlutterActivity() {
         var workspace: File? = null
         var romFile: File? = null
         return try {
+            check(Build.VERSION.SDK_INT >= 34) { "QEMU 11.1.4 requires Android 14 (API 34) or newer" }
             val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66656448L) { "Reviewed QEMU component absent or invalid" }
-            val sha = executable.inputStream().use { candidateComponentHash(it, 66656448L) }
-            check(sha == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859") { "Reviewed QEMU SHA256 mismatch" }
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 67391712L) { "Reviewed QEMU component absent or invalid" }
+            val sha = executable.inputStream().use { candidateComponentHash(it, 67391712L) }
+            check(sha == "c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26") { "Reviewed QEMU SHA256 mismatch" }
             val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-tci-arithmetic-").toFile()
             workspace = dir
             val rom = File(dir, "arithmetic.rom")
@@ -696,10 +698,11 @@ class MainActivity : FlutterActivity() {
         var workspace: File? = null
         var romFile: File? = null
         return try {
+            check(Build.VERSION.SDK_INT >= 34) { "QEMU 11.1.4 requires Android 14 (API 34) or newer" }
             val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66656448L) { "Reviewed QEMU component absent or invalid" }
-            val sha = executable.inputStream().use { candidateComponentHash(it, 66656448L) }
-            check(sha == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859") { "Reviewed QEMU SHA256 mismatch" }
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 67391712L) { "Reviewed QEMU component absent or invalid" }
+            val sha = executable.inputStream().use { candidateComponentHash(it, 67391712L) }
+            check(sha == "c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26") { "Reviewed QEMU SHA256 mismatch" }
             val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-tci-modes-").toFile()
             workspace = dir
             val rom = File(dir, "modes.rom")
@@ -1415,10 +1418,11 @@ class MainActivity : FlutterActivity() {
         val root = File(base, "verified-inert-linux-v1")
         val bytes = verifyLinuxGuestStage(root)
         check(bytes == 15731354L) { "Unexpected staged byte count" }
+        check(Build.VERSION.SDK_INT >= 34) { "QEMU 11.1.4 requires Android 14 (API 34) or newer" }
         val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-        check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66656448L)
-        val sha = executable.inputStream().use { candidateComponentHash(it, 66656448L) }
-        check(sha == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859") { "Reviewed QEMU SHA256 mismatch" }
+        check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 67391712L)
+        val sha = executable.inputStream().use { candidateComponentHash(it, 67391712L) }
+        check(sha == "c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26") { "Reviewed QEMU SHA256 mismatch" }
         val header = ByteArray(1024)
         java.io.DataInputStream(File(root, "guest/bzImage").inputStream()).use { it.readFully(header) }
         check((header[0x1fe].toInt() and 255) == 0x55 && (header[0x1ff].toInt() and 255) == 0xaa)
@@ -2581,6 +2585,7 @@ class MainActivity : FlutterActivity() {
             check(memoryOkay(6L * 1024 * 1024 * 1024)) { "6 GiB available host RAM required" }
             check(temperatureOkay()) { "Device thermal status too high" }
             val root = File(filesDir.canonicalFile, "linux-guest-review/verified-inert-linux-v1")
+            check(Build.VERSION.SDK_INT >= 34) { "QEMU 11.1.4 requires Android 14 (API 34) or newer" }
             val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
             val scratch = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-wine-fixed-").toFile()
             workspace = scratch
@@ -2685,6 +2690,7 @@ class MainActivity : FlutterActivity() {
             check(readiness.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK") &&
                 readiness.lines().contains("PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK")) { "Boot preflight failed" }
             val root = File(filesDir.canonicalFile, "linux-guest-review/verified-inert-linux-v1")
+            check(Build.VERSION.SDK_INT >= 34) { "QEMU 11.1.4 requires Android 14 (API 34) or newer" }
             val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
             val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-linux-fixed-").toFile()
             workspace = dir
