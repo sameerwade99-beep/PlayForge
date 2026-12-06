@@ -1865,7 +1865,9 @@ jobs:
             }
 
             static Future<bool> saveLocale(Locale locale) async {
-              if (locale.languageCode != 'ar' && locale.languageCode != 'en') return false;
+              if (locale.languageCode != 'ar' && locale.languageCode != 'en') {
+                return false;
+              }
               try {
                 return await channel.invokeMethod<bool>('setLanguage', locale.languageCode) == true;
               } on PlatformException {
