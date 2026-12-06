@@ -5,7 +5,7 @@
 - Engine SHA256: c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26.
 - Native statx compile/link and independent ELF/source review passed; these are not device execution tests.
 - User device fixed Linux disk report: FAILED, exit 132, 84,895 ms, output complete, input unchanged, no stop reason. Guest identifies sda as 2048 sectors (1 MiB). Last serial line: NET: Registered PF_INET6 protocol family. No PID1 or disk verification success.
-- Same observed failure pattern in 126, 127, 128. Updating QEMU and API was insufficient. New 128 native stack is not yet available; do not claim identical PAC exception until confirmed.
+- Same observed failure pattern in 126, 127, 128. Updating QEMU and API was insufficient. Preview 128 native stack subsequently confirmed PAC exception, ESR 0x72000000, Bionic siglongjmp+428 and same function offsets as 126.
 - Preview 126 crash records: PAC exception ESR 0x72000000, Bionic siglongjmp+428, qemu_coroutine_switch, thread_pool_submit_co, raw_co_prw. Exact old source line util/coroutine-sigaltstack.c:283.
 
 ## Next gate
@@ -19,3 +19,9 @@ References:
 - https://github.com/sameerwade99-beep/PlayForge-Runtimes/actions/runs/47593177596
 - https://github.com/sameerwade99-beep/PlayForge-Runtimes/actions/runs/47594127082
 - https://github.com/sameerwade99-beep/PlayForge/actions/runs/47594302454
+
+## Device comparison follow-up (2026-12-06)
+- Independently reviewed upstream coroutine test passed eight selected basic and locking cases in Termux. Upstream thread pool submit-co case also passed with exit 0; test binary SHA256 6403c45a580ef94d58e1e4407b0be165ef9006e5e8c7aab11d3a9f510e95ad6f.
+- The exact preview 128 engine, extracted from the APK and matched to the pinned SHA256, was run in Termux with the same verified kernel, firmware, fixed 1 MiB snapshot and initramfs, one guest CPU, 512 MiB RAM, no network. First run (terminal stdin and redirected log) timed out with exit 124 and empty log. Second run (stdin /dev/null and output pipe) booted through sda detection and stopped after NET: Registered PF_INET6 protocol family, guest time 50.054098 s, with exit 132; disk and initramfs hashes remained unchanged. The Termux native crash stack is not yet captured, so matching PAC ESR is a hypothesis, not a confirmed observation for this run.
+- This excludes Flutter or the PlayForge launch context as the sole necessary condition. Simple coroutine and worker pool unit tests do not reproduce the full block-path failure. No fix demonstrated.
+- Next: compare the installed Termux QEMU version and package provenance (read-only), capture the most recent existing native crash stack if available, then design a minimal block-layer reproducer; avoid more identical full-guest tests. Do not weaken PAC/BTI or substitute a security-check bypass. No APK 129 publication until evidence warrants a change.
