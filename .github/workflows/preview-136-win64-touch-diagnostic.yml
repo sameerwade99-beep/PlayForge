@@ -990,7 +990,7 @@ jobs:
           ue("  int _liveFrameIndex = -1;","  int _liveFrameIndex = -1;\n  int _touchReady = 0;\n  int _touchSent = 0;\n  bool _sendingTouch = false;")
           ue("final isLive = operation == 'testFixedVmLiveBoot';","final isLive = operation == 'testFixedVmLiveBoot' || operation == 'testFixedVmTouchBoot';")
           ue("      _liveFrameIndex = -1;","      _liveFrameIndex = -1;\n      _touchReady = 0;\n      _touchSent = 0;\n      _sendingTouch = false;")
-          ue("                      final index = packet['index'];","                      final index = packet['index'];\n                      final ready = packet['touchReady'];\n                      if (mounted && liveActive && operation == 'testFixedVmTouchBoot' && ready is int && ready >= 0 && ready <= 3) {\n                        setState(() => _touchReady = ready > _touchSent ? ready : 0);\n                      }")
+          ue("final index = packet['index'];","final index = packet['index'];\n                      final ready = packet['touchReady'];\n                      if (mounted && liveActive && operation == 'testFixedVmTouchBoot' && ready is int && ready >= 0 && ready <= 3) {\n                        setState(() => _touchReady = ready > _touchSent ? ready : 0);\n                      }")
           ue("          if (_x11Operation == 'testFixedVmLiveBoot') Card", "          if (_x11Operation == 'testFixedVmLiveBoot' || _x11Operation == 'testFixedVmTouchBoot') Card")
           old="""Center(child: SizedBox(width: 480, child: Image.memory(
                             _liveFrame!, fit: BoxFit.contain, filterQuality: FilterQuality.none,
