@@ -1280,7 +1280,9 @@ jobs:
           ue("_x11Operation == 'testFixedVmTouchBoot' && packet['status'] == 'sent'","(_x11Operation == 'testFixedVmTouchBoot' || _x11Operation == 'testFixedVmPacedBoot') && packet['status'] == 'sent'")
           ue("  Future<void> _sendTouch(int x, int y) async {",r'''  Future<void> _sendSpace() async {
                   if (!_spaceReady || _spaceSent || _sendingSpace ||
-                      _x11Operation != 'testFixedVmPacedBoot' || _liveFrameIndex != 58) return;
+                      _x11Operation != 'testFixedVmPacedBoot' || _liveFrameIndex != 58) {
+                    return;
+                  }
                   setState(() => _sendingSpace = true);
                   try {
                     final result = await RuntimeBridge.x11('sendFixedVmSpace');
