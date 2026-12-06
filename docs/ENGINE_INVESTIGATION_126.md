@@ -1,0 +1,6 @@
+# Device diagnostic: preview 126
+Android device report: elapsed 86,722 ms, exit 132, output complete, input unchanged; no timeout/thermal stop reason. Kernel unpacked initramfs, initialized ATA and identified QEMU HARDDISK /dev/sda (2048 logical blocks). Last line NET: Registered PF_INET6 protocol family. No PID1 or read/write success markers. No proven native crash location; code 132 is consistent with SIGILL.
+Prior 125 fails in BIOS raw read; 126 direct boot gets further. Linux host checks and signing passed, but this is not Android runtime compatibility. 
+Possible related upstream report: https://github.com/termux/termux-packages/issues/12261 (not confirmed same cause).
+Next evidence: collect the existing Android native crash trace using authorized ADB, e.g. adb logcat -b crash -d, retain only PlayForge/QEMU crash block with signal and stack frames, redact unrelated device data. See https://developer.android.com/ndk/guides/ndk-stack.
+Inspect symbols for the exact published QEMU SHA256 60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be. Do not weaken platform protections, replace security checks, or claim a fix before locating the failure. No new APK until actionable evidence.
