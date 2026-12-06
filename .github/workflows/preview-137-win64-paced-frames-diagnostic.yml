@@ -1250,8 +1250,36 @@ jobs:
           '''
           ui.write_text(text.replace(anchor,cards.rstrip()+"\n"+anchor))
           PY
+          # Exercise the added options and scroll to a genuinely hittable target.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("test/runtime_tools_screen_test.dart")
+          t=p.read_text()
+          old="""    await tester.scrollUntilVisible(advanced, 250, scrollable: mainScroll);
+              await tester.tap(advanced);
+              await tester.pumpAndSettle();
+              await tester.scrollUntilVisible(find.text('Test pinned Box64 version'), 200, scrollable: mainScroll);
+              expect(find.text('Test pinned Box64 version'), findsOneWidget);""".replace("\n          ","\n")
+          new="""    for (final label in ['Import 16-frame archive', 'Test 16 live frames with touch']) {
+                final target = find.text(label);
+                await tester.scrollUntilVisible(target.hitTestable(), 150, scrollable: mainScroll);
+                await tester.pumpAndSettle();
+                expect(target.hitTestable(), findsOneWidget);
+              }
+              await tester.scrollUntilVisible(advanced.hitTestable(), 150, scrollable: mainScroll);
+              await tester.pumpAndSettle();
+              expect(advanced.hitTestable(), findsOneWidget);
+              await tester.tap(advanced.hitTestable());
+              await tester.pumpAndSettle();
+              final box64 = find.text('Test pinned Box64 version');
+              await tester.scrollUntilVisible(box64.hitTestable(), 150, scrollable: mainScroll);
+              await tester.pumpAndSettle();
+              expect(box64.hitTestable(), findsOneWidget);""".replace("\n          ","\n")
+          assert t.count(old)==1, "Unexpected widget-test baseline"
+          p.write_text(t.replace(old,new))
+          PY
           git diff --check
-          git diff -- android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt android/app/build.gradle.kts lib/features/runtime/presentation/runtime_tools_screen.dart lib/core/runtime/runtime_bridge.dart > "$RUNNER_TEMP/preview-137-integration.patch"
+          git diff -- android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt android/app/build.gradle.kts lib/features/runtime/presentation/runtime_tools_screen.dart lib/core/runtime/runtime_bridge.dart test/runtime_tools_screen_test.dart > "$RUNNER_TEMP/preview-137-integration.patch"
           test -s "$RUNNER_TEMP/preview-137-integration.patch"
       - name: Install dependencies
         run: flutter pub get
