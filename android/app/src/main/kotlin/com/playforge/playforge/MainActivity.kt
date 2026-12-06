@@ -547,9 +547,9 @@ class MainActivity : FlutterActivity() {
         var workspace: File? = null
         return try {
             val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66665008L) { "Reviewed QEMU component absent or invalid" }
-            val sha = executable.inputStream().use { candidateComponentHash(it, 66665008L) }
-            check(sha == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be") { "Reviewed QEMU SHA256 mismatch" }
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66656448L) { "Reviewed QEMU component absent or invalid" }
+            val sha = executable.inputStream().use { candidateComponentHash(it, 66656448L) }
+            check(sha == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859") { "Reviewed QEMU SHA256 mismatch" }
             val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-tci-version-").toFile()
             workspace = dir
             val builder = ProcessBuilder(executable.absolutePath, "--version")
@@ -613,9 +613,9 @@ class MainActivity : FlutterActivity() {
         var romFile: File? = null
         return try {
             val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66665008L) { "Reviewed QEMU component absent or invalid" }
-            val sha = executable.inputStream().use { candidateComponentHash(it, 66665008L) }
-            check(sha == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be") { "Reviewed QEMU SHA256 mismatch" }
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66656448L) { "Reviewed QEMU component absent or invalid" }
+            val sha = executable.inputStream().use { candidateComponentHash(it, 66656448L) }
+            check(sha == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859") { "Reviewed QEMU SHA256 mismatch" }
             val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-tci-arithmetic-").toFile()
             workspace = dir
             val rom = File(dir, "arithmetic.rom")
@@ -697,9 +697,9 @@ class MainActivity : FlutterActivity() {
         var romFile: File? = null
         return try {
             val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66665008L) { "Reviewed QEMU component absent or invalid" }
-            val sha = executable.inputStream().use { candidateComponentHash(it, 66665008L) }
-            check(sha == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be") { "Reviewed QEMU SHA256 mismatch" }
+            check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66656448L) { "Reviewed QEMU component absent or invalid" }
+            val sha = executable.inputStream().use { candidateComponentHash(it, 66656448L) }
+            check(sha == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859") { "Reviewed QEMU SHA256 mismatch" }
             val dir = java.nio.file.Files.createTempDirectory(cacheDir.toPath(), "qemu-tci-modes-").toFile()
             workspace = dir
             val rom = File(dir, "modes.rom")
@@ -1416,9 +1416,9 @@ class MainActivity : FlutterActivity() {
         val bytes = verifyLinuxGuestStage(root)
         check(bytes == 15731354L) { "Unexpected staged byte count" }
         val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
-        check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66665008L)
-        val sha = executable.inputStream().use { candidateComponentHash(it, 66665008L) }
-        check(sha == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be") { "Reviewed QEMU SHA256 mismatch" }
+        check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 66656448L)
+        val sha = executable.inputStream().use { candidateComponentHash(it, 66656448L) }
+        check(sha == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859") { "Reviewed QEMU SHA256 mismatch" }
         val header = ByteArray(1024)
         java.io.DataInputStream(File(root, "guest/bzImage").inputStream()).use { it.readFully(header) }
         check((header[0x1fe].toInt() and 255) == 0x55 && (header[0x1ff].toInt() and 255) == 0xaa)
