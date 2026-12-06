@@ -8,10 +8,21 @@ version=6.8.0-155-generic
 mkdir -p "$work/pkgs" "$work/root" "$work/init/bin" "$work/init/dev" "$work/init/modules"
 cd "$work/pkgs"
 apt-get download "linux-image-$version" "linux-modules-$version" busybox-static
+review="$out/../fixed-linux-disk-source-review"
+mkdir -p "$review"
 for package in ./*.deb; do
   test "$(dpkg-deb -f "$package" Architecture)" = amd64
+  name=$(dpkg-deb -f "$package" Package)
+  dpkg-deb -f "$package" > "$review/$name.control"
+  sha256sum "$package" >> "$review/package-sha256.txt"
   dpkg-deb -x "$package" "$work/root"
 done
+for package in ./*.deb; do
+  name=$(dpkg-deb -f "$package" Package)
+  doc="$work/root/usr/share/doc/$name/copyright"
+  if [ -f "$doc" ]; then cp -L "$doc" "$review/$name.copyright"; fi
+done
+printf '%s\n' 'Internal build provenance only. Corresponding-source and redistribution review required before publishing any APK containing this initramfs.' > "$review/STATUS.txt"
 kernel="$work/root/boot/vmlinuz-$version"
 echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $kernel" | sha256sum -c -
 config="$work/root/boot/config-$version"
