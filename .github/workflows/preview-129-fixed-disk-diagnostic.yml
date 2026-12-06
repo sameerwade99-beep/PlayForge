@@ -1,0 +1,1253 @@
+name: PlayForge 129 fixed disk diagnostic build only
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: playforge-preview-129-diagnostic
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build-and-verify-preview:
+    name: Build and verify diagnostic preview 129 (no publication)
+    # Match the successful fixed Linux reference and its signed Noble packages.
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout exact reviewed app baseline
+        uses: actions/checkout@v4
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          persist-credentials: false
+      - name: Reject obsolete or reused preview numbers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILD_NUMBER: 129
+        run: |
+          set -euo pipefail
+          [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | sed -nE 's/^preview-[0-9.]+-([0-9]+)$/\1/p' | sort -n | tail -1)
+          test "$BUILD_NUMBER" -gt "${latest:-41}"
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android platform scaffold when absent
+        shell: bash
+        run: |
+          if [ ! -f android/settings.gradle ] && [ ! -f android/settings.gradle.kts ]; then
+            rm -f android/README.md
+            flutter create --platforms=android --org com.playforge .
+          fi
+      - name: Remove experimental native runtime payloads during security hold
+        run: |
+          rm -f android/app/src/main/jniLibs/arm64-v8a/libbox64.so android/app/src/main/jniLibs/arm64-v8a/libproot.so android/app/src/main/jniLibs/arm64-v8a/libproot-loader.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux-loader.so android/app/src/main/jniLibs/arm64-v8a/libzstdtool.so android/app/src/main/jniLibs/arm64-v8a/libtalloc.so android/app/src/main/jniLibs/arm64-v8a/libandroid-shmem.so
+      - name: Generate pinned reference manifests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/src/main/assets/reference
+          while read -r name asset sha; do
+            curl --fail --location --retry 3 "https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/$asset" -o "$RUNNER_TEMP/reference.tar.zst"
+            echo "$sha  $RUNNER_TEMP/reference.tar.zst" | sha256sum -c -
+            zstd -dc "$RUNNER_TEMP/reference.tar.zst" | python3 -c '
+          import tarfile, sys, hashlib, json
+          archive = tarfile.open(fileobj=sys.stdin.buffer, mode="r|")
+          links = open(sys.argv[1], "w", encoding="utf-8")
+          for m in archive:
+              if m.issym() or m.islnk():
+                  print(json.dumps(dict(path=m.name, kind="symlink" if m.issym() else "hardlink", target=m.linkname)), file=links)
+                  continue
+              if not m.isfile():
+                  continue
+              h = hashlib.sha256()
+              with archive.extractfile(m) as f:
+                  for block in iter(lambda: f.read(1048576), b""):
+                      h.update(block)
+              print(json.dumps(dict(path=m.name, sha256=h.hexdigest(), size=m.size)))
+          ' "android/app/src/main/assets/reference/$name.links.jsonl" > "android/app/src/main/assets/reference/$name.jsonl"
+            if [ "$name" = linux-host ]; then
+              zstd -dc "$RUNNER_TEMP/reference.tar.zst" | python3 -c '
+          import hashlib, json, re, subprocess, sys, tarfile, tempfile
+          from pathlib import Path
+          specs = {
+              "uname": ["usr/bin/uname", "bin/uname"],
+              "cat": ["usr/bin/cat", "bin/cat"],
+              "version": ["etc/debian_version"],
+              "libc": ["lib/aarch64-linux-gnu/libc.so.6", "usr/lib/aarch64-linux-gnu/libc.so.6"],
+              "loader": ["lib/aarch64-linux-gnu/ld-linux-aarch64.so.1", "usr/lib/aarch64-linux-gnu/ld-linux-aarch64.so.1", "lib/ld-linux-aarch64.so.1", "usr/lib/ld-linux-aarch64.so.1"],
+          }
+          found = {key: [] for key in specs}
+          with tarfile.open(fileobj=sys.stdin.buffer, mode="r|") as archive:
+              for m in archive:
+                  path = m.name.removeprefix("./")
+                  if not m.isfile():
+                      continue
+                  for key, options in specs.items():
+                      if path in options:
+                          assert 0 < m.size <= 16777216
+                          data = archive.extractfile(m).read()
+                          found[key].append((path, data))
+          with tempfile.TemporaryDirectory() as folder:
+              for key, candidates in found.items():
+                  assert candidates, key
+                  assert len({hashlib.sha256(data).hexdigest() for _, data in candidates}) == 1, key
+                  path, data = candidates[0]
+                  print(key, path, len(data), hashlib.sha256(data).hexdigest())
+                  if key == "version":
+                      assert re.fullmatch(rb"12(?:\.\d+)*\s*", data), data
+                      continue
+                  f = Path(folder) / key
+                  f.write_bytes(data)
+                  report = subprocess.check_output(["readelf", "-W", "-h", "-l", "-d", str(f)], text=True)
+                  assert "AArch64" in report and "ELF64" in report
+                  needed = set(re.findall(r"Shared library: \[([^\]]+)\]", report))
+                  assert needed <= {"libc.so.6", "ld-linux-aarch64.so.1"}, (key, needed)
+                  if key in ("cat", "uname"):
+                      assert "/lib/ld-linux-aarch64.so.1" in report
+          print("Minimal Debian reference files and ELF dependencies verified without execution")
+          '
+            fi
+            rm "$RUNNER_TEMP/reference.tar.zst"
+          done <<'REFERENCES'
+          linux-host linux-host-bookworm-46834219456/playforge-debian12-arm64.tar.zst 0a1543bfcad585f18d7eeb275125cb7269e344760f8332cfb42c2986b41294f6
+          wine wine-bookworm-amd64-4/playforge-wine-debian12-amd64.tar.zst cab8f793ed9dbc9e6ad69d54f1bf9bdfa69ff88f55f4b5556ae871bbb44a6364
+          x11 x11-bookworm-46874101068/playforge-x11-arm64.tar.zst fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83
+          REFERENCES
+      - name: Apply restricted fixed-disk integration to the build workspace
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt")
+          text = p.read_text()
+          a = text.index("private fun testFixedLinuxDiskBoot(): String {")
+          b = text.index("// Fixed internal disk image", a)
+          body = text[a:b]
+          def edit(old, new):
+              global body
+              assert body.count(old) == 1, old
+              body = body.replace(old, new)
+          edit('val engine = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")',
+               '''val engine = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_fixed_sync.so")
+                      check(engine.isFile && engine.canonicalPath == engine.absolutePath && engine.length() == 67450688L) { "Fixed sync diagnostic engine absent or invalid" }
+                      check(engine.inputStream().use { candidateComponentHash(it, 67450688L) } == "1af28d8f9c3ab2916b9ddbab6a505cc3f600c6a02ab658ba13e3cd93627467f7") { "Fixed sync diagnostic engine SHA256 mismatch" }''')
+          edit('env["TMPDIR"] = dir.absolutePath', 'env["TMPDIR"] = dir.absolutePath\n            env["PLAYFORGE_FIXED_SYNC_IO"] = "1"')
+          edit('report.contains("reboot: Power down")', 'report.lines().contains("PLAYFORGE_FIXED_SYNC_IO_ACTIVE") &&\n                !report.contains("PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED") &&\n                report.contains("reboot: Power down")')
+          edit('FIXED LINUX DISK — offline diagnostic', 'FIXED LINUX DISK — bounded synchronous IO diagnostic')
+          text = text[:a] + body + text[b:]
+          assert text.count('libplayforge_qemu_fixed_sync.so') == 1
+          assert text.count('env["PLAYFORGE_FIXED_SYNC_IO"] = "1"') == 1
+          p.write_text(text)
+          PY
+          git diff --check
+          git diff -- android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt > "$RUNNER_TEMP/preview-129-integration.patch"
+          test -s "$RUNNER_TEMP/preview-129-integration.patch"
+      - name: Install dependencies
+        run: flutter pub get
+      - name: Validate source
+        run: |
+          dart format .
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Verify PRoot default policy and security hold
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt").read_text()
+          assert 'SECURITY_REVIEW' in p
+          handler = p.split(".setMethodCallHandler { call, result ->", 1)[1]
+          assert handler.index("SECURITY_HOLD_ENTRY") < handler.index('if (call.method in setOf(')
+          allowed = handler.split("val permitted = setOf(", 1)[1].split(")", 1)[0]
+          import re
+          expected = {"getDeviceInfo", "auditRuntime", "reviewWineLibraries", "auditWineIntegration", "importLinuxGuestReview", "verifyLinuxGuestReview", "stageLinuxGuestReview", "auditLinuxGuestReadiness", "testFixedLinuxGuestBoot", "importVmWineReview", "testFixedVmWineBoot", "openWine11CandidateDownload", "importWine11Candidate", "importWine11Supplement", "verifyWine11Candidate", "stageWine11Candidate", "reviewWine11Nested", "auditWine11Links", "auditWine11Combined", "stageWine11InertLayout", "testPinnedBox64Version", "testPinnedPRootVersion", "testPinnedDebianProbe", "testPinnedX86Guest", "testWine11VersionBridge", "testWine11HeadlessPrefix", "auditWine11PrefixMemory", "auditWine11GuestMemory", "testNativeWineServerVersion", "testNativeWineLoaderVersion", "importNativePrefixData", "verifyNativePrefixData", "stageNativePrefixData", "auditNativePrefixReadiness", "testQemuTciVersion", "testQemuTciArithmetic", "testQemuTciModes", "testFixedQemuDiskSnapshot", "testFixedLinuxDiskBoot"}
+          assert set(re.findall(r'"([^"]+)"', allowed)) == expected
+          assert 'if (call.method !in permitted)' in handler
+          guest = p.split("private val linuxGuestReviewSha =",1)[1].split("private val nativePrefixDataSha =",1)[0]
+          assert '435bbf3e05d5d7f48a38b0e7bfb084816d5679afbd67f718d7d039ce828792a9' in guest
+          assert '15353818L' in guest and 'PLAYFORGE_ANDROID_LINUX_GUEST_ARCHIVE_OK' in guest
+          assert 'candidateComponentHash(it, linuxGuestReviewBytes)' in guest
+          assert 'check(total <= linuxGuestReviewBytes)' in guest and 'verifyLinuxGuestReview(temp)' in guest
+          assert all(token not in guest for token in ("ProcessBuilder", "Runtime.getRuntime", "setExecutable(", "Os.chmod", "createSymbolicLink", "extractTo", "runWine11Diagnostic("))
+          assert 'PLAYFORGE_ANDROID_LINUX_GUEST_STAGE_OK' in guest
+          assert 'verifyLinuxGuestStage(tmp)' in guest and 'verifyLinuxGuestStage(dest)' in guest
+          assert 'check(!file.canExecute())' in guest and '67108864L' in guest
+          assert 'tmp.renameTo(dest)' in guest and 'verifyLinuxGuestReview(archive)' in guest
+          readiness_guest = p.split("private fun auditLinuxGuestReadiness(): String {",1)[1].split("private val nativePrefixDataSha",1)[0]
+          assert 'verifyLinuxGuestReview(archive)' in readiness_guest and 'verifyLinuxGuestStage(root)' in readiness_guest
+          assert '15731354L' in readiness_guest and 'HdrS' in readiness_guest and '0x236' in readiness_guest
+          assert 'Build.VERSION.SDK_INT >= 34' in readiness_guest
+          assert '67391712L' in readiness_guest and 'c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26' in readiness_guest
+          assert 'PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK' in readiness_guest and 'Boot authorization: NOT GRANTED' in readiness_guest
+          assert all(token not in readiness_guest for token in ("ProcessBuilder", "Runtime.getRuntime", "mkdir(", "outputStream(", "delete(", "setExecutable(", "Os.chmod"))
+          linux_disk = p.split("private fun testFixedLinuxDiskBoot(): String {",1)[1].split("// Fixed internal disk image",1)[0]
+          assert linux_disk.count('ProcessBuilder(') == 1 and 'auditLinuxGuestReadiness()' in linux_disk
+          assert 'libplayforge_qemu_fixed_sync.so' in linux_disk and '67450688L' in linux_disk
+          assert '1af28d8f9c3ab2916b9ddbab6a505cc3f600c6a02ab658ba13e3cd93627467f7' in linux_disk
+          assert linux_disk.index('candidateComponentHash(it, 67450688L)') < linux_disk.index('ProcessBuilder(')
+          assert 'env["PLAYFORGE_FIXED_SYNC_IO"] = "1"' in linux_disk and p.count('PLAYFORGE_FIXED_SYNC_IO"] = "1"') == 1
+          assert p.count('libplayforge_qemu_fixed_sync.so') == 1
+          assert 'PLAYFORGE_FIXED_SYNC_IO_ACTIVE' in linux_disk and 'PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED' in linux_disk
+          assert '"-m", "512"' in linux_disk and '180000L' in linux_disk
+          assert '"-nic", "none", "-no-reboot"' in linux_disk and 'format=raw,if=ide,snapshot=on' in linux_disk
+          assert '"-kernel", File(root, "guest/bzImage").absolutePath' in linux_disk and '"-initrd", ramdisk.absolutePath' in linux_disk
+          assert 'ramBytes in 1L..8388608L' in linux_disk and 'actual == expected' in linux_disk
+          assert 'PLAYFORGE_LINUX_DISK_WRITE_READBACK_OK' in linux_disk and 'verifyLinuxGuestStage(root)' in linux_disk
+          assert 'env.clear()' in linux_disk and 'THERMAL_STATUS_SEVERE' in linux_disk and 'linuxBootForeground && linuxBootProcess == null' in linux_disk
+          assert 'exit == 0' in linux_disk and 'unchanged' in linux_disk and '262144' in linux_disk
+          assert all(x not in linux_disk for x in ('setExecutable(', 'Os.chmod', '"-netdev"', '"-hda"', 'runWine11Diagnostic('))
+          linux_dispatch = handler.split('if (call.method == "testFixedLinuxDiskBoot")',1)[1].split('if (call.method == "testFixedQemuDiskSnapshot")',1)[0]
+          assert 'AlertDialog.Builder(this)' in linux_dispatch and linux_dispatch.index('setPositiveButton') < linux_dispatch.index('testFixedLinuxDiskBoot()')
+          assert "'testFixedLinuxDiskBoot'" in Path("lib/features/runtime/presentation/runtime_tools_screen.dart").read_text()
+          disk = p.split("private fun testFixedQemuDiskSnapshot(): String {",1)[1].split("private external fun nativeProbe()",1)[0]
+          assert disk.count('ProcessBuilder(') == 1 and 'auditLinuxGuestReadiness()' in disk
+          assert '1048576L' in disk and 'diagnostic/qemu-disk.raw' in disk
+          assert 'format=raw,if=ide,snapshot=on' in disk and 'Base disk unchanged:' in disk
+          assert '"-nic", "none", "-no-reboot"' in disk and '"-no-user-config"' in disk
+          assert 'exit == 85' in disk and 'waitFor(60, TimeUnit.SECONDS)' in disk
+          assert 'PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK' in disk and 'unchanged' in disk
+          assert 'listOf("CONTROL_NO_DISK", "RAW_READ_ONLY", "SNAPSHOT_PAUSED", "ROM_WITH_SNAPSHOT", "BIOS_RAW_READ", "BIOS_SNAPSHOT_READ", "SNAPSHOT_GUEST_RW")' in disk
+          assert 'diagnostic/qemu-disk-read.raw' in disk and 'diagnostic/qemu-arithmetic.rom' in disk
+          assert 'readDisk.inputStream().use { candidateComponentHash(it, 1048576L) } == readPin' in disk
+          assert 'rom.inputStream().use { candidateComponentHash(it, 65536L) } == romPin' in disk
+          assert 'actual == expected' in disk and 'PLAYFORGE_DISK_BOOT_ENTRY' in disk
+          assert 'PLAYFORGE_DISK_READ_ONLY_OK' in disk and 'PLAYFORGE_DISK_WRITE_OK' in disk
+          assert 'format=raw,if=ide' in disk
+          assert 'format=raw,if=none,id=pfdiag,readonly=on' in disk
+          assert 'listOf("-S", "-qmp", "stdio")' in disk and 'query-block' in disk and 'query-status' in disk
+          assert 'later stages not attempted' in disk and 'allOkay = false' in disk
+          assert 'messages.none { it.has("error") }' in disk and 'exit == 132' in disk
+          assert 'stream.write((commands.joinToString' in disk
+          assert disk.count('"execute":') == 4
+          assert 'env.clear()' in disk and 'linuxBootForeground && linuxBootProcess == null' in disk
+          assert 'candidateComponentHash(it, 1048576L)' in disk and 'candidateComponentHash(it, 1048576L, out)' in disk
+          assert all(token not in disk for token in ('setExecutable(', 'Os.chmod', '"-hda"', '"-netdev"', 'runWine11Diagnostic('))
+          assert 'if (call.method == "testFixedQemuDiskSnapshot")' in handler
+          assert "'testFixedQemuDiskSnapshot'" in Path("lib/features/runtime/presentation/runtime_tools_screen.dart").read_text()
+          boot = p.split("private fun testFixedLinuxGuestBoot(): String {",1)[1].split("private fun auditWineIntegration()",1)[0]
+          assert boot.count('ProcessBuilder(') == 1 and 'auditLinuxGuestReadiness()' in boot
+          assert boot.index('PLAYFORGE_ANDROID_LINUX_GUEST_RESOURCES_OK') < boot.index('builder.start()')
+          assert '"-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio"' in boot
+          assert '"-nic", "none", "-no-reboot"' in boot and '"-no-user-config"' in boot
+          assert '"-kernel", File(root, "guest/bzImage").absolutePath' in boot
+          assert '"-initrd", File(root, "guest/initramfs.cpio.gz").absolutePath' in boot
+          assert '"-append", "console=ttyS0 rdinit=/init panic=1"' in boot
+          assert '"-m", "512"' in boot and 'waitFor(180, TimeUnit.SECONDS)' in boot and '262144' in boot
+          assert 'PLAYFORGE_TCI_LINUX_PID1_OK' in boot and 'exit == 0' in boot
+          assert 'verifyLinuxGuestStage(root)' in boot and 'env.clear()' in boot
+          assert all(token not in boot for token in ('"-drive"', '"-hda"', '"-netdev"', 'setExecutable(', 'Os.chmod', 'runWine11Diagnostic('))
+          assert 'linuxBootProcess?.destroyForcibly()' in p.split("override fun onStop()",1)[1].split("super.onStop()",1)[0]
+          dispatch = handler.split('if (call.method == "testFixedLinuxGuestBoot")',1)[1].split('if (call.method == "auditLinuxGuestReadiness")',1)[0]
+          assert 'AlertDialog.Builder(this)' in dispatch and dispatch.index('setPositiveButton') < dispatch.index('testFixedLinuxGuestBoot()')
+          vm_import = p.split("private val vmWineArchiveBytes =",1)[1].split("private fun testFixedVmWineBoot()",1)[0]
+          assert '340501814L' in vm_import and 'd37db9e7ea81adc229cb67544b05cc642dd0ca8140881281b5b80872954afcdd' in vm_import
+          assert 'entries.size == 6' in vm_import and 'pins.keys == vmWineMembers' in vm_import
+          assert 'candidateComponentHash(stream, vmWineArchiveBytes, out)' in vm_import and 'verifyVmWineStage(staged, pin)' in vm_import
+          assert 'ProcessBuilder(' not in vm_import and 'setExecutable(' not in vm_import
+          vm_boot = p.split("private fun testFixedVmWineBoot(): String {",1)[1].split("// Fixed, explicitly confirmed offline Linux boot.",1)[0]
+          assert vm_boot.count('ProcessBuilder(') == 1 and 'verifyVmWineArchive(archive)' in vm_boot and 'verifyVmWineStage(staged, pin)' in vm_boot
+          assert '"-m", "5120"' in vm_boot and '"-initrd", staged.absolutePath' in vm_boot
+          assert '"-nic", "none", "-no-reboot"' in vm_boot and '"-no-user-config"' in vm_boot
+          assert '"-nodefaults", "-display", "none", "-monitor", "none", "-serial", "stdio"' in vm_boot
+          assert '2700000L' in vm_boot and 'THERMAL_STATUS_SEVERE' in vm_boot and 'memoryOkay(536870912L)' in vm_boot
+          assert 'positions == positions.sorted()' in vm_boot and 'exit == 0' in vm_boot and 'PLAYFORGE_VM_PE64_ARITHMETIC_OK' in vm_boot
+          assert all(token not in vm_boot for token in ('"-drive"', '"-hda"', '"-netdev"', 'setExecutable(', 'Os.chmod', 'runWine11Diagnostic('))
+          vm_dispatch = handler.split('if (call.method == "testFixedVmWineBoot")',1)[1].split('if (call.method == "testFixedLinuxGuestBoot")',1)[0]
+          assert 'AlertDialog.Builder(this)' in vm_dispatch and vm_dispatch.index('setPositiveButton') < vm_dispatch.index('testFixedVmWineBoot()')
+          assert 'vmWineReviewRequest -> importVmWineReview(uri)' in p
+          assert 'if (call.method == "auditLinuxGuestReadiness")' in handler
+          assert 'if (call.method == "stageLinuxGuestReview")' in handler
+          assert 'if (call.method == "verifyLinuxGuestReview")' in handler
+          assert 'linuxGuestReviewRequest -> importLinuxGuestReview(uri)' in p
+          ui = Path("lib/features/runtime/presentation/runtime_tools_screen.dart").read_text()
+          assert "'importLinuxGuestReview'" in ui and "'verifyLinuxGuestReview'" in ui and "'stageLinuxGuestReview'" in ui and "'auditLinuxGuestReadiness'" in ui and "'testFixedLinuxGuestBoot'" in ui
+          assert "'importVmWineReview'" in ui and "'testFixedVmWineBoot'" in ui
+          inventory = p.split("private fun auditWineIntegration(): Map<String, Any> {",1)[1].split("private fun auditRuntime()",1)[0]
+          assert 'PLAYFORGE_WINE_INTEGRATION_INVENTORY_OK' in inventory
+          assert 'file.canonicalPath == file.absolutePath' in inventory
+          assert 'PRESENT (unverified)' in inventory
+          assert all(token not in inventory for token in ("ProcessBuilder", "Runtime.getRuntime", "mkdir(", "mkdirs(", "delete(", "outputStream(", "setExecutable(", "Os.chmod", "runWine11Diagnostic(", "auditNativePrefixReadiness("))
+          assert 'if (call.method == "auditWineIntegration")' in handler
+          assert 'auditWineIntegration()' in handler
+          assert "'auditWineIntegration'" in Path("lib/features/runtime/presentation/runtime_tools_screen.dart").read_text()
+          probe = p.split("private fun box64VersionProbe(): String {", 1)[1].split("private val channelName", 1)[0]
+          assert 'ProcessBuilder(executable.absolutePath, "--version")' in probe
+          assert '4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c' in probe
+          assert "waitFor(3, TimeUnit.SECONDS)" in probe
+          assert 'if (call.method == "testPinnedBox64Version")' in handler
+          native = p.split("private fun nativeWineServerVersionProbe(): String {",1)[1].split("private fun box64VersionProbe()",1)[0]
+          assert 'if (call.method == "testNativeWineServerVersion")' in handler
+          loader = p.split("private fun nativeWineLoaderVersionProbe(): String {",1)[1].split("private fun nativeWineServerVersionProbe()",1)[0]
+          assert 'if (call.method == "testNativeWineLoaderVersion")' in handler
+          assert 'if (call.method == "verifyNativePrefixData")' in handler
+          assert 'nativePrefixDataRequest -> importNativePrefixData(uri)' in p
+          data = p.split("private val nativePrefixDataSha",1)[1].split("private fun wineCandidateDirectory()",1)[0]
+          assert '67ea92a3d56351bf72110adf8cd06033c012d6cd31ed534f58eba9cd80656e9d' in data
+          assert 'rows.size == 841 && bytes == 1052255674L && peCount == 754' in data
+          assert 'candidateComponentHash(it, pin.first) } == pin.second' in data
+          assert 'seen.size == 843' in data
+          assert 'verifyNativePrefixData(temp)' in data and 'temp.renameTo(dest)' in data
+          assert 'ProcessBuilder' not in data and 'setExecutable' not in data
+          assert 'getOutputStream' not in data and 'extract' not in data.replace("No files extracted", "")
+          assert 'PLAYFORGE_ANDROID_NATIVE_PREFIX_DATA_OK' in data
+          assert 'if (call.method == "stageNativePrefixData")' in handler
+          staging = p.split("private fun stageNativePrefixData(): String {",1)[1].split("private val nativePrefixDataSha",1)[0]
+          assert 'verifyNativePrefixData(archive)' in staging and 'NativePrefixStaging.stage(archive, dest, pins)' in staging
+          assert 'ProcessBuilder' not in staging
+          assert 'PLAYFORGE_ANDROID_NATIVE_PREFIX_STAGE_OK' in staging
+          assert 'if (call.method == "auditNativePrefixReadiness")' in handler
+          assert 'if (call.method == "testQemuTciVersion")' in handler
+          qemu = p.split("private fun qemuTciVersionProbe(): String {",1)[1].split("private fun qemuTciArithmeticProbe()",1)[0]
+          assert 'ProcessBuilder(executable.absolutePath, "--version")' in qemu
+          assert qemu.count('ProcessBuilder(') == 1 and 'env.clear()' in qemu and 'waitFor(3, TimeUnit.SECONDS)' in qemu
+          assert 'c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26' in qemu
+          assert '67391712L' in qemu and 'no guest boot' in qemu
+          assert 'setExecutable' not in qemu and 'Os.chmod' not in qemu
+          assert 'if (call.method == "testQemuTciArithmetic")' in handler
+          arithmetic = p.split("private fun qemuTciArithmeticProbe(): String {",1)[1].split("private fun qemuTciModesProbe()",1)[0]
+          assert arithmetic.count('ProcessBuilder(') == 1
+          assert '"-machine", "pc,accel=tcg"' in arithmetic
+          assert '"-nodefaults", "-display", "none", "-monitor", "none"' in arithmetic
+          assert '"-serial", "none", "-nic", "none", "-no-reboot"' in arithmetic
+          assert '"-global", "apic.vapic=off"' in arithmetic
+          assert '!report.contains("kvmvapic.bin", ignoreCase = true)' in arithmetic
+          assert '"-bios", rom.absolutePath, "-debugcon", "stdio"' in arithmetic
+          assert 'waitFor(20, TimeUnit.SECONDS)' in arithmetic and 'child.exitValue() == 85' in arithmetic
+          assert 'PLAYFORGE_TCI_X86_ARITHMETIC_OK' in arithmetic
+          assert 'candidateComponentHash(it, 65536L) == pin' in arithmetic or 'candidateComponentHash(it, 65536L) } == pin' in arithmetic
+          assert 'env.clear()' in arithmetic and 'setExecutable' not in arithmetic and 'Os.chmod' not in arithmetic
+          assert '"-drive"' not in arithmetic and '"-hda"' not in arithmetic and '"-netdev"' not in arithmetic
+          assert 'if (call.method == "testQemuTciModes")' in handler
+          modes = p.split("private fun qemuTciModesProbe(): String {",1)[1].split("private fun nativeWineLoaderVersionProbe()",1)[0]
+          assert modes.count('ProcessBuilder(') == 1
+          assert '"-machine", "pc,accel=tcg", "-cpu", "qemu64"' in modes
+          assert '"-nodefaults", "-display", "none", "-monitor", "none"' in modes
+          assert '"-serial", "none", "-nic", "none", "-no-reboot"' in modes
+          assert '"-global", "apic.vapic=off"' in modes
+          assert '!report.contains("kvmvapic.bin", ignoreCase = true)' in modes
+          assert '"-bios", rom.absolutePath, "-debugcon", "stdio"' in modes
+          assert 'waitFor(20, TimeUnit.SECONDS)' in modes and 'child.exitValue() == 85' in modes
+          assert 'listOf("PLAYFORGE_TCI_REAL16_OK", "PLAYFORGE_TCI_PROTECTED32_OK", "PLAYFORGE_TCI_LONG64_OK", "PLAYFORGE_TCI_MEMORY_ALIAS_OK", "PLAYFORGE_TCI_PAGE_COPY_OK", "PLAYFORGE_TCI_FUNCTION_CALL_OK", "PLAYFORGE_TCI_STAGE_HANDOFF_OK", "PLAYFORGE_TCI_IMAGE_HEADER_OK", "PLAYFORGE_TCI_ELF64_LOAD_OK", "PLAYFORGE_TCI_PE64_LOAD_OK", "PLAYFORGE_TCI_PE64_RELOC_OK", "PLAYFORGE_TCI_PE64_IAT_OK", "PLAYFORGE_TCI_PE64_EXPORT_OK", "PLAYFORGE_TCI_PE64_DLLMAIN_OK", "PLAYFORGE_TCI_PE64_TLS_OK", "PLAYFORGE_TCI_EXCEPTION_OK", "PLAYFORGE_TCI_PE64_MODULES_OK")' in modes
+          assert 'candidateComponentHash(it, 65536L) } == pin' in modes
+          assert 'env.clear()' in modes and 'setExecutable' not in modes and 'Os.chmod' not in modes
+          assert '"-drive"' not in modes and '"-hda"' not in modes and '"-netdev"' not in modes
+          readiness = p.split("private fun auditNativePrefixReadiness(): String {",1)[1].split("private fun qemuTciVersionProbe()",1)[0]
+          assert 'NativePrefixStaging.verify' in readiness and 'verifyNativePrefixData(archive)' in readiness
+          assert 'ProcessBuilder(executable.absolutePath)' in readiness
+          assert 'env.clear()' in readiness and 'waitFor(5, TimeUnit.SECONDS)' in readiness
+          assert 'PLAYFORGE_NATIVE_PREFIX_BLOCKED_MEMORY' in readiness
+          assert 'PLAYFORGE_NATIVE_MPROTECT_BOTH_PERMITTED' in readiness
+          assert 'setExecutable' not in readiness and 'Os.chmod' not in readiness
+          assert 'WineBoot not started' in readiness
+          probe = Path("android/app/src/main/cpp/native_memory_probe.c").read_text()
+          assert 'O_RDONLY | O_NOFOLLOW | O_CLOEXEC' in probe
+          assert 'MAP_PRIVATE' in probe and 'mprotect(p, size, PROT_READ | PROT_EXEC)' in probe
+          assert 'PLAYFORGE_NATIVE_MEMORY_AUDIT_COMPLETE' in probe
+          helper = Path("android/app/src/main/java/com/playforge/playforge/NativePrefixStaging.java").read_text()
+          assert 'verify(tmp,pins)' in helper and 'tmp.renameTo(dest)' in helper
+          assert 'ProcessBuilder' not in helper and 'createSymbolicLink' not in helper and 'setExecutable' not in helper
+          assert 'ProcessBuilder(executable.absolutePath, "--version")' in loader
+          assert '960a3f05495200e41ccf8945604ede697761c8a9221838e8f3370e21f331dd42' in loader
+          assert '3c9c535127ca2369503a9ca2e0142afd6c3461d652d70e5de87c77b9fff8cd56' in loader
+          assert 'env.clear()' in loader and 'waitFor(3, TimeUnit.SECONDS)' in loader
+          assert 'version.equals("wine-11.0", ignoreCase = true)' in loader
+          assert 'ProcessBuilder(executable.absolutePath, "--version")' in native
+          assert 'dc0c55d60f867edd24766cf5c4c7b7f368a61118a356875d05ce9532e23e02d7' in native
+          assert 'env.clear()' in native and 'waitFor(3, TimeUnit.SECONDS)' in native
+          assert 'version.equals("Wine 11.0", ignoreCase = true)' in native
+          proot = p.split("private fun prootVersionProbe(): String {", 1)[1].split("private fun box64VersionProbe", 1)[0]
+          assert 'ProcessBuilder(executable.absolutePath, "--version")' in proot
+          assert '297abc237247682a84a3fd4283b28f69506502b4b852faf71fd726fb5d955d60' in proot
+          assert 'de0ace1adc76ab0555b3dbbfbff0e78c1ac14017b255262707867aea70c49437' in proot
+          assert 'env.remove("PROOT_NO_SECCOMP")' in proot
+          assert 'if (call.method == "testPinnedPRootVersion")' in handler
+          debian = p.split("private fun testDebianProbe(): String {", 1)[1].split("private fun testProotExecution()", 1)[0]
+          assert 'if (call.method == "testPinnedDebianProbe")' in handler
+          assert 'runFixed(listOf("/usr/bin/uname", "-m"))' in debian
+          assert 'runFixed(listOf("/usr/bin/cat", "/etc/debian_version"))' in debian
+          assert 'env.remove("PROOT_NO_SECCOMP")' in debian
+          assert '"/bin/sh"' not in debian and '"-b"' not in debian
+          assert 'reference/linux-host.jsonl' in debian
+          x86 = p.split("private fun testPinnedX86Guest(): String {", 1)[1].split("private fun testX86Guest()", 1)[0]
+          assert 'if (call.method == "testPinnedX86Guest")' in handler
+          assert 'ProcessBuilder(box.absolutePath, guest.absolutePath)' in x86
+          assert 'diagnostic/x86-probe.elf' in x86 and 'diagnostic/x86-probe.sha256' in x86
+          assert 'exit == 42' in x86 and 'PLAYFORGE_X86_64_ARITHMETIC_OK' in x86
+          assert 'waitFor(10, TimeUnit.SECONDS)' in x86
+          bridge = p.split("private fun testWine11VersionBridge(): String {",1)[1].split("private fun testWineVersionProbe()",1)[0]
+          assert 'if (call.method == "testWine11VersionBridge")' in handler
+          assert 'WineVersionWorkspace.prepare' in bridge
+          assert 'listOf("/probe/dynamic.elf"), 42' in bridge
+          assert 'listOf("/wine-wow64/bin/wine", "--version"), 0' in bridge
+          assert 'listOf("/wine-wow64/bin/wineserver", "--version"), 0' in bridge
+          assert 'env.remove("PROOT_NO_SECCOMP")' in bridge
+          assert 'env["LD_LIBRARY_PATH"] = "/lib/aarch64-linux-gnu:/usr/lib/aarch64-linux-gnu"' in bridge
+          assert 'linkErrors == 0' in bridge
+          assert 'PLAYFORGE_X86_PTHREAD_LZMA_OK' in bridge
+          workspace = Path("android/app/src/main/java/com/playforge/playforge/WineVersionWorkspace.java").read_text()
+          assert 'new int[]{183,62}' in workspace
+          assert '"libpthread.so.0","liblzma.so.5"' in workspace
+          assert '"-b"' not in bridge and '"/bin/sh"' not in bridge
+          assert 'if (call.method == "testWine11HeadlessPrefix")' in handler
+          assert 'runWine11PrefixWithMemoryGate()' in handler
+          preflight = p.split("private fun runWine11PrefixWithMemoryGate(): String {",1)[1].split("private fun runWine11Diagnostic(",1)[0]
+          assert 'runWine11Diagnostic(false, true)' in preflight
+          assert 'markers.contains("PLAYFORGE_GUEST_MPROTECT_BOTH_PERMITTED")' in preflight
+          assert '!markers.contains("PLAYFORGE_GUEST_MPROTECT_REFUSED_OR_FAILED")' in preflight
+          assert 'markers.contains("PLAYFORGE_WINE11_GUEST_MEMORY_AUDIT_COMPLETE")' in preflight
+          assert preflight.index('if (!allowed) return') < preflight.index('return runWine11Diagnostic(true)')
+          assert 'PLAYFORGE_WINE11_PREFIX_BLOCKED_MEMORY' in preflight
+          assert 'listOf("/wine-wow64/bin/wine", "wineboot.exe", "--init"), 0, 180' in bridge
+          assert 'listOf("/wine-wow64/bin/wine", "cmd.exe", "/c", "echo PLAYFORGE_WINDOWS_CMD_OK"), 0, 60' in bridge
+          assert 'listOf("/wine-wow64/bin/wineserver", "-k")' in bridge
+          assert 'file.canonicalPath == file.absolutePath' in bridge
+          assert 'PLAYFORGE_WINE11_PREFIX_OK' in bridge
+          assert 'PLAYFORGE_WINE11_WINDOWS_PROBE_OK' in bridge
+          assert 'virtualErrors == 0' in bridge
+          assert 'if (call.method == "auditWine11GuestMemory")' in handler
+          assert 'runWine11Diagnostic(false, true)' in handler
+          assert 'listOf("/probe/dynamic.elf", "--memory-audit", "/probe/memory-data.bin")' in bridge
+          assert 'PLAYFORGE_GUEST_MEMORY_AUDIT_COMPLETE' in bridge
+          assert 'Memory audit only; no Wine or mapped-byte execution' in bridge
+          memory = p.split("private fun auditWine11PrefixMemory(): String {",1)[1].split("private fun testWine11VersionBridge()",1)[0]
+          assert 'if (call.method == "auditWine11PrefixMemory")' in handler
+          assert 'ST_NOEXEC' in memory and '_SC_PAGESIZE' in memory
+          assert 'Os.mmap' in memory and 'Os.munmap' in memory
+          assert 'PROT_WRITE' not in memory and 'ProcessBuilder' not in memory
+          assert 'O_NOFOLLOW' in memory and 'Os.lstat' in memory
+          assert 'DLL reference mismatch' in memory
+          assert 'Os.chmod' not in memory and 'setExecutable' not in memory
+          assert 'w.stageWineTree()' in workspace and 'copyVerified(from,safe(root,path.substring(1)),ref.sha,ref.size,false)' in workspace
+          for key in ("nativeProbe", "processProbe", "box64VersionProbe", "prootVersionProbe"):
+              assert f'"{key}" to "SECURITY_REVIEW: not executed"' in handler
+          assert p.count('remove("PROOT_NO_SECCOMP")') == 8
+          assert 'put("PROOT_NO_SECCOMP", "1")' not in p
+          assert '["PROOT_NO_SECCOMP"] = "1"' not in p
+          print("PRoot default policy and security hold verified")
+          PY
+      - name: Restore permanent preview signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD" || { echo "::error::Permanent signing secrets are missing"; exit 1; }
+          umask 077
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/playforge-preview.p12"
+          keytool -list -keystore "$HOME/.android/playforge-preview.p12" -storepass:env KEYSTORE_PASSWORD -alias playforge
+      - name: Retrieve independently reviewed QEMU TCI version-only candidate
+        run: |
+          set -euo pipefail
+          base=https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/qemu-11-1-4-android-api34-reviewed-47593177596
+          dir=android/app/src/main/jniLibs/arm64-v8a
+          mkdir -p "$dir"
+          curl -fL --retry 3 "$base/libplayforge_qemu_tci.so" -o "$dir/libplayforge_qemu_tci.so"
+          echo "c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26  $dir/libplayforge_qemu_tci.so" | sha256sum -c -
+          test "$(stat -c %s "$dir/libplayforge_qemu_tci.so")" = 67391712
+          mkdir -p android/app/src/main/assets/licenses/qemu-tci
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/qemu/qemu/v11.1.4/COPYING -o android/app/src/main/assets/licenses/qemu-tci/COPYING
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/GNOME/glib/41eca60845d3fc309af361f5e7f801ba339099aa/LICENSES/LGPL-2.1-or-later.txt -o android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/libffi/libffi/6a99edb8082f75e523e0d6ebaba42218b80e10c8/LICENSE -o android/app/src/main/assets/licenses/qemu-tci/libffi-LICENSE
+          grep -q 'GNU GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/COPYING
+          grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
+          printf '%s\n' 'QEMU 11.1.4 API 34 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Fixed offline diagnostics only; the Linux disk initramfs has separate notices and corresponding source archives alongside preview 128.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
+      - name: Retrieve independently reviewed fixed sync candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-11-1-4-android-fixed-sync-io-research-candidate
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47637418392
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/fixed-sync-candidate
+      - name: Retrieve matching independent review evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: qemu-fixed-sync-io-independent-review
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47639318480
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/fixed-sync-review
+      - name: Verify and package only the fixed-disk diagnostic engine
+        run: |
+          set -euo pipefail
+          candidate="$RUNNER_TEMP/fixed-sync-candidate"
+          review="$RUNNER_TEMP/fixed-sync-review"
+          (cd "$candidate" && sha256sum -c SHA256SUMS)
+          cmp "$candidate/manifest.json" "$review/manifest.json"
+          cmp "$candidate/fixed-sync-io.patch" "$review/fixed-sync-io.patch"
+          cmp "$candidate/coroutine-provenance.patch" "$review/coroutine-provenance.patch"
+          echo "1af28d8f9c3ab2916b9ddbab6a505cc3f600c6a02ab658ba13e3cd93627467f7  $candidate/qemu-fixed-sync-io-research" | sha256sum -c -
+          test "$(stat -c %s "$candidate/qemu-fixed-sync-io-research")" = 67450688
+          dir=android/app/src/main/jniLibs/arm64-v8a
+          install -m 755 "$candidate/qemu-fixed-sync-io-research" "$dir/libplayforge_qemu_fixed_sync.so"
+          licenses=android/app/src/main/assets/licenses/qemu-fixed-sync
+          mkdir -p "$licenses"
+          cp android/app/src/main/assets/licenses/qemu-tci/{COPYING,GLib-LGPL-2.1.txt,libffi-LICENSE} "$licenses/"
+          cp "$candidate/manifest.json" "$candidate/fixed-sync-io.patch" "$candidate/coroutine-provenance.patch" "$licenses/"
+          printf '%s\n' 'Fixed 1 MiB offline snapshot diagnostic only. Native TCG, original Bionic authentication and ownership guard retained. Complete corresponding source and build recipe accompany the diagnostic APK artifact.' > "$licenses/SOURCE.txt"
+      - name: Assemble and verify fixed offline guest diagnostic on Linux
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm qemu-system-x86
+          dest=android/app/src/main/assets/diagnostic
+          mkdir -p "$dest"
+          nasm -f bin android/app/src/main/cpp/qemu_arithmetic_rom.asm -o "$dest/qemu-arithmetic.rom"
+          test "$(stat -c %s "$dest/qemu-arithmetic.rom")" = 65536
+          sha256sum "$dest/qemu-arithmetic.rom" | cut -d' ' -f1 > "$dest/qemu-arithmetic.sha256"
+          set +e
+          timeout 20 qemu-system-x86_64 -machine pc,accel=tcg -smp 1 -m 32 -nodefaults \
+            -display none -monitor none -serial none -nic none -no-reboot -global apic.vapic=off \
+            -bios "$dest/qemu-arithmetic.rom" -debugcon stdio \
+            -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$RUNNER_TEMP/qemu-rom-test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/qemu-rom-test.log"
+          if grep -qi kvmvapic.bin "$RUNNER_TEMP/qemu-rom-test.log"; then exit 1; fi
+          echo "Fixed ROM guest exit: $rc"
+          test "$rc" = 85
+          grep -Fx PLAYFORGE_TCI_X86_ARITHMETIC_OK "$RUNNER_TEMP/qemu-rom-test.log"
+          echo PLAYFORGE_QEMU_FIXED_ROM_HOST_OK
+          nasm -f bin android/app/src/main/cpp/qemu_modes_rom.asm -o "$dest/qemu-modes.rom"
+          test "$(stat -c %s "$dest/qemu-modes.rom")" = 65536
+          sha256sum "$dest/qemu-modes.rom" | cut -d' ' -f1 > "$dest/qemu-modes.sha256"
+          set +e
+          timeout 20 qemu-system-x86_64 -machine pc,accel=tcg -cpu qemu64 -smp 1 -m 32 -nodefaults \
+            -display none -monitor none -serial none -nic none -no-reboot -global apic.vapic=off \
+            -bios "$dest/qemu-modes.rom" -debugcon stdio \
+            -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$RUNNER_TEMP/qemu-modes-test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/qemu-modes-test.log"
+          if grep -qi kvmvapic.bin "$RUNNER_TEMP/qemu-modes-test.log"; then exit 1; fi
+          echo "Guest modes exit: $rc"
+          test "$rc" = 85
+          printf '%s\n' PLAYFORGE_TCI_REAL16_OK PLAYFORGE_TCI_PROTECTED32_OK PLAYFORGE_TCI_LONG64_OK PLAYFORGE_TCI_MEMORY_ALIAS_OK PLAYFORGE_TCI_PAGE_COPY_OK PLAYFORGE_TCI_FUNCTION_CALL_OK PLAYFORGE_TCI_STAGE_HANDOFF_OK PLAYFORGE_TCI_IMAGE_HEADER_OK PLAYFORGE_TCI_ELF64_LOAD_OK PLAYFORGE_TCI_PE64_LOAD_OK PLAYFORGE_TCI_PE64_RELOC_OK PLAYFORGE_TCI_PE64_IAT_OK PLAYFORGE_TCI_PE64_EXPORT_OK PLAYFORGE_TCI_PE64_DLLMAIN_OK PLAYFORGE_TCI_PE64_TLS_OK PLAYFORGE_TCI_EXCEPTION_OK PLAYFORGE_TCI_PE64_MODULES_OK > "$RUNNER_TEMP/expected-modes.txt"
+          grep '^PLAYFORGE_TCI_' "$RUNNER_TEMP/qemu-modes-test.log" > "$RUNNER_TEMP/actual-modes.txt"
+          cmp "$RUNNER_TEMP/expected-modes.txt" "$RUNNER_TEMP/actual-modes.txt"
+          echo PLAYFORGE_QEMU_GUEST_MODES_HOST_OK
+          nasm -f bin android/app/src/main/cpp/qemu_disk_fixture.asm -o "$dest/qemu-disk.raw"
+          test "$(stat -c %s "$dest/qemu-disk.raw")" = 1048576
+          sha256sum "$dest/qemu-disk.raw" | cut -d' ' -f1 > "$dest/qemu-disk.sha256"
+          mkdir -p "$RUNNER_TEMP/disk-test"
+          export TMPDIR="$RUNNER_TEMP/disk-test"
+          set +e
+          timeout 60 qemu-system-x86_64 -no-user-config -machine pc,accel=tcg -cpu qemu64 -smp 1 -m 64 -nodefaults \
+            -display none -monitor none -serial none -nic none -no-reboot -global apic.vapic=off \
+            -drive "file=$dest/qemu-disk.raw,format=raw,if=ide,snapshot=on" -boot c -debugcon stdio \
+            -device isa-debug-exit,iobase=0xf4,iosize=0x04 > "$RUNNER_TEMP/qemu-disk-test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/qemu-disk-test.log"
+          test "$rc" = 85
+          grep -Fx PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK "$RUNNER_TEMP/qemu-disk-test.log"
+          test "$(sha256sum "$dest/qemu-disk.raw" | cut -d' ' -f1)" = "$(cat "$dest/qemu-disk.sha256")"
+          # Independently exercise the same fixed paused QMP stages on Linux.
+          python3 - "$dest/qemu-disk.raw" <<'PY'
+          import hashlib,json,pathlib,subprocess,sys
+          disk=pathlib.Path(sys.argv[1]).resolve()
+          original=hashlib.sha256(disk.read_bytes()).hexdigest()
+          commands=[{"execute":c,"id":i} for c,i in [
+              ("qmp_capabilities","caps"),("query-status","status"),
+              ("query-block","blocks"),("quit","quit")]]
+          payload="\n".join(json.dumps(c) for c in commands)+"\n"
+          for stage,extra in [
+              ("CONTROL_NO_DISK",[]),
+              ("RAW_READ_ONLY",["-drive",f"file={disk},format=raw,if=none,id=pfdiag,readonly=on"]),
+              ("SNAPSHOT_PAUSED",["-drive",f"file={disk},format=raw,if=ide,snapshot=on"])]:
+              p=subprocess.run(["qemu-system-x86_64","-no-user-config","-machine","pc,accel=tcg",
+                  "-cpu","qemu64","-smp","1","-m","64","-nodefaults","-display","none",
+                  "-monitor","none","-serial","none","-nic","none","-no-reboot",
+                  "-global","apic.vapic=off","-S","-qmp","stdio",*extra],
+                  input=payload,text=True,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,timeout=60)
+              assert p.returncode==0,(stage,p.returncode,p.stdout)
+              messages=[]
+              for line in p.stdout.splitlines():
+                  try: messages.append(json.loads(line))
+                  except json.JSONDecodeError: pass
+              assert any("QMP" in m for m in messages),p.stdout
+              assert not any("error" in m for m in messages),p.stdout
+              replies={m["id"]:m["return"] for m in messages if "id" in m and "return" in m}
+              assert "caps" in replies and replies["status"]["running"] is False
+              blocks=replies["blocks"]
+              if stage=="CONTROL_NO_DISK":
+                  assert not blocks,blocks
+              else:
+                  assert len(blocks)==1,blocks
+                  inserted=blocks[0]["inserted"]
+                  assert inserted["drv"]==("raw" if stage=="RAW_READ_ONLY" else "qcow2"),inserted
+                  assert inserted["ro"]==(stage=="RAW_READ_ONLY"),inserted
+              assert hashlib.sha256(disk.read_bytes()).hexdigest()==original
+              print("PLAYFORGE_DISK_HOST_"+stage+"_OK")
+          PY
+          # Validate all three new execution stages using fixed, hash-checked inputs.
+          nasm -DREAD_ONLY=1 -f bin android/app/src/main/cpp/qemu_disk_fixture.asm -o "$dest/qemu-disk-read.raw"
+          test "$(stat -c %s "$dest/qemu-disk-read.raw")" = 1048576
+          sha256sum "$dest/qemu-disk-read.raw" | cut -d' ' -f1 > "$dest/qemu-disk-read.sha256"
+          python3 - "$dest" <<'PY'
+          import hashlib, pathlib, subprocess, sys
+          root=pathlib.Path(sys.argv[1]).resolve()
+          disk=root/"qemu-disk.raw"
+          read=root/"qemu-disk-read.raw"
+          rom=root/"qemu-arithmetic.rom"
+          inputs={f:hashlib.sha256(f.read_bytes()).hexdigest() for f in (disk,read,rom)}
+          common=["qemu-system-x86_64","-no-user-config","-machine","pc,accel=tcg",
+              "-cpu","qemu64","-smp","1","-m","64","-nodefaults","-display","none",
+              "-monitor","none","-serial","none","-nic","none","-no-reboot",
+              "-global","apic.vapic=off","-debugcon","stdio",
+              "-device","isa-debug-exit,iobase=0xf4,iosize=0x04"]
+          read_markers=["PLAYFORGE_DISK_BOOT_ENTRY","PLAYFORGE_DISK_EDD_OK",
+                        "PLAYFORGE_DISK_READ_OK","PLAYFORGE_DISK_READ_ONLY_OK"]
+          for stage,extra,expected in [
+              ("ROM_WITH_SNAPSHOT",["-bios",str(rom),"-drive",f"file={disk},format=raw,if=ide,snapshot=on"],["PLAYFORGE_TCI_X86_ARITHMETIC_OK"]),
+              ("BIOS_RAW_READ",["-boot","c","-drive",f"file={read},format=raw,if=ide"],read_markers),
+              ("BIOS_SNAPSHOT_READ",["-boot","c","-drive",f"file={read},format=raw,if=ide,snapshot=on"],read_markers),
+              ("SNAPSHOT_GUEST_RW",["-boot","c","-drive",f"file={disk},format=raw,if=ide,snapshot=on"],
+               ["PLAYFORGE_DISK_BOOT_ENTRY","PLAYFORGE_DISK_EDD_OK","PLAYFORGE_DISK_READ_OK",
+                "PLAYFORGE_DISK_WRITE_OK","PLAYFORGE_TCI_DISK_SNAPSHOT_RW_OK"])]:
+              result=subprocess.run(common+extra,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
+                                    text=True,timeout=60)
+              print(stage, result.returncode, result.stdout, flush=True)
+              assert result.returncode==85,(stage,result.returncode)
+              assert [l for l in result.stdout.splitlines() if l.startswith("PLAYFORGE_")]==expected,stage
+              assert all(hashlib.sha256(f.read_bytes()).hexdigest()==h for f,h in inputs.items())
+              print("PLAYFORGE_DISK_HOST_"+stage+"_OK")
+          PY
+          echo PLAYFORGE_QEMU_DISK_SNAPSHOT_HOST_OK
+      - name: Build fixed direct Linux disk candidate and validate offline reference
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends cpio kmod zstd
+          mkdir -p "$RUNNER_TEMP/linux-disk-candidate" "$RUNNER_TEMP/linux-disk-firmware" "$RUNNER_TEMP/linux-disk-snapshot"
+          . /etc/os-release
+          test "$VERSION_ID" = "24.04"
+          apt-cache policy linux-image-6.8.0-155-generic linux-modules-6.8.0-155-generic busybox-static
+          bash scripts/build-fixed-linux-disk-probe.sh "$RUNNER_TEMP/linux-disk-candidate"
+          dest="$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic"
+          cp "$dest/qemu-disk.raw" "$RUNNER_TEMP/linux-disk-candidate/disk.raw"
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 3 https://download.qemu.org/qemu-10.2.0.tar.xz -o linux-disk-qemu-source.tar.xz
+          echo '9e30ad1b8b9f7b4463001582d1ab297f39cfccea5d08540c0ca6d6672785883a  linux-disk-qemu-source.tar.xz' | sha256sum -c -
+          tar -xJf linux-disk-qemu-source.tar.xz --strip-components=2 -C linux-disk-firmware \
+            qemu-10.2.0/pc-bios/bios-256k.bin qemu-10.2.0/pc-bios/linuxboot.bin qemu-10.2.0/pc-bios/linuxboot_dma.bin
+          cd linux-disk-firmware
+          printf '%s\n' \
+            'ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  bios-256k.bin' \
+            '1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce  linuxboot.bin' \
+            '9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950  linuxboot_dma.bin' | sha256sum -c -
+          cd "$RUNNER_TEMP/linux-disk-candidate"
+          sha256sum disk.raw qemu-linux-disk-initramfs.cpio.gz > "$RUNNER_TEMP/linux-disk-inputs.sha256"
+          export TMPDIR="$RUNNER_TEMP/linux-disk-snapshot"
+          set +e
+          timeout -k 5 180 qemu-system-x86_64 \
+            -no-user-config -L "$RUNNER_TEMP/linux-disk-firmware" -bios "$RUNNER_TEMP/linux-disk-firmware/bios-256k.bin" \
+            -machine pc,accel=tcg -cpu qemu64 -smp 1 -m 512 \
+            -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot \
+            -global apic.vapic=off -kernel "$RUNNER_TEMP/fixed-linux-disk-host-bzImage" \
+            -initrd qemu-linux-disk-initramfs.cpio.gz \
+            -append "console=ttyS0 rdinit=/init panic=1" \
+            -drive "file=$PWD/disk.raw,format=raw,if=ide,snapshot=on" \
+            > "$RUNNER_TEMP/fixed-linux-disk-source-review/host-test.log" 2>&1
+          rc=$?
+          set -e
+          cat "$RUNNER_TEMP/fixed-linux-disk-source-review/host-test.log"
+          test "$rc" = 0
+          sha256sum -c "$RUNNER_TEMP/linux-disk-inputs.sha256"
+          python3 - "$RUNNER_TEMP/fixed-linux-disk-source-review/host-test.log" <<'PY'
+          import pathlib,sys
+          s=pathlib.Path(sys.argv[1]).read_text(errors="replace")
+          expected=["PLAYFORGE_LINUX_DISK_PID1_OK","PLAYFORGE_LINUX_DISK_DEVICE_OK",
+                    "PLAYFORGE_LINUX_DISK_READ_OK","PLAYFORGE_LINUX_DISK_WRITE_READBACK_OK",
+                    "PLAYFORGE_LINUX_DISK_FIXED_TEST_OK"]
+          assert [l for l in s.splitlines() if l.startswith("PLAYFORGE_LINUX_DISK_")]==expected
+          assert "reboot: Power down" in s and "Kernel panic" not in s
+          print("PLAYFORGE_LINUX_DISK_RELEASE_REFERENCE_OK")
+          PY
+          # Stage verified assets immediately before Gradle, after all other preparation.
+          stat -c %s qemu-linux-disk-initramfs.cpio.gz > qemu-linux-disk-initramfs.bytes
+          cp "$RUNNER_TEMP/linux-disk-inputs.sha256" "$RUNNER_TEMP/fixed-linux-disk-source-review/"
+      - name: Retain package provenance and host test report only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-126-linux-disk-source-review
+          path: ${{ runner.temp }}/fixed-linux-disk-source-review/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Retrieve exact reviewed corresponding sources for 126
+        uses: actions/download-artifact@v4
+        with:
+          name: playforge-126-corresponding-source-candidate
+          run-id: 47587895311
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/linux-disk-source-bundle
+      - name: Verify corresponding source bundle against actual build inputs
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/linux-disk-source-bundle"
+          python3 - <<'PY'
+          import hashlib,pathlib,tarfile,os,re
+          base=pathlib.Path.cwd()
+          bundle=base/"playforge-126-linux-disk-corresponding-source.tar"
+          pin=(base/"playforge-126-linux-disk-corresponding-source.sha256").read_text().split()[0]
+          assert re.fullmatch(r"[0-9a-f]{64}",pin)
+          def digest(path):
+              with path.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
+          assert digest(bundle)==pin
+          target=base/"verified"
+          target.mkdir()
+          with tarfile.open(bundle) as t:
+              members=t.getmembers()
+              assert len({m.name for m in members})==len(members)
+              assert all((m.isfile() or m.isdir()) and not m.name.startswith("/") and ".." not in pathlib.PurePosixPath(m.name).parts for m in members)
+              t.extractall(target,filter="data")
+          report=target/"report"
+          expected={"busybox-static":("1:1.36.1-6ubuntu3.1","busybox","1:1.36.1-6ubuntu3.1"),"linux-modules-6.8.0-155-generic":("6.8.0-155.155","linux","6.8.0-155.155")}
+          rows={r[0]:tuple(r[1:]) for r in (l.split("\t") for l in (report/"package-source.tsv").read_text().splitlines())}
+          assert rows==expected
+          def binary_pins(path):
+              return {pathlib.Path(l.split(maxsplit=1)[1].strip()).name:l.split()[0] for l in path.read_text().splitlines() if l.strip()}
+          audited=binary_pins(report/"binary.sha256")
+          actual=binary_pins(pathlib.Path(os.environ["RUNNER_TEMP"])/"fixed-linux-disk-source-review/package-sha256.txt")
+          assert len(audited)==2 and all(actual.get(n)==h for n,h in audited.items()),(audited,actual)
+          for src in ("busybox","linux"):
+              directory=target/"sources"/src
+              pins=binary_pins(report/(src+".source.sha256"))
+              assert len(pins)>=2 and any(n.endswith(".dsc") for n in pins)
+              assert {p.name for p in directory.iterdir() if p.is_file()}==set(pins)
+              for n,h in pins.items(): assert digest(directory/n)==h,n
+          script=pathlib.Path(os.environ["GITHUB_WORKSPACE"])/"scripts/build-fixed-linux-disk-probe.sh"
+          assert script.read_bytes()==(report/script.name).read_bytes()
+          for n in ("GPL-2.txt","busybox-static.copyright","linux-modules-6.8.0-155-generic.copyright"):
+              assert (report/n).stat().st_size>0,n
+          # Portable checksum for the downloadable tar, not a runner-only absolute path.
+          (base/"playforge-126-linux-disk-corresponding-source.sha256").write_text(pin+"  "+bundle.name+"\n")
+          print("PLAYFORGE_126_CORRESPONDING_SOURCE_MATCH_OK")
+          PY
+          dest="$GITHUB_WORKSPACE/android/app/src/main/assets/licenses/linux-disk"
+          mkdir -p "$dest"
+          cp verified/report/GPL-2.txt verified/report/*.copyright verified/report/package-source.tsv "$dest/"
+          cp playforge-126-linux-disk-corresponding-source.sha256 "$dest/"
+          printf '%s\n' 'Fixed Linux disk diagnostic: Ubuntu Linux modules and BusyBox, original package licenses retained.' \
+            'Matching source archives and build recipes are available alongside this APK on the same release page.' \
+            'https://github.com/sameerwade99-beep/PlayForge/releases/tag/preview-0.1.0-128' \
+            'No external disk, Windows game or network access is enabled by this diagnostic.' > "$dest/SOURCE.txt"
+      - name: Compile packaged JNI diagnostic
+        run: |
+          set -euo pipefail
+          NDK=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cat > "$RUNNER_TEMP/probe.c" <<'EOF'
+          #include <jni.h>
+          JNIEXPORT jstring JNICALL Java_com_playforge_playforge_MainActivity_nativeProbe(JNIEnv *env, jobject self) {
+              (void)self;
+              return (*env)->NewStringUTF(env, "PLAYFORGE_ANDROID_NATIVE_OK");
+          }
+          EOF
+          "$TOOL/aarch64-linux-android31-clang" -shared -fPIC -Wl,-z,max-page-size=16384 "$RUNNER_TEMP/probe.c" -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_probe.so
+          cat > "$RUNNER_TEMP/process-probe.c" <<'EOF'
+          #include <stdio.h>
+          int main(void) { puts("PLAYFORGE_ANDROID_PROCESS_OK"); return 0; }
+          EOF
+          "$TOOL/aarch64-linux-android31-clang" -fPIE -pie -Wl,-z,max-page-size=16384 "$RUNNER_TEMP/process-probe.c" -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_process_probe.so
+      - name: Compile and verify fixed native memory diagnostic
+        run: |
+          set -euo pipefail
+          source=android/app/src/main/cpp/native_memory_probe.c
+          gcc -std=c11 -Wall -Wextra -Werror "$source" -o "$RUNNER_TEMP/native-memory-baseline"
+          mkdir -p "$RUNNER_TEMP/native-memory-fixture"
+          dd if=/dev/zero of="$RUNNER_TEMP/native-memory-fixture/memory-data.bin" bs=65536 count=1 status=none
+          (
+            cd "$RUNNER_TEMP/native-memory-fixture"
+            before=$(sha256sum memory-data.bin)
+            timeout 5 "$RUNNER_TEMP/native-memory-baseline" | tee baseline.log
+            grep -Fx PLAYFORGE_NATIVE_MPROTECT_BOTH_PERMITTED baseline.log
+            grep -Fx PLAYFORGE_NATIVE_MEMORY_AUDIT_COMPLETE baseline.log
+            test "$before" = "$(sha256sum memory-data.bin)"
+          )
+          NDK=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          native=android/app/src/main/jniLibs/arm64-v8a/libplayforge_native_memory_probe.so
+          "$TOOL/aarch64-linux-android31-clang" -std=c11 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 "$source" -o "$native"
+          readelf -W -h -l -d "$native" > "$RUNNER_TEMP/native-memory-elf.txt"
+          grep -q AArch64 "$RUNNER_TEMP/native-memory-elf.txt"
+          grep -q '/system/bin/linker64' "$RUNNER_TEMP/native-memory-elf.txt"
+          mkdir -p android/app/src/main/assets/diagnostic
+          sha256sum "$native" | cut -d' ' -f1 > android/app/src/main/assets/diagnostic/native-memory.sha256
+          echo "Fixed native diagnostic baseline verified; no mapped bytes executed."
+      - name: Verify Vulkan command and readback on Linux software driver
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y libvulkan-dev mesa-vulkan-drivers glslang-tools spirv-tools
+          mkdir -p "$RUNNER_TEMP/playforge-shaders"
+          glslangValidator -V --target-env vulkan1.0 android/app/src/main/cpp/triangle.vert -o "$RUNNER_TEMP/playforge-shaders/triangle.vert.spv"
+          glslangValidator -V --target-env vulkan1.0 android/app/src/main/cpp/triangle.frag -o "$RUNNER_TEMP/playforge-shaders/triangle.frag.spv"
+          spirv-val --target-env vulkan1.0 "$RUNNER_TEMP/playforge-shaders/triangle.vert.spv"
+          spirv-val --target-env vulkan1.0 "$RUNNER_TEMP/playforge-shaders/triangle.frag.spv"
+          python3 - <<'PY'
+          import os, pathlib, struct
+          root=pathlib.Path(os.environ["RUNNER_TEMP"])/"playforge-shaders"
+          for stage in ("vert","frag"):
+              data=(root/f"triangle.{stage}.spv").read_bytes()
+              words=struct.unpack("<"+"I"*(len(data)//4),data)
+              assert words[0]==0x07230203
+              (root/f"triangle_{stage}.h").write_text("static const uint32_t triangle_"+stage+"[] = {"+",".join(hex(w)+"u" for w in words)+"};\n")
+          PY
+          cc -std=c11 -Wall -Wextra -Werror -I"$RUNNER_TEMP/playforge-shaders" android/app/src/main/cpp/vulkan_probe.c -lvulkan -o "$RUNNER_TEMP/vulkan-host-probe"
+          ICD=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | head -1)
+          test -n "$ICD"
+          VK_ICD_FILENAMES="$ICD" timeout 15s "$RUNNER_TEMP/vulkan-host-probe" | tee "$RUNNER_TEMP/vulkan-host.log"
+          grep -Fxq PLAYFORGE_ANDROID_VULKAN_OK "$RUNNER_TEMP/vulkan-host.log"
+          grep -Fxq PLAYFORGE_VULKAN_TRIANGLE_OK "$RUNNER_TEMP/vulkan-host.log"
+      - name: Compile Android ARM64 Vulkan probe
+        run: |
+          set -euo pipefail
+          NDK=$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$TOOL/aarch64-linux-android31-clang" -std=c11 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 -I"$RUNNER_TEMP/playforge-shaders" android/app/src/main/cpp/vulkan_probe.c -lvulkan -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_vulkan_probe.so
+      - name: Package reviewed Box64 for explicit version-only diagnostic
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download runtime-box64-android-16kb-50da984f1-47208100134-1 --repo "$GITHUB_REPOSITORY" --pattern playforge-box64-android-arm64.zip --dir "$RUNNER_TEMP"
+          echo "319e023af5dd76535d450d4177e58b0dedbcb4d8af2420d1500ef30f4aa30b30  $RUNNER_TEMP/playforge-box64-android-arm64.zip" | sha256sum -c -
+          native=android/app/src/main/jniLibs/arm64-v8a/libbox64.so
+          unzip -p "$RUNNER_TEMP/playforge-box64-android-arm64.zip" bin/box64 > "$native"
+          echo "4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c  $native" | sha256sum -c -
+          test "$(stat -c %s "$native")" = 27513208
+          chmod 755 "$native"
+      - name: Package reviewed PRoot for explicit version-only diagnostic
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/android-tools-arm64-1/playforge-android-arm64-tools.zip -o "$RUNNER_TEMP/proot-tools.zip"
+          echo "1e45cb7a739841f64a494458a0fe85687484b87390422a9efc724e74e4adaad8  $RUNNER_TEMP/proot-tools.zip" | sha256sum -c -
+          native=android/app/src/main/jniLibs/arm64-v8a
+          unzip -p "$RUNNER_TEMP/proot-tools.zip" proot/root/bin/proot > "$native/libproot.so"
+          unzip -p "$RUNNER_TEMP/proot-tools.zip" proot/root/libexec/proot/loader > "$native/libproot-loader.so"
+          echo "297abc237247682a84a3fd4283b28f69506502b4b852faf71fd726fb5d955d60  $native/libproot.so" | sha256sum -c -
+          echo "de0ace1adc76ab0555b3dbbfbff0e78c1ac14017b255262707867aea70c49437  $native/libproot-loader.so" | sha256sum -c -
+          chmod 755 "$native/libproot.so" "$native/libproot-loader.so"
+      - name: Package reviewed native Android WineServer for version-only diagnostic
+        run: |
+          set -euo pipefail
+          base=https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/wine11-android-native-server-probe-47517515202
+          native=android/app/src/main/jniLibs/arm64-v8a/libplayforge_native_wineserver.so
+          curl -fL --retry 3 "$base/wineserver.bin" -o "$native"
+          echo "dc0c55d60f867edd24766cf5c4c7b7f368a61118a356875d05ce9532e23e02d7  $native" | sha256sum -c -
+          chmod 755 "$native"
+          readelf -W -h -l -d "$native" > "$RUNNER_TEMP/native-wineserver-elf.txt"
+          grep -q AArch64 "$RUNNER_TEMP/native-wineserver-elf.txt"
+          grep -q '/system/bin/linker64' "$RUNNER_TEMP/native-wineserver-elf.txt"
+          ! grep -Eq 'libc\.so\.6|ld-linux-aarch64\.so\.1' "$RUNNER_TEMP/native-wineserver-elf.txt"
+          mkdir -p android/app/src/main/assets/licenses/wine-native
+          curl -fL --retry 3 "$base/COPYING.LIB" -o android/app/src/main/assets/licenses/wine-native/COPYING.LIB
+          curl -fL --retry 3 "$base/provenance.txt" -o android/app/src/main/assets/licenses/wine-native/provenance.txt
+      - name: Package reviewed native Android Wine loader and ntdll
+        run: |
+          set -euo pipefail
+          base=https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/wine11-android-native-loader-probe-47519610070
+          dir=android/app/src/main/jniLibs/arm64-v8a
+          curl -fL --retry 3 "$base/loader.bin" -o "$dir/libplayforge_native_wine.so"
+          curl -fL --retry 3 "$base/ntdll.so" -o "$dir/libplayforge_native_ntdll.so"
+          printf '%s\n' "960a3f05495200e41ccf8945604ede697761c8a9221838e8f3370e21f331dd42  $dir/libplayforge_native_wine.so" "3c9c535127ca2369503a9ca2e0142afd6c3461d652d70e5de87c77b9fff8cd56  $dir/libplayforge_native_ntdll.so" | sha256sum -c -
+          chmod 755 "$dir/libplayforge_native_wine.so" "$dir/libplayforge_native_ntdll.so"
+          for f in "$dir/libplayforge_native_wine.so" "$dir/libplayforge_native_ntdll.so"; do
+            readelf -W -h -l -d "$f" > "$RUNNER_TEMP/$(basename "$f").txt"
+            grep -q AArch64 "$RUNNER_TEMP/$(basename "$f").txt"
+            ! grep -Eq 'libc\.so\.6|ld-linux-aarch64\.so\.1' "$RUNNER_TEMP/$(basename "$f").txt"
+          done
+          grep -q '/system/bin/linker64' "$RUNNER_TEMP/libplayforge_native_wine.so.txt"
+          mkdir -p android/app/src/main/assets/licenses/wine-native-loader
+          for f in COPYING.LIB provenance.txt android-loader-packaging.patch; do
+            curl -fL --retry 3 "$base/$f" -o "android/app/src/main/assets/licenses/wine-native-loader/$f"
+          done
+      - name: Build and execute fixed x86_64 arithmetic fixture on Linux
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          mkdir -p android/app/src/main/assets/diagnostic
+          dest=android/app/src/main/assets/diagnostic
+          cat > "$RUNNER_TEMP/probe.S" <<'ASM'
+          .global _start
+          .section .text
+          _start:
+              mov $6, %r12d
+              imul $7, %r12d
+              cmp $42, %r12d
+              jne fail
+              mov $1, %eax
+              mov $1, %edi
+              lea message(%rip), %rsi
+              mov $message_len, %edx
+              syscall
+              cmp $message_len, %rax
+              jne fail
+              mov %r12d, %edi
+              mov $60, %eax
+              syscall
+          fail:
+              mov $1, %edi
+              mov $60, %eax
+              syscall
+          .section .rodata
+          message: .ascii "PLAYFORGE_X86_64_ARITHMETIC_OK\n"
+          .set message_len, .-message
+          .section .note.GNU-stack,"",@progbits
+          ASM
+          as --64 "$RUNNER_TEMP/probe.S" -o "$RUNNER_TEMP/probe.o"
+          ld -m elf_x86_64 -static -nostdlib --build-id=none "$RUNNER_TEMP/probe.o" -o "$dest/x86-probe.elf"
+          test "$(stat -c %s "$dest/x86-probe.elf")" -le 65536
+          readelf -W -h -l -d "$dest/x86-probe.elf" > "$RUNNER_TEMP/probe-elf.txt"
+          grep -q 'Advanced Micro Devices X86-64' "$RUNNER_TEMP/probe-elf.txt"
+          ! grep -Eq 'INTERP|NEEDED' "$RUNNER_TEMP/probe-elf.txt"
+          set +e
+          output=$(timeout 5 "$dest/x86-probe.elf")
+          code=$?
+          set -e
+          test "$code" -eq 42
+          test "$output" = PLAYFORGE_X86_64_ARITHMETIC_OK
+          sha256sum "$dest/x86-probe.elf" | cut -d' ' -f1 > "$dest/x86-probe.sha256"
+          cat "$dest/x86-probe.sha256"
+          echo "Fixed x86_64 native baseline verified: exit 42"
+      - name: Build and verify dynamic x86_64 GLIBC fixture
+        run: |
+          set -euo pipefail
+          dest=android/app/src/main/assets/diagnostic
+          cat > "$RUNNER_TEMP/dynamic.c" <<'C'
+          #include <pthread.h>
+          #include <stdio.h>
+          #include <stdint.h>
+          #include <dlfcn.h>
+          #include <errno.h>
+          #include <fcntl.h>
+          #include <string.h>
+          #include <sys/mman.h>
+          #include <sys/stat.h>
+          #include <unistd.h>
+          static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+          static int result;
+          static void *work(void *unused) {
+              (void)unused;
+              if (pthread_mutex_lock(&mutex)) return (void*)1;
+              result = 42;
+              if (pthread_mutex_unlock(&mutex)) return (void*)1;
+              return 0;
+          }
+          static int map_case(int fd, size_t size, int dirty) {
+              const char *name = dirty ? "PRIVATE_COW_RW_TO_RX" : "PRIVATE_R_TO_RX";
+              int prot = dirty ? PROT_READ | PROT_WRITE : PROT_READ;
+              void *p = mmap(NULL,size,prot,MAP_PRIVATE,fd,0);
+              if (p == MAP_FAILED) {
+                  int e=errno;
+                  printf("%s mmap errno=%d (%s)\n",name,e,strerror(e));
+                  return 1;
+              }
+              if (dirty) {
+                  volatile unsigned char *data=(volatile unsigned char *)p;
+                  data[0]=(unsigned char)(data[0]^1u);
+              }
+              errno=0;
+              int rc=mprotect(p,size,PROT_READ|PROT_EXEC);
+              int e=errno;
+              printf("%s mprotect rc=%d errno=%d (%s); bytes never executed\n",name,rc,e,e?strerror(e):"none");
+              int unmap=munmap(p,size);
+              if (unmap) { perror("munmap"); return 1; }
+              return rc!=0;
+          }
+          static int memory_audit(const char *path) {
+              long page=sysconf(_SC_PAGESIZE);
+              printf("Guest page size: %ld\n",page);
+              if(page<4096 || page>65536) return 21;
+              int fd=open(path,O_RDONLY|O_NOFOLLOW);
+              if(fd<0){perror("audit data open");return 22;}
+              struct stat st;
+              if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<page){close(fd);return 23;}
+              printf("Data file mode=%o bytes=%lld\n",(unsigned)(st.st_mode&0777),(long long)st.st_size);
+              int clean=map_case(fd,(size_t)page,0);
+              int dirty=map_case(fd,(size_t)page,1);
+              if(close(fd))return 24;
+              puts(clean||dirty?"PLAYFORGE_GUEST_MPROTECT_REFUSED_OR_FAILED":"PLAYFORGE_GUEST_MPROTECT_BOTH_PERMITTED");
+              puts("PLAYFORGE_GUEST_MEMORY_AUDIT_COMPLETE");
+              return 0;
+          }
+          int main(int argc,char **argv) {
+              if(argc==3 && !strcmp(argv[1],"--memory-audit")) return memory_audit(argv[2]);
+              if(argc!=1) return 25;
+              pthread_t thread;
+              void *ret = 0;
+              if (pthread_create(&thread,0,work,0) || pthread_join(thread,&ret) || ret || result!=42) {
+                  fputs("pthread create/join/mutex verification failed\n", stderr);
+                  return 11;
+              }
+              puts("PLAYFORGE_X86_PTHREAD_OK");
+              fflush(stdout);
+              void *lib=dlopen("liblzma.so.5",RTLD_NOW|RTLD_LOCAL);
+              if (!lib) { fprintf(stderr,"lzma dlopen: %s\n",dlerror()); return 12; }
+              // Box64 50da984f1 wraps lzma_version_string and lzma_crc32,
+              // not lzma_version_number. Verify real computation rather than
+              // requiring an unsupported informational wrapper.
+              dlerror();
+              const char *(*version)(void)=(const char *(*)(void))dlsym(lib,"lzma_version_string");
+              const char *error=dlerror();
+              if (error || !version) { fprintf(stderr,"lzma_version_string lookup: %s\n",error?error:"null symbol"); return 13; }
+              const char *label=version();
+              if (!label || !label[0]) { fputs("lzma version string empty\n",stderr); return 15; }
+              dlerror();
+              uint32_t (*crc)(const uint8_t *,size_t,uint32_t)=(uint32_t(*)(const uint8_t *,size_t,uint32_t))dlsym(lib,"lzma_crc32");
+              error=dlerror();
+              if (error || !crc) { fprintf(stderr,"lzma_crc32 lookup: %s\n",error?error:"null symbol"); return 16; }
+              static const uint8_t sample[]="123456789";
+              uint32_t value=crc(sample,sizeof(sample)-1,0);
+              if (value != UINT32_C(0xcbf43926)) { fprintf(stderr,"lzma CRC32 mismatch: %08x\n",(unsigned)value); return 17; }
+              if (dlclose(lib)) { fputs("lzma dlclose failed\n",stderr); return 14; }
+              puts("PLAYFORGE_X86_LZMA_CRC32_OK");
+              puts("PLAYFORGE_X86_DYNAMIC_LIBC_OK");
+              puts("PLAYFORGE_X86_PTHREAD_LZMA_OK");
+              return 42;
+          }
+          C
+          gcc -O2 -no-pie -pthread -Wl,--build-id=none "$RUNNER_TEMP/dynamic.c" -ldl -o "$dest/x86-dynamic.elf"
+          test "$(stat -c %s "$dest/x86-dynamic.elf")" -le 65536
+          readelf -W -h -l -d -V "$dest/x86-dynamic.elf" > "$RUNNER_TEMP/dynamic-elf.txt"
+          cat "$RUNNER_TEMP/dynamic-elf.txt"
+          grep -q '/lib64/ld-linux-x86-64.so.2' "$RUNNER_TEMP/dynamic-elf.txt"
+          grep -q 'Shared library: \[libc.so.6\]' "$RUNNER_TEMP/dynamic-elf.txt"
+          python3 - "$RUNNER_TEMP/dynamic-elf.txt" <<'PY'
+          import re,sys
+          from pathlib import Path
+          versions = set(re.findall(r"GLIBC_(\d+(?:\.\d+)+)",Path(sys.argv[1]).read_text()))
+          assert versions and all(tuple(map(int,v.split("."))) <= (2,36) for v in versions), versions
+          PY
+          set +e
+          output=$(timeout 5 "$dest/x86-dynamic.elf")
+          code=$?
+          set -e
+          test "$code" -eq 42
+          test "$output" = "$(printf '%s\n' PLAYFORGE_X86_PTHREAD_OK PLAYFORGE_X86_LZMA_CRC32_OK PLAYFORGE_X86_DYNAMIC_LIBC_OK PLAYFORGE_X86_PTHREAD_LZMA_OK)"
+          sha256sum "$dest/x86-dynamic.elf" | cut -d' ' -f1 > "$dest/x86-dynamic.sha256"
+          echo "Dynamic x86_64 native baseline verified: exit 42"
+          cp "$dest/x86-dynamic.elf" "$RUNNER_TEMP/memory-data.bin"
+          chmod 600 "$RUNNER_TEMP/memory-data.bin"
+          before=$(sha256sum "$RUNNER_TEMP/memory-data.bin")
+          timeout 5 "$dest/x86-dynamic.elf" --memory-audit "$RUNNER_TEMP/memory-data.bin" | tee "$RUNNER_TEMP/memory-baseline.log"
+          grep -Fx PLAYFORGE_GUEST_MPROTECT_BOTH_PERMITTED "$RUNNER_TEMP/memory-baseline.log"
+          grep -Fx PLAYFORGE_GUEST_MEMORY_AUDIT_COMPLETE "$RUNNER_TEMP/memory-baseline.log"
+          test "$before" = "$(sha256sum "$RUNNER_TEMP/memory-data.bin")"
+          echo "Memory audit native Linux baseline verified; data unchanged"
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
+      - name: Build installable debug preview APK
+        env:
+          PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic"
+          candidate="$RUNNER_TEMP/linux-disk-candidate"
+          install -m 644 "$candidate/qemu-linux-disk-initramfs.cpio.gz" "$dest/qemu-linux-disk-initramfs.bin"
+          install -m 644 "$candidate/qemu-linux-disk-initramfs.sha256" "$dest/qemu-linux-disk-initramfs.sha256"
+          install -m 644 "$candidate/qemu-linux-disk-initramfs.bytes" "$dest/qemu-linux-disk-initramfs.bytes"
+          test "$(stat -c %s "$dest/qemu-linux-disk-initramfs.bin")" = "$(cat "$dest/qemu-linux-disk-initramfs.bytes")"
+          test "$(sha256sum "$dest/qemu-linux-disk-initramfs.bin" | cut -d' ' -f1)" = "$(cat "$dest/qemu-linux-disk-initramfs.sha256")"
+          ls -l "$dest"/qemu-linux-disk-initramfs.*
+          for attempt in 1 2 3; do
+            if flutter build apk --debug --build-name "0.1.0" --build-number "129" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+              cat "$RUNNER_TEMP/flutter-build.log"
+              break
+            fi
+            cat "$RUNNER_TEMP/flutter-build.log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eq '429|Too Many Requests' "$RUNNER_TEMP/flutter-build.log"; then
+              exit 1
+            fi
+            sleep "$((attempt * 120))"
+          done
+          cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
+          python3 -c 'import zipfile; z=zipfile.ZipFile("PlayForge-preview.apk"); print("Linux disk entries:", [(i.filename,i.file_size) for i in z.infolist() if "linux-disk-initramfs" in i.filename])'
+          echo "Box64 copies at Gradle build stages (diagnostic only):"
+          find build/app android/app/build -type f -name libbox64.so -exec sha256sum {} \; 2>/dev/null || true
+      - name: Test inert nested archive staging and ELF dependency audit before publication
+        working-directory: android
+        env:
+          PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          bash ./gradlew :app:testDebugUnitTest --tests 'com.playforge.playforge.NestedWineReviewTest' --tests 'com.playforge.playforge.WineLinkAuditTest' --tests 'com.playforge.playforge.WineVirtualLinksTest' --tests 'com.playforge.playforge.WineInertLayoutTest' --tests 'com.playforge.playforge.WineVersionWorkspaceTest' --tests 'com.playforge.playforge.NativePrefixStagingTest' --no-daemon
+      - name: Verify security hold APK contents
+        run: |
+          python3 - <<'PY'
+          import zipfile, re, hashlib
+          with zipfile.ZipFile("PlayForge-preview.apk") as apk:
+              names = apk.namelist()
+              assert "lib/arm64-v8a/libplayforge_probe.so" in names
+              qemu = "lib/arm64-v8a/libplayforge_qemu_tci.so"
+              assert names.count(qemu) == 1
+              assert len(apk.read(qemu)) == 67391712
+              assert hashlib.sha256(apk.read(qemu)).hexdigest() == "c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26"
+              sync = "lib/arm64-v8a/libplayforge_qemu_fixed_sync.so"
+              assert names.count(sync) == 1
+              assert len(apk.read(sync)) == 67450688
+              assert hashlib.sha256(apk.read(sync)).hexdigest() == "1af28d8f9c3ab2916b9ddbab6a505cc3f600c6a02ab658ba13e3cd93627467f7"
+              for n in ("COPYING", "GLib-LGPL-2.1.txt", "libffi-LICENSE", "manifest.json", "fixed-sync-io.patch", "coroutine-provenance.patch", "SOURCE.txt"):
+                  assert names.count("assets/licenses/qemu-fixed-sync/" + n) == 1
+              for name in ("qemu-arithmetic.rom", "qemu-arithmetic.sha256"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1
+              rom = apk.read("assets/diagnostic/qemu-arithmetic.rom")
+              assert len(rom) == 65536
+              assert hashlib.sha256(rom).hexdigest() == apk.read("assets/diagnostic/qemu-arithmetic.sha256").decode().strip()
+              from pathlib import Path
+              assert rom == Path("android/app/src/main/assets/diagnostic/qemu-arithmetic.rom").read_bytes()
+              for name in ("qemu-modes.rom", "qemu-modes.sha256"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
+              modes = apk.read("assets/diagnostic/qemu-modes.rom")
+              assert len(modes) == 65536
+              assert hashlib.sha256(modes).hexdigest() == apk.read("assets/diagnostic/qemu-modes.sha256").decode().strip()
+              for name in ("qemu-disk.raw", "qemu-disk.sha256", "qemu-disk-read.raw", "qemu-disk-read.sha256"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
+              disk = apk.read("assets/diagnostic/qemu-disk.raw")
+              assert len(disk) == 1048576
+              assert hashlib.sha256(disk).hexdigest() == apk.read("assets/diagnostic/qemu-disk.sha256").decode().strip()
+              read_disk = apk.read("assets/diagnostic/qemu-disk-read.raw")
+              assert len(read_disk) == 1048576
+              assert hashlib.sha256(read_disk).hexdigest() == apk.read("assets/diagnostic/qemu-disk-read.sha256").decode().strip()
+              for name in ("qemu-linux-disk-initramfs.bin", "qemu-linux-disk-initramfs.sha256", "qemu-linux-disk-initramfs.bytes"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1, (path, names.count(path), [n for n in names if "linux-disk" in n])
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes(), path
+              ramdisk = apk.read("assets/diagnostic/qemu-linux-disk-initramfs.bin")
+              assert ramdisk[:2] == bytes.fromhex("1f8b")
+              assert len(ramdisk) == int(apk.read("assets/diagnostic/qemu-linux-disk-initramfs.bytes"))
+              assert 0 < len(ramdisk) <= 8388608
+              assert hashlib.sha256(ramdisk).hexdigest() == apk.read("assets/diagnostic/qemu-linux-disk-initramfs.sha256").decode().strip()
+              for name in ("GPL-2.txt","busybox-static.copyright","linux-modules-6.8.0-155-generic.copyright","package-source.tsv","playforge-126-linux-disk-corresponding-source.sha256","SOURCE.txt"):
+                  path = "assets/licenses/linux-disk/" + name
+                  assert names.count(path) == 1
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
+              assert "assets/licenses/qemu-tci-source.txt" in names
+              for name in ("COPYING", "GLib-LGPL-2.1.txt", "libffi-LICENSE"):
+                  assert "assets/licenses/qemu-tci/" + name in names
+              memory = "lib/arm64-v8a/libplayforge_native_memory_probe.so"
+              assert names.count(memory) == 1
+              assert hashlib.sha256(apk.read(memory)).hexdigest() == apk.read("assets/diagnostic/native-memory.sha256").decode().strip()
+              assert "lib/arm64-v8a/libplayforge_process_probe.so" in names
+              assert "lib/arm64-v8a/libplayforge_vulkan_probe.so" in names
+              approved = "lib/arm64-v8a/libbox64.so"
+              assert names.count(approved) == 1
+              data = apk.read(approved)
+              actual = hashlib.sha256(data).hexdigest()
+              expected = "4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c"
+              print("Box64 APK payload bytes:", len(data), "SHA256:", actual, flush=True)
+              assert len(data) == 27513208 and actual == expected, "Reviewed Box64 ELF changed during packaging"
+              pins = {
+                  "lib/arm64-v8a/libproot.so": (213368, "297abc237247682a84a3fd4283b28f69506502b4b852faf71fd726fb5d955d60"),
+                  "lib/arm64-v8a/libproot-loader.so": (5560, "de0ace1adc76ab0555b3dbbfbff0e78c1ac14017b255262707867aea70c49437"),
+              }
+              for path, (size, digest) in pins.items():
+                  assert names.count(path) == 1
+                  payload = apk.read(path)
+                  actual = hashlib.sha256(payload).hexdigest()
+                  print(path, len(payload), actual, flush=True)
+                  assert len(payload) == size and actual == digest, "Reviewed PRoot payload changed"
+              native = "lib/arm64-v8a/libplayforge_native_wineserver.so"
+              assert names.count(native) == 1
+              assert hashlib.sha256(apk.read(native)).hexdigest() == "dc0c55d60f867edd24766cf5c4c7b7f368a61118a356875d05ce9532e23e02d7"
+              assert "assets/licenses/wine-native/COPYING.LIB" in names
+              assert "assets/licenses/wine-native/provenance.txt" in names
+              for name, digest in {
+                  "lib/arm64-v8a/libplayforge_native_wine.so": "960a3f05495200e41ccf8945604ede697761c8a9221838e8f3370e21f331dd42",
+                  "lib/arm64-v8a/libplayforge_native_ntdll.so": "3c9c535127ca2369503a9ca2e0142afd6c3461d652d70e5de87c77b9fff8cd56",
+              }.items():
+                  assert names.count(name) == 1
+                  assert hashlib.sha256(apk.read(name)).hexdigest() == digest
+              for name in ("COPYING.LIB", "provenance.txt", "android-loader-packaging.patch"):
+                  assert "assets/licenses/wine-native-loader/" + name in names
+              assert not any(n.lower().endswith(("/ntdll.dll", "/wineboot.exe", "/cmd.exe", "/wine11-android-arm64-prefix-data.zip")) for n in names)
+              assert not any(n.startswith("lib/") and "wineserver" in n.lower() and n != native for n in names)
+              forbidden = [n for n in names if n.startswith("lib/") and n != approved and n not in pins and re.search(r"(proot|box64|zstdtool|talloc|android-shmem)", n, re.I)]
+              if forbidden:
+                  raise SystemExit("Unexpected runtime payload: " + repr(forbidden))
+              for name in ("linux-host", "wine", "x11"):
+                  for suffix in (".jsonl", ".links.jsonl"):
+                      assert "assets/reference/" + name + suffix in names
+              from pathlib import Path
+              for name in ("x86-probe.elf", "x86-probe.sha256"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
+              fixture = apk.read("assets/diagnostic/x86-probe.elf")
+              assert hashlib.sha256(fixture).hexdigest() == apk.read("assets/diagnostic/x86-probe.sha256").decode().strip()
+              print("Fixed x86_64 fixture bytes verified in APK")
+              for name in ("x86-dynamic.elf", "x86-dynamic.sha256"):
+                  path = "assets/diagnostic/" + name
+                  assert names.count(path) == 1
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
+              dynamic = apk.read("assets/diagnostic/x86-dynamic.elf")
+              assert hashlib.sha256(dynamic).hexdigest() == apk.read("assets/diagnostic/x86-dynamic.sha256").decode().strip()
+              print("Dynamic x86_64 fixture bytes verified in APK")
+              print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
+          PY
+      - name: Verify APK signing certificate against preview 128
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
+          mkdir -p "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-128 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
+          sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
+          sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
+          test -s "$RUNNER_TEMP/old-digests.txt"
+          test -s "$RUNNER_TEMP/new-digests.txt"
+          diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
+          grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
+          echo "Preview signing certificate matches build 128"
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
+          "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
+          python3 - "$RUNNER_TEMP/old-badging.txt" "$RUNNER_TEMP/new-badging.txt" <<'PY'
+          import re, sys
+          def info(path):
+              line = next(l for l in open(path) if l.startswith("package:"))
+              return re.search(r"name='([^']+)'", line)[1], int(re.search(r"versionCode='([0-9]+)'", line)[1])
+          old, new = map(info, sys.argv[1:])
+          assert old[0] == new[0], "Application ID mismatch"
+          assert old[1] == 128 and new[1] == 129, "Expected exact preview 128 -> 129 upgrade"
+          print("Application ID and upgrade version verified:", old, new)
+          PY
+      - name: Gather signed diagnostic build and corresponding source (no release)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/preview129-diagnostic"
+          dest="$RUNNER_TEMP/preview129-diagnostic"
+          cp PlayForge-preview.apk "$dest/PlayForge-preview-129.apk"
+          cp "$RUNNER_TEMP/preview-129-integration.patch" "$dest/"
+          cp "$RUNNER_TEMP/fixed-sync-candidate/corresponding-source.tar.xz" "$dest/qemu-fixed-sync-corresponding-source.tar.xz"
+          cp "$RUNNER_TEMP/fixed-sync-candidate/build-recipe.yml" "$dest/qemu-fixed-sync-build-recipe.yml"
+          cp "$RUNNER_TEMP/fixed-sync-candidate/manifest.json" "$dest/qemu-fixed-sync-manifest.json"
+          cp "$RUNNER_TEMP/linux-disk-source-bundle/playforge-126-linux-disk-corresponding-source.tar" "$dest/"
+          printf '%s\n' 'Signed preview 129 diagnostic only. Manual fixed offline Linux disk test; no general Windows, Wine, gaming or large disk approval. No GitHub release is published by this workflow.' > "$dest/SCOPE.txt"
+          (cd "$dest"; sha256sum * > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - name: Retain gated signed preview and source as a workflow artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-129-fixed-disk-diagnostic-build-only
+          path: ${{ runner.temp }}/preview129-diagnostic/
+          if-no-files-found: error
+          retention-days: 14
