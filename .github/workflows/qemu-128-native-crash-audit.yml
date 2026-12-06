@@ -1,0 +1,38 @@
+name: QEMU 128 native PAC crash source audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/qemu-128-native-crash-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  symbols:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Map exact published engine addresses without execution
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qemu128-audit"
+          cd "$RUNNER_TEMP/qemu128-audit"
+          base=https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/qemu-11-1-4-android-api34-reviewed-47593177596
+          curl -fL --retry 3 "$base/libplayforge_qemu_tci.so" -o engine.elf
+          test "$(stat -c %s engine.elf)" = 67391712
+          echo 'c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26  engine.elf' | sha256sum -c -
+          readelf -h -n -W engine.elf > elf.txt
+          grep -q AArch64 elf.txt
+          addr2line -a -f -C -i -e engine.elf 0x8707dc 0x8707d8 0x870adc 0x793cb0 0x791564 | tee addresses.txt
+          grep -q 'coroutine-sigaltstack.c:' addresses.txt
+          readelf -Ws engine.elf > all-symbols.txt
+          grep -E 'qemu_coroutine_switch|siglongjmp|sigsetjmp|thread_pool_submit_co|raw_co_prw|raw_co_preadv' all-symbols.txt > selected-symbols.txt
+          rm engine.elf all-symbols.txt
+          printf '%s\n' 'Android device 2026-12-06 04:54:56: SIGILL code 2, ESR 0x72000000 PAC exception, Bionic siglongjmp+428; same function offsets as preview 126. No device identifiers retained.' > device-evidence.txt
+          echo PLAYFORGE_128_PAC_SYMBOL_MAP_OK
+      - name: Retain source mapping and evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-128-native-crash-source-map
+          path: ${{ runner.temp }}/qemu128-audit/*.txt
+          retention-days: 30
+          if-no-files-found: error
