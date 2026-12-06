@@ -48,3 +48,7 @@ References:
 - User's readelf output for installed Termux QEMU 10.2.1 shows dynamic dependencies including GLib, libc, libpixman, libgnutls and others. No matching setjmp/longjmp/coroutine_switch symbols were printed; absence in this inventory is not proof of exact implementation, especially for stripped binaries. Android ident note present; no conclusion about runtime PAC/BTI enforcement can be drawn from it alone.
 - Public Termux issue #12261 and current packaging identify a historical compatibility workaround that replaces security-checked context functions. Do not copy or link that workaround as a fix. Exact installed package recipe is still unverified.
 - Next: symbolize candidate #01 using the existing binary and corresponding build evidence, inspect coroutine ownership and context lifetime, and evaluate a context implementation compatible with Android security guarantees. No more full guest reruns required for this stage; no APK 129 publication.
+
+## Symbolization follow-up (2026-12-06)
+- On-device llvm-addr2line for native TCG reported PC 0x525a8c as nvme_process_db, hw/nvme/ctrl.c:8563. The test attaches IDE, not NVMe. The two-frame tombstone also reports mapping offset 0x348000, so direct symbolization is not sufficient evidence of the actual caller. Compare ELF LOAD offsets/virtual addresses and coroutine symbol ranges, and examine candidate call-site instructions before attributing the crash to any device.
+- Bionic siglongjmp PAC exception remains confirmed. No fix, new APK, or runtime security change.
