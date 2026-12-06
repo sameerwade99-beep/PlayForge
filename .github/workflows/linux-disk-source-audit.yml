@@ -66,8 +66,35 @@ jobs:
             )
           done < ../report/package-source.tsv
           cp "$GITHUB_WORKSPACE/scripts/build-fixed-linux-disk-probe.sh" ../report/
+          cp "$GITHUB_WORKSPACE/.github/workflows/linux-disk-source-audit.yml" ../report/
+          cp /usr/share/common-licenses/GPL-2 ../report/GPL-2.txt
+          for f in ../bin/*.deb; do
+            name=$(dpkg-deb -f "$f" Package)
+            mkdir -p "$RUNNER_TEMP/notices-$name"
+            dpkg-deb -x "$f" "$RUNNER_TEMP/notices-$name"
+            doc="$RUNNER_TEMP/notices-$name/usr/share/doc/$name/copyright"
+            if [ -f "$doc" ]; then cp -L "$doc" "../report/$name.copyright"; fi
+          done
+          # Preserve actual corresponding source archives, not only metadata.
+          cd "$RUNNER_TEMP/source-audit"
+          tar -cf "$RUNNER_TEMP/playforge-126-linux-disk-corresponding-source.tar" sources report
+          sha256sum "$RUNNER_TEMP/playforge-126-linux-disk-corresponding-source.tar" > "$RUNNER_TEMP/playforge-126-linux-disk-corresponding-source.sha256"
+          tar -tf "$RUNNER_TEMP/playforge-126-linux-disk-corresponding-source.tar" | tee report/source-bundle-files.txt
+          grep -E "sources/busybox/.*\.dsc$" report/source-bundle-files.txt
+          grep -E "sources/linux/.*\.dsc$" report/source-bundle-files.txt
+          cd sources
           printf '%s\n' 'Exact source retrieval and archive integrity checked. Distribution review and durable corresponding-source availability remain separate release gates.' > ../report/STATUS.txt
           echo PLAYFORGE_LINUX_DISK_CORRESPONDING_SOURCE_RETRIEVED
+      - name: Retain corresponding source candidate for release review
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-126-corresponding-source-candidate
+          path: |
+            ${{ runner.temp }}/playforge-126-linux-disk-corresponding-source.tar
+            ${{ runner.temp }}/playforge-126-linux-disk-corresponding-source.sha256
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
       - name: Retain audit reports (no APK or guest binary)
         if: always()
         uses: actions/upload-artifact@v4
