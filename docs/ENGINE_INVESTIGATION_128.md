@@ -52,3 +52,7 @@ References:
 ## Symbolization follow-up (2026-12-06)
 - On-device llvm-addr2line for native TCG reported PC 0x525a8c as nvme_process_db, hw/nvme/ctrl.c:8563. The test attaches IDE, not NVMe. The two-frame tombstone also reports mapping offset 0x348000, so direct symbolization is not sufficient evidence of the actual caller. Compare ELF LOAD offsets/virtual addresses and coroutine symbol ranges, and examine candidate call-site instructions before attributing the crash to any device.
 - Bionic siglongjmp PAC exception remains confirmed. No fix, new APK, or runtime security change.
+
+## ELF mapping follow-up (2026-12-06)
+- Device readelf reports executable PT_LOAD p_offset 0x348ae0, p_vaddr 0x34cae0 (delta 0x4000); qemu_coroutine_switch symbol 0x871a24, coroutine_trampoline 0x871968, thread_pool_submit_co 0x871d40, undefined siglongjmp. Mapping-relative interpretation of tombstone #01 PC 0x525a8c and offset 0x348000 gives candidate ELF VA 0x871a8c, exactly qemu_coroutine_switch+104, matching prior named PlayForge frame. This remains a candidate until disassembly confirms call site and frame mapping semantics; direct lookup of 0x86da8c instead produced uffd_query_features.
+- Next: verify candidate address using addr2line and disassembly of qemu_coroutine_switch; keep security protections and existing APK unchanged. No full guest rerun or release needed.
