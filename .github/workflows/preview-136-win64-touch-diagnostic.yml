@@ -869,7 +869,7 @@ jobs:
           assert "434120483L" in section and "pins.keys == vmTouchMembers" in section
           s=s[:a]+section+s[a:]
           edit("private inner class LiveFrameSession {","private inner class LiveFrameSession(val touch: Boolean = false) {")
-          edit("        private var ended = false",r'''        private var ended = false
+          edit("    private var ended = false",r'''    private var ended = false
                   private var ready = 0
                   private val sent = mutableListOf<String>()
                   private var tapChild: Process? = null
@@ -922,7 +922,7 @@ jobs:
                       return markers.all { m -> lines.count { it == m } == 1 } &&
                           markers.map { lines.indexOf(it) }.zipWithNext().all { (l,r) -> l < r }
                   }'''.replace("\n    ","\n"))
-          edit('                        record == "PLAYFORGE_SEQUENCE_END_V1 4" -> {',r'''                        touch && record.startsWith("PLAYFORGE_TOUCH_READY_V1") -> {
+          edit('                    record == "PLAYFORGE_SEQUENCE_END_V1 4" -> {',r'''                    touch && record.startsWith("PLAYFORGE_TOUCH_READY_V1") -> {
                                       synchronized(this) {
                                           val seq = sent.size + 1
                                           check(begun && !ended && ready == 0 && seq in 1..3 && pending.size == seq &&
@@ -931,7 +931,7 @@ jobs:
                                       }
                                   }
                                   record == "PLAYFORGE_SEQUENCE_END_V1 4" -> {'''.replace("\n    ","\n"))
-          edit('            if (cancelled || delivered >= pending.size) return mapOf("status" to "waiting")\n            val index = delivered++\n            return mapOf("status" to "frame", "index" to index, "framePng" to pending[index], "guestRunning" to true)',r'''            if (cancelled || delivered >= pending.size) return mapOf("status" to "waiting", "touchReady" to (if (cancelled) 0 else ready))
+          edit('        if (cancelled || delivered >= pending.size) return mapOf("status" to "waiting")\n        val index = delivered++\n        return mapOf("status" to "frame", "index" to index, "framePng" to pending[index], "guestRunning" to true)',r'''        if (cancelled || delivered >= pending.size) return mapOf("status" to "waiting", "touchReady" to (if (cancelled) 0 else ready))
                       val index = delivered++
                       return mapOf("status" to "frame", "index" to index, "framePng" to pending[index], "guestRunning" to true, "touchReady" to ready)'''.replace("\n    ","\n"))
           a=s.index("    private fun testFixedVmSequenceBoot(live:")
