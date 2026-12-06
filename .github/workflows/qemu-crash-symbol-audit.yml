@@ -1,0 +1,41 @@
+name: QEMU 126 native crash symbol audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/qemu-crash-symbol-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  symbols:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve exact published ARM64 engine without executing it
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/qemu-symbol-audit"
+          cd "$RUNNER_TEMP/qemu-symbol-audit"
+          curl -fL --retry 3 https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/qemu-tci-android-arm64-reviewed-47526970261/libplayforge_qemu_tci.so -o engine.elf
+          test "$(stat -c %s engine.elf)" = 66665008
+          echo '60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be  engine.elf' | sha256sum -c -
+          readelf -h -n -S -W engine.elf > elf-report.txt
+          grep -q AArch64 elf-report.txt
+          readelf -Ws engine.elf > symbols.txt
+          grep -E 'qemu_coroutine_switch|qemu_coroutine_new|siglongjmp|sigsetjmp|bdrv_co_preadv|blk_co_preadv|ide_sector_read' symbols.txt > selected-symbols.txt || true
+          cat selected-symbols.txt
+          if grep -q '\.symtab' elf-report.txt; then
+            echo 'Full symbol table: present' | tee status.txt
+          else
+            echo 'Full symbol table: absent; exact matching debug symbols may be needed' | tee status.txt
+          fi
+          grep -E 'Build ID:|\.debug_info|\.debug_line|\.symtab' elf-report.txt || true
+          echo PLAYFORGE_126_ENGINE_SYMBOL_AUDIT_OK
+          rm engine.elf
+      - name: Retain symbol metadata only
+        uses: actions/upload-artifact@v4
+        with:
+          name: qemu-126-engine-symbol-metadata
+          path: ${{ runner.temp }}/qemu-symbol-audit/*.txt
+          retention-days: 30
+          if-no-files-found: error
