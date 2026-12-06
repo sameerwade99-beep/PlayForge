@@ -445,7 +445,7 @@ jobs:
           curl -fsSL --retry 3 https://raw.githubusercontent.com/libffi/libffi/6a99edb8082f75e523e0d6ebaba42218b80e10c8/LICENSE -o android/app/src/main/assets/licenses/qemu-tci/libffi-LICENSE
           grep -q 'GNU GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/COPYING
           grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
-          printf '%s\n' 'QEMU 10.2.0 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Fixed offline diagnostics only; Linux guest bytes are not distributed in the APK.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
+          printf '%s\n' 'QEMU 10.2.0 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Fixed offline diagnostics only; candidate includes a new internal Linux initramfs under distribution hold. Corresponding-source review required.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
       - name: Assemble and verify fixed offline guest diagnostic on Linux
         run: |
           set -euo pipefail
@@ -624,8 +624,8 @@ jobs:
           assert "reboot: Power down" in s and "Kernel panic" not in s
           print("PLAYFORGE_LINUX_DISK_RELEASE_REFERENCE_OK")
           PY
-          cp qemu-linux-disk-initramfs.cpio.gz qemu-linux-disk-initramfs.sha256 "$dest/"
-          stat -c %s qemu-linux-disk-initramfs.cpio.gz > "$dest/qemu-linux-disk-initramfs.bytes"
+          # Stage verified assets immediately before Gradle, after all other preparation.
+          stat -c %s qemu-linux-disk-initramfs.cpio.gz > qemu-linux-disk-initramfs.bytes
           cp "$RUNNER_TEMP/linux-disk-inputs.sha256" "$RUNNER_TEMP/fixed-linux-disk-source-review/"
       - name: Retain package provenance and host test report only
         if: always()
@@ -946,6 +946,15 @@ jobs:
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
+          set -euo pipefail
+          dest="$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic"
+          candidate="$RUNNER_TEMP/linux-disk-candidate"
+          install -m 644 "$candidate/qemu-linux-disk-initramfs.cpio.gz" "$dest/qemu-linux-disk-initramfs.bin"
+          install -m 644 "$candidate/qemu-linux-disk-initramfs.sha256" "$dest/qemu-linux-disk-initramfs.sha256"
+          install -m 644 "$candidate/qemu-linux-disk-initramfs.bytes" "$dest/qemu-linux-disk-initramfs.bytes"
+          test "$(stat -c %s "$dest/qemu-linux-disk-initramfs.bin")" = "$(cat "$dest/qemu-linux-disk-initramfs.bytes")"
+          test "$(sha256sum "$dest/qemu-linux-disk-initramfs.bin" | cut -d' ' -f1)" = "$(cat "$dest/qemu-linux-disk-initramfs.sha256")"
+          ls -l "$dest"/qemu-linux-disk-initramfs.*
           for attempt in 1 2 3; do
             if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '126' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
@@ -958,6 +967,7 @@ jobs:
             sleep "$((attempt * 120))"
           done
           cp build/app/outputs/flutter-apk/app-debug.apk PlayForge-preview.apk
+          python3 -c 'import zipfile; z=zipfile.ZipFile("PlayForge-preview.apk"); print("Linux disk entries:", [(i.filename,i.file_size) for i in z.infolist() if "linux-disk-initramfs" in i.filename])'
           echo "Box64 copies at Gradle build stages (diagnostic only):"
           find build/app android/app/build -type f -name libbox64.so -exec sha256sum {} \; 2>/dev/null || true
       - name: Test inert nested archive staging and ELF dependency audit before publication
@@ -1002,11 +1012,12 @@ jobs:
               read_disk = apk.read("assets/diagnostic/qemu-disk-read.raw")
               assert len(read_disk) == 1048576
               assert hashlib.sha256(read_disk).hexdigest() == apk.read("assets/diagnostic/qemu-disk-read.sha256").decode().strip()
-              for name in ("qemu-linux-disk-initramfs.cpio.gz", "qemu-linux-disk-initramfs.sha256", "qemu-linux-disk-initramfs.bytes"):
+              for name in ("qemu-linux-disk-initramfs.bin", "qemu-linux-disk-initramfs.sha256", "qemu-linux-disk-initramfs.bytes"):
                   path = "assets/diagnostic/" + name
-                  assert names.count(path) == 1
-                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
-              ramdisk = apk.read("assets/diagnostic/qemu-linux-disk-initramfs.cpio.gz")
+                  assert names.count(path) == 1, (path, names.count(path), [n for n in names if "linux-disk" in n])
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes(), path
+              ramdisk = apk.read("assets/diagnostic/qemu-linux-disk-initramfs.bin")
+              assert ramdisk[:2] == bytes.fromhex("1f8b")
               assert len(ramdisk) == int(apk.read("assets/diagnostic/qemu-linux-disk-initramfs.bytes"))
               assert 0 < len(ramdisk) <= 8388608
               assert hashlib.sha256(ramdisk).hexdigest() == apk.read("assets/diagnostic/qemu-linux-disk-initramfs.sha256").decode().strip()
