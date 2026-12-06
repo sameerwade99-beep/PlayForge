@@ -1,0 +1,78 @@
+name: Fixed Linux disk corresponding source audit
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/linux-disk-source-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Retrieve authenticated exact package and corresponding source metadata
+        run: |
+          set -euo pipefail
+          . /etc/os-release
+          test "$VERSION_ID" = 24.04
+          test "$(dpkg --print-architecture)" = amd64
+          # Enable matching source indices in the runner's authenticated Ubuntu archive.
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dpkg-dev
+          mkdir -p "$RUNNER_TEMP/source-audit/bin" "$RUNNER_TEMP/source-audit/report" "$RUNNER_TEMP/source-audit/sources"
+          cd "$RUNNER_TEMP/source-audit/bin"
+          apt-get download 'linux-modules-6.8.0-155-generic=6.8.0-155.155' 'busybox-static=1:1.36.1-6ubuntu3.1'
+          python3 - <<'PY'
+          import pathlib, re, subprocess
+          p=pathlib.Path.cwd()
+          report=p.parent/"report"
+          expected={"linux-modules-6.8.0-155-generic":"6.8.0-155.155","busybox-static":"1:1.36.1-6ubuntu3.1"}
+          rows=[]
+          for f in p.glob("*.deb"):
+              def field(name):
+                  return subprocess.check_output(["dpkg-deb","-f",str(f),name],text=True).strip()
+              package,version,arch=map(field,["Package","Version","Architecture"])
+              assert expected.pop(package)==version and arch=="amd64"
+              raw=field("Source") or package
+              m=re.fullmatch(r"([a-z0-9.+-]+)(?: \(([^()]+)\))?",raw)
+              assert m,raw
+              src,ver=m.group(1),m.group(2) or version
+              assert re.fullmatch(r"[0-9A-Za-z.+:~\-]+",ver)
+              rows.append(f"{package}\t{version}\t{src}\t{ver}")
+              (report/(package+".control")).write_text(subprocess.check_output(["dpkg-deb","-f",str(f)],text=True))
+          assert not expected
+          (report/"package-source.tsv").write_text("\n".join(sorted(rows))+"\n")
+          PY
+          sha256sum ./*.deb > ../report/binary.sha256
+          cat ../report/package-source.tsv
+          cd ../sources
+          while IFS=$'\t' read -r binary bver source sver; do
+            mkdir -p "$source"
+            (
+              cd "$source"
+              apt-get source --download-only "$source=$sver"
+              test "$(find . -maxdepth 1 -name '*.dsc' | wc -l)" = 1
+              sha256sum ./* > "../../report/$source.source.sha256"
+              dsc=$(find . -maxdepth 1 -name '*.dsc' -print -quit)
+              dpkg-source -x "$dsc" "$RUNNER_TEMP/extract-$source"
+              test -d "$RUNNER_TEMP/extract-$source/debian"
+              test -f "$RUNNER_TEMP/extract-$source/debian/rules"
+              cp "$dsc" "../../report/$source.dsc"
+              printf '%s\n' "$binary $bver -> $source $sver" >> ../../report/source-verified.txt
+              rm -rf "$RUNNER_TEMP/extract-$source"
+            )
+          done < ../report/package-source.tsv
+          cp "$GITHUB_WORKSPACE/scripts/build-fixed-linux-disk-probe.sh" ../report/
+          printf '%s\n' 'Exact source retrieval and archive integrity checked. Distribution review and durable corresponding-source availability remain separate release gates.' > ../report/STATUS.txt
+          echo PLAYFORGE_LINUX_DISK_CORRESPONDING_SOURCE_RETRIEVED
+      - name: Retain audit reports (no APK or guest binary)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-disk-corresponding-source-audit
+          path: ${{ runner.temp }}/source-audit/report/
+          retention-days: 30
+          if-no-files-found: error
