@@ -25,7 +25,8 @@ permissions:
 jobs:
   build-and-publish-preview:
     name: Build and verify preview 126 candidate (distribution hold)
-    runs-on: ubuntu-latest
+    # Match the successful fixed Linux reference and its signed Noble packages.
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -579,6 +580,9 @@ jobs:
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends cpio kmod zstd
           mkdir -p "$RUNNER_TEMP/linux-disk-candidate" "$RUNNER_TEMP/linux-disk-firmware" "$RUNNER_TEMP/linux-disk-snapshot"
+          . /etc/os-release
+          test "$VERSION_ID" = "24.04"
+          apt-cache policy linux-image-6.8.0-155-generic linux-modules-6.8.0-155-generic busybox-static
           bash scripts/build-fixed-linux-disk-probe.sh "$RUNNER_TEMP/linux-disk-candidate"
           dest="$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic"
           cp "$dest/qemu-disk.raw" "$RUNNER_TEMP/linux-disk-candidate/disk.raw"
