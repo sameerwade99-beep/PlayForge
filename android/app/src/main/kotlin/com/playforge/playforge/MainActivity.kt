@@ -47,7 +47,7 @@ class MainActivity : FlutterActivity() {
             check(disk.length() == 1048576L)
             val ramBytes = assets.open("diagnostic/qemu-linux-disk-initramfs.bytes").bufferedReader().use { it.readText().trim().toLong() }
             check(ramBytes in 1L..8388608L)
-            val ramPin = stageFixed("qemu-linux-disk-initramfs.cpio.gz", "qemu-linux-disk-initramfs.sha256", ramdisk, ramBytes)
+            val ramPin = stageFixed("qemu-linux-disk-initramfs.bin", "qemu-linux-disk-initramfs.sha256", ramdisk, ramBytes)
             val builder = ProcessBuilder(engine.absolutePath,
                 "-no-user-config", "-L", File(root, "firmware").absolutePath,
                 "-bios", File(root, "firmware/bios-256k.bin").absolutePath,
