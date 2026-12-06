@@ -13,7 +13,7 @@ on:
       build_number:
         description: Preview build number
         required: true
-        default: '126'
+        default: '127'
 
 concurrency:
   group: playforge-preview-publish
@@ -25,7 +25,7 @@ permissions:
 
 jobs:
   build-and-publish-preview:
-    name: Build, verify and conditionally publish preview 126
+    name: Build, verify and conditionally publish preview 127
     # Match the successful fixed Linux reference and its signed Noble packages.
     runs-on: ubuntu-24.04
     steps:
@@ -34,7 +34,7 @@ jobs:
       - name: Reject obsolete or reused preview numbers
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: ${{ inputs.build_number || '126' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '127' }}
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -178,7 +178,7 @@ jobs:
           readiness_guest = p.split("private fun auditLinuxGuestReadiness(): String {",1)[1].split("private val nativePrefixDataSha",1)[0]
           assert 'verifyLinuxGuestReview(archive)' in readiness_guest and 'verifyLinuxGuestStage(root)' in readiness_guest
           assert '15731354L' in readiness_guest and 'HdrS' in readiness_guest and '0x236' in readiness_guest
-          assert '66665008L' in readiness_guest and '60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be' in readiness_guest
+          assert '66656448L' in readiness_guest and 'c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859' in readiness_guest
           assert 'PLAYFORGE_ANDROID_LINUX_GUEST_INPUTS_OK' in readiness_guest and 'Boot authorization: NOT GRANTED' in readiness_guest
           assert all(token not in readiness_guest for token in ("ProcessBuilder", "Runtime.getRuntime", "mkdir(", "outputStream(", "delete(", "setExecutable(", "Os.chmod"))
           linux_disk = p.split("private fun testFixedLinuxDiskBoot(): String {",1)[1].split("// Fixed internal disk image",1)[0]
@@ -295,8 +295,8 @@ jobs:
           qemu = p.split("private fun qemuTciVersionProbe(): String {",1)[1].split("private fun qemuTciArithmeticProbe()",1)[0]
           assert 'ProcessBuilder(executable.absolutePath, "--version")' in qemu
           assert qemu.count('ProcessBuilder(') == 1 and 'env.clear()' in qemu and 'waitFor(3, TimeUnit.SECONDS)' in qemu
-          assert '60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be' in qemu
-          assert '66665008L' in qemu and 'no guest boot' in qemu
+          assert 'c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859' in qemu
+          assert '66656448L' in qemu and 'no guest boot' in qemu
           assert 'setExecutable' not in qemu and 'Os.chmod' not in qemu
           assert 'if (call.method == "testQemuTciArithmetic")' in handler
           arithmetic = p.split("private fun qemuTciArithmeticProbe(): String {",1)[1].split("private fun qemuTciModesProbe()",1)[0]
@@ -434,19 +434,19 @@ jobs:
       - name: Retrieve independently reviewed QEMU TCI version-only candidate
         run: |
           set -euo pipefail
-          base=https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/qemu-tci-android-arm64-reviewed-47526970261
+          base=https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/download/qemu-tci-android-arm64-pac-reviewed-47590332415
           dir=android/app/src/main/jniLibs/arm64-v8a
           mkdir -p "$dir"
           curl -fL --retry 3 "$base/libplayforge_qemu_tci.so" -o "$dir/libplayforge_qemu_tci.so"
-          echo "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be  $dir/libplayforge_qemu_tci.so" | sha256sum -c -
-          test "$(stat -c %s "$dir/libplayforge_qemu_tci.so")" = 66665008
+          echo "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859  $dir/libplayforge_qemu_tci.so" | sha256sum -c -
+          test "$(stat -c %s "$dir/libplayforge_qemu_tci.so")" = 66656448
           mkdir -p android/app/src/main/assets/licenses/qemu-tci
           curl -fsSL --retry 3 https://raw.githubusercontent.com/qemu/qemu/v10.2.0/COPYING -o android/app/src/main/assets/licenses/qemu-tci/COPYING
           curl -fsSL --retry 3 https://raw.githubusercontent.com/GNOME/glib/41eca60845d3fc309af361f5e7f801ba339099aa/LICENSES/LGPL-2.1-or-later.txt -o android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
           curl -fsSL --retry 3 https://raw.githubusercontent.com/libffi/libffi/6a99edb8082f75e523e0d6ebaba42218b80e10c8/LICENSE -o android/app/src/main/assets/licenses/qemu-tci/libffi-LICENSE
           grep -q 'GNU GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/COPYING
           grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
-          printf '%s\n' 'QEMU 10.2.0 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Fixed offline diagnostics only; the Linux disk initramfs has separate notices and corresponding source archives alongside preview 126.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
+          printf '%s\n' 'QEMU 10.2.0 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Fixed offline diagnostics only; the Linux disk initramfs has separate notices and corresponding source archives alongside preview 127.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
       - name: Assemble and verify fixed offline guest diagnostic on Linux
         run: |
           set -euo pipefail
@@ -692,7 +692,7 @@ jobs:
           cp playforge-126-linux-disk-corresponding-source.sha256 "$dest/"
           printf '%s\n' 'Fixed Linux disk diagnostic: Ubuntu Linux modules and BusyBox, original package licenses retained.' \
             'Matching source archives and build recipes are available alongside this APK on the same release page.' \
-            'https://github.com/sameerwade99-beep/PlayForge/releases/tag/preview-0.1.0-126' \
+            'https://github.com/sameerwade99-beep/PlayForge/releases/tag/preview-0.1.0-127' \
             'No external disk, Windows game or network access is enabled by this diagnostic.' > "$dest/SOURCE.txt"
       - name: Compile packaged JNI diagnostic
         run: |
@@ -1015,7 +1015,7 @@ jobs:
           test "$(sha256sum "$dest/qemu-linux-disk-initramfs.bin" | cut -d' ' -f1)" = "$(cat "$dest/qemu-linux-disk-initramfs.sha256")"
           ls -l "$dest"/qemu-linux-disk-initramfs.*
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '126' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "${{ inputs.build_name || '0.1.0' }}" --build-number "${{ inputs.build_number || '127' }}" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -1044,8 +1044,8 @@ jobs:
               assert "lib/arm64-v8a/libplayforge_probe.so" in names
               qemu = "lib/arm64-v8a/libplayforge_qemu_tci.so"
               assert names.count(qemu) == 1
-              assert len(apk.read(qemu)) == 66665008
-              assert hashlib.sha256(apk.read(qemu)).hexdigest() == "60d49bd8f30fb39ac5dffa34d7d9ebd94753f0686e91edb289c31ff35cba30be"
+              assert len(apk.read(qemu)) == 66656448
+              assert hashlib.sha256(apk.read(qemu)).hexdigest() == "c7752cea87833cf9ce77b5d23f8d9b117827ee8f0f4928f3bc6324093d511859"
               for name in ("qemu-arithmetic.rom", "qemu-arithmetic.sha256"):
                   path = "assets/diagnostic/" + name
                   assert names.count(path) == 1
@@ -1147,7 +1147,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify APK signing certificate against preview 125
+      - name: Verify APK signing certificate against preview 126
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -1155,7 +1155,7 @@ jobs:
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
           mkdir -p "$RUNNER_TEMP/previous-preview"
-          gh release download preview-0.1.0-125 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
+          gh release download preview-0.1.0-126 --repo "$GITHUB_REPOSITORY" --pattern PlayForge-preview.apk --dir "$RUNNER_TEMP/previous-preview"
           "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-certs.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
           sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
@@ -1163,7 +1163,7 @@ jobs:
           test -s "$RUNNER_TEMP/new-digests.txt"
           diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
           grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-          echo "Preview signing certificate matches build 125"
+          echo "Preview signing certificate matches build 126"
           AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
           "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
           "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -1181,22 +1181,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
-          BUILD_NUMBER: ${{ inputs.build_number || '126' }}
+          BUILD_NUMBER: ${{ inputs.build_number || '127' }}
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
           test "$BUILD_NAME" = "0.1.0"
-          test "$BUILD_NUMBER" = "126"
+          test "$BUILD_NUMBER" = "127"
           TAG="preview-${BUILD_NAME}-${BUILD_NUMBER}"
           TITLE="PlayForge ${BUILD_NAME} (${BUILD_NUMBER}) - Preview"
           bundle="$RUNNER_TEMP/linux-disk-source-bundle"
           (cd "$bundle"; sha256sum -c playforge-126-linux-disk-corresponding-source.sha256)
           sha256sum PlayForge-preview.apk > PlayForge-preview.apk.sha256
           cat > "$RUNNER_TEMP/release-notes.txt" <<EOF
-          Experimental installable preview; direct fixed Linux disk read/write test passed on Linux host. Android disk execution and games remain unverified. Same package and signing certificate as 125.
+          Experimental installable preview 127; independently reviewed QEMU 10.2.0 PAC isolation candidate with coroutine pool disabled. Android PAC crash mitigation, disk execution and games remain unverified. Fixed guest diagnostics only; no Android security policy changes. Same package and signing certificate as 126.
           
-          Corresponding source for the new Linux modules and BusyBox payload is included as playforge-126-linux-disk-corresponding-source.tar, with package licenses and build recipe. Download it from this release alongside the APK at no charge. Existing QEMU source and recipe: https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/tag/qemu-tci-android-arm64-reviewed-47526970261.
+          Corresponding source for the new Linux modules and BusyBox payload is included as playforge-126-linux-disk-corresponding-source.tar, with package licenses and build recipe. Download it from this release alongside the APK at no charge. New QEMU candidate corresponding source and recipe: https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/tag/qemu-tci-android-arm64-pac-reviewed-47590332415.
           
           Commit: $TARGET_SHA
           EOF
