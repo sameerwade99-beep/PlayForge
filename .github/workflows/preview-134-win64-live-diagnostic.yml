@@ -547,11 +547,10 @@ jobs:
           b=s.index("    private val vmSequenceArchiveBytes =",a)
           dec=s[a:b]
           start=dec.index("return records.subList(1,5).mapIndexed { seq, line ->")
-          end=dec.rindex("\n")
           tail=dec[start:]
           body_start=tail.index("\n")
           body_end=tail.rfind("} finally { bitmap.recycle() }")+len("} finally { bitmap.recycle() }")
-          assert body_end>body_start and tail[body_end:].strip()=="}\n    }".strip() or tail[body_end:].split()==["}","}"]
+          assert body_end>body_start and tail[body_end:].split()==["}","}"]
           body=tail[body_start:body_end]
           # mapIndexed previously returned the try expression. Return it explicitly from the shared helper.
           assert body.count("try {\n")>=2
@@ -658,11 +657,13 @@ jobs:
                                           liveFrameSession = session
                                           Thread {
                                               val report = try { testFixedVmSequenceBoot(session) }''')
+          live=live.replace('finally { wineCandidateBusy.set(false) }', 'catch (error: Exception) { Pair("Live diagnostic failed: " + (error.message ?: error.javaClass.simpleName), null) }')
           old='result.success(mapOf("status" to "vm_sequence_boot", "message" to report.first, "sequencePngs" to report.second))'
           assert live.count(old)==1
           live=live.replace(old,'''val count = session.deliveredCount()
                                                   val ok = report.second != null && count == 4 && !session.cancelled
                                                   liveFrameSession = null
+                                                  wineCandidateBusy.set(false)
                                                   result.success(mapOf("status" to "vm_live_boot",
                                                       "message" to report.first + "\\nPLAYFORGE_ANDROID_VM_LIVE_DELIVERY_OK: " + ok +
                                                           "\\nFrames delivered while QEMU running: " + count + "/4",
@@ -729,7 +730,7 @@ jobs:
                           Center(child: SizedBox(width: 480, child: Image.memory(
                             _liveFrame!, fit: BoxFit.contain, filterQuality: FilterQuality.none,
                             gaplessPlayback: true))),
-                          Text('FRAME '+(_liveFrameIndex + 1).toString()+' / 4'),
+                          Text('FRAME ${_liveFrameIndex + 1} / 4'),
                         ] else Text(t('بانتظار أول إطار', 'Waiting for first frame')),
                         TextButton(onPressed: () async {
                           try { await RuntimeBridge.x11('cancelFixedVmLiveBoot'); }
@@ -750,7 +751,7 @@ jobs:
           '''
           text=text.replace(anchor,card.rstrip()+"\n"+anchor)
           # Report both native handoff and actual Flutter acceptance counts; no assertion of scan-out timing.
-          ue("      if (mounted) {\n        setState(() => _x11Result = result);\n      }","      if (mounted) {\n        if (isLive) result['message'] = (result['message']?.toString() ?? '') + '\\nFrames accepted by Flutter: '+(_liveFrameIndex + 1).toString()+'/4';\n        setState(() => _x11Result = result);\n      }")
+          ue("      if (mounted) {\n        setState(() => _x11Result = result);\n      }","      if (mounted) {\n        if (isLive) {\n          liveActive = false;\n          final prior = result['message']?.toString() ?? '';\n          result['message'] = '$prior\\nFrames accepted by Flutter: ${_liveFrameIndex + 1}/4';\n        }\n        setState(() => _x11Result = result);\n      }")
           ui.write_text(text)
           PY
           git diff --check
