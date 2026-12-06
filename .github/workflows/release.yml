@@ -21,10 +21,11 @@ concurrency:
 
 permissions:
   contents: write
+  actions: read
 
 jobs:
   build-and-publish-preview:
-    name: Build and verify preview 126 candidate (distribution hold)
+    name: Build, verify and conditionally publish preview 126
     # Match the successful fixed Linux reference and its signed Noble packages.
     runs-on: ubuntu-24.04
     steps:
@@ -445,7 +446,7 @@ jobs:
           curl -fsSL --retry 3 https://raw.githubusercontent.com/libffi/libffi/6a99edb8082f75e523e0d6ebaba42218b80e10c8/LICENSE -o android/app/src/main/assets/licenses/qemu-tci/libffi-LICENSE
           grep -q 'GNU GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/COPYING
           grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
-          printf '%s\n' 'QEMU 10.2.0 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Fixed offline diagnostics only; candidate includes a new internal Linux initramfs under distribution hold. Corresponding-source review required.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
+          printf '%s\n' 'QEMU 10.2.0 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Fixed offline diagnostics only; the Linux disk initramfs has separate notices and corresponding source archives alongside preview 126.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
       - name: Assemble and verify fixed offline guest diagnostic on Linux
         run: |
           set -euo pipefail
@@ -635,6 +636,64 @@ jobs:
           path: ${{ runner.temp }}/fixed-linux-disk-source-review/
           if-no-files-found: warn
           retention-days: 14
+      - name: Retrieve exact reviewed corresponding sources for 126
+        uses: actions/download-artifact@v4
+        with:
+          name: playforge-126-corresponding-source-candidate
+          run-id: 47587895311
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/linux-disk-source-bundle
+      - name: Verify corresponding source bundle against actual build inputs
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/linux-disk-source-bundle"
+          python3 - <<'PY'
+          import hashlib,pathlib,tarfile,os,re
+          base=pathlib.Path.cwd()
+          bundle=base/"playforge-126-linux-disk-corresponding-source.tar"
+          pin=(base/"playforge-126-linux-disk-corresponding-source.sha256").read_text().split()[0]
+          assert re.fullmatch(r"[0-9a-f]{64}",pin)
+          def digest(path):
+              with path.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
+          assert digest(bundle)==pin
+          target=base/"verified"
+          target.mkdir()
+          with tarfile.open(bundle) as t:
+              members=t.getmembers()
+              assert len({m.name for m in members})==len(members)
+              assert all((m.isfile() or m.isdir()) and not m.name.startswith("/") and ".." not in pathlib.PurePosixPath(m.name).parts for m in members)
+              t.extractall(target,filter="data")
+          report=target/"report"
+          expected={"busybox-static":("1:1.36.1-6ubuntu3.1","busybox","1:1.36.1-6ubuntu3.1"),"linux-modules-6.8.0-155-generic":("6.8.0-155.155","linux","6.8.0-155.155")}
+          rows={r[0]:tuple(r[1:]) for r in (l.split("\t") for l in (report/"package-source.tsv").read_text().splitlines())}
+          assert rows==expected
+          def binary_pins(path):
+              return {pathlib.Path(l.split(maxsplit=1)[1].strip()).name:l.split()[0] for l in path.read_text().splitlines() if l.strip()}
+          audited=binary_pins(report/"binary.sha256")
+          actual=binary_pins(pathlib.Path(os.environ["RUNNER_TEMP"])/"fixed-linux-disk-source-review/package-sha256.txt")
+          assert len(audited)==2 and all(actual.get(n)==h for n,h in audited.items()),(audited,actual)
+          for src in ("busybox","linux"):
+              directory=target/"sources"/src
+              pins=binary_pins(report/(src+".source.sha256"))
+              assert len(pins)>=2 and any(n.endswith(".dsc") for n in pins)
+              assert {p.name for p in directory.iterdir() if p.is_file()}==set(pins)
+              for n,h in pins.items(): assert digest(directory/n)==h,n
+          script=pathlib.Path(os.environ["GITHUB_WORKSPACE"])/"scripts/build-fixed-linux-disk-probe.sh"
+          assert script.read_bytes()==(report/script.name).read_bytes()
+          for n in ("GPL-2.txt","busybox-static.copyright","linux-modules-6.8.0-155-generic.copyright"):
+              assert (report/n).stat().st_size>0,n
+          # Portable checksum for the downloadable tar, not a runner-only absolute path.
+          (base/"playforge-126-linux-disk-corresponding-source.sha256").write_text(pin+"  "+bundle.name+"\n")
+          print("PLAYFORGE_126_CORRESPONDING_SOURCE_MATCH_OK")
+          PY
+          dest="$GITHUB_WORKSPACE/android/app/src/main/assets/licenses/linux-disk"
+          mkdir -p "$dest"
+          cp verified/report/GPL-2.txt verified/report/*.copyright verified/report/package-source.tsv "$dest/"
+          cp playforge-126-linux-disk-corresponding-source.sha256 "$dest/"
+          printf '%s\n' 'Fixed Linux disk diagnostic: Ubuntu Linux modules and BusyBox, original package licenses retained.' \
+            'Matching source archives and build recipes are available alongside this APK on the same release page.' \
+            'https://github.com/sameerwade99-beep/PlayForge/releases/tag/preview-0.1.0-126' \
+            'No external disk, Windows game or network access is enabled by this diagnostic.' > "$dest/SOURCE.txt"
       - name: Compile packaged JNI diagnostic
         run: |
           set -euo pipefail
@@ -1021,6 +1080,10 @@ jobs:
               assert len(ramdisk) == int(apk.read("assets/diagnostic/qemu-linux-disk-initramfs.bytes"))
               assert 0 < len(ramdisk) <= 8388608
               assert hashlib.sha256(ramdisk).hexdigest() == apk.read("assets/diagnostic/qemu-linux-disk-initramfs.sha256").decode().strip()
+              for name in ("GPL-2.txt","busybox-static.copyright","linux-modules-6.8.0-155-generic.copyright","package-source.tsv","playforge-126-linux-disk-corresponding-source.sha256","SOURCE.txt"):
+                  path = "assets/licenses/linux-disk/" + name
+                  assert names.count(path) == 1
+                  assert apk.read(path) == Path("android/app/src/main/" + path).read_bytes()
               assert "assets/licenses/qemu-tci-source.txt" in names
               for name in ("COPYING", "GLib-LGPL-2.1.txt", "libffi-LICENSE"):
                   assert "assets/licenses/qemu-tci/" + name in names
@@ -1114,10 +1177,7 @@ jobs:
           assert new[1] > old[1], "Version code must increase"
           print("Application ID and upgrade version verified:", old, new)
           PY
-      - name: Publish APK as GitHub pre-release asset
-        # New Linux/BusyBox payload requires corresponding-source and redistribution review.
-        # Do not publish this candidate or upload its APK while this gate is closed.
-        if: ${{ false }}
+      - name: Publish APK and matching source together after all gates pass
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NAME: ${{ inputs.build_name || '0.1.0' }}
@@ -1125,14 +1185,42 @@ jobs:
           TARGET_SHA: ${{ github.sha }}
         shell: bash
         run: |
+          set -euo pipefail
+          test "$BUILD_NAME" = "0.1.0"
+          test "$BUILD_NUMBER" = "126"
           TAG="preview-${BUILD_NAME}-${BUILD_NUMBER}"
           TITLE="PlayForge ${BUILD_NAME} (${BUILD_NUMBER}) - Preview"
-          NOTES="Installable debug preview for testing only. Signed with the permanent PlayForge preview key; future previews must use the same key.\n\nCommit: ${TARGET_SHA}"
+          bundle="$RUNNER_TEMP/linux-disk-source-bundle"
+          (cd "$bundle"; sha256sum -c playforge-126-linux-disk-corresponding-source.sha256)
+          sha256sum PlayForge-preview.apk > PlayForge-preview.apk.sha256
+          cat > "$RUNNER_TEMP/release-notes.txt" <<EOF
+          Experimental installable preview; direct fixed Linux disk read/write test passed on Linux host. Android disk execution and games remain unverified. Same package and signing certificate as 125.
+          
+          Corresponding source for the new Linux modules and BusyBox payload is included as playforge-126-linux-disk-corresponding-source.tar, with package licenses and build recipe. Download it from this release alongside the APK at no charge. Existing QEMU source and recipe: https://github.com/sameerwade99-beep/PlayForge-Runtimes/releases/tag/qemu-tci-android-arm64-reviewed-47526970261.
+          
+          Commit: $TARGET_SHA
+          EOF
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::error::Preview tag already exists; use a new build number"
+            echo "::error::Preview tag already exists; inspect it before any further action"
             exit 1
-          else
-            gh release create "$TAG" PlayForge-preview.apk --title "$TITLE" --notes "$NOTES" --prerelease
           fi
+          gh release create "$TAG" --target "$TARGET_SHA" --title "$TITLE" --notes-file "$RUNNER_TEMP/release-notes.txt" --prerelease --draft
+          gh release upload "$TAG" PlayForge-preview.apk PlayForge-preview.apk.sha256 \
+            "$bundle/playforge-126-linux-disk-corresponding-source.tar" "$bundle/playforge-126-linux-disk-corresponding-source.sha256"
+          gh release view "$TAG" --json assets,isDraft > "$RUNNER_TEMP/draft.json"
+          python3 - "$RUNNER_TEMP/draft.json" "$bundle" <<'PY'
+          import json,pathlib,sys,hashlib
+          d=json.load(open(sys.argv[1]))
+          assert d["isDraft"]
+          files=[pathlib.Path("PlayForge-preview.apk"),pathlib.Path("PlayForge-preview.apk.sha256")]
+          files += [pathlib.Path(sys.argv[2])/n for n in ("playforge-126-linux-disk-corresponding-source.tar","playforge-126-linux-disk-corresponding-source.sha256")]
+          assets={a["name"]:a for a in d["assets"]}
+          assert set(assets)=={p.name for p in files}
+          for p in files:
+              a=assets[p.name]
+              assert a["size"]==p.stat().st_size,(p,a)
+          PY
+          gh release edit "$TAG" --draft=false --prerelease
+          gh release view "$TAG" --json isDraft,isPrerelease,url,assets
 
 # Preview 58: rebuild after validated source restoration.
