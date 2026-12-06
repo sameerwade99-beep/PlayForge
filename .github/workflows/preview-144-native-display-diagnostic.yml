@@ -1709,7 +1709,7 @@ jobs:
           def one(text,a,b):
               assert text.count(a)==1,a
               return text.replace(a,b)
-          s=one(s,'val permitted = setOf(', 'val permitted = setOf("testNativeDisplay144", ')
+          s=one(s,'val permitted = setOf(', 'val permitted = setOf("testNativeDisplay144",')
           anchor='                if (call.method == "testAndroidVulkan") {'
           s=one(s,anchor,'''                if (call.method == "testNativeDisplay144") {
                               if (wineCandidateBusy.get() || linuxBootProcess != null || !linuxBootForeground) {
@@ -1747,6 +1747,282 @@ jobs:
           git add -N android/app/src/main/kotlin/com/playforge/playforge/NativeDisplayProbeActivity.kt
           git diff --check
           git diff -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt android/app/src/main/kotlin/com/playforge/playforge/NativeDisplayProbeActivity.kt android/app/build.gradle.kts lib/features/runtime/presentation/runtime_tools_screen.dart lib/core/runtime/runtime_bridge.dart test/runtime_tools_screen_test.dart > "$RUNNER_TEMP/preview-144-integration.patch"
+          test -s "$RUNNER_TEMP/preview-144-integration.patch"
+      - name: Persist language and request first-launch scoped permissions
+        run: |
+          set -euo pipefail
+          mkdir -p lib/core/settings
+          cat > /tmp/pf-settings-native.kt <<'KOTLIN'
+              // Private settings only. Never dispatch a runtime operation from this channel.
+              private val settingsPrefs by lazy { getSharedPreferences("playforge_user_settings", MODE_PRIVATE) }
+              private val notificationRequest = 7841
+              private val gamesFolderRequest = 7842
+              private var permissionPromptOpen = false
+              private fun settingsText(ar: String, en: String): String =
+                  if (settingsPrefs.getString("language", "ar") == "en") en else ar
+
+              private fun openGamesFolderPicker() {
+                  try {
+                      val intent = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                          addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                              android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                              android.content.Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION or
+                              android.content.Intent.FLAG_GRANT_PREFIX_URI_PERMISSION)
+                      }
+                      startActivityForResult(intent, gamesFolderRequest)
+                  } catch (e: Exception) {
+                      permissionPromptOpen = false
+                      android.widget.Toast.makeText(this, settingsText("تعذر فتح اختيار المجلد", "Unable to open folder picker"), android.widget.Toast.LENGTH_LONG).show()
+                  }
+              }
+
+              private fun requestOnboardingPermissions(firstLaunch: Boolean) {
+                  if (permissionPromptOpen || isFinishing || isDestroyed || wineCandidateBusy.get() || linuxBootProcess != null) return
+                  if (firstLaunch && settingsPrefs.getBoolean("permissions_intro_seen_v1", false)) return
+                  permissionPromptOpen = true
+                  val dialog = android.app.AlertDialog.Builder(this)
+                      .setTitle(settingsText("صلاحيات PlayForge", "PlayForge permissions"))
+                      .setMessage(settingsText(
+                          "يمكنك السماح بالإشعارات واختيار مجلد الألعاب لمنح التطبيق الوصول إليه. يمكنك الرفض أو تعديل الصلاحيات لاحقاً. لا يحتاج التطبيق إلى الوصول لكل ملفات الجهاز.",
+                          "Allow notifications and choose a games folder to grant access to it. You can decline or change permissions later. The app does not need access to every file on your device."))
+                      .setPositiveButton(settingsText("متابعة", "Continue")) { _, _ ->
+                          if (android.os.Build.VERSION.SDK_INT >= 33 &&
+                              checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                              requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), notificationRequest)
+                          } else {
+                              openGamesFolderPicker()
+                          }
+                      }
+                      .setNegativeButton(settingsText("لاحقاً", "Not now")) { _, _ -> permissionPromptOpen = false }
+                      .setOnCancelListener { permissionPromptOpen = false }
+                      .create()
+                  dialog.show()
+                  settingsPrefs.edit().putBoolean("permissions_intro_seen_v1", true).apply()
+              }
+
+              override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+                  super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+                  if (requestCode == notificationRequest) {
+                      if (!isFinishing && !isDestroyed) openGamesFolderPicker()
+                      else permissionPromptOpen = false
+                  }
+              }
+
+              private fun handleGamesFolderResult(resultCode: Int, data: android.content.Intent?) {
+                  permissionPromptOpen = false
+                  val uri = data?.data ?: return
+                  if (resultCode != android.app.Activity.RESULT_OK || uri.scheme != "content") return
+                  val flags = (data?.flags ?: 0) and (android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                  if (flags and android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION == 0) return
+                  try {
+                      contentResolver.takePersistableUriPermission(uri, flags)
+                      check(settingsPrefs.edit().putString("games_folder_uri", uri.toString()).commit())
+                      android.widget.Toast.makeText(this, settingsText("تم حفظ إذن المجلد", "Folder permission saved"), android.widget.Toast.LENGTH_SHORT).show()
+                  } catch (e: Exception) {
+                      android.widget.Toast.makeText(this, settingsText("تعذر حفظ إذن المجلد", "Unable to save folder permission"), android.widget.Toast.LENGTH_LONG).show()
+                  }
+              }
+          KOTLIN
+          cat > /tmp/pf-settings-channel.kt <<'KOTLIN'
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.playforge/settings")
+                      .setMethodCallHandler { request, reply ->
+                          when (request.method) {
+                              "getLanguage" -> reply.success(settingsPrefs.getString("language", "ar"))
+                              "setLanguage" -> {
+                                  val language = request.arguments as? String
+                                  if (language != "ar" && language != "en") {
+                                      reply.error("INVALID_LANGUAGE", "Unsupported language", null)
+                                  } else if (settingsPrefs.edit().putString("language", language).commit()) {
+                                      reply.success(true)
+                                  } else {
+                                      reply.error("SAVE_FAILED", "Unable to persist language", null)
+                                  }
+                              }
+                              "requestPermissions" -> {
+                                  requestOnboardingPermissions(request.arguments == true)
+                                  reply.success(true)
+                              }
+                              else -> reply.notImplemented()
+                          }
+                      }
+          KOTLIN
+          cat > lib/core/settings/app_settings_store.dart <<'DART'
+          import 'package:flutter/services.dart';
+          import 'package:flutter/widgets.dart';
+
+          class AppSettingsStore {
+            static const channel = MethodChannel('com.playforge/settings');
+
+            static Future<Locale> loadLocale() async {
+              try {
+                final code = await channel.invokeMethod<String>('getLanguage');
+                return Locale(code == 'en' ? 'en' : 'ar');
+              } on PlatformException {
+                return const Locale('ar');
+              } on MissingPluginException {
+                return const Locale('ar');
+              }
+            }
+
+            static Future<bool> saveLocale(Locale locale) async {
+              if (locale.languageCode != 'ar' && locale.languageCode != 'en') return false;
+              try {
+                return await channel.invokeMethod<bool>('setLanguage', locale.languageCode) == true;
+              } on PlatformException {
+                return false;
+              } on MissingPluginException {
+                return false;
+              }
+            }
+
+            static Future<bool> requestPermissions({required bool firstLaunch}) async {
+              try {
+                return await channel.invokeMethod<bool>('requestPermissions', firstLaunch) == true;
+              } on PlatformException {
+                return false;
+              } on MissingPluginException {
+                return false;
+              }
+            }
+          }
+          DART
+          cat > test/app_settings_store_test.dart <<'DART'
+          import 'package:flutter_test/flutter_test.dart';
+          import 'package:flutter/services.dart';
+          import 'package:material_ui/material_ui.dart';
+          import 'package:playforge/app/playforge_app.dart';
+          import 'package:playforge/core/settings/app_settings_store.dart';
+
+          void main() {
+            TestWidgetsFlutterBinding.ensureInitialized();
+            String? stored;
+            final calls = <bool>[];
+            setUp(() {
+              stored = null;
+              calls.clear();
+              TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+                  .setMockMethodCallHandler(AppSettingsStore.channel, (call) async {
+                switch (call.method) {
+                  case 'getLanguage': return stored;
+                  case 'setLanguage': stored = call.arguments as String; return true;
+                  case 'requestPermissions': calls.add(call.arguments as bool); return true;
+                }
+                throw PlatformException(code: 'UNEXPECTED');
+              });
+            });
+            tearDown(() {
+              TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+                  .setMockMethodCallHandler(AppSettingsStore.channel, null);
+            });
+
+            test('language survives independent reads and rejects unsupported choices', () async {
+              expect((await AppSettingsStore.loadLocale()).languageCode, 'ar');
+              expect(await AppSettingsStore.saveLocale(const Locale('en')), isTrue);
+              expect((await AppSettingsStore.loadLocale()).languageCode, 'en');
+              expect(await AppSettingsStore.saveLocale(const Locale('fr')), isFalse);
+              expect((await AppSettingsStore.loadLocale()).languageCode, 'en');
+              expect(await AppSettingsStore.saveLocale(const Locale('ar')), isTrue);
+              expect((await AppSettingsStore.loadLocale()).languageCode, 'ar');
+            });
+
+            testWidgets('restored English is used on fresh app mount', (tester) async {
+              stored = 'en';
+              final locale = await tester.runAsync(AppSettingsStore.loadLocale);
+              await tester.pumpWidget(PlayForgeApp(initialLocale: locale!));
+              await tester.pumpAndSettle();
+              expect(find.text('Welcome to PlayForge'), findsOneWidget);
+              expect(find.text('Home'), findsOneWidget);
+              expect(calls, [true]);
+              await tester.pumpWidget(const SizedBox.shrink());
+              await tester.pumpAndSettle();
+              final reopened = await tester.runAsync(AppSettingsStore.loadLocale);
+              await tester.pumpWidget(PlayForgeApp(initialLocale: reopened!));
+              await tester.pumpAndSettle();
+              expect(find.text('Welcome to PlayForge'), findsOneWidget);
+            });
+          }
+          DART
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          def one(s,a,b):
+              assert s.count(a)==1,a
+              return s.replace(a,b)
+          p=Path("android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt")
+          s=p.read_text()
+          s=one(s,'    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {',Path("/tmp/pf-settings-native.kt").read_text()+'    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {')
+          s=one(s,'        super.configureFlutterEngine(flutterEngine)\n','        super.configureFlutterEngine(flutterEngine)\n'+Path("/tmp/pf-settings-channel.kt").read_text())
+          s=one(s,'        super.onActivityResult(requestCode, resultCode, data)\n','        super.onActivityResult(requestCode, resultCode, data)\n        if (requestCode == gamesFolderRequest) {\n            handleGamesFolderResult(resultCode, data)\n            return\n        }\n')
+          p.write_text(s)
+          m=Path("android/app/src/main/AndroidManifest.xml")
+          t=m.read_text()
+          m.write_text(one(t,'    <uses-permission android:name="android.permission.INTERNET" />','    <uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />'))
+          ns="{http://schemas.android.com/apk/res/android}"
+          root=ET.parse(m).getroot()
+          permissions={x.get(ns+"name") for x in root.findall("uses-permission")}
+          assert "android.permission.POST_NOTIFICATIONS" in permissions
+          assert "android.permission.MANAGE_EXTERNAL_STORAGE" not in permissions
+          p=Path("lib/main.dart")
+          s=p.read_text()
+          s=one(s,"import 'app/playforge_app.dart';","import 'app/playforge_app.dart';\nimport 'core/settings/app_settings_store.dart';")
+          s=one(s,"void main() {","Future<void> main() async {")
+          s=one(s,"  runApp(const PlayForgeApp());","  final locale = await AppSettingsStore.loadLocale();\n  runApp(PlayForgeApp(initialLocale: locale));")
+          p.write_text(s)
+          p=Path("lib/app/playforge_app.dart")
+          s=p.read_text()
+          s=one(s,"import '../core/theme/app_theme.dart';","import '../core/theme/app_theme.dart';\nimport '../core/settings/app_settings_store.dart';")
+          s=one(s,"  const PlayForgeApp({super.key});","  const PlayForgeApp({super.key, this.initialLocale = const Locale('ar')});\n\n  final Locale initialLocale;")
+          s=one(s,"  Locale _locale = const Locale('ar');\n\n  void _changeLocale(Locale locale) => setState(() => _locale = locale);","""  late Locale _locale;
+            final _messenger = GlobalKey<ScaffoldMessengerState>();
+
+            @override
+            void initState() {
+              super.initState();
+              _locale = widget.initialLocale;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) AppSettingsStore.requestPermissions(firstLaunch: true);
+              });
+            }
+
+            Future<void> _changeLocale(Locale locale) async {
+              setState(() => _locale = locale);
+              final saved = await AppSettingsStore.saveLocale(locale);
+              if (!saved && mounted && _locale == locale) {
+                _messenger.currentState?.showSnackBar(SnackBar(
+                  content: Text(locale.languageCode == 'ar'
+                      ? 'تعذر حفظ اللغة. حاول مجدداً.'
+                      : 'Could not save language. Please try again.'),
+                ));
+              }
+            }""")
+          s=one(s,"      title: 'PlayForge',","      scaffoldMessengerKey: _messenger,\n      title: 'PlayForge',")
+          p.write_text(s)
+          p=Path("lib/features/settings/presentation/settings_screen.dart")
+          s=p.read_text()
+          s=one(s,"import '../../../l10n/app_strings.dart';","import '../../../l10n/app_strings.dart';\nimport '../../../core/settings/app_settings_store.dart';")
+          s=one(s,"          const Card(\n            child: ListTile(\n              leading: Icon(Icons.info_outline),","""          Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.folder_open),
+                        title: Text(t('صلاحيات التطبيق', 'App permissions')),
+                        subtitle: Text(t('الإشعارات ومجلد الألعاب', 'Notifications and games folder')),
+                        onTap: () async {
+                          final ok = await AppSettingsStore.requestPermissions(firstLaunch: false);
+                          if (!ok && context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                              content: Text(t('تعذر فتح الصلاحيات', 'Unable to open permissions')),
+                            ));
+                          }
+                        },
+                      ),
+                    ),
+                    const Card(
+                      child: ListTile(
+                        leading: Icon(Icons.info_outline),""")
+          p.write_text(s)
+          PY
+          git add -N lib/core/settings/app_settings_store.dart test/app_settings_store_test.dart
+          git diff --check
+          git diff -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt android/app/src/main/kotlin/com/playforge/playforge/NativeDisplayProbeActivity.kt android/app/build.gradle.kts lib/main.dart lib/app/playforge_app.dart lib/core/settings/app_settings_store.dart lib/features/settings/presentation/settings_screen.dart lib/features/runtime/presentation/runtime_tools_screen.dart lib/core/runtime/runtime_bridge.dart test/runtime_tools_screen_test.dart test/app_settings_store_test.dart > "$RUNNER_TEMP/preview-144-integration.patch"
           test -s "$RUNNER_TEMP/preview-144-integration.patch"
       - name: Install dependencies
         run: flutter pub get
@@ -2966,7 +3242,7 @@ jobs:
           cp "$RUNNER_TEMP/fixed-sync-candidate/build-recipe.yml" "$dest/qemu-fixed-sync-build-recipe.yml"
           cp "$RUNNER_TEMP/fixed-sync-candidate/manifest.json" "$dest/qemu-fixed-sync-manifest.json"
           cp "$RUNNER_TEMP/linux-disk-source-bundle/playforge-126-linux-disk-corresponding-source.tar" "$dest/"
-          printf '%s\n' 'Signed preview 144 diagnostic only. Preserves the exact preview 143 MIT-SHM libdeflate archive, existing storage and all previous diagnostics. Adds a user-initiated, non-exported, bounded native Android display timing probe requesting a supported same-resolution mode up to 144 Hz. No guest execution or graphics policy changes are introduced by this probe. Uses bounded lossless fast PNG encoding of validated RGB24 pixels with first-frame decode verification and 10 ms paced polling, retaining other diagnostics and existing archives. Strictly validates guest native RGB marker and 60 bounded timing records, in addition to per-frame Flutter ACK, three taps and Space. Reports guest median stage durations and ungated transport FPS. No scan-out timing claim, general streaming, GPU, arbitrary executables, network or large disk approval. No GitHub release is published by this workflow.' > "$dest/SCOPE.txt"
+          printf '%s\n' 'Signed preview 144 diagnostic only. Preserves the exact preview 143 MIT-SHM libdeflate archive, existing storage and all previous diagnostics. Adds a user-initiated, non-exported, bounded native Android display timing probe requesting a supported same-resolution mode up to 144 Hz. No guest execution or graphics policy changes are introduced by this probe. Persists Arabic or English via private Android preferences and adds first-launch notification and user-selected folder permission onboarding with a Settings retry. Uses bounded lossless fast PNG encoding of validated RGB24 pixels with first-frame decode verification and 10 ms paced polling, retaining other diagnostics and existing archives. Strictly validates guest native RGB marker and 60 bounded timing records, in addition to per-frame Flutter ACK, three taps and Space. Reports guest median stage durations and ungated transport FPS. No scan-out timing claim, general streaming, GPU, arbitrary executables, network or large disk approval. No GitHub release is published by this workflow.' > "$dest/SCOPE.txt"
           (cd "$dest"; sha256sum * > SHA256SUMS; sha256sum -c SHA256SUMS)
       - name: Retain gated signed preview and source as a workflow artifact only
         uses: actions/upload-artifact@v4
