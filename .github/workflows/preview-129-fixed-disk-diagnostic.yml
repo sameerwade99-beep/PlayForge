@@ -149,8 +149,18 @@ jobs:
           assert text.count('env["PLAYFORGE_FIXED_SYNC_IO"] = "1"') == 1
           p.write_text(text)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("android/app/build.gradle.kts")
+          s = p.read_text()
+          old = 'keepDebugSymbols.add("**/libplayforge_qemu_tci.so")'
+          new = old + '\n            keepDebugSymbols.add("**/libplayforge_qemu_fixed_sync.so")'
+          assert s.count(old) == 1
+          assert 'keepDebugSymbols.add("**/libplayforge_qemu_fixed_sync.so")' not in s
+          p.write_text(s.replace(old, new))
+          PY
           git diff --check
-          git diff -- android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt > "$RUNNER_TEMP/preview-129-integration.patch"
+          git diff -- android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt android/app/build.gradle.kts > "$RUNNER_TEMP/preview-129-integration.patch"
           test -s "$RUNNER_TEMP/preview-129-integration.patch"
       - name: Install dependencies
         run: flutter pub get
@@ -1083,6 +1093,14 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           bash ./gradlew :app:testDebugUnitTest --tests 'com.playforge.playforge.NestedWineReviewTest' --tests 'com.playforge.playforge.WineLinkAuditTest' --tests 'com.playforge.playforge.WineVirtualLinksTest' --tests 'com.playforge.playforge.WineInertLayoutTest' --tests 'com.playforge.playforge.WineVersionWorkspaceTest' --tests 'com.playforge.playforge.NativePrefixStagingTest' --no-daemon
+      - name: Verify exact fixed sync input before APK content gates
+        run: |
+          set -euo pipefail
+          native=android/app/src/main/jniLibs/arm64-v8a/libplayforge_qemu_fixed_sync.so
+          echo "1af28d8f9c3ab2916b9ddbab6a505cc3f600c6a02ab658ba13e3cd93627467f7  $native" | sha256sum -c -
+          test "$(stat -c %s "$native")" = 67450688
+          grep -Fx '            keepDebugSymbols.add("**/libplayforge_qemu_fixed_sync.so")' android/app/build.gradle.kts
+          find build/app android/app/build -type f -name libplayforge_qemu_fixed_sync.so -exec sha256sum {} \; 2>/dev/null || true
       - name: Verify security hold APK contents
         run: |
           python3 - <<'PY'
@@ -1096,8 +1114,11 @@ jobs:
               assert hashlib.sha256(apk.read(qemu)).hexdigest() == "c1d3477fb5e095aba0c8717e9c16084a7867f534805ded4af4604323a9e1ac26"
               sync = "lib/arm64-v8a/libplayforge_qemu_fixed_sync.so"
               assert names.count(sync) == 1
-              assert len(apk.read(sync)) == 67450688
-              assert hashlib.sha256(apk.read(sync)).hexdigest() == "1af28d8f9c3ab2916b9ddbab6a505cc3f600c6a02ab658ba13e3cd93627467f7"
+              sync_data = apk.read(sync)
+              sync_sha = hashlib.sha256(sync_data).hexdigest()
+              print("Fixed sync APK payload bytes:", len(sync_data), "SHA256:", sync_sha, flush=True)
+              assert len(sync_data) == 67450688, "Reviewed fixed sync ELF size changed during packaging"
+              assert sync_sha == "1af28d8f9c3ab2916b9ddbab6a505cc3f600c6a02ab658ba13e3cd93627467f7", "Reviewed fixed sync ELF SHA256 changed during packaging"
               for n in ("COPYING", "GLib-LGPL-2.1.txt", "libffi-LICENSE", "manifest.json", "fixed-sync-io.patch", "coroutine-provenance.patch", "SOURCE.txt"):
                   assert names.count("assets/licenses/qemu-fixed-sync/" + n) == 1
               for name in ("qemu-arithmetic.rom", "qemu-arithmetic.sha256"):
