@@ -32,20 +32,22 @@ class MainActivity : FlutterActivity() {
             workspace = dir
             val disk = File(dir, "fixture.raw")
             val ramdisk = File(dir, "probe.cpio.gz")
-            fun stageFixed(asset: String, hashAsset: String, dest: File, maximum: Long): String {
+            fun stageFixed(asset: String, hashAsset: String, dest: File, expectedBytes: Long): String {
                 val pin = assets.open("diagnostic/" + hashAsset).bufferedReader().use { it.readText().trim() }
                 check(pin.matches(Regex("[0-9a-f]{64}")) && dest.createNewFile())
                 dest.outputStream().use { out ->
-                    check(assets.open("diagnostic/" + asset).use { candidateComponentHash(it, maximum, out) } == pin)
+                    check(assets.open("diagnostic/" + asset).use { candidateComponentHash(it, expectedBytes, out) } == pin)
                     out.fd.sync()
                 }
-                check(dest.length() in 1L..maximum)
-                check(dest.inputStream().use { candidateComponentHash(it, maximum) } == pin)
+                check(dest.length() == expectedBytes)
+                check(dest.inputStream().use { candidateComponentHash(it, expectedBytes) } == pin)
                 return pin
             }
             val diskPin = stageFixed("qemu-disk.raw", "qemu-disk.sha256", disk, 1048576L)
             check(disk.length() == 1048576L)
-            val ramPin = stageFixed("qemu-linux-disk-initramfs.cpio.gz", "qemu-linux-disk-initramfs.sha256", ramdisk, 8388608L)
+            val ramBytes = assets.open("diagnostic/qemu-linux-disk-initramfs.bytes").bufferedReader().use { it.readText().trim().toLong() }
+            check(ramBytes in 1L..8388608L)
+            val ramPin = stageFixed("qemu-linux-disk-initramfs.cpio.gz", "qemu-linux-disk-initramfs.sha256", ramdisk, ramBytes)
             val builder = ProcessBuilder(engine.absolutePath,
                 "-no-user-config", "-L", File(root, "firmware").absolutePath,
                 "-bios", File(root, "firmware/bios-256k.bin").absolutePath,
@@ -101,7 +103,7 @@ class MainActivity : FlutterActivity() {
             reader.join(1500)
             val report = if (reader.isAlive) "" else output.toString("UTF-8").replace("\r", "")
             val unchanged = disk.inputStream().use { candidateComponentHash(it, 1048576L) } == diskPin &&
-                ramdisk.inputStream().use { candidateComponentHash(it, 8388608L) } == ramPin &&
+                ramdisk.inputStream().use { candidateComponentHash(it, ramBytes) } == ramPin &&
                 verifyLinuxGuestStage(root) == 15731354L
             val exit = if (finished) child.exitValue() else -1
             val complete = finished && !reader.isAlive && !incomplete.get()
