@@ -3453,7 +3453,7 @@ jobs:
           one(anchor,r'''  Widget _quickEnginePanel() {
               final report = _quickEngineOperations
                   .where(_quickEngineReports.containsKey)
-                  .map((operation) => operation + '\n' + (_quickEngineReports[operation] ?? ''))
+                  .map((operation) => '$operation\n${_quickEngineReports[operation] ?? ""}')
                   .join('\n\n---\n\n');
               return Card(child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -3506,7 +3506,7 @@ jobs:
               final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
               messenger.setMockMethodCallHandler(channel, (call) async {
                 calls.add(call.method);
-                return <String, dynamic>{'message': 'fixture ' + call.method};
+                return <String, dynamic>{'message': 'fixture ${call.method}'};
               });
               addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
               await tester.pumpWidget(const MaterialApp(
