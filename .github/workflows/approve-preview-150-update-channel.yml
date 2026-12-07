@@ -1,0 +1,162 @@
+name: Approve exact preview 150 for internal update channel
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Verify only, or explicitly approve the first public diagnostic update
+        type: choice
+        options: [verify-only, publish-approved]
+        default: verify-only
+        required: true
+      apk_sha256:
+        description: Exact reviewed preview 150 APK SHA256 (64 lowercase hex characters)
+        type: string
+        required: true
+      approval:
+        description: For publication only type APPROVE PUBLIC DIAGNOSTIC 150
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-approved-update-channel
+  cancel-in-progress: false
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check exact successful reviewed build and approval input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.apk_sha256 }}
+          OPERATION: ${{ inputs.operation }}
+          APPROVAL: ${{ inputs.approval }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{64}$ ]]
+          if [[ "$OPERATION" == publish-approved ]]; then
+            test "$APPROVAL" = "APPROVE PUBLIC DIAGNOSTIC 150"
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/47727997509" > "$RUNNER_TEMP/run.json"
+          python3 - "$RUNNER_TEMP/run.json" <<'PY'
+          import json,sys
+          r=json.load(open(sys.argv[1]))
+          assert r["id"]==47727997509
+          assert r["head_sha"]=="07d7f9af92da42100e79f4f22434315d332e8e62"
+          assert r["path"]==".github/workflows/preview-150-update-center-layout-diagnostic.yml"
+          assert r["status"]=="completed" and r["conclusion"]=="success"
+          PY
+      - name: Retrieve exact gated artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: playforge-150-update-center-layout-diagnostic-build-only
+          run-id: 47727997509
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/approved-candidate
+      - name: Recheck APK identity, signer, manifest and all corresponding files
+        env:
+          EXPECTED_SHA: ${{ inputs.apk_sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/approved-candidate"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re
+          root=pathlib.Path(".")
+          required={"PlayForge-preview-150.apk","update.json","SHA256SUMS","SCOPE.txt",
+                    "preview-150-integration.patch","qemu-fixed-sync-corresponding-source.tar.xz",
+                    "qemu-fixed-sync-build-recipe.yml","qemu-fixed-sync-manifest.json",
+                    "playforge-126-linux-disk-corresponding-source.tar"}
+          assert {p.name for p in root.iterdir()}==required
+          assert all(p.is_file() and not p.is_symlink() for p in root.iterdir())
+          listed={}
+          for line in (root/"SHA256SUMS").read_text().splitlines():
+              m=re.fullmatch(r"([0-9a-f]{64}) [ *]([A-Za-z0-9._-]+)",line)
+              assert m and m[2] not in listed
+              listed[m[2]]=m[1]
+          assert set(listed)==required-{"SHA256SUMS"}
+          for name,digest in listed.items():
+              with (root/name).open("rb") as f:
+                  assert hashlib.file_digest(f,"sha256").hexdigest()==digest
+          apk=root/"PlayForge-preview-150.apk"
+          expected=os.environ["EXPECTED_SHA"]
+          assert listed[apk.name]==expected and 0<apk.stat().st_size<=1073741824
+          j=json.loads((root/"update.json").read_text())
+          assert j=={"schema":1,"package":"com.playforge.playforge","versionCode":150,
+                     "bytes":apk.stat().st_size,"sha256":expected,"asset":apk.name}
+          print("Exact manifest and corresponding artifact files verified.")
+          PY
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs PlayForge-preview-150.apk > "$RUNNER_TEMP/approved-certs.txt"
+          sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/approved-certs.txt" | sort -u > "$RUNNER_TEMP/approved-digest.txt"
+          test "$(cat "$RUNNER_TEMP/approved-digest.txt")" = "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477"
+          "$AAPT" dump badging PlayForge-preview-150.apk > "$RUNNER_TEMP/approved-badging.txt"
+          python3 - "$RUNNER_TEMP/approved-badging.txt" <<'PY'
+          import sys,re
+          line=next(l for l in open(sys.argv[1]) if l.startswith("package:"))
+          assert re.search(r"name='([^']+)'",line)[1]=="com.playforge.playforge"
+          assert re.search(r"versionCode='([0-9]+)'",line)[1]=="150"
+          PY
+          echo PLAYFORGE_APPROVED_UPDATE_150_PREFLIGHT_OK
+      - name: Retain verified distribution candidate
+        if: inputs.operation == 'publish-approved'
+        uses: actions/upload-artifact@v4
+        with:
+          name: exact-verified-update-150
+          path: ${{ runner.temp }}/approved-candidate/
+          retention-days: 1
+          if-no-files-found: error
+  publish:
+    if: inputs.operation == 'publish-approved' && inputs.approval == 'APPROVE PUBLIC DIAGNOSTIC 150'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Retrieve preflight-verified candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: exact-verified-update-150
+          path: ${{ runner.temp }}/approved-candidate
+      - name: Create first channel as a draft, then publish only after checking assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ inputs.apk_sha256 }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/approved-candidate"
+          sha256sum -c SHA256SUMS
+          test "$(sha256sum PlayForge-preview-150.apk | cut -d' ' -f1)" = "$EXPECTED_SHA"
+          tag=playforge-approved-update
+          # This first-channel workflow never overwrites an existing release or tag.
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' > "$RUNNER_TEMP/tags.txt"
+          if grep -Fxq "$tag" "$RUNNER_TEMP/tags.txt"; then
+            echo "Channel already exists; stop without altering it."
+            exit 1
+          fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name' > "$RUNNER_TEMP/git-tags.txt"
+          if grep -Fxq "$tag" "$RUNNER_TEMP/git-tags.txt"; then
+            echo "Tag already exists; stop without altering it."
+            exit 1
+          fi
+          gh release create "$tag" ./* --repo "$GITHUB_REPOSITORY" --target 07d7f9af92da42100e79f4f22434315d332e8e62 --draft --prerelease --title "PlayForge approved diagnostic update 150" --notes "Explicitly approved diagnostic APK only. No general game execution approval. Corresponding source and checksums included."
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,assets > "$RUNNER_TEMP/release.json"
+          python3 - "$RUNNER_TEMP/release.json" <<'PY'
+          import json,pathlib,sys
+          r=json.load(open(sys.argv[1]))
+          assert r["isDraft"]
+          expected={p.name:p.stat().st_size for p in pathlib.Path(".").iterdir()}
+          assert {a["name"]:a["size"] for a in r["assets"]}==expected
+          PY
+          mkdir "$RUNNER_TEMP/recheck"
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/recheck"
+          (cd "$RUNNER_TEMP/recheck"; sha256sum -c SHA256SUMS)
+          cmp "$RUNNER_TEMP/recheck/update.json" update.json
+          cmp "$RUNNER_TEMP/recheck/SHA256SUMS" SHA256SUMS
+          gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          echo PLAYFORGE_APPROVED_UPDATE_150_PUBLISHED
