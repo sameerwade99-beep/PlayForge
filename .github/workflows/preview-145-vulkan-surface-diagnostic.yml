@@ -2391,7 +2391,7 @@ jobs:
           assert len(a)==1 and a[0].get(ns+"exported")=="false" and not a[0].findall("intent-filter")
           ui=Path("lib/features/runtime/presentation/runtime_tools_screen.dart")
           t=ui.read_text()
-          anchor="          Card(child: ListTile(\n            leading: const Icon(Icons.speed),"
+          anchor="          Card(child: ListTile(\n            leading: const Icon(Icons.speed),\n            title: Text(t('اختبار معدل تحديث الشاشة 144 هرتز', 'Native 144 Hz display test')),"
           card="""          Card(child: ListTile(
                       leading: const Icon(Icons.speed),
                       title: Text(t('اختبار Vulkan المباشر', 'Native Vulkan Surface test')),
