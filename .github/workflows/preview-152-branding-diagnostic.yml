@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'playforge-branding-152.zip'
+      - '.github/workflows/preview-152-branding-diagnostic.yml'
 
 concurrency:
   group: playforge-preview-152-diagnostic
@@ -3194,6 +3195,25 @@ jobs:
           const SizedBox(height: 16),
           Container(
             padding: const EdgeInsets.all(22),""")
+          s=one(s,"Widget _dashboard() => ListView(\n","Widget _dashboard() => ListView(\n        key: const ValueKey('playforge-home-list'),\n")
+          p.write_text(s)
+          p=Path("test/widget_test.dart")
+          s=p.read_text()
+          s=one(s,"import 'package:flutter_test/flutter_test.dart';","import 'package:flutter_test/flutter_test.dart';\nimport 'package:material_ui/material_ui.dart';")
+          s=one(s,"    expect(find.text('PLAYFORGE'), findsOneWidget);","""    expect(find.text('PLAYFORGE'), findsOneWidget);
+              expect(find.byWidgetPredicate((widget) =>
+                  widget is Image && widget.semanticLabel == 'غلاف PlayForge'), findsOneWidget);""")
+          s=one(s,"    await tester.tap(find.text('بيئة التشغيل'));","""    final runtime = find.text('بيئة التشغيل');
+              final homeScroll = find.descendant(
+                of: find.byKey(const ValueKey('playforge-home-list')),
+                matching: find.byType(Scrollable),
+              );
+              expect(homeScroll, findsOneWidget);
+              await tester.scrollUntilVisible(runtime, 160, scrollable: homeScroll);
+              await tester.ensureVisible(runtime);
+              await tester.pumpAndSettle();
+              expect(runtime.hitTestable(), findsOneWidget);
+              await tester.tap(runtime);""")
           p.write_text(s)
           print("PLAYFORGE_BRANDING_152_EXACT_ASSETS_OK")
           PY
