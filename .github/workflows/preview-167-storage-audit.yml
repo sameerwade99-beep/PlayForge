@@ -4778,10 +4778,32 @@ jobs:
           test "$(sha256sum disk.raw | cut -d' ' -f1)" = "$(cat qemu-large-disk.sha256)"
           python3 - <<'PY'
           from pathlib import Path
+          import re
+          expected=["PLAYFORGE_LINUX_DISK_"+x for x in "PID1_OK DEVICE_OK READ_OK WRITE_READBACK_OK FIXED_TEST_OK".split()]
+          # Serial printk may append a timestamped kernel message before the
+          # guest marker's newline. Accept only this observed suffix shape.
+          marker=re.compile(r"^(PLAYFORGE_LINUX_DISK_[A-Z0-9_]+)(?:\[\s*\d+\.\d+\]\s+[^\r\n]*)?$")
+          def valid(s):
+              found=[]
+              for line in s.splitlines():
+                  if line.startswith("PLAYFORGE_LINUX_DISK_"):
+                      match=marker.fullmatch(line)
+                      if not match:
+                          return False
+                      found.append(match.group(1))
+              return (found==expected and "reboot: Power down" in s
+                      and not re.search(r"Kernel panic|Oops:|BUG:|PLAYFORGE_LINUX_DISK_FAILED|Initramfs unpacking failed|PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED",s,re.I))
+          sample="\n".join(expected)+"\nreboot: Power down\n"
+          mixed=sample.replace(expected[0]+"\n",expected[0]+"[    2.822637] tsc: Refined calibration\n")
+          assert valid(sample) and valid(mixed)
+          assert not valid(sample.replace(expected[0],expected[0]+" arbitrary text"))
+          assert not valid(sample.replace(expected[1]+"\n",""))
+          assert not valid(sample.replace(expected[1],expected[0]))
+          assert not valid(mixed+"Kernel panic\n")
+          assert not valid(mixed+"PLAYFORGE_LINUX_DISK_FAILED\n")
           s=Path("host-test.log").read_text(errors="replace")
-          expected="PID1_OK DEVICE_OK READ_OK WRITE_READBACK_OK FIXED_TEST_OK".split()
-          assert [x for x in s.splitlines() if x.startswith("PLAYFORGE_LINUX_DISK_")]==["PLAYFORGE_LINUX_DISK_"+x for x in expected]
-          assert "reboot: Power down" in s and "Kernel panic" not in s
+          assert valid(s), "Required ordered markers or clean shutdown missing"
+          print("PLAYFORGE_LARGE_DISK_LOG_VALIDATION_OK")
           PY
           dest="$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic"
           install -m 644 qemu-linux-disk-initramfs.cpio.gz "$dest/qemu-large-disk-initramfs.bin"
