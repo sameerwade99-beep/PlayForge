@@ -4578,7 +4578,10 @@ jobs:
           a="RuntimeBridge.x11('cancelFixedVmLiveBoot')"
           assert s.count(a)>=1
           s=s.replace(a,"RuntimeBridge.x11(_x11Operation == 'testWineGui180Live' ? 'cancelWineGui180Live' : 'cancelFixedVmLiveBoot')")
-          a="                      onTap: _busy ? null : () => _x11('testWineGui178'),\n                    )),"
+          import re
+          matches=list(re.finditer(r"(?m)^[ \t]*onTap: _busy \? null : \(\) => _x11\('testWineGui178'\),[ \t]*\n[ \t]*\)\),",s))
+          assert len(matches)==1, "Expected one existing replay tile"
+          a=matches[0].group(0)
           edit(a,a+"""
                     Card(child: ListTile(
                       leading: const Icon(Icons.live_tv),
