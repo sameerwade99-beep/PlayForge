@@ -4418,7 +4418,7 @@ jobs:
           assert 'AlertDialog.Builder(this)' in linux_dispatch and linux_dispatch.index('setPositiveButton') < linux_dispatch.index('testFixedLinuxDiskBoot()')
           assert linux_dispatch.index('setNeutralButton') < linux_dispatch.index('testFixedLinuxDiskBoot(true)')
           assert "'testFixedLinuxDiskBoot'" in Path("lib/features/runtime/presentation/runtime_tools_screen.dart").read_text()
-          raw_import = p.split("private fun importWineRaw170(",1)[1].split("private fun testWineRaw170()",1)[0]
+          raw_import = p.split("private fun importWineRaw170(",1)[1].split("private fun testWineRaw170(",1)[0]
           assert 'ProcessBuilder(' not in raw_import and 'raw170CompressedSha' in raw_import
           raw_boot = p.split("private fun testWineRaw170(gui: Boolean = false, onFrame: (ByteArray) -> Unit = {}): String {",1)[1].split("override fun onActivityResult",1)[0]
           assert raw_boot.count('ProcessBuilder(')==1 and 'verifyRaw170Source(source)' in raw_boot
