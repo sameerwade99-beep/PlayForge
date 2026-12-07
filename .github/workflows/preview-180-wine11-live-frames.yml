@@ -4554,7 +4554,7 @@ jobs:
               s=s.replace(a,b)
           edit("final isLive = operation == 'testFixedVmLiveBoot' || operation == 'testFixedVmTouchBoot' || isPaced;",
                "final isWine11Live = operation == 'testWineGui180Live';\n    final isLive = operation == 'testFixedVmLiveBoot' || operation == 'testFixedVmTouchBoot' || isPaced || isWine11Live;\n    int? firstWine11FrameMs;\n    int? lastWine11FrameMs;")
-          edit("operation == 'testFixedVmPacedBoot' ? 10 : 150", "(isPaced || isWine11Live) ? 10 : 150")
+          edit("operation == 'testFixedVmPacedBoot' ? 10 : 150", "isWine11Live ? 10 : (isPaced ? 10 : 150)")
           edit("RuntimeBridge.x11('pollFixedVmLiveFrame')", "RuntimeBridge.x11(isWine11Live ? 'pollWineGui180Live' : 'pollFixedVmLiveFrame')")
           edit("index < (isPaced ? 60 : 4)", "index < (isWine11Live ? 8 : isPaced ? 60 : 4)")
           edit("setState(() { _liveFrame = frame; _liveFrameIndex = index; });", """setState(() { _liveFrame = frame; _liveFrameIndex = index; });
