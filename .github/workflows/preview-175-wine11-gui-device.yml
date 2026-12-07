@@ -5838,7 +5838,16 @@ jobs:
           data={"schema":1,"package":"com.playforge.playforge","versionCode":175,"bytes":apk.stat().st_size,"sha256":digest,"asset":apk.name}
           (dest/"update.json").write_text(json.dumps(data,indent=2)+"\n")
           PY
-          (cd "$dest"; sha256sum * > SHA256SUMS; sha256sum -c SHA256SUMS)
+          (
+            cd "$dest"
+            test -f PlayForge-preview-175.apk
+            test -f wine11-174-gui-evidence/gui173-frame.png
+            test -z "$(find . -type l -print -quit)"
+            find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS
+            test -s SHA256SUMS
+            sha256sum --strict -c SHA256SUMS
+            echo PLAYFORGE_PREVIEW175_PACKAGE_HASHES_OK
+          )
       - name: Retain gated signed preview and source as a workflow artifact only
         uses: actions/upload-artifact@v4
         with:
