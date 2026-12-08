@@ -4989,8 +4989,8 @@ jobs:
         run: |
           set -euo pipefail
           recipe="$RUNNER_TEMP/preview-186-verify-security.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/preview-186-verify-security.sh?ref=2281930fdae1234b445e426546fc0db2bda29523" --jq .content | base64 -d > "$recipe"
-          test "$(git hash-object "$recipe")" = "187a351cd3d52e7ba4c1499f6012a916b749d59b"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/preview-186-verify-security-fix1.sh?ref=b8f35915ac372d928766018bdc79521ac630cecb" --jq .content | base64 -d > "$recipe"
+          test "$(git hash-object "$recipe")" = "93890e30da1ffe2013414a9d1f9e2917e3075d21"
           unset GH_TOKEN
           bash "$recipe"
 
@@ -6391,5 +6391,13 @@ jobs:
         with:
           name: playforge-186-wine11-input-poll-build-only
           path: ${{ runner.temp }}/preview186-diagnostic/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Retain verified signed APK alone for direct installation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/preview186-diagnostic/PlayForge-preview-186.apk
+          archive: false
           if-no-files-found: error
           retention-days: 14
