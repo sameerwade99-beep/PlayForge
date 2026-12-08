@@ -1,4 +1,4 @@
-name: PlayForge 192 - pinned forward control diagnostic build only
+name: PlayForge 192 Fix 1 - pinned forward control diagnostic build only
 
 on:
   workflow_dispatch:
@@ -5268,11 +5268,52 @@ jobs:
           test -s "$RUNNER_TEMP/preview-192-integration.patch"
       - name: Install dependencies
         run: flutter pub get
-      - name: Validate source
+      - name: Validate source with narrowly scoped brace correction
         run: |
+          set -euo pipefail
           dart format .
+          target=lib/features/runtime/presentation/runtime_tools_screen.dart
+          mkdir -p "$RUNNER_TEMP/192-source-review"
+          nl -ba "$target" | sed -n '812,828p'
+          cp "$target" "$RUNNER_TEMP/192-source-review/before.dart"
+          python3 - "$RUNNER_TEMP/192-source-review/dart-before.json" <<'PY'
+          import hashlib,json,pathlib,sys
+          files={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for root in ("lib","test") for p in pathlib.Path(root).rglob("*.dart")}
+          pathlib.Path(sys.argv[1]).write_text(json.dumps(files,sort_keys=True))
+          PY
+          dart fix --apply --code=curly_braces_in_flow_control_structures
+          python3 - "$RUNNER_TEMP/192-source-review" "$target" <<'PY'
+          import hashlib,json,pathlib,re,sys,difflib
+          root=pathlib.Path(sys.argv[1])
+          target=pathlib.Path(sys.argv[2])
+          before=json.loads((root/"dart-before.json").read_text())
+          after={str(p):hashlib.sha256(p.read_bytes()).hexdigest() for folder in ("lib","test") for p in pathlib.Path(folder).rglob("*.dart")}
+          assert before.keys()==after.keys()
+          changed=[name for name in before if before[name]!=after[name]]
+          assert changed==[str(target)],changed
+          a=(root/"before.dart").read_text()
+          b=target.read_text()
+          # Only brace and whitespace edits are authorized, with one brace pair.
+          assert re.sub(r"[\s{}]","",a)==re.sub(r"[\s{}]","",b)
+          assert b.count("{")==a.count("{")+1 and b.count("}")==a.count("}")+1
+          patch="".join(difflib.unified_diff(a.splitlines(True),b.splitlines(True),fromfile="before.dart",tofile=str(target)))
+          (root/"brace-fix.diff").write_text(patch)
+          print(patch)
+          print("PLAYFORGE_192_SCOPED_BRACE_FIX_OK")
+          PY
+          dart format "$target"
+          git diff --check
+          git diff --binary > "$RUNNER_TEMP/preview-192-integration.patch"
           flutter analyze --no-pub
           flutter test --no-pub
+      - name: Retain exact source correction evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-192-brace-fix-review
+          path: ${{ runner.temp }}/192-source-review/brace-fix.diff
+          if-no-files-found: warn
+          retention-days: 14
       - name: Verify PRoot default policy and security hold
         env:
           GH_TOKEN: ${{ github.token }}
@@ -6686,6 +6727,7 @@ jobs:
           dest="$RUNNER_TEMP/preview192-diagnostic"
           cp PlayForge-preview.apk "$dest/PlayForge-preview-192.apk"
           cp "$RUNNER_TEMP/preview-190-integration.patch" "$RUNNER_TEMP/preview-191-integration.patch" "$RUNNER_TEMP/preview-192-integration.patch" "$dest/"
+          cp "$RUNNER_TEMP/192-source-review/brace-fix.diff" "$dest/"
           cp "$RUNNER_TEMP/preview-187-verify-security.sh" "$RUNNER_TEMP/preview-191-verify-security.sh" "$dest/"
           cp -r "$RUNNER_TEMP/game189-decoder-review" "$RUNNER_TEMP/game190-stream-review" "$dest/"
           cp "$RUNNER_TEMP/integrate-preview-190.py" "$RUNNER_TEMP/integrate-preview-191.py" "$RUNNER_TEMP/integrate-preview-192.py" "$dest/"
