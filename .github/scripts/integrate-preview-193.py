@@ -73,13 +73,16 @@ edit('result.success(response)\n                    return@setMethodCallHandler\
 edit('wine11Live180Session = null\n                                        wineCandidateBusy.set(false)','''session?.dismissForward193()
                                         wine11Live180Session = null
                                         wineCandidateBusy.set(false)''')
-edit('if (gameControl && session?.controlFrames191?.size == 2) response["controlFrames191"] = checkNotNull(session).controlFrames191','''if (gameControl && session?.controlFrames191?.size == 2) response["controlFrames191"] = checkNotNull(session).controlFrames191
-                                  if (gameControl && session != null) {
-                                      response["forward193DialogShown"] = session.forward193Shown
-                                      response["forward193NativeTaps"] = session.forward193NativeTaps
-                                      response["forward193NativeAccepted"] = session.forward193NativeAccepted
-                                      response["forward193DialogError"] = session.forward193DialogError
-                                  }''')
+# Add native UI telemetry even on failure, outside the success-only image branch.
+edit('result.success(response)\n                                    }\n                                }.start()','''if (gameControl && session != null) {
+                                            response["forward193DialogShown"] = session.forward193Shown
+                                            response["forward193NativeTaps"] = session.forward193NativeTaps
+                                            response["forward193NativeAccepted"] = session.forward193NativeAccepted
+                                            response["forward193DialogError"] = session.forward193DialogError
+                                        }
+                                        result.success(response)
+                                    }
+                                }.start()''')
 # The final callback can arrive after a successful native tap; the same gate
 # and actual movement recording still decide whether the diagnostic succeeded.
 native.write_text(s)
