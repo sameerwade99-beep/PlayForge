@@ -1,0 +1,136 @@
+name: Review 191 - game evidence decoder and single forward control
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-191-game-control.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact staged Kotlin source
+        uses: actions/checkout@v4
+        with:
+          ref: 06e8caa9b4c405bfb579b88ba63f4ea98408813c
+          persist-credentials: false
+      - name: Retrieve successful 191 evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-191-control-evidence-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48072259042
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Verify exact bootstrap and independent evidence digests
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          echo '0e832a5faecdf914323f83356e0d79d2c2384cd572c9eb7e6be034bb6b9bc52e  gui191-control-evidence-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui191-control-evidence-bootstrap.cpio.gz)" = 23725938
+          python3 - <<'PY'
+          import pathlib,hashlib,json,struct
+          p=pathlib.Path(".")
+          proof=json.loads((p/"191-movement-proof.json").read_text())
+          assert (proof["total_tics"],proof["forward_tics"],proof["first_forward_tic"],proof["last_forward_tic"])==(300,43,125,167)
+          assert hashlib.sha256((p/"191-movement.lmp").read_bytes()).hexdigest()==proof["record_sha256"]==proof["transport_record_sha256"]=="0f0310fc05e38ab0bb9455f7a157502ed49f885e841b78bdf8f094dd6d164b14"
+          for name,expected in (("before","f79c16029d9aada6f05410e74815e6c1e1c54818567a04d1f82dbac5176d3592"),("after","786712149d278acf2d365a4549c683e73f95f443eeef6d7f68edeeb046e6b083")):
+              raw=(p/f"191-{name}.xwd").read_bytes()
+              h=struct.unpack(">25I",raw[:100])
+              pixels=raw[h[0]+12*h[19]:]
+              assert len(pixels)==640*480*4
+              rgb=b"".join((int.from_bytes(pixels[i:i+4],"little" if h[7]==0 else "big")&0xffffff).to_bytes(3,"big") for i in range(0,len(pixels),4))
+              assert hashlib.sha256(rgb).hexdigest()==proof[name+"_rgb_sha256"]==expected
+          PY
+      - name: Compile Kotlin and verify transcript, corruption rejection and forward gate
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          cat > "$RUNNER_TEMP/Test191.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          import java.util.Base64
+          fun main(args: Array<String>) {
+              val lines=File(args[0]).readLines()
+              val p=GameControl191Evidence()
+              lines.forEach(p::accept)
+              val proof=p.finish(0,true)
+              check(proof.totalTics==300 && proof.forwardTics==43 && proof.firstForward==125 && proof.lastForward==167)
+              check(proof.recordSha256=="0f0310fc05e38ab0bb9455f7a157502ed49f885e841b78bdf8f094dd6d164b14")
+              check(proof.before=="f79c16029d9aada6f05410e74815e6c1e1c54818567a04d1f82dbac5176d3592")
+              check(proof.after=="786712149d278acf2d365a4549c683e73f95f443eeef6d7f68edeeb046e6b083")
+              check(p.rgbSha256(p.frameAfterFinish(true))==proof.before && p.rgbSha256(p.frameAfterFinish(false))==proof.after)
+              fun rejects(bad: List<String>, exit: Int=0, complete: Boolean=true): Boolean {
+                  val parser=GameControl191Evidence()
+                  val result=runCatching { bad.forEach(parser::accept); parser.finish(exit,complete) }
+                  return result.isFailure && runCatching { parser.frameAfterFinish(true) }.isFailure
+              }
+              fun replace(old: String,new: String)=lines.map { if(it==old) new else it }
+              val begin=lines.indexOf("PF191_EVIDENCE_RECORD_BEGIN")
+              val end=lines.indexOf("PF191_EVIDENCE_RECORD_END")
+              check(begin>=0 && end>begin)
+              val record=Base64.getDecoder().decode(lines.subList(begin+1,end).joinToString(""))
+              fun mutate(block: (ByteArray)->Unit): List<String> {
+                  val data=record.copyOf()
+                  block(data)
+                  return lines.take(begin+1)+Base64.getEncoder().encodeToString(data).chunked(76)+lines.drop(end)
+              }
+              val beforeBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN before")
+              val beforeEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END before")
+              val afterBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN after")
+              val afterEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END after")
+              val sameFrames=lines.take(afterBegin+1)+lines.subList(beforeBegin+1,beforeEnd)+lines.drop(afterEnd)
+              val corrupt=lines.toMutableList().also { it[beforeBegin+1]="!"+it[beforeBegin+1].drop(1) }
+              val negative=listOf(
+                  lines.filterNot { it=="PF191_HOST_FORWARD_TOKEN_ACCEPTED" },
+                  replace("PF191_HOST_INPUT_READY","PF191_FORWARD_KEY_SENT"),
+                  replace("PF191_RECORDER_EXIT rc=0","PF191_RECORDER_EXIT rc=1"),
+                  lines+listOf("PF191_EVIDENCE_TRANSPORT_OK"),
+                  lines.take(end),
+                  mutate { it[7]=1 },
+                  mutate { it[it.lastIndex]=0 },
+                  mutate { for(i in 13 until it.lastIndex step 4) it[i]=0 },
+                  mutate { it[13+125*4+1]=1 },
+                  mutate { it[13+140*4]=0 },
+                  sameFrames,corrupt,
+                  lines+List(260) { "a".repeat(4096) },
+                  lines+listOf("LLVM ERROR: synthetic")
+              )
+              negative.forEachIndexed { i,bad -> check(rejects(bad)) { "accepted invalid case "+i } }
+              check(rejects(lines,1) && rejects(lines,0,false))
+              val g=GameForward191Gate()
+              check(!g.request(true,true))
+              g.markSerialReady(); check(!g.request(true,true))
+              g.markGuestReady(); check(!g.request(true,true))
+              g.markBeforeAccepted()
+              check(!g.request(false,true) && !g.request(true,false))
+              check(g.request(true,true) && !g.request(true,true))
+              check(g.takeToken(true,false)==null)
+              check(g.takeToken(true,true)!!.toString(Charsets.US_ASCII)=="PF_FORWARD_191\n")
+              check(g.takeToken(true,true)==null && !g.confirmed())
+              g.markAccepted(); check(g.confirmed())
+              check(runCatching { g.markAccepted() }.isFailure)
+              g.cancel(); check(!g.confirmed() && !g.request(true,true))
+              val cancel=GameForward191Gate()
+              cancel.markSerialReady(); cancel.markGuestReady(); cancel.markBeforeAccepted()
+              check(cancel.request(true,true)); cancel.cancel(); check(cancel.takeToken(true,true)==null)
+              check(runCatching { GameForward191Gate().markAccepted() }.isFailure)
+              println("PLAYFORGE_191_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=16 gate=one_shot")
+          }
+          KT
+          kotlinc .github/scripts/game-control-191/GameControl191Evidence.kt .github/scripts/game-control-191/GameForward191Gate.kt "$RUNNER_TEMP/Test191.kt" -include-runtime -d "$RUNNER_TEMP/test191.jar"
+          mkdir -p "$RUNNER_TEMP/review"
+          java -jar "$RUNNER_TEMP/test191.jar" "$RUNNER_TEMP/evidence/gui173-guest.log" | tee "$RUNNER_TEMP/review/control-review.txt"
+          grep -Fx 'PLAYFORGE_191_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=16 gate=one_shot' "$RUNNER_TEMP/review/control-review.txt"
+          cp "$RUNNER_TEMP/evidence/191-movement-proof.json" "$RUNNER_TEMP/review/"
+          printf '%s\n' 'Host JVM review only. No Android UI integration, APK or device input claim.' > "$RUNNER_TEMP/review/SCOPE.txt"
+      - name: Retain review proof only
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-control-191-kotlin-review
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 14
