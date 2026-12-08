@@ -9,7 +9,7 @@ on:
 
 concurrency:
   group: playforge-preview-189-diagnostic
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -5075,7 +5075,7 @@ jobs:
           edit('.setTitle(if (external) "7-Zip x64 offline / تجربة برنامج Windows"','.setTitle(if (game) "Freedoom x64 offline / تجربة لعبة" else if (external) "7-Zip x64 offline / تجربة برنامج Windows"')
           edit('.setMessage(if (external) "Start authorizes exactly one','.setMessage(if (game) "Start authorizes one fixed automatic diagnostic click, then the exact imported offline Freedoom demo. No arbitrary executable, general input or guest network. Five captured game frames are replayed after successful exit. 3 GiB guest RAM; stay in app. / الموافقة على اختبار Freedoom المحدد دون شبكة أو تحكم عام." else if (external) "Start authorizes exactly one')
           edit('Wine11Live180Session(if (longSequence) 60 else 8, ownerTrace, ioTrace, fragment, pointer, external)','Wine11Live180Session(if (longSequence) 60 else 8, ownerTrace, ioTrace, fragment, pointer, external, game)')
-          edit('else if (!sequence && frames.size == 1) response["guiFramePng"] = frames.single()','else if (!sequence && frames.size == 1) response["guiFramePng"] = frames.single()\n                                  if (game && session?.gameFrames?.size == GameFrame189Decoder.COUNT) response["gameSequencePng"] = session.gameFrames')
+          edit('else if (!sequence && frames.size == 1) response["guiFramePng"] = frames.single()','else if (!sequence && frames.size == 1) response["guiFramePng"] = frames.single()\n                                  if (game && session?.gameFrames?.size == GameFrame189Decoder.COUNT) response["gameSequencePng"] = checkNotNull(session).gameFrames')
           anchor='    private fun testWineRaw170(gui: Boolean = false, sequence: Boolean = false, live: Wine11Live180Session? = null, onFrame: (ByteArray) -> Unit = {}): String {'
           edit(anchor,r'''    private val game189Bytes = 23613273L
               private val game189Sha = "753a897f7e2a5bd883da913592e166ae3ed16a3fd87312cac584f0c9902a030a"
@@ -5136,9 +5136,9 @@ jobs:
           edit('val bootstrapBytes = if (external) 3453469L','val bootstrapBytes = if (game) game189Bytes else if (external) 3453469L')
           edit('val bootstrapSha = if (external) "50e9','val bootstrapSha = if (game) game189Sha else if (external) "50e9')
           edit('check(assets.open(bootstrapAsset).use { candidateComponentHash(it, bootstrapBytes, out) } == bootstrapSha)','check((if (game) checkNotNull(gameSource).inputStream() else assets.open(bootstrapAsset)).use { candidateComponentHash(it, bootstrapBytes, out) } == bootstrapSha)')
-          edit('verifyLinuxGuestStage(root) == 15731354L\n              val fragmentMarkers','verifyLinuxGuestStage(root) == 15731354L &&\n                  (!game || checkNotNull(gameSource).inputStream().use { candidateComponentHash(it, game189Bytes) } == game189Sha)\n              val fragmentMarkers')
+          edit('verifyLinuxGuestStage(root) == 15731354L\n            val fragmentMarkers','verifyLinuxGuestStage(root) == 15731354L &&\n                (!game || checkNotNull(gameSource).inputStream().use { candidateComponentHash(it, game189Bytes) } == game189Sha)\n            val fragmentMarkers')
           edit('val externalVerified = !external || (windowEvidence.size == 1 &&','val externalVerified = !external || game || (windowEvidence.size == 1 &&')
-          edit('if (external) {\n                  phases.add("External 7-Zip x64:', 'if (external && !game) {\n                  phases.add("External 7-Zip x64:')
+          edit('if (external) {\n                phases.add("External 7-Zip x64:', 'if (external && !game) {\n                phases.add("External 7-Zip x64:')
           edit('val ok = externalVerified && inputVerified',r'''val gamePixels = if (game && complete && exit == 0 && sourceUnchanged && inputVerified &&
                   fragmentVerified && live?.cancelled != true && inputLines.none { it.startsWith("PLAYFORGE_177_RAW_POOL_FALLBACK ") }) {
                   try { GameFrame189Decoder.decode(report) } catch (e: Exception) {
@@ -5148,7 +5148,7 @@ jobs:
               } else emptyList<IntArray>()
               val gameVerified = !game || gamePixels.size == GameFrame189Decoder.COUNT
               val ok = gameVerified && externalVerified && inputVerified''')
-          edit('if (external) phases.add("PLAYFORGE_ANDROID_EXTERNAL_187_OK")','if (external && !game) phases.add("PLAYFORGE_ANDROID_EXTERNAL_187_OK")\n                      if (game) {\n                          check(checkNotNull(live).deliveredCount() == frameCount)\n                          val captured = gamePixels.map { encodeGame189Png(it) }\n                          check(captured.sumOf { it.size } <= 5 * 1048576)\n                          live.gameFrames = captured\n                          phases.add("PLAYFORGE_ANDROID_GAME_189_OK\\n5 verified actual Freedoom scenes after natural exit; not live game FPS.")\n                      }')
+          edit('if (external) phases.add("PLAYFORGE_ANDROID_EXTERNAL_187_OK")','if (external && !game) phases.add("PLAYFORGE_ANDROID_EXTERNAL_187_OK")\n                      if (game) {\n                          check(checkNotNull(live).deliveredCount() == frameCount)\n                          val captured = gamePixels.map { encodeGame189Png(it) }\n                          check(captured.sumOf { it.size } <= 5 * 1048576)\n                          checkNotNull(live).gameFrames = captured\n                          phases.add("PLAYFORGE_ANDROID_GAME_189_OK\\n5 verified actual Freedoom scenes after natural exit; not live game FPS.")\n                      }')
           edit('val external: Boolean = false) {\n        init { require(frameCount == 8 || frameCount == 60);','val external: Boolean = false, val game: Boolean = false) {\n        var gameFrames: List<ByteArray> = emptyList()\n        init { require(!game || external); require(frameCount == 8 || frameCount == 60);')
           p.write_text(s)
           ui=Path("lib/features/runtime/presentation/runtime_tools_screen.dart")
@@ -5159,7 +5159,7 @@ jobs:
                       ('_x11Operation == "testWineExternal187"','(_x11Operation == "testWineExternal187" || _x11Operation == "testWineGame189")')]:
               assert a in d,a
               d=d.replace(a,b)
-          a="onTap: _busy ? null : () => _x11('testWineExternal187'),\n                    )),"
+          a="onTap: _busy ? null : () => _x11('testWineExternal187'),\n          )),"
           assert d.count(a)==1
           d=d.replace(a,a+"""
                     Card(child: ListTile(
@@ -5197,7 +5197,7 @@ jobs:
           assert '(!game || checkNotNull(gameSource).inputStream()' in s
           assert 'val ok = gameVerified && externalVerified && inputVerified' in s
           assert 'inputLines.none { it.startsWith("PLAYFORGE_177_RAW_POOL_FALLBACK ") }' in s
-          assert 'GameFrame189Decoder.decode(report)' in s and 'live.gameFrames = captured' in s
+          assert 'GameFrame189Decoder.decode(report)' in s and 'checkNotNull(live).gameFrames = captured' in s
           assert 'requestExternalFixedClick()' in s
           print("PLAYFORGE_189_FIXED_IMPORT_SCOPE_OK")
           PY
