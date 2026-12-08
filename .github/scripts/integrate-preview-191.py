@@ -178,7 +178,12 @@ u("final gameFrame = packet['gameFramePng'];",'''final gameFrame = packet['gameF
                       final newBefore = before191 is Uint8List && before191.isNotEmpty && before191.length <= 1048576 ? before191 : null;
                       final ready191 = packet['controlForwardReady'] == true && !_forward191Sent && (newBefore != null || _controlBefore191 != null);
                       if (newBefore != null || ready191 != _forward191Ready) {
-                        setState(() { if (newBefore != null) _controlBefore191 = newBefore; _forward191Ready = ready191; });
+                        setState(() {
+                          if (newBefore != null) {
+                            _controlBefore191 = newBefore;
+                          }
+                          _forward191Ready = ready191;
+                        });
                       }
                     }''')
 u("final gameMarker = gameOk ? 'PLAYFORGE_ANDROID_GAME_190_LIVE_OK' : 'PLAYFORGE_ANDROID_GAME_190_LIVE_INCOMPLETE';","""final gameMarker = gameOk ? 'PLAYFORGE_ANDROID_GAME_190_LIVE_OK' : 'PLAYFORGE_ANDROID_GAME_190_LIVE_INCOMPLETE';
@@ -217,7 +222,9 @@ u("if (_x11Result != null) _diagnosticReport(),","""if (_x11Operation == 'testWi
             ])),
           if (_x11Result != null) _diagnosticReport(),""")
 u('  Future<void> _sendWine185Click() async {','''  Future<void> _sendForward191() async {
-    if (!_busy || _x11Operation != 'testWineGame191' || !_forward191Ready || _forward191Sent || _forward191Sending) return;
+    if (!_busy || _x11Operation != 'testWineGame191' || !_forward191Ready || _forward191Sent || _forward191Sending) {
+      return;
+    }
     setState(() => _forward191Sending = true);
     try {
       final result = await RuntimeBridge.x11('sendGameForward191');
@@ -225,9 +232,13 @@ u('  Future<void> _sendWine185Click() async {','''  Future<void> _sendForward191
         setState(() { _forward191Ready = false; _forward191Sent = true; });
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = error.toString());
+      }
     } finally {
-      if (mounted) setState(() => _forward191Sending = false);
+      if (mounted) {
+        setState(() => _forward191Sending = false);
+      }
     }
   }
 
