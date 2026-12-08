@@ -1,0 +1,182 @@
+name: Review 198 - bounded press-release evidence and independent edge gates
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-198-game-control.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact staged Kotlin source
+        uses: actions/checkout@v4
+        with:
+          ref: c6b1e76478597d24d6910e04983466f927f5a050
+          persist-credentials: false
+      - name: Retrieve successful pinned 198 evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-198-press-release-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48155807348
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Verify exact bootstrap and independent recording and RGB digests
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          echo '4769e1c6850baf9fcf5e485dcde81286fc970945846c47acb7304034653f4988  gui198-press-release-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui198-press-release-bootstrap.cpio.gz)" = 23727555
+          python3 - <<'PY'
+          import pathlib,hashlib,json,struct
+          p=pathlib.Path(".")
+          proof=json.loads((p/"191-movement-proof.json").read_text())
+          expected=[("FORWARD",114,126),("FORWARD",244,287),("LEFT",408,426),("RIGHT",546,577),("BACKWARD",698,722)]
+          assert proof["total_tics"]==836
+          assert proof["hold_tics"]==[13,44,19,32,25] and proof["host_hold_ms"]==[350,1200,500,850,650]
+          assert [(x["direction"],x["first"],x["last"]) for x in proof["commands"]]==expected
+          assert hashlib.sha256((p/"191-movement.lmp").read_bytes()).hexdigest()==proof["record_sha256"]==proof["transport_record_sha256"]=="e4a4c7a576f800842743aa7ac92dcaa0fb93ca3bb3115c0b95b8ebfb85285dd6"
+          hashes=["56186a5730e66f5ab080634e463d7dac1d5d00f8e5a449977ae9b0ea37a611a8","ea952e196391e4d670d0be20bd3b35203056f6a044b42c2555308bc53444cac5","33b574662b2e3e2899e32637bbc3bfc19e490e291b3f51f77bffc4c223d1b886","69978cd48c0b3dd8c86f784cfd995e318e2983505460e370c719e76d6d593036","39414cbd4a288a65476c05d87f7d3819d9b2ef2e5490533693055944a0a2d27a","a4bd59e3a2542931c7c44a749d02f94f46df7cdec388ba86633b16c3fbbb681f"]
+          assert proof["rgb_sha256"]==hashes
+          for i,expected in enumerate(hashes):
+              raw=(p/f"191-frame{i}.xwd").read_bytes()
+              h=struct.unpack(">25I",raw[:100])
+              assert 100<=h[0]<=4096 and h[1:7]==(7,2,24,640,480,0)
+              assert h[7] in (0,1) and h[11]==32 and h[12]==2560 and h[14:17]==(0xff0000,0xff00,0xff) and 0<=h[19]<=256
+              pixels=raw[h[0]+12*h[19]:]
+              assert len(pixels)==640*480*4
+              rgb=b"".join((int.from_bytes(pixels[j:j+4],"little" if h[7]==0 else "big")&0xffffff).to_bytes(3,"big") for j in range(0,len(pixels),4))
+              assert hashlib.sha256(rgb).hexdigest()==expected
+          PY
+      - name: Compile and test Kotlin press-release parser and edge gates
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          cat > "$RUNNER_TEMP/Test198.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          import java.util.Base64
+          fun main(args: Array<String>) {
+              val lines=File(args[0]).readLines()
+              val choices=listOf("FORWARD","FORWARD","LEFT","RIGHT","BACKWARD")
+              val hashes=listOf("56186a5730e66f5ab080634e463d7dac1d5d00f8e5a449977ae9b0ea37a611a8","ea952e196391e4d670d0be20bd3b35203056f6a044b42c2555308bc53444cac5","33b574662b2e3e2899e32637bbc3bfc19e490e291b3f51f77bffc4c223d1b886","69978cd48c0b3dd8c86f784cfd995e318e2983505460e370c719e76d6d593036","39414cbd4a288a65476c05d87f7d3819d9b2ef2e5490533693055944a0a2d27a","a4bd59e3a2542931c7c44a749d02f94f46df7cdec388ba86633b16c3fbbb681f")
+              val p=GameControl198Evidence({ choices.getOrNull(it) }, { true })
+              lines.forEach(p::accept)
+              val proof=p.finish(0,true)
+              check(proof.totalTics==836)
+              check(proof.commands.map { it.last-it.first+1 }==listOf(13,44,19,32,25))
+              check(proof.commands==listOf(
+                  GameControl198Evidence.Movement("FORWARD",114,126),
+                  GameControl198Evidence.Movement("FORWARD",244,287),
+                  GameControl198Evidence.Movement("LEFT",408,426),
+                  GameControl198Evidence.Movement("RIGHT",546,577),
+                  GameControl198Evidence.Movement("BACKWARD",698,722)))
+              check(proof.hashes==hashes && hashes==(0..5).map { p.rgbSha256(p.frameAfterFinish(it)) })
+              check(proof.recordSha256=="e4a4c7a576f800842743aa7ac92dcaa0fb93ca3bb3115c0b95b8ebfb85285dd6")
+              fun rejects(bad: List<String>, exit: Int=0, complete: Boolean=true, chosen: List<String?> = choices, released: Boolean=true): Boolean {
+                  val parser=GameControl198Evidence({ chosen.getOrNull(it) }, { released })
+                  val result=runCatching { bad.forEach(parser::accept); parser.finish(exit,complete) }
+                  return result.isFailure && runCatching { parser.frameAfterFinish(0) }.isFailure
+              }
+              val begin=lines.indexOf("PF191_EVIDENCE_RECORD_BEGIN")
+              val end=lines.indexOf("PF191_EVIDENCE_RECORD_END")
+              check(begin>=0 && end>begin)
+              val record=Base64.getDecoder().decode(lines.subList(begin+1,end).joinToString(""))
+              fun mutate(block: (ByteArray)->Unit): List<String> {
+                  val data=record.copyOf(); block(data)
+                  return lines.take(begin+1)+Base64.getEncoder().encodeToString(data).chunked(76)+lines.drop(end)
+              }
+              val negative=mutableListOf<List<String>>()
+              for(i in 1..5) {
+                  val d=choices[i-1]
+                  for(marker in listOf("PF198_READY $i","PF198_ACCEPTED $i $d","PF198_DOWN $i $d","PF198_UP $i $d","PF198_KEY_SENT $i $d")) {
+                      negative.add(lines.filterNot { it==marker })
+                  }
+                  val ack="PF198_ACCEPTED $i $d"
+                  negative.add(lines.map { if(it==ack) "PF198_ACCEPTED $i INVALID" else it })
+                  val previousBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN frame"+(i-1))
+                  val previousEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END frame"+(i-1))
+                  val nextBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN frame$i")
+                  val nextEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END frame$i")
+                  check(previousBegin>=0 && previousEnd>previousBegin && nextBegin>previousEnd && nextEnd>nextBegin)
+                  negative.add(lines.take(nextBegin+1)+lines.subList(previousBegin+1,previousEnd)+lines.drop(nextEnd))
+              }
+              negative.addAll(listOf(
+                  mutate { it[7]=1 },
+                  mutate { it[it.lastIndex]=0 },
+                  mutate { for(i in 698..722) it[13+4*i]=0 },
+                  mutate { it[13+120*4]=0 },
+                  mutate { it[13+244*4+2]=1 },
+                  mutate { it[13+408*4+1]=1 },
+                  mutate { it[13+698*4]=25 },
+                  lines.take(end),
+                  lines+listOf("PF191_EVIDENCE_TRANSPORT_OK"),
+                  lines+List(260) { "a".repeat(4096) },
+                  lines+listOf("LLVM ERROR: synthetic"),
+                  lines.toMutableList().also { val i=it.indexOf("PF191_EVIDENCE_FRAME_BEGIN frame0")+1; it[i]="!"+it[i].drop(1) }
+              ))
+              negative.forEachIndexed { i,bad -> check(rejects(bad)) { "accepted invalid case $i" } }
+              check(rejects(lines,1) && rejects(lines,0,false))
+              check(rejects(lines,chosen=listOf("RIGHT","FORWARD","LEFT","RIGHT","BACKWARD")))
+              check(rejects(lines,chosen=listOf(null,"FORWARD","LEFT","RIGHT","BACKWARD")))
+              check(rejects(lines,released=false))
+              for(order in listOf(choices,List(5) { "FORWARD" },listOf("RIGHT","LEFT","RIGHT","BACKWARD","BACKWARD"))) {
+                  val g=GameMovement198Gate()
+                  for(i in 0..4) {
+                      val d=order[i]
+                      check(!g.press(i,d,true,true) && !g.release(i,d))
+                      if(i<4) check(runCatching { g.markSerialReady(i+1) }.isFailure)
+                      g.markSerialReady(i); g.markGuestReady(i)
+                      check(!g.press(i,d,true,true))
+                      g.markFrameAccepted(i)
+                      check(!g.press(i,"INVALID",true,true))
+                      check(!g.press(i,d,false,true) && !g.press(i,d,true,false))
+                      check(g.press(i,d,true,true) && !g.press(i,d,true,true))
+                      check(!g.release(i,"INVALID"))
+                      if(i%2==0) check(g.release(i,d)) // early lift before DOWN is delivered
+                      check(g.takeUp(i,true)==null && g.requestedDirection(i)==null && g.takeDown(i,true,false)==null)
+                      check(g.takeDown(i,true,true)!!.toString(Charsets.US_ASCII)=="PF198_"+(i+1)+"_"+d+"_DOWN\n")
+                      check(g.requestedDirection(i)==d && g.takeDown(i,true,true)==null)
+                      check(runCatching { g.markDown(i,d) }.isFailure)
+                      check(runCatching { g.markAccepted(i,"INVALID") }.isFailure)
+                      g.markAccepted(i,d)
+                      check(!g.confirmed(i) && g.takeUp(i,true)==null)
+                      g.markDown(i,d)
+                      if(i%2!=0) { check(g.takeUp(i,true)==null); check(g.release(i,d)) }
+                      check(!g.release(i,d) && g.takeUp(i,false)==null)
+                      check(runCatching { g.markUp(i,d) }.isFailure)
+                      check(g.takeUp(i,true)!!.toString(Charsets.US_ASCII)=="PF198_"+(i+1)+"_"+d+"_UP\n")
+                      check(g.releaseSent(i) && g.takeUp(i,true)==null)
+                      check(runCatching { g.markComplete(i,d) }.isFailure)
+                      if(i<4) check(!g.press(i+1,d,true,true))
+                      g.markUp(i,d); g.markComplete(i,d)
+                      check(g.confirmed(i))
+                      check(runCatching { g.markComplete(i,d) }.isFailure)
+                  }
+                  check(g.confirmedAll())
+                  g.cancel(); check(!g.confirmedAll() && g.requestedDirection(0)==null)
+              }
+              val cancel=GameMovement198Gate()
+              cancel.markSerialReady(0); cancel.markGuestReady(0); cancel.markFrameAccepted(0)
+              check(cancel.press(0,"LEFT",true,true)); cancel.cancel(); check(cancel.takeDown(0,true,true)==null)
+              check(negative.size==47)
+              println("PLAYFORGE_198_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=52 gate=five_press_release_steps")
+          }
+          KT
+          kotlinc .github/scripts/game-control-198/GameControl198Evidence.kt .github/scripts/game-control-198/GameMovement198Gate.kt "$RUNNER_TEMP/Test198.kt" -include-runtime -d "$RUNNER_TEMP/test198.jar"
+          mkdir -p "$RUNNER_TEMP/review"
+          java -jar "$RUNNER_TEMP/test198.jar" "$RUNNER_TEMP/evidence/gui173-guest.log" | tee "$RUNNER_TEMP/review/control-review.txt"
+          grep -Fx 'PLAYFORGE_198_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=52 gate=five_press_release_steps' "$RUNNER_TEMP/review/control-review.txt"
+          cp "$RUNNER_TEMP/evidence/191-movement-proof.json" "$RUNNER_TEMP/review/"
+          printf '%s\n' 'Host JVM review only. No Android UI integration, APK or device input claim.' > "$RUNNER_TEMP/review/SCOPE.txt"
+      - name: Retain review proof only
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-control-198-kotlin-review
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 14
