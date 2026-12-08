@@ -204,7 +204,8 @@ a=d.index("                        if (operation == 'testWineGame197') {")
 b=d.index("\n                        }",a)+len("\n                        }")
 block=d[a:b].replace('197','198').replace('CHOICE_OK','HOLD_OK').replace('CHOICE_INCOMPLETE','HOLD_INCOMPLETE')
 block=block.replace("final choiceOk =","final releases = result['movement198Releases'];\n                          final holds = result['movement198HoldMs'];\n                          final choiceOk = releases is List && releases.length == 5 && releases.every((e) => e == 1) && holds is List && holds.length == 5 && holds.every((e) => e is int && e > 0 && e <= 1800) &&")
-block=block.replace(r'\\nNative requests:',r'\\nNative releases: $releases\\nNative hold ms: $holds\\nNative requests:')
+assert block.count(r'\nNative requests:')==1
+block=block.replace(r'\nNative requests:',r'\nNative releases: $releases\nNative hold ms: $holds\nNative requests:')
 d=d[:b]+'\n'+block+d[b:]
 a=d.index("          if (_x11Result?['controlFrames197'] is List")
 b=d.index("          if (_x11Result != null) _diagnosticReport(),",a)
