@@ -1,0 +1,119 @@
+name: Review 190 - streaming Kotlin game frame decoder
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-190-game-frame-stream.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve exact staged decoder
+        uses: actions/checkout@v4
+        with:
+          ref: 4cfab584b8340f6ed71d4ec7f95ac31d02760a64
+          persist-credentials: false
+      - name: Retrieve successful 190 host evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-190-live-transport-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48048864333
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Verify pinned bootstrap and independent disk evidence
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          echo '784c5061bc90138abd17649252eb1c676882dd4def0b7370b388719261cb2713  gui190-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui190-bootstrap.cpio.gz)" = 23613298
+          mkdir -p "$RUNNER_TEMP/review"
+          python3 - <<'PY'
+          import json,pathlib,hashlib,struct
+          p=pathlib.Path(".")
+          m=json.loads((p/"189-game-frame-manifest.json").read_text())
+          obs=json.loads((p/"190-live-observation.json").read_text())
+          assert [x["index"] for x in m]==[x["index"] for x in obs]==list(range(5))
+          hashes=[]
+          for i in range(5):
+              b=(p/f"189-game-{i}.xwd").read_bytes()
+              h=struct.unpack(">25I",b[:100])
+              assert h[4:6]==(640,480)
+              start=h[0]+12*h[19]
+              raw=b[start:]
+              assert len(raw)==640*480*4
+              rgb=b"".join((int.from_bytes(raw[j:j+4],"little" if h[7]==0 else "big")&0xffffff).to_bytes(3,"big") for j in range(0,len(raw),4))
+              hashes.append(hashlib.sha256(rgb).hexdigest())
+          assert hashes==[x["sha256"] for x in m]
+          assert len(set(hashes))>=2
+          (p/"expected-rgb.txt").write_text("\n".join(hashes)+"\n")
+          PY
+      - name: Compile and test actual streaming transcript and invalid cases
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          cat > "$RUNNER_TEMP/Test.kt" <<'KOTLIN'
+          package com.playforge.playforge
+          import java.io.File
+          fun main(args: Array<String>) {
+              val lines=File(args[0]).readLines()
+              val expected=File(args[1]).readLines()
+              val stream=GameFrame190Stream()
+              val actual=mutableListOf<String>()
+              for (line in lines) {
+                  val frame=stream.accept(line)
+                  if (frame!=null) {
+                      check(frame.index==actual.size)
+                      check(line=="PF190_GAME_FRAME_ALIVE index=${frame.index}")
+                      actual.add(stream.rgbSha256(frame.pixels))
+                  }
+                  if (line=="PF189_GAME_DEMO_EXIT_OK") check(actual.size==5)
+              }
+              check(actual==expected && stream.finish(0,true))
+              fun rejects(bad: List<String>, exit: Int=0, complete: Boolean=true): Boolean {
+                  return runCatching {
+                      val s=GameFrame190Stream()
+                      bad.forEach { s.accept(it) }
+                      s.finish(exit,complete)
+                  }.getOrDefault(false)==false
+              }
+              fun change(from: String,to: String)=lines.map { if(it==from) to else it }
+              val begin=lines.indexOf("PF190_GAME_FRAME_BEGIN 0")
+              check(begin>=0)
+              val corrupt=lines.toMutableList().also { it[begin+1]="!"+it[begin+1].drop(1) }
+              val negatives=listOf(
+                  change("PF190_GAME_FRAME_ALIVE index=0","PF190_GAME_FRAME_ALIVE index=1"),
+                  lines.filterNot { it=="PF190_GAME_FRAME_ALIVE index=4" },
+                  change("PF189_OBSERVER_EXIT rc=0","PF189_OBSERVER_EXIT rc=3"),
+                  lines+listOf("PF189_GAME_TRANSPORT_OK"),
+                  corrupt,
+                  lines.take(begin+2),
+                  change("PF190_GAME_FRAME_END 1","PF190_GAME_FRAME_END 0"),
+                  lines+listOf("LLVM ERROR: synthetic"),
+                  lines+List(260) { "a".repeat(4096) }
+              )
+              negatives.forEachIndexed { i,bad -> check(rejects(bad)) { "Accepted invalid $i" } }
+              check(rejects(lines,1) && rejects(lines,0,false))
+              val partial=GameFrame190Stream()
+              var emitted=0
+              for (line in lines.take(begin+1)) if(partial.accept(line)!=null) emitted++
+              check(emitted==0 && !partial.finish(0,true))
+              println("PLAYFORGE_190_KOTLIN_STREAM_OK frames=5 negative_cases=12")
+          }
+          KOTLIN
+          kotlinc .github/scripts/game-frame-190/GameFrame190Stream.kt "$RUNNER_TEMP/Test.kt" -include-runtime -d "$RUNNER_TEMP/test.jar"
+          java -jar "$RUNNER_TEMP/test.jar" "$RUNNER_TEMP/evidence/gui173-guest.log" "$RUNNER_TEMP/evidence/expected-rgb.txt" | tee "$RUNNER_TEMP/review/stream-test.txt"
+          grep -Fx 'PLAYFORGE_190_KOTLIN_STREAM_OK frames=5 negative_cases=12' "$RUNNER_TEMP/review/stream-test.txt"
+          printf '%s\n' 'Host Kotlin review only; no Android integration, APK, live display scan-out, game FPS or input claims.' > "$RUNNER_TEMP/review/SCOPE.txt"
+          cp "$RUNNER_TEMP/evidence/expected-rgb.txt" "$RUNNER_TEMP/review/"
+      - name: Retain review evidence only
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-frame-190-stream-review
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 14
