@@ -57,12 +57,14 @@ edit('private val game190Parser = if (gameLive) GameFrame190Stream() else null',
         @Synchronized private fun pollControl191(): Map<String, Any> {
             if (!gameControl || cancelled) return emptyMap()
             val before = controlBefore191 ?: return emptyMap()
-            if (!controlBeforeHanded191) {
+            val first = !controlBeforeHanded191
+            if (first) {
                 forwardGate191.markBeforeAccepted()
                 controlBeforeHanded191 = true
             }
-            return if (forwardGate191.canRequest(true,true)) mapOf("controlBeforePng" to before, "controlForwardReady" to true)
-                else mapOf("controlBeforePng" to before, "controlForwardReady" to false)
+            val packet = mutableMapOf<String, Any>("controlForwardReady" to forwardGate191.canRequest(true,true))
+            if (first) packet["controlBeforePng"] = before
+            return packet
         }
         fun finishControl191(exit: Int, complete: Boolean, report: String): GameControl191Evidence.Proof {
             check(gameControl && !cancelled && forwardGate191.confirmed() && controlBeforeHanded191)
@@ -172,11 +174,11 @@ u('      _game190Index = -1;','''      _game190Index = -1;
       _forward191Sent = false;''')
 u("final gameFrame = packet['gameFramePng'];",'''final gameFrame = packet['gameFramePng'];
                     final before191 = packet['controlBeforePng'];
-                    if (mounted && liveActive && operation == 'testWineGame191' &&
-                        before191 is Uint8List && before191.isNotEmpty && before191.length <= 1048576) {
-                      final ready191 = packet['controlForwardReady'] == true && !_forward191Sent;
-                      if (_controlBefore191 == null || ready191 != _forward191Ready) {
-                        setState(() { _controlBefore191 = before191; _forward191Ready = ready191; });
+                    if (mounted && liveActive && operation == 'testWineGame191') {
+                      final newBefore = before191 is Uint8List && before191.isNotEmpty && before191.length <= 1048576 ? before191 : null;
+                      final ready191 = packet['controlForwardReady'] == true && !_forward191Sent && (newBefore != null || _controlBefore191 != null);
+                      if (newBefore != null || ready191 != _forward191Ready) {
+                        setState(() { if (newBefore != null) _controlBefore191 = newBefore; _forward191Ready = ready191; });
                       }
                     }''')
 u("final gameMarker = gameOk ? 'PLAYFORGE_ANDROID_GAME_190_LIVE_OK' : 'PLAYFORGE_ANDROID_GAME_190_LIVE_INCOMPLETE';","""final gameMarker = gameOk ? 'PLAYFORGE_ANDROID_GAME_190_LIVE_OK' : 'PLAYFORGE_ANDROID_GAME_190_LIVE_INCOMPLETE';
