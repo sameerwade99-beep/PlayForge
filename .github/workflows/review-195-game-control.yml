@@ -1,0 +1,174 @@
+name: Review 195 - four-direction decoder and separate command gates
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-195-game-control.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact staged Kotlin source
+        uses: actions/checkout@v4
+        with:
+          ref: 952763516648d032269d25c28e71c242eef06367
+          persist-credentials: false
+      - name: Retrieve successful 195 evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-195-four-movements-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48120699402
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Verify exact bootstrap and independent evidence digests
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          echo '806e6656af7cf620e38ab42500f9f9f86684a2a5a17aec36b2761b6f4cfe5078  gui195-four-movements-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui195-four-movements-bootstrap.cpio.gz)" = 23726513
+          python3 - <<'PY'
+          import pathlib,hashlib,json,struct
+          p=pathlib.Path(".")
+          proof=json.loads((p/"191-movement-proof.json").read_text())
+          assert (proof["total_tics"],proof["forward_tics"],proof["first_forward_tic"],proof["last_forward_tic"],proof["backward_tics"],proof["first_backward_tic"],proof["last_backward_tic"],proof["left_tics"],proof["first_left_tic"],proof["last_left_tic"],proof["right_tics"],proof["first_right_tic"],proof["last_right_tic"])==(755,44,117,160,45,276,320,44,438,481,43,599,641)
+          assert hashlib.sha256((p/"191-movement.lmp").read_bytes()).hexdigest()==proof["record_sha256"]==proof["transport_record_sha256"]=="bf773051057c94564d7eea11d03ce3484f0424d507e1c00bab9fdcc8d2dd8dab"
+          for name,expected in (("before","be1da0da2d899ca685d48071e21fe5ced5d94aa3d5384b8675c3d5556617c9d8"),("middle","dbb3790e68d6f6bc01c50ccd8a172169926fb946df33901c236accff6c2aba37"),("after","ec19c5de50df990f1128fdd6c58baea26d2fc23c24e3f968ce0d62d17a9dcf37"),("left","ec0888bb91ae6fe3e5d69dd8151507456a8ce5c089e1b26da6d194deaec5ea63"),("right","ef81207a87f26b9f9e1289e308781f838c727142653c7ce5a8fb3e3bbd05ccf9")):
+              raw=(p/f"191-{name}.xwd").read_bytes()
+              h=struct.unpack(">25I",raw[:100])
+              pixels=raw[h[0]+12*h[19]:]
+              assert len(pixels)==640*480*4
+              rgb=b"".join((int.from_bytes(pixels[i:i+4],"little" if h[7]==0 else "big")&0xffffff).to_bytes(3,"big") for i in range(0,len(pixels),4))
+              assert hashlib.sha256(rgb).hexdigest()==proof[name+"_rgb_sha256"]==expected
+          PY
+      - name: Compile Kotlin and verify five images, four recorded movements and separate command gates
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          cat > "$RUNNER_TEMP/Test195.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          import java.util.Base64
+          fun main(args: Array<String>) {
+              val lines=File(args[0]).readLines()
+              val p=GameControl195Evidence()
+              lines.forEach(p::accept)
+              val proof=p.finish(0,true)
+              check(proof.totalTics==755 && proof.forwardTics==44 && proof.firstForward==117 && proof.lastForward==160 && proof.backwardTics==45 && proof.firstBackward==276 && proof.lastBackward==320 && proof.leftTics==44 && proof.firstLeft==438 && proof.lastLeft==481 && proof.rightTics==43 && proof.firstRight==599 && proof.lastRight==641)
+              check(proof.recordSha256=="bf773051057c94564d7eea11d03ce3484f0424d507e1c00bab9fdcc8d2dd8dab")
+              check(proof.before=="be1da0da2d899ca685d48071e21fe5ced5d94aa3d5384b8675c3d5556617c9d8")
+              check(proof.after=="ec19c5de50df990f1128fdd6c58baea26d2fc23c24e3f968ce0d62d17a9dcf37")
+              check(proof.middle=="dbb3790e68d6f6bc01c50ccd8a172169926fb946df33901c236accff6c2aba37")
+              check(proof.left=="ec0888bb91ae6fe3e5d69dd8151507456a8ce5c089e1b26da6d194deaec5ea63")
+              check(proof.right=="ef81207a87f26b9f9e1289e308781f838c727142653c7ce5a8fb3e3bbd05ccf9")
+              check(listOf(proof.before,proof.middle,proof.after,proof.left,proof.right)==(0..4).map { p.rgbSha256(p.frameAfterFinish(it)) })
+              fun rejects(bad: List<String>, exit: Int=0, complete: Boolean=true): Boolean {
+                  val parser=GameControl195Evidence()
+                  val result=runCatching { bad.forEach(parser::accept); parser.finish(exit,complete) }
+                  return result.isFailure && runCatching { parser.frameAfterFinish(0) }.isFailure
+              }
+              fun replace(old: String,new: String)=lines.map { if(it==old) new else it }
+              val begin=lines.indexOf("PF191_EVIDENCE_RECORD_BEGIN")
+              val end=lines.indexOf("PF191_EVIDENCE_RECORD_END")
+              check(begin>=0 && end>begin)
+              val record=Base64.getDecoder().decode(lines.subList(begin+1,end).joinToString(""))
+              fun mutate(block: (ByteArray)->Unit): List<String> {
+                  val data=record.copyOf()
+                  block(data)
+                  return lines.take(begin+1)+Base64.getEncoder().encodeToString(data).chunked(76)+lines.drop(end)
+              }
+              val beforeBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN before")
+              val beforeEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END before")
+              val afterBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN after")
+              val afterEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END after")
+              val middleBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN middle")
+              val middleEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END middle")
+              val sameFrames=lines.take(middleBegin+1)+lines.subList(beforeBegin+1,beforeEnd)+lines.drop(middleEnd)
+              val sameAfter=lines.take(afterBegin+1)+lines.subList(middleBegin+1,middleEnd)+lines.drop(afterEnd)
+              val corrupt=lines.toMutableList().also { it[beforeBegin+1]="!"+it[beforeBegin+1].drop(1) }
+              val leftBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN left")
+              val leftEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END left")
+              val rightBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN right")
+              val rightEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END right")
+              check(leftBegin>=0 && leftEnd>leftBegin && rightBegin>leftEnd && rightEnd>rightBegin)
+              val sameLeft=lines.take(leftBegin+1)+lines.subList(afterBegin+1,afterEnd)+lines.drop(leftEnd)
+              val sameRight=lines.take(rightBegin+1)+lines.subList(leftBegin+1,leftEnd)+lines.drop(rightEnd)
+              val negative=listOf(
+                  sameLeft,sameRight,
+                  mutate { for(i in 438..481) it[13+4*i+2]=0 },
+                  mutate { for(i in 599..641) it[13+4*i+2]=0 },
+                  mutate { it[13+450*4+2]=0 },
+                  mutate { it[13+620*4+2]=0 },
+                  mutate { it[13+438*4+2]=6 },
+                  mutate { it[13+599*4+2]=1 },
+                  lines.filterNot { it=="PF195_LEFT_TOKEN_ACCEPTED" },
+                  lines.filterNot { it=="PF195_RIGHT_TOKEN_ACCEPTED" },
+                  lines.filterNot { it=="PF191_HOST_FORWARD_TOKEN_ACCEPTED" },
+                  replace("PF191_HOST_INPUT_READY","PF191_FORWARD_KEY_SENT"),
+                  replace("PF191_RECORDER_EXIT rc=0","PF191_RECORDER_EXIT rc=1"),
+                  lines+listOf("PF191_EVIDENCE_TRANSPORT_OK"),
+                  lines.take(end),
+                  mutate { it[7]=1 },
+                  mutate { it[it.lastIndex]=0 },
+                  mutate { for(i in 13 until it.lastIndex step 4) it[i]=0 },
+                  mutate { it[13+117*4+1]=1 },
+                  mutate { it[13+140*4]=0 },
+                  mutate { for(i in 276..320) it[13+4*i]=0 },
+                  mutate { it[13+300*4]=0 },
+                  mutate { it[13+276*4]=25 },
+                  lines.filterNot { it=="PF194_BACKWARD_TOKEN_ACCEPTED" },
+                  replace("PF194_SECOND_INPUT_READY","PF194_BACKWARD_KEY_SENT"),
+                  sameAfter,
+                  sameFrames,corrupt,
+                  lines+List(260) { "a".repeat(4096) },
+                  lines+listOf("LLVM ERROR: synthetic")
+              )
+              negative.forEachIndexed { i,bad -> check(rejects(bad)) { "accepted invalid case "+i } }
+              check(rejects(lines,1) && rejects(lines,0,false))
+              val g=GameMovement195Gate()
+              val tokens=listOf("PF_FORWARD_191\n","PF_BACKWARD_194\n","PF_LEFT_195\n","PF_RIGHT_195\n")
+              check(!g.request(-1,true,true) && !g.request(4,true,true))
+              for(i in 0..3) {
+                  check(!g.request(i,true,true))
+                  if(i<3) check(runCatching { g.markSerialReady(i+1) }.isFailure)
+                  g.markSerialReady(i); g.markGuestReady(i)
+                  check(!g.request(i,true,true))
+                  g.markFrameAccepted(i)
+                  check(!g.request(i,false,true) && !g.request(i,true,false))
+                  check(g.request(i,true,true) && !g.request(i,true,true))
+                  check(g.takeToken(i,true,false)==null)
+                  check(g.takeToken(i,true,true)!!.toString(Charsets.US_ASCII)==tokens[i])
+                  check(g.takeToken(i,true,true)==null && !g.confirmed(i))
+                  check(!g.confirmedAll())
+                  if(i<3) check(!g.request(i+1,true,true))
+                  g.markAccepted(i)
+                  check(g.confirmed(i))
+                  check(runCatching { g.markAccepted(i) }.isFailure)
+              }
+              check(g.confirmedAll())
+              g.cancel(); check(!g.confirmedAll() && !g.request(3,true,true))
+              val cancel=GameMovement195Gate()
+              cancel.markSerialReady(0); cancel.markGuestReady(0); cancel.markFrameAccepted(0)
+              check(cancel.request(0,true,true)); cancel.cancel(); check(cancel.takeToken(0,true,true)==null)
+              check(runCatching { GameMovement195Gate().markAccepted(0) }.isFailure)
+              check(negative.size==30)
+              println("PLAYFORGE_195_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=32 gate=four_separate_steps")
+          }
+          KT
+          kotlinc .github/scripts/game-control-195/GameControl195Evidence.kt .github/scripts/game-control-195/GameMovement195Gate.kt "$RUNNER_TEMP/Test195.kt" -include-runtime -d "$RUNNER_TEMP/test195.jar"
+          mkdir -p "$RUNNER_TEMP/review"
+          java -jar "$RUNNER_TEMP/test195.jar" "$RUNNER_TEMP/evidence/gui173-guest.log" | tee "$RUNNER_TEMP/review/control-review.txt"
+          grep -Fx 'PLAYFORGE_195_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=32 gate=four_separate_steps' "$RUNNER_TEMP/review/control-review.txt"
+          cp "$RUNNER_TEMP/evidence/191-movement-proof.json" "$RUNNER_TEMP/review/"
+          printf '%s\n' 'Host JVM review only. No Android UI integration, APK or device input claim.' > "$RUNNER_TEMP/review/SCOPE.txt"
+      - name: Retain review proof only
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-control-195-kotlin-review
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 14
