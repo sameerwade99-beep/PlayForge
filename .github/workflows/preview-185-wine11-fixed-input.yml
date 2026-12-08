@@ -4763,7 +4763,7 @@ jobs:
           edit("final index = packet['index'];", """final index = packet['index'];
                       if (mounted && liveActive && operation == 'testWineGui185Input') {
                         final ready = packet['fixedInputReady'] == true && !_wine185Sent;
-                        if (ready != _wine185Ready) setState(() => _wine185Ready = ready);
+                        if (ready != _wine185Ready) { setState(() => _wine185Ready = ready); }
                       }""")
           anchor="if (_x11Operation == 'testFixedVmPacedBoot' && _spaceReady && !_spaceSent)"
           edit(anchor,"""if (_x11Operation == 'testWineGui185Input' && _liveFrameIndex == 0)
@@ -4773,7 +4773,7 @@ jobs:
           anchor="  Future<void> _sendTouch(int x, int y) async {"
           edit(anchor,'''  Future<void> _sendWine185Click() async {
               if (!_wine185Ready || _wine185Sent || _wine185Sending || _liveFrameIndex != 0 ||
-                  _x11Operation != 'testWineGui185Input') return;
+                  _x11Operation != 'testWineGui185Input') { return; }
               setState(() => _wine185Sending = true);
               try {
                 final result = await RuntimeBridge.x11('sendWineGui185FixedClick');
@@ -4783,7 +4783,7 @@ jobs:
               } catch (error) {
                 if (mounted) setState(() => _error = error.toString());
               } finally {
-                if (mounted) setState(() => _wine185Sending = false);
+                if (mounted) { setState(() => _wine185Sending = false); }
               }
             }
 
