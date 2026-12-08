@@ -1,0 +1,169 @@
+name: Review 197 - direction choice evidence and repeated command gates
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-197-game-control.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout exact staged Kotlin source
+        uses: actions/checkout@v4
+        with:
+          ref: 5fab4c331eba3c6851506c7d6284b1e2a9e7d70e
+          persist-credentials: false
+      - name: Retrieve successful pinned 197 evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-197-choice-control-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48145075530
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Verify exact bootstrap and independent recording and RGB digests
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          echo '098251f78d9ddacddfe932b904153b9fca71514dd5e663070135376040136727  gui197-choice-control-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui197-choice-control-bootstrap.cpio.gz)" = 23726291
+          python3 - <<'PY'
+          import pathlib,hashlib,json,struct
+          p=pathlib.Path(".")
+          proof=json.loads((p/"191-movement-proof.json").read_text())
+          expected=[("LEFT",149,190),("RIGHT",328,369),("FORWARD",503,545),("BACKWARD",677,719),("LEFT",856,898)]
+          assert proof["total_tics"]==1029
+          assert [(x["direction"],x["first"],x["last"]) for x in proof["commands"]]==expected
+          assert hashlib.sha256((p/"191-movement.lmp").read_bytes()).hexdigest()==proof["record_sha256"]==proof["transport_record_sha256"]=="3747e55049b0c9a4df4e238b259f5a6f1e13eadb176d272cf9e88157640d19ef"
+          hashes=["9ebf949666d76fc0d18537a1b2ee1541833f45cf59f0762e7014eeb81ad72cc4","4e4a6deee99a4779ba339d654955e51700304b1ba64f27c014ad26e0d2e5c27e","0d7c7b5ec46c1eaa98a4429711a5a877b6faedd575b0ee8757a2394d65fdbe14","35d475ecbbb621d7253a606e1c0be10a319075c61f1dbcda17d86f69fd319b8c","f83fbd12445c0682d3346d665ba9965a6f4ea98dadb433ccba1f5d58e1d7a40f","82eb2a1a470416858eab6506d4eceae6ecd4b270d5cbca0cbb059693ea7a03c5"]
+          assert proof["rgb_sha256"]==hashes
+          for i,expected in enumerate(hashes):
+              raw=(p/f"191-frame{i}.xwd").read_bytes()
+              h=struct.unpack(">25I",raw[:100])
+              assert 100<=h[0]<=4096 and h[1:7]==(7,2,24,640,480,0)
+              assert h[7] in (0,1) and h[11]==32 and h[12]==2560 and h[14:17]==(0xff0000,0xff00,0xff) and 0<=h[19]<=256
+              pixels=raw[h[0]+12*h[19]:]
+              assert len(pixels)==640*480*4
+              rgb=b"".join((int.from_bytes(pixels[j:j+4],"little" if h[7]==0 else "big")&0xffffff).to_bytes(3,"big") for j in range(0,len(pixels),4))
+              assert hashlib.sha256(rgb).hexdigest()==expected
+          PY
+      - name: Compile and test Kotlin choice parser and independent explicit command gates
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          cat > "$RUNNER_TEMP/Test197.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          import java.util.Base64
+          fun main(args: Array<String>) {
+              val lines=File(args[0]).readLines()
+              val choices=listOf("LEFT","RIGHT","FORWARD","BACKWARD","LEFT")
+              val hashes=listOf("9ebf949666d76fc0d18537a1b2ee1541833f45cf59f0762e7014eeb81ad72cc4","4e4a6deee99a4779ba339d654955e51700304b1ba64f27c014ad26e0d2e5c27e","0d7c7b5ec46c1eaa98a4429711a5a877b6faedd575b0ee8757a2394d65fdbe14","35d475ecbbb621d7253a606e1c0be10a319075c61f1dbcda17d86f69fd319b8c","f83fbd12445c0682d3346d665ba9965a6f4ea98dadb433ccba1f5d58e1d7a40f","82eb2a1a470416858eab6506d4eceae6ecd4b270d5cbca0cbb059693ea7a03c5")
+              val p=GameControl197Evidence { choices.getOrNull(it) }
+              lines.forEach(p::accept)
+              val proof=p.finish(0,true)
+              check(proof.totalTics==1029)
+              check(proof.commands==listOf(
+                  GameControl197Evidence.Movement("LEFT",149,190),
+                  GameControl197Evidence.Movement("RIGHT",328,369),
+                  GameControl197Evidence.Movement("FORWARD",503,545),
+                  GameControl197Evidence.Movement("BACKWARD",677,719),
+                  GameControl197Evidence.Movement("LEFT",856,898)))
+              check(proof.hashes==hashes && hashes==(0..5).map { p.rgbSha256(p.frameAfterFinish(it)) })
+              check(proof.recordSha256=="3747e55049b0c9a4df4e238b259f5a6f1e13eadb176d272cf9e88157640d19ef")
+              fun rejects(bad: List<String>, exit: Int=0, complete: Boolean=true, chosen: List<String?> = choices): Boolean {
+                  val parser=GameControl197Evidence { chosen.getOrNull(it) }
+                  val result=runCatching { bad.forEach(parser::accept); parser.finish(exit,complete) }
+                  return result.isFailure && runCatching { parser.frameAfterFinish(0) }.isFailure
+              }
+              val begin=lines.indexOf("PF191_EVIDENCE_RECORD_BEGIN")
+              val end=lines.indexOf("PF191_EVIDENCE_RECORD_END")
+              check(begin>=0 && end>begin)
+              val record=Base64.getDecoder().decode(lines.subList(begin+1,end).joinToString(""))
+              fun mutate(block: (ByteArray)->Unit): List<String> {
+                  val data=record.copyOf(); block(data)
+                  return lines.take(begin+1)+Base64.getEncoder().encodeToString(data).chunked(76)+lines.drop(end)
+              }
+              val negative=mutableListOf<List<String>>()
+              for(i in 1..5) {
+                  val d=choices[i-1]
+                  for(marker in listOf("PF197_READY $i","PF197_ACCEPTED $i $d","PF197_KEY_SENT $i $d")) {
+                      negative.add(lines.filterNot { it==marker })
+                  }
+                  val ack="PF197_ACCEPTED $i $d"
+                  negative.add(lines.map { if(it==ack) "PF197_ACCEPTED $i INVALID" else it })
+                  val previousBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN frame"+(i-1))
+                  val previousEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END frame"+(i-1))
+                  val nextBegin=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN frame$i")
+                  val nextEnd=lines.indexOf("PF191_EVIDENCE_FRAME_END frame$i")
+                  check(previousBegin>=0 && previousEnd>previousBegin && nextBegin>previousEnd && nextEnd>nextBegin)
+                  negative.add(lines.take(nextBegin+1)+lines.subList(previousBegin+1,previousEnd)+lines.drop(nextEnd))
+              }
+              negative.addAll(listOf(
+                  mutate { it[7]=1 },
+                  mutate { it[it.lastIndex]=0 },
+                  mutate { for(i in 856..898) it[13+4*i+2]=0 },
+                  mutate { it[13+160*4+2]=0 },
+                  mutate { it[13+328*4+2]=1 },
+                  mutate { it[13+503*4+1]=1 },
+                  mutate { it[13+677*4]=25 },
+                  lines.take(end),
+                  lines+listOf("PF191_EVIDENCE_TRANSPORT_OK"),
+                  lines+List(260) { "a".repeat(4096) },
+                  lines+listOf("LLVM ERROR: synthetic"),
+                  lines.toMutableList().also { val i=it.indexOf("PF191_EVIDENCE_FRAME_BEGIN frame0")+1; it[i]="!"+it[i].drop(1) }
+              ))
+              negative.forEachIndexed { i,bad -> check(rejects(bad)) { "accepted invalid case $i" } }
+              check(rejects(lines,1) && rejects(lines,0,false))
+              check(rejects(lines,chosen=listOf("RIGHT","RIGHT","FORWARD","BACKWARD","LEFT")))
+              check(rejects(lines,chosen=listOf(null,"RIGHT","FORWARD","BACKWARD","LEFT")))
+              // All four directions must remain selectable at each authorized step, including repeats.
+              for(order in listOf(choices,List(5) { "FORWARD" },listOf("RIGHT","LEFT","RIGHT","BACKWARD","BACKWARD"))) {
+                  val g=GameMovement197Gate()
+                  for(i in 0..4) {
+                      val d=order[i]
+                      check(!g.request(i,d,true,true))
+                      if(i<4) check(runCatching { g.markSerialReady(i+1) }.isFailure)
+                      g.markSerialReady(i); g.markGuestReady(i)
+                      check(!g.request(i,d,true,true))
+                      g.markFrameAccepted(i)
+                      check(!g.request(i,"INVALID",true,true))
+                      check(!g.request(i,d,false,true) && !g.request(i,d,true,false))
+                      check(g.request(i,d,true,true) && !g.request(i,d,true,true))
+                      check(g.requestedDirection(i)==null && g.takeToken(i,true,false)==null)
+                      check(g.takeToken(i,true,true)!!.toString(Charsets.US_ASCII)=="PF197_"+(i+1)+"_"+d+"\n")
+                      check(g.requestedDirection(i)==d && g.takeToken(i,true,true)==null)
+                      check(!g.confirmed(i) && !g.confirmedAll())
+                      check(runCatching { g.markAccepted(i,"INVALID") }.isFailure)
+                      if(i<4) check(!g.request(i+1,d,true,true))
+                      g.markAccepted(i,d)
+                      check(g.confirmed(i))
+                      check(runCatching { g.markAccepted(i,d) }.isFailure)
+                  }
+                  check(g.confirmedAll())
+                  g.cancel(); check(!g.confirmedAll() && g.requestedDirection(0)==null)
+              }
+              val cancel=GameMovement197Gate()
+              cancel.markSerialReady(0); cancel.markGuestReady(0); cancel.markFrameAccepted(0)
+              check(cancel.request(0,"LEFT",true,true)); cancel.cancel(); check(cancel.takeToken(0,true,true)==null)
+              check(negative.size==37)
+              println("PLAYFORGE_197_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=41 gate=five_choice_steps")
+          }
+          KT
+          kotlinc .github/scripts/game-control-197/GameControl197Evidence.kt .github/scripts/game-control-197/GameMovement197Gate.kt "$RUNNER_TEMP/Test197.kt" -include-runtime -d "$RUNNER_TEMP/test197.jar"
+          mkdir -p "$RUNNER_TEMP/review"
+          java -jar "$RUNNER_TEMP/test197.jar" "$RUNNER_TEMP/evidence/gui173-guest.log" | tee "$RUNNER_TEMP/review/control-review.txt"
+          grep -Fx 'PLAYFORGE_197_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=41 gate=five_choice_steps' "$RUNNER_TEMP/review/control-review.txt"
+          cp "$RUNNER_TEMP/evidence/191-movement-proof.json" "$RUNNER_TEMP/review/"
+          printf '%s\n' 'Host JVM review only. No Android UI integration, APK or device input claim.' > "$RUNNER_TEMP/review/SCOPE.txt"
+      - name: Retain review proof only
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-control-197-kotlin-review
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 14
