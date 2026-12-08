@@ -1,0 +1,66 @@
+name: Review 189 - Kotlin game frame decoder and exact host evidence
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-189-game-frame-decoder.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve pinned decoder source
+        uses: actions/checkout@v4
+        with:
+          ref: 85de8c36800cef7890046469511171fed40b7f2b
+          persist-credentials: false
+      - name: Retrieve successful exact game transport evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-189-frame-transport-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48039774945
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Verify pinned source and exact host log
+        run: |
+          set -euo pipefail
+          test "$(git hash-object .github/scripts/game-frame-189/GameFrame189Decoder.kt)" = 3459fabb943e2749264980996618049cba08981b
+          cd "$RUNNER_TEMP/evidence"
+          echo '753a897f7e2a5bd883da913592e166ae3ed16a3fd87312cac584f0c9902a030a  gui189-bootstrap.cpio.gz' | sha256sum -c -
+          echo '876c7782b776c7067cc6ba5b309010a02d9fe8f1dee745c20371645a54fba8b9  gui173-guest.log' | sha256sum -c -
+          test "$(stat -c %s gui173-guest.log)" = 537803
+          mkdir -p "$RUNNER_TEMP/review"
+          cp 189-game-frame-manifest.json game189-payload.sha256 "$RUNNER_TEMP/review/"
+      - name: Compile and verify actual game frames using Kotlin JVM
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          cat > "$RUNNER_TEMP/Test.kt" <<'KOTLIN'
+          package com.playforge.playforge
+          import java.io.File
+          fun main(args: Array<String>) {
+              val log = File(args[0]).readText().replace("\r", "")
+              val expected = listOf("65b55a97db462f50e8ebec435c6bab6867501e3a6671e055de047138166cce01", "aa54dbdd926580e03a46d67c89c9c5a9fa25cf87e274498f35c58239fbca4302", "aa6accba2348cdf20fea462a006b1246f8e615bb5769a84b620240f7ac22f399", "95c6a88beead95318294c16e0cf9392f310ef329974e2297801e8fb0fe32b495", "0dffdb316cd7896da7f77b8fde160aa51f348929b15f9549fce36a8891275ff9")
+              check(GameFrame189Decoder.decode(log).map(GameFrame189Decoder::rgbSha256) == expected)
+              check(log.contains("PF189_GAME_FRAME_BEGIN 0\n"))
+              val a = log.indexOf("PF189_GAME_FRAME_BEGIN 0\n") + "PF189_GAME_FRAME_BEGIN 0\n".length
+              val negatives = listOf(log.replace("PF189_GAME_TRANSPORT_OK", ""), log.replace("PF189_GAME_FRAME_END 1", "PF189_GAME_FRAME_END 0"), log.replace("PF189_OBSERVER_EXIT rc=0", "PF189_OBSERVER_EXIT rc=3"), log.substring(0,a)+"!"+log.substring(a+1), log.substring(0,a)+"A"+log.substring(a+1), log+"\nPF189_GAME_TRANSPORT_OK\n", log+"a".repeat(1048576), log.replace("PF189_GAME_DEMO_EXIT_OK", "LLVM ERROR:"))
+              for ((i,bad) in negatives.withIndex()) check(runCatching { GameFrame189Decoder.decode(bad) }.isFailure) { "Accepted invalid $i" }
+              println("PLAYFORGE_189_KOTLIN_DECODER_OK frames=5 negative_cases=8")
+          }
+          KOTLIN
+          kotlinc .github/scripts/game-frame-189/GameFrame189Decoder.kt "$RUNNER_TEMP/Test.kt" -include-runtime -d "$RUNNER_TEMP/test.jar"
+          java -jar "$RUNNER_TEMP/test.jar" "$RUNNER_TEMP/evidence/gui173-guest.log" | tee "$RUNNER_TEMP/review/decoder-test.txt"
+          grep -Fx 'PLAYFORGE_189_KOTLIN_DECODER_OK frames=5 negative_cases=8' "$RUNNER_TEMP/review/decoder-test.txt"
+          printf '%s\n' 'Decoder review only. No APK, no game payload redistribution, no permissions or engine changes. Game payload licensing and Android integration remain separate gates.' > "$RUNNER_TEMP/review/SCOPE.txt"
+      - name: Retain review evidence only
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-frame-189-decoder-review
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 14
