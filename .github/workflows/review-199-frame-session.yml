@@ -1,0 +1,107 @@
+name: Review 199 - bounded Android frame handoff session
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-199-frame-session.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout pinned decoder and session adapter
+        uses: actions/checkout@v4
+        with:
+          ref: 1656f51071354bca707c6734816c352c93b775b1
+          persist-credentials: false
+      - name: Retrieve verified real game transcript
+        uses: actions/download-artifact@v4
+        with:
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48168138346
+          name: wine11-freedoom-199-bounded-frame-stream-report
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Compile and test ordered handoff, replay and cancellation
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          echo 'be69992be7ca17de2146074900c2531d9307ac83d98ed65d2d2ee35c69a0ba49  gui199-bounded-frame-stream-bootstrap.cpio.gz' | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p "$RUNNER_TEMP/review"
+          cat > "$RUNNER_TEMP/TestSession199.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          import java.nio.ByteBuffer
+          fun main(args: Array<String>) {
+              val lines=File(args[0]).readLines()
+              val encode: (IntArray)->ByteArray = { pixels ->
+                  // A deterministic test stand-in, not Android PNG encoding.
+                  ByteBuffer.allocate(16).putInt(pixels.size).putInt(pixels[0]).putInt(pixels[1000]).putInt(pixels.last()).array()
+              }
+              val s=GameFrame199Session(encode)
+              var count=0
+              for (line in lines) {
+                  s.accept(line)
+                  check(s.poll(false,true)==null && s.poll(true,false)==null)
+                  if(line.startsWith("PF190_GAME_FRAME_ALIVE ")) {
+                      check(!s.acknowledge(count,true,true))
+                      val packet=checkNotNull(s.poll(true,true))
+                      check(packet.index==count && packet.bytes.size==16)
+                      check(s.poll(true,true)==null)
+                      check(!s.acknowledge(count+1,true,true))
+                      check(!s.acknowledge(count,false,true))
+                      check(!s.acknowledge(count,true,false))
+                      check(s.acknowledge(count,true,true))
+                      check(!s.acknowledge(count,true,true))
+                      count++
+                  }
+              }
+              check(count==20 && s.acceptedCount()==20)
+              check(s.finish(0,true,lines.asSequence()))
+              check(!s.finish(0,true,lines.asSequence()) && s.poll(true,true)==null)
+              val noAck=GameFrame199Session(encode)
+              lines.forEach(noAck::accept)
+              check(noAck.acceptedCount()==0 && !noAck.finish(0,true,lines.asSequence()))
+              val cancelled=GameFrame199Session(encode)
+              val first=lines.indexOf("PF190_GAME_FRAME_ALIVE index=0")
+              check(first>=0)
+              lines.take(first+1).forEach(cancelled::accept)
+              check(cancelled.poll(true,true)!=null)
+              cancelled.cancel()
+              check(!cancelled.acknowledge(0,true,true) && cancelled.poll(true,true)==null)
+              check(!cancelled.finish(0,true,lines.asSequence()))
+              val oversized=GameFrame199Session { ByteArray(GameFrame199Session.MAX_FRAME_BYTES+1) }
+              check(runCatching { lines.take(first+1).forEach(oversized::accept) }.isFailure)
+              check(oversized.poll(true,true)==null && !oversized.finish(0,true,lines.asSequence()))
+              fun completed(): GameFrame199Session {
+                  val x=GameFrame199Session(encode)
+                  for(line in lines) {
+                      x.accept(line)
+                      if(line.startsWith("PF190_GAME_FRAME_ALIVE ")) {
+                          val p=checkNotNull(x.poll(true,true))
+                          check(x.acknowledge(p.index,true,true))
+                      }
+                  }
+                  return x
+              }
+              check(!completed().finish(1,true,lines.asSequence()))
+              check(!completed().finish(0,false,lines.asSequence()))
+              check(!completed().finish(0,true,lines.filterNot { it=="PF190_GAME_FRAME_ALIVE index=19" }.asSequence()))
+              println("PLAYFORGE_199_SESSION_REVIEW_OK frames=20 ordered_ack=true replay=true")
+          }
+          KT
+          kotlinc .github/scripts/game-frame-199/GameFrame199Stream.kt .github/scripts/game-frame-199/GameFrame199Session.kt "$RUNNER_TEMP/TestSession199.kt" -include-runtime -d "$RUNNER_TEMP/session.jar"
+          java -jar "$RUNNER_TEMP/session.jar" "$RUNNER_TEMP/evidence/gui173-guest.log" | tee "$RUNNER_TEMP/review/session-test.txt"
+          grep -Fx 'PLAYFORGE_199_SESSION_REVIEW_OK frames=20 ordered_ack=true replay=true' "$RUNNER_TEMP/review/session-test.txt"
+          printf '%s\n' 'Host-side Kotlin adapter review with simulated foreground and process signals, not Android/Flutter integration or measured display FPS.' > "$RUNNER_TEMP/review/SCOPE.txt"
+      - name: Retain review proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: game-frame-199-session-review
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 14
