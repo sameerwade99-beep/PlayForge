@@ -1,0 +1,156 @@
+name: Review 209 - Kotlin binary HD decoder and consumer acknowledgements
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-209-binary-hd-kotlin.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: e49d7ad9a28dbfc145ff7e660eb5d80f9d7a15a9
+          persist-credentials: false
+      - name: Retrieve exact successful binary-only QEMU evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-208-binary-only-hd-guest-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48311498481
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Independently verify source and reconstruct exact protocol packets
+        run: |
+          set -euo pipefail
+          test "$(git hash-object .github/scripts/game-frame-209/BinaryHd209.kt)" = 8cab75153fff8b4cb59516c91d0b650eacfdaa16
+          cd "$RUNNER_TEMP/evidence"
+          echo '625f43c5a408a79f4a34a11d19f078aca0d33a920c669de0b31982fd04210128  gui208-binary-only-hd-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui208-binary-only-hd-bootstrap.cpio.gz)" = 23736926
+          mkdir -p "$RUNNER_TEMP/review"
+          python3 - <<'PY'
+          import pathlib, json, hashlib, struct, zlib, os
+          p=pathlib.Path(".")
+          m=json.loads((p/"189-game-frame-manifest.json").read_text())
+          obs=json.loads((p/"207-binary-observation.json").read_text())
+          proof=json.loads((p/"208-binary-only-proof.json").read_text())
+          assert (proof["width"],proof["height"],proof["frames"])==(1280,720,20)
+          assert [x["index"] for x in m]==[x["index"] for x in obs]==list(range(20))
+          lines=(p/"gui173-guest.log").read_text(errors="replace").splitlines()
+          assert not any(x.startswith("PF190_GAME_FRAME_BEGIN ") for x in lines)
+          assert [x for x in lines if x.startswith("PF207_BINARY_ACK_ALIVE ")]==[f"PF207_BINARY_ACK_ALIVE index={i}" for i in range(20)]
+          hashes=[]
+          wire=0
+          for i in range(20):
+              b=(p/f"189-game-{i}.xwd").read_bytes()
+              h=struct.unpack(">25I",b[:100])
+              assert 100<=h[0]<=4096 and h[1:7]==(7,2,24,1280,720,0) and h[7] in (0,1)
+              assert h[11]==32 and h[12]==5120 and h[14:17]==(0xff0000,0xff00,0xff) and 0<=h[19]<=256
+              raw=b[h[0]+12*h[19]:]
+              assert len(raw)==1280*720*4
+              rgb=bytearray(1280*720*3)
+              if h[7]==0:
+                  rgb[0::3],rgb[1::3],rgb[2::3]=raw[2::4],raw[1::4],raw[0::4]
+              else:
+                  rgb[0::3],rgb[1::3],rgb[2::3]=raw[1::4],raw[2::4],raw[3::4]
+              digest=hashlib.sha256(rgb).digest()
+              assert digest.hex()==m[i]["sha256"]==obs[i]["sha256"]
+              gz=(p/f"207-frame-{i}.rgb.gz").read_bytes()
+              assert len(gz)==obs[i]["gzip_bytes"] and 19<=len(gz)<=262144
+              dec=zlib.decompressobj(31)
+              assert dec.decompress(gz,len(rgb)+1)==rgb and dec.eof and not dec.unused_data and not dec.unconsumed_tail
+              header=struct.pack(">4sBHHIII32s",b"PFHD",1,1280,720,i,len(rgb),len(gz),digest)
+              (p/f"packet-{i}.bin").write_bytes(header+gz)
+              hashes.append(digest.hex())
+              wire+=len(header)+len(gz)+8
+          assert len(set(hashes))==20 and wire==proof["binary_wire_bytes"]==1543890
+          (p/"expected.txt").write_text("\n".join(hashes)+"\n")
+          PY
+      - name: Compile and test fragmented input, pixel output and consumer ACK
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/Test.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          import java.io.ByteArrayInputStream
+          import java.io.FilterInputStream
+          import java.nio.ByteBuffer
+          import java.security.MessageDigest
+          fun main(args:Array<String>) {
+              val root=File(args[0])
+              val packets=(0 until 20).map { File(root,"packet-$it.bin").readBytes() }
+              val expected=File(root,"expected.txt").readLines()
+              val decoder=BinaryHd209()
+              fun hashPixels(pixels:IntArray):String {
+                  check(pixels.size==1280*720 && pixels.all { it ushr 24==255 })
+                  val rgb=ByteArray(pixels.size*3)
+                  for(i in pixels.indices) {
+                      rgb[i*3]=(pixels[i] ushr 16).toByte()
+                      rgb[i*3+1]=(pixels[i] ushr 8).toByte()
+                      rgb[i*3+2]=pixels[i].toByte()
+                  }
+                  return MessageDigest.getInstance("SHA-256").digest(rgb).joinToString("") { "%02x".format(it.toInt() and 255) }
+              }
+              val stream=object:FilterInputStream(ByteArrayInputStream(packets.fold(ByteArray(0)) { a,b -> a+b })) {
+                  override fun read(b:ByteArray,off:Int,len:Int):Int = super.read(b,off,minOf(len,613))
+              }
+              for(i in 0 until 20) {
+                  val frame=decoder.read(stream)
+                  check(frame.index==i && hashPixels(frame.pixels)==expected[i])
+                  check(decoder.acknowledge(i,false,true)==null)
+                  check(decoder.acknowledge(i,true,false)==null)
+                  check(decoder.acknowledge(i+1,true,true)==null)
+                  check(runCatching { decoder.read(stream) }.isFailure)
+                  val ack=ByteBuffer.wrap(checkNotNull(decoder.acknowledge(i,true,true)))
+                  check(ack.int==0x5041434b && ack.int==i && !ack.hasRemaining())
+                  check(decoder.acknowledge(i,true,true)==null)
+              }
+              check(stream.read()==-1 && decoder.finish(0,true))
+              check(!decoder.finish(0,true))
+              val p=packets[0]
+              fun patchByte(offset:Int,v:Int)=p.copyOf().also { it[offset]=v.toByte() }
+              fun patchInt(offset:Int,v:Int)=p.copyOf().also { ByteBuffer.wrap(it).putInt(offset,v) }
+              val negatives=listOf(
+                  patchByte(0,0),patchByte(4,2),patchByte(5,0),patchByte(7,0),
+                  patchInt(9,1),patchInt(13,2764801),patchInt(17,262145),patchInt(17,0),
+                  patchByte(21,p[21].toInt() xor 1),p.copyOf(12),p.copyOf(p.size-1),
+                  patchByte(p.size-8,p[p.size-8].toInt() xor 1),
+                  patchByte(56,8),
+                  (p+p.copyOfRange(53,p.size)).also { ByteBuffer.wrap(it).putInt(17,(p.size-53)*2) }
+              )
+              for(bad in negatives) {
+                  val d=BinaryHd209()
+                  check(runCatching { d.read(ByteArrayInputStream(bad)) }.isFailure)
+                  check(d.acknowledge(0,true,true)==null && !d.finish(0,true))
+              }
+              val cancelled=BinaryHd209()
+              cancelled.read(ByteArrayInputStream(p))
+              cancelled.cancel()
+              check(cancelled.acknowledge(0,true,true)==null && !cancelled.finish(0,true))
+              val missing=BinaryHd209()
+              missing.read(ByteArrayInputStream(p))
+              check(!missing.finish(0,true))
+              val duplicate=BinaryHd209()
+              duplicate.read(ByteArrayInputStream(p))
+              check(duplicate.acknowledge(0,true,true)!=null)
+              val duplicatePacket=p.copyOf().also { ByteBuffer.wrap(it).putInt(9,1) }
+              check(runCatching { duplicate.read(ByteArrayInputStream(duplicatePacket)) }.isFailure)
+              check(!duplicate.finish(0,true))
+              println("PLAYFORGE_209_KOTLIN_BINARY_OK frames=20 malformed=14 lifecycle_cases=3")
+          }
+          KT
+          kotlinc .github/scripts/game-frame-209/BinaryHd209.kt "$RUNNER_TEMP/Test.kt" -include-runtime -d "$RUNNER_TEMP/review.jar"
+          java -jar "$RUNNER_TEMP/review.jar" "$RUNNER_TEMP/evidence" | tee "$RUNNER_TEMP/review/test.txt"
+          grep -Fx 'PLAYFORGE_209_KOTLIN_BINARY_OK frames=20 malformed=14 lifecycle_cases=3' "$RUNNER_TEMP/review/test.txt"
+          cp "$RUNNER_TEMP/evidence/expected.txt" "$RUNNER_TEMP/evidence/208-binary-only-proof.json" "$RUNNER_TEMP/review/"
+          printf '%s\n' 'JVM decoder review using real QEMU captures; no Android socket integration, no FPS claim.' > "$RUNNER_TEMP/review/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: review-209-kotlin-binary-hd
+          path: ${{ runner.temp }}/review/
+          retention-days: 14
+          if-no-files-found: error
