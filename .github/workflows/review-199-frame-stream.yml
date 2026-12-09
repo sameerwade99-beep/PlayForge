@@ -1,0 +1,93 @@
+name: Review 199 - independently verify bounded frame stream
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-199-frame-stream.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Retrieve pinned successful 199 Fix 1 evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-199-bounded-frame-stream-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48168138346
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Independently validate bootstrap, serial frames, disk captures and timings
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          echo 'be69992be7ca17de2146074900c2531d9307ac83d98ed65d2d2ee35c69a0ba49  gui199-bounded-frame-stream-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui199-bounded-frame-stream-bootstrap.cpio.gz)" = 23730392
+          python3 - <<'PY'
+          import pathlib, hashlib, json, struct, zlib, base64, re
+          p = pathlib.Path(".")
+          def sha(b):
+              return hashlib.sha256(b).hexdigest()
+          def read_json(n):
+              return json.loads((p/n).read_text())
+          live = read_json("190-live-observation.json")
+          manifest = read_json("189-game-frame-manifest.json")
+          proof = read_json("199-stream-proof.json")
+          assert len(live) == len(manifest) == 20
+          assert [v["index"] for v in live] == [v["index"] for v in manifest] == list(range(20))
+          ready = (p/"189-window-ready").read_bytes()
+          assert ready == (p/"189-window-closed").read_bytes()
+          assert re.fullmatch(rb"[1-9][0-9]{0,9}\r?\n", ready)
+          lines = (p/"gui173-guest.log").read_text(errors="replace").splitlines()
+          events = ["PF189_GAME_WINDOW_OK pid="+ready.strip().decode("ascii")]
+          for i in range(20):
+              events.extend([f"PF189_GAME_CAPTURE index={i}", f"PF190_GAME_FRAME_BEGIN {i}", f"PF190_GAME_FRAME_END {i}", f"PF190_GAME_FRAME_ALIVE index={i}"])
+          events.append("PF189_GAME_DEMO_EXIT_OK")
+          assert all(lines.count(e)==1 for e in events)
+          positions=[lines.index(e) for e in events]
+          assert positions==sorted(positions)
+          hashes=[]
+          sizes=[]
+          for i in range(20):
+              a=lines.index(f"PF190_GAME_FRAME_BEGIN {i}")
+              b=lines.index(f"PF190_GAME_FRAME_END {i}")
+              body=lines[a+1:b]
+              assert body and all(re.fullmatch(r"[A-Za-z0-9+/=]{1,76}",s) for s in body)
+              encoded="".join(body)
+              assert len(encoded)<=131072
+              gz=base64.b64decode(encoded,validate=True)
+              assert 0<len(gz)<=98304
+              assert gz==(p/f"189-game-{i}.serial.gz").read_bytes()
+              assert live[i]["gzip_bytes"]==len(gz)
+              sizes.append(len(gz))
+              raw=(p/f"189-game-{i}.xwd").read_bytes()
+              assert 100<=len(raw)<=2097152
+              d=zlib.decompressobj(16+zlib.MAX_WBITS)
+              assert d.decompress(gz,2097153)==raw and d.eof and not d.unused_data and not d.unconsumed_tail
+              h=struct.unpack(">25I",raw[:100])
+              assert 100<=h[0]<=4096 and h[1:7]==(7,2,24,640,480,0)
+              assert h[7] in (0,1) and h[11]==32 and h[12]==2560
+              assert h[14:17]==(0xff0000,0xff00,0xff) and h[19]<=256
+              pix=raw[h[0]+12*h[19]:]
+              assert len(pix)==640*480*4
+              order="little" if h[7]==0 else "big"
+              rgb=b"".join((int.from_bytes(pix[j:j+4],order)&0xffffff).to_bytes(3,"big") for j in range(0,len(pix),4))
+              digest=sha(rgb)
+              colors=len({rgb[j:j+3] for j in range(0,len(rgb),3)})
+              assert colors>=32 and manifest[i]["colors"]==colors and manifest[i]["sha256"]==digest
+              hashes.append(digest)
+          times=[v["observed_ms"] for v in live]
+          assert all(type(t) is int and t>=0 for t in times)
+          intervals=[b-a for a,b in zip(times,times[1:])]
+          assert intervals==[1828,1884,1939,1789,1845,1899,1853,1703,1809,1762,1816,1821,1772,1779,1832,1575,1802,1740,1754]
+          assert len(set(hashes))==20
+          assert sum(sizes)==1006087 and times[-1]-times[0]==34202
+          assert proof==dict(frames=20,unique_rgb=20,transport_bytes=sum(sizes),host_observation_span_ms=times[-1]-times[0],host_intervals_ms=intervals,scope="bounded host delivery only; not display or game FPS")
+          movement=read_json("191-movement-proof.json")
+          assert movement["hold_tics"]==[12,43,19,31,24] and movement["host_hold_ms"]==[350,1200,500,850,650]
+          assert sha((p/"191-movement.lmp").read_bytes())==movement["record_sha256"]==movement["transport_record_sha256"]=="3e49babfcc53ad1542edfd992cea0345721632bd62603710984376a063fa8cc7"
+          print("PLAYFORGE_199_INDEPENDENT_STREAM_REVIEW_OK",json.dumps(proof,sort_keys=True))
+          PY
