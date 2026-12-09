@@ -74,6 +74,11 @@ internal class BinaryHd210Bridge(private val encode: (IntArray) -> ByteArray) {
             val socket = checkNotNull(connection) { "Private HD socket unavailable" }
             socket.soTimeout = 1000
             val raw = socket.inputStream
+            val descriptor = checkNotNull(socket.fileDescriptor)
+            val pfd = android.system.StructPollfd().apply {
+                fd = descriptor
+                events = android.system.OsConstants.POLLIN.toShort()
+            }
             var deadline = 0L
             val bounded = object : InputStream() {
                 override fun read(): Int {
@@ -85,6 +90,13 @@ internal class BinaryHd210Bridge(private val encode: (IntArray) -> ByteArray) {
                     if (len == 0) return 0
                     while (true) {
                         check(running() && SystemClock.elapsedRealtime() < deadline) { "HD binary read cancelled or timed out" }
+                        pfd.revents = 0
+                        val ready = try {
+                            android.system.Os.poll(arrayOf(pfd), 250)
+                        } catch (e: android.system.ErrnoException) {
+                            if (e.errno == android.system.OsConstants.EINTR) 0 else throw e
+                        }
+                        if (ready == 0) continue
                         try {
                             val n = raw.read(b, off, minOf(len, 16384))
                             check(running() && SystemClock.elapsedRealtime() <= deadline) { "HD binary read completed outside session" }
