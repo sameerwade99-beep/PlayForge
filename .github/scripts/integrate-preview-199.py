@@ -37,7 +37,13 @@ s=s[:b]+clone+s[b:]
 edit('val gameSource = if (gameHold) game198Source()', 'val gameStream199 = live?.gameStream199 == true\n              val gameSource = if (gameStream199) game199Source().also { verifyGame199Source(it) } else if (gameHold) game198Source()')
 edit('val gameBytes = if (gameHold) game198Bytes','val gameBytes = if (gameStream199) game199Bytes else if (gameHold) game198Bytes')
 edit('val gameSha = if (gameHold) game198Sha','val gameSha = if (gameStream199) game199Sha else if (gameHold) game198Sha')
-edit('if (output.size() + n > 1048576) {','if (output.size() + n > (if (gameStream199) 8388608 else 1048576)) {')
+# Scope the output budget to the Wine RAW boot function only.
+a=s.index('    private fun testWineRaw170(')
+b=s.index('    override fun onActivityResult',a)
+boot=s[a:b]
+old='if (output.size() + n > 1048576) {'
+assert boot.count(old)==1,('Wine RAW report limit',boot.count(old))
+s=s[:a]+boot.replace(old,'if (output.size() + n > (if (gameStream199) 8388608 else 1048576)) {')+s[b:]
 edit('val gamePixels = if (game && complete','var game199Verified = false\n              val gamePixels = if (game && complete')
 edit('''val replay = GameFrame190Stream()
                           val frames = report.lineSequence().mapNotNull { replay.accept(it)?.pixels }.toList()
