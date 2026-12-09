@@ -1,0 +1,111 @@
+name: Review 202 - HD 720p control evidence
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/review-202-hd720-control.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 95627190c127d65074e1fcef062e1e4d838e4f89
+          persist-credentials: false
+      - name: Retrieve exact successful HD guest evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-freedoom-202-hd720-guest-report
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48273191989
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/evidence
+      - name: Independently validate six HD captures and recorded commands
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/evidence"
+          echo 'b05dcb86d7e6c7fc9a3fe61b9173547046ffd821ec38509fad86dbe5e297021b  gui202-hd720-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui202-hd720-bootstrap.cpio.gz)" = 23734737
+          mkdir -p "$RUNNER_TEMP/review"
+          python3 - <<'PY'
+          import pathlib,struct,hashlib,json
+          p=pathlib.Path(".")
+          proof=json.loads((p/"191-movement-proof.json").read_text())
+          hashes=[]
+          for i in range(6):
+              b=(p/f"191-frame{i}.xwd").read_bytes()
+              h=struct.unpack(">25I",b[:100])
+              assert h[1:7]==(7,2,24,1280,720,0) and h[7] in (0,1)
+              assert h[11]==32 and h[12]==5120 and h[14:17]==(0xff0000,0xff00,0xff)
+              raw=b[h[0]+12*h[19]:]
+              assert len(raw)==1280*720*4
+              rgb=b"".join((int.from_bytes(raw[j:j+4],"little" if h[7]==0 else "big")&0xffffff).to_bytes(3,"big") for j in range(0,len(raw),4))
+              hashes.append(hashlib.sha256(rgb).hexdigest())
+          assert hashes==proof["rgb_sha256"]
+          assert all(a!=b for a,b in zip(hashes,hashes[1:]))
+          record=(p/"191-movement.lmp").read_bytes()
+          assert hashlib.sha256(record).hexdigest()==proof["record_sha256"]
+          assert proof["record_sha256"]==proof["transport_record_sha256"]
+          (p/"expected-control.txt").write_text("\n".join(hashes+[proof["record_sha256"],str(proof["total_tics"])])+"\n")
+          PY
+      - name: Test Kotlin control evidence against real transcript and negative cases
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/Test.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          fun main(args: Array<String>) {
+              val lines=File(args[0]).readLines()
+              val expected=File(args[1]).readLines()
+              val directions=listOf("FORWARD","FORWARD","LEFT","RIGHT","BACKWARD")
+              val gate=GameControl202Evidence({directions.getOrNull(it)},{it in 0..4})
+              var provisional=0
+              for(line in lines) {
+                  gate.accept(line)
+                  if(line=="PF191_EVIDENCE_FRAME_END frame$provisional" && provisional<5) {
+                      val pixels=gate.provisionalFrame(provisional)
+                      check(pixels.size==1280*720)
+                      check(gate.rgbSha256(pixels)==expected[provisional])
+                      provisional++
+                  }
+              }
+              val proof=gate.finish(0,true)
+              check(provisional==5 && proof.hashes==expected.take(6))
+              check(proof.recordSha256==expected[6] && proof.totalTics==expected[7].toInt())
+              check(proof.commands.map { it.direction }==directions)
+              for(i in 0..5) check(gate.rgbSha256(gate.frameAfterFinish(i))==expected[i])
+              fun rejects(bad: List<String>, exit: Int=0, complete: Boolean=true, release: Boolean=true): Boolean =
+                  runCatching {
+                      val s=GameControl202Evidence({directions.getOrNull(it)},{release})
+                      bad.forEach { s.accept(it) }
+                      s.finish(exit,complete)
+                  }.isFailure
+              val start=lines.indexOf("PF191_EVIDENCE_FRAME_BEGIN frame0")
+              check(start>=0)
+              val corrupt=lines.toMutableList().also { it[start+1]="!"+it[start+1].drop(1) }
+              check(rejects(corrupt))
+              check(rejects(lines.filterNot { it=="PF198_UP 1 FORWARD" }))
+              check(rejects(lines.map { if(it=="PF198_ACCEPTED 3 LEFT") "PF198_ACCEPTED 3 RIGHT" else it }))
+              check(rejects(lines,release=false))
+              check(rejects(lines,exit=1))
+              check(rejects(lines,complete=false))
+              check(rejects(lines.take(start+2)))
+              check(rejects(lines+listOf("PF191_EVIDENCE_TRANSPORT_OK")))
+              println("PLAYFORGE_202_KOTLIN_CONTROL_OK frames=6 holds=5 negative_cases=8")
+          }
+          KT
+          kotlinc .github/scripts/game-frame-202/GameControl202Evidence.kt "$RUNNER_TEMP/Test.kt" -include-runtime -d "$RUNNER_TEMP/control.jar"
+          java -jar "$RUNNER_TEMP/control.jar" "$RUNNER_TEMP/evidence/gui173-guest.log" "$RUNNER_TEMP/evidence/expected-control.txt" | tee "$RUNNER_TEMP/review/control-test.txt"
+          grep -Fx 'PLAYFORGE_202_KOTLIN_CONTROL_OK frames=6 holds=5 negative_cases=8' "$RUNNER_TEMP/review/control-test.txt"
+          cp "$RUNNER_TEMP/evidence/expected-control.txt" "$RUNNER_TEMP/review/"
+          printf '%s\n' 'Host Kotlin evidence review only; no APK or device execution.' > "$RUNNER_TEMP/review/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-frame-202-hd720-control-review
+          path: ${{ runner.temp }}/review/
+          if-no-files-found: error
+          retention-days: 14
