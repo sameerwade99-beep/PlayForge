@@ -1,4 +1,4 @@
-name: PlayForge 210 - signed private binary HD Android integration
+name: PlayForge 210 Fix 1 - scoped binary worker completion
 
 on:
   workflow_dispatch:
@@ -5459,8 +5459,8 @@ jobs:
           test "$(git hash-object "$main/BinaryHd209.kt")" = 8cab75153fff8b4cb59516c91d0b650eacfdaa16
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/game-frame-210/BinaryHd210Bridge.kt?ref=f865a4c155fc27516fbf160c72b456f8e3ac93d5" --jq .content | base64 -d > "$main/BinaryHd210Bridge.kt"
           test "$(git hash-object "$main/BinaryHd210Bridge.kt")" = 4ba735077031016c71cd9accdf5a6366889f66dc
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-preview-210.py?ref=db61b9965898a98f3f51806cfe6175d8cd9af8dc" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-preview-210.py"
-          test "$(git hash-object "$RUNNER_TEMP/integrate-preview-210.py")" = 1356cc99d31c435ba34934ba3d214ebad749ebb9
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-preview-210-fix1.py?ref=5e99e4e064bb0697718eefac59f04bf391960e07" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-preview-210.py"
+          test "$(git hash-object "$RUNNER_TEMP/integrate-preview-210.py")" = c47d13e6b08861c534ac5fbb9a092fd26c421391
           unset GH_TOKEN
           python3 "$RUNNER_TEMP/integrate-preview-210.py"
           git add -N "$main/BinaryHd209.kt" "$main/BinaryHd210Bridge.kt"
