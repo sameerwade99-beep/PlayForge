@@ -49,12 +49,8 @@ old='val deadline = android.os.SystemClock.elapsedRealtime() + 100000L'
 assert block.count(old)==1,(old,block.count(old))
 s=s[:a]+block.replace(old,'val deadline = android.os.SystemClock.elapsedRealtime() + (if (gameHd202 && step == 0) 650000L else 100000L)')+s[b:]
 # Exact two permitted geometries, no downscaling or fabricated pixels.
-edit('''check(pixels.size == GameFrame189Decoder.WIDTH * GameFrame189Decoder.HEIGHT)
-                  val bmp = android.graphics.Bitmap.createBitmap(pixels, GameFrame189Decoder.WIDTH, GameFrame189Decoder.HEIGHT, android.graphics.Bitmap.Config.ARGB_8888)''','''val hd = pixels.size == GameFrame202Stream.WIDTH * GameFrame202Stream.HEIGHT
-                  check(hd || pixels.size == GameFrame189Decoder.WIDTH * GameFrame189Decoder.HEIGHT)
-                  val width = if (hd) GameFrame202Stream.WIDTH else GameFrame189Decoder.WIDTH
-                  val height = if (hd) GameFrame202Stream.HEIGHT else GameFrame189Decoder.HEIGHT
-                  val bmp = android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888)''')
+edit('check(pixels.size == GameFrame189Decoder.WIDTH * GameFrame189Decoder.HEIGHT)','val hd = pixels.size == GameFrame202Stream.WIDTH * GameFrame202Stream.HEIGHT\n        check(hd || pixels.size == GameFrame189Decoder.WIDTH * GameFrame189Decoder.HEIGHT)\n        val width = if (hd) GameFrame202Stream.WIDTH else GameFrame189Decoder.WIDTH\n        val height = if (hd) GameFrame202Stream.HEIGHT else GameFrame189Decoder.HEIGHT')
+edit('android.graphics.Bitmap.createBitmap(pixels, GameFrame189Decoder.WIDTH, GameFrame189Decoder.HEIGHT, android.graphics.Bitmap.Config.ARGB_8888)','android.graphics.Bitmap.createBitmap(pixels, width, height, android.graphics.Bitmap.Config.ARGB_8888)')
 # Delegate HD movement decoding to the independently reviewed implementation, keeping old proof type.
 anchor='GameControl198Evidence(movementGate198::requestedDirection, movementGate198::releaseSent, if (gameHd202) 16777216 else if (gameStream199) 8388608 else 1048576)'
 edit(anchor,anchor[:-1]+', gameHd202)',2)
