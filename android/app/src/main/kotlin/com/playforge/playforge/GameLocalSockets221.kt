@@ -34,6 +34,7 @@ internal class GameLocalSockets221 private constructor(
 
     val canMove: Boolean get() = !closed.get() && transport.canMove
     val canStopControls: Boolean get() = !closed.get() && transport.canStopControls
+    val streamStopSent: Boolean get() = !closed.get() && transport.streamStopSent
     val protocolComplete: Boolean get() = !closed.get() && transport.complete
 
     private fun active(): Boolean = !closed.get() && child.isAlive && foreground()
