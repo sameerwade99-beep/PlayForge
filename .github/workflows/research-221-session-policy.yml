@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/research-221-session-policy.yml'
       - 'android/app/src/main/kotlin/com/playforge/playforge/GameSessionPolicy221.kt'
+      - 'android/app/src/main/kotlin/com/playforge/playforge/GameFrameWire221.kt'
   workflow_dispatch:
 permissions:
   contents: read
@@ -96,3 +97,58 @@ jobs:
           KT
           kotlinc android/app/src/main/kotlin/com/playforge/playforge/GameSessionPolicy221.kt "$RUNNER_TEMP/Policy221Test.kt" -include-runtime -d "$RUNNER_TEMP/policy221.jar"
           java -jar "$RUNNER_TEMP/policy221.jar"
+      - name: Validate exact HD frame wire decoder
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/Wire221Test.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.ByteArrayInputStream
+          import java.io.ByteArrayOutputStream
+          import java.io.FilterInputStream
+          import java.nio.ByteBuffer
+          import java.security.MessageDigest
+          import java.util.zip.GZIPOutputStream
+          private fun zip(raw: ByteArray): ByteArray {
+              val out = ByteArrayOutputStream()
+              GZIPOutputStream(out).use { it.write(raw) }
+              return out.toByteArray()
+          }
+          private fun packet(raw: ByteArray, compressed: ByteArray = zip(raw), index: Int = 20): ByteArray {
+              return ByteBuffer.allocate(53).putInt(0x50464844).put(1.toByte())
+                  .putShort(1280.toShort()).putShort(720.toShort()).putInt(index)
+                  .putInt(GameFrameWire221.RAW_BYTES).putInt(compressed.size)
+                  .put(MessageDigest.getInstance("SHA-256").digest(raw)).array() + compressed
+          }
+          private fun invalid(bytes: ByteArray, index: Int = 20) {
+              check(runCatching { GameFrameWire221.read(ByteArrayInputStream(bytes), index) }.isFailure)
+          }
+          fun main() {
+              val raw = ByteArray(GameFrameWire221.RAW_BYTES) { (it % 251).toByte() }
+              val good = packet(raw)
+              val split = object : FilterInputStream(ByteArrayInputStream(good)) {
+                  override fun read(b: ByteArray, off: Int, len: Int): Int =
+                      super.read(b, off, minOf(len, 7))
+              }
+              val frame = GameFrameWire221.read(split,20)
+              check(frame.index == 20 && frame.rgb.contentEquals(raw))
+              val pair = ByteArrayInputStream(good + packet(raw,index=21))
+              check(GameFrameWire221.read(pair,20).index == 20)
+              check(GameFrameWire221.read(pair,21).index == 21 && pair.available() == 0)
+              invalid(good,21)
+              invalid(good.copyOf(52))
+              invalid(good.copyOf(good.size-1))
+              invalid(good.clone().apply { this[0] = 0 })
+              invalid(good.clone().apply { this[6] = 0 })
+              invalid(good.clone().apply { this[21] = (this[21].toInt() xor 1).toByte() })
+              invalid(good.clone().apply { this[size-8] = (this[size-8].toInt() xor 1).toByte() })
+              invalid(packet(raw,zip(raw)+byteArrayOf(1)))
+              invalid(packet(raw,zip(raw)+zip(raw)))
+              invalid(packet(raw,zip(raw.copyOf(raw.size+1))))
+              invalid(packet(raw,zip(raw.copyOf(raw.size-1))))
+              invalid(good.clone().apply { ByteBuffer.wrap(this).putInt(17,262145) })
+              println("PLAYFORGE_221_HD_WIRE_DECODER_OK")
+          }
+          KT
+          kotlinc android/app/src/main/kotlin/com/playforge/playforge/GameFrameWire221.kt "$RUNNER_TEMP/Wire221Test.kt" -include-runtime -d "$RUNNER_TEMP/wire221.jar"
+          java -jar "$RUNNER_TEMP/wire221.jar"
