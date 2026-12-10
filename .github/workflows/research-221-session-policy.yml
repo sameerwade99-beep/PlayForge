@@ -28,7 +28,7 @@ jobs:
           fun reject(block: () -> Unit) {
               check(runCatching(block).exceptionOrNull() is IllegalStateException)
           }
-          fun frame(p: GameSessionPolicy221, index: Int, time: Long, stop: Boolean = false): Boolean {
+          private fun frame(p: GameSessionPolicy221, index: Int, time: Long, stop: Boolean = false): Boolean {
               val reply = p.frameReply(index, time, stop)
               val wire = reply.bytes()
               check(wire.size == 8)
@@ -37,7 +37,7 @@ jobs:
               p.frameReplyWritten(reply,time)
               return reply.stop
           }
-          fun move(p: GameSessionPolicy221, step: Int, d: Direction) {
+          private fun move(p: GameSessionPolicy221, step: Int, d: Direction) {
               check(p.press(d) == "PF198_${step}_${d.name}_DOWN\n")
               reject { p.press(d) }
               reject { p.release() }
