@@ -5494,12 +5494,29 @@ jobs:
           path: ${{ runner.temp }}/192-source-review/brace-fix.diff
           if-no-files-found: warn
           retention-days: 14
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v4
       - name: Compile entire integrated Flutter Android app (no distributable APK)
         shell: bash
         run: |
           set -euo pipefail
-          flutter build apk --debug --build-name 0.1.0 --build-number 221 > "$RUNNER_TEMP/native221-build.log" 2>&1 || { tail -n 160 "$RUNNER_TEMP/native221-build.log"; exit 1; }
-          tail -n 40 "$RUNNER_TEMP/native221-build.log"
+          log="$RUNNER_TEMP/native221-build.log"
+          : > "$log"
+          for attempt in 1 2 3; do
+            attempt_log="$RUNNER_TEMP/native221-build-attempt-$attempt.log"
+            if flutter build apk --debug --build-name 0.1.0 --build-number 221 > "$attempt_log" 2>&1; then
+              cat "$attempt_log" >> "$log"
+              break
+            fi
+            cat "$attempt_log" >> "$log"
+            tail -n 160 "$attempt_log"
+            if [ "$attempt" -eq 3 ] || ! grep -Eq 'Received status code 429|429 Too Many Requests' "$attempt_log"; then
+              exit 1
+            fi
+            echo "Maven rate limit; backing off before retry $((attempt+1))/3" | tee -a "$log"
+            sleep "$((attempt * 120))"
+          done
+          tail -n 40 "$log"
           test -s build/app/outputs/flutter-apk/app-debug.apk
           echo PLAYFORGE_221_FULL_ANDROID_COMPILE_OK
       - name: Retain integration logs and source only, never publish the debug APK
