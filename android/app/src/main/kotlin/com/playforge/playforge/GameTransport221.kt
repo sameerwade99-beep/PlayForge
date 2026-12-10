@@ -22,6 +22,7 @@ internal class GameTransport221(
     private var failed = false
     private var stopWritten = false
     private var streamEnded = false
+    private var requested: Pair<Int, GameSessionPolicy221.Direction>? = null
     private var accepted: Pair<Int, GameSessionPolicy221.Direction>? = null
     private var stopRequested = false
 
@@ -77,19 +78,21 @@ internal class GameTransport221(
 
     // Both the private serial readiness token and console marker must match.
     fun guestReady(step: Int, serialToken: String, marker: String) = guarded {
-        check(accepted == null)
+        check(accepted == null && requested == null)
         check(serialToken == "PF_ARMED_198_${step}\n" && marker == "PF198_READY $step")
         policy.guestReady(step)
     }
 
     fun press(direction: GameSessionPolicy221.Direction) = guarded {
-        send(policy.press(direction))
+        val token = policy.press(direction)
+        requested = policy.nextControlStep to direction
+        send(token)
     }
 
     fun release() = guarded { send(policy.release()) }
 
     fun guestAccepted(step: Int, direction: GameSessionPolicy221.Direction) = guarded {
-        check(accepted == null && step == policy.nextControlStep && !policy.canMove && !policy.controlsStopped)
+        check(accepted == null && requested == (step to direction))
         accepted = step to direction
     }
 
@@ -107,6 +110,7 @@ internal class GameTransport221(
         check(accepted == (step to direction))
         policy.guestMovementComplete(step, direction)
         accepted = null
+        requested = null
     }
 
     fun stopControls() = guarded { send(policy.stopControls()) }
