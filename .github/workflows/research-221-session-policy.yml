@@ -7,6 +7,7 @@ on:
       - 'android/app/src/main/kotlin/com/playforge/playforge/GameSessionPolicy221.kt'
       - 'android/app/src/main/kotlin/com/playforge/playforge/GameFrameWire221.kt'
       - 'android/app/src/main/kotlin/com/playforge/playforge/GameTransport221.kt'
+      - 'android/app/src/main/kotlin/com/playforge/playforge/GameLocalSockets221.kt'
   workflow_dispatch:
 permissions:
   contents: read
@@ -386,3 +387,15 @@ jobs:
           base=android/app/src/main/kotlin/com/playforge/playforge
           kotlinc "$base/GameSessionPolicy221.kt" "$base/GameFrameWire221.kt" "$base/GameTransport221.kt" "$RUNNER_TEMP/Replay221Test.kt" -include-runtime -d "$RUNNER_TEMP/replay221.jar"
           java -jar "$RUNNER_TEMP/replay221.jar" "$RUNNER_TEMP/runtime220/replay"
+      - name: Compile Android private QEMU socket owner against installed Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -d "$sdk/platforms"
+          jar=$(find "$sdk/platforms" -maxdepth 2 -type f -name android.jar | sort -V | tail -n 1)
+          test -s "$jar"
+          base=android/app/src/main/kotlin/com/playforge/playforge
+          kotlinc -jvm-target 1.8 -classpath "$jar" "$base/GameSessionPolicy221.kt" "$base/GameFrameWire221.kt" "$base/GameTransport221.kt" "$base/GameLocalSockets221.kt" -d "$RUNNER_TEMP/android-sockets221.jar"
+          jar tf "$RUNNER_TEMP/android-sockets221.jar" | grep -Fx 'com/playforge/playforge/GameLocalSockets221.class'
+          echo PLAYFORGE_221_ANDROID_SOCKET_OWNER_COMPILED_OK
