@@ -1,0 +1,167 @@
+package com.playforge.playforge
+
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
+import android.os.Looper
+import android.os.SystemClock
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.net.SocketTimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Android filesystem-socket owner for the pinned offline Research 220 VM.
+ * The launcher must create a private canonical workspace and pass only its
+ * own child process; the UI/controller must schedule these blocking calls
+ * off the main thread and reconcile the exact console markers.
+ * Closing an unfinished session aborts its disposable VM.
+ */
+internal class GameLocalSockets221 private constructor(
+    private val child: Process,
+    private val control: LocalSocket,
+    private val frames: LocalSocket,
+    private val foreground: () -> Boolean
+) : AutoCloseable {
+    private val closed = AtomicBoolean(false)
+    private val readingFrame = AtomicBoolean(false)
+    private val readingReady = AtomicBoolean(false)
+    private val transport = GameTransport221(control.outputStream, frames.outputStream,
+        { SystemClock.elapsedRealtime() }, { abort() })
+
+    val canMove: Boolean get() = !closed.get() && transport.canMove
+    val canStopControls: Boolean get() = !closed.get() && transport.canStopControls
+    val protocolComplete: Boolean get() = !closed.get() && transport.complete
+
+    private fun active(): Boolean = !closed.get() && child.isAlive && foreground()
+    private fun checkWorker() {
+        check(Looper.myLooper() != Looper.getMainLooper()) { "Private VM I/O on main thread" }
+        check(active()) { "VM session inactive" }
+    }
+
+    private inline fun <T> operation(block: () -> T): T {
+        checkWorker()
+        try { return block() } catch (e: Exception) {
+            abort()
+            throw e
+        }
+    }
+
+    // An absolute deadline covers the entire packet, including fragmented
+    // reads. The socket timeout alone is not a whole-packet deadline.
+    private fun bounded(socket: LocalSocket, timeoutMs: Long): InputStream {
+        require(timeoutMs in 1..650000L)
+        val end = SystemClock.elapsedRealtime() + timeoutMs
+        val raw = socket.inputStream
+        return object : InputStream() {
+            override fun read(): Int {
+                val byte = ByteArray(1)
+                return if (read(byte,0,1) < 0) -1 else byte[0].toInt() and 255
+            }
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (len == 0) return 0
+                while (true) {
+                    check(active() && SystemClock.elapsedRealtime() < end) { "Private VM read timeout or cancellation" }
+                    try {
+                        val n = raw.read(b,off,minOf(len,16384))
+                        check(active() && SystemClock.elapsedRealtime() <= end)
+                        return n
+                    } catch (_: SocketTimeoutException) {
+                        // Recheck absolute deadline and foreground.
+                    }
+                }
+            }
+        }
+    }
+
+    fun readFrame(timeoutMs: Long): GameFrameWire221.Frame = operation {
+        check(readingFrame.compareAndSet(false,true))
+        try { transport.readFrame(bounded(frames,timeoutMs)) }
+        finally { readingFrame.set(false) }
+    }
+
+    fun acknowledgeDisplayed(frame: GameFrameWire221.Frame) = operation { transport.acknowledgeDisplayed(frame) }
+
+    fun readReady(step: Int, consoleMarker: String, timeoutMs: Long) = operation {
+        require(step in 1..13)
+        check(readingReady.compareAndSet(false,true))
+        try {
+            val expected = "PF_ARMED_198_${step}\n"
+            val input = bounded(control,timeoutMs)
+            val received = StringBuilder()
+            for (c in expected) {
+                val b = input.read()
+                check(b == c.code) { "Unexpected private control readiness byte" }
+                received.append(b.toChar())
+            }
+            transport.guestReady(step,received.toString(),consoleMarker)
+        } finally { readingReady.set(false) }
+    }
+
+    fun press(direction: GameSessionPolicy221.Direction) = operation { transport.press(direction) }
+    fun release() = operation { transport.release() }
+    fun guestAccepted(step: Int, direction: GameSessionPolicy221.Direction) = operation { transport.guestAccepted(step,direction) }
+    fun guestDown(step: Int, direction: GameSessionPolicy221.Direction) = operation { transport.guestDown(step,direction) }
+    fun guestUp(step: Int, direction: GameSessionPolicy221.Direction) = operation { transport.guestUp(step,direction) }
+    fun guestMovementComplete(step: Int, direction: GameSessionPolicy221.Direction) = operation { transport.guestMovementComplete(step,direction) }
+    fun stopControls() = operation { transport.stopControls() }
+    fun guestControlStop(step: Int) = operation { transport.guestControlStop(step) }
+    fun requestStreamStop() = operation { transport.requestStreamStop() }
+    fun guestStreamStop(index: Int) = operation { transport.guestStreamStop(index) }
+
+    // Call from a lifecycle watchdog on a worker; closing sockets wakes readers.
+    fun abort() {
+        if (!closed.compareAndSet(false,true)) return
+        try { control.close() } catch (_: IOException) {}
+        try { frames.close() } catch (_: IOException) {}
+        if (child.isAlive) child.destroyForcibly()
+    }
+
+    // Protocol completion alone is not successful game execution. The
+    // launcher must separately verify clean child exit and guest evidence.
+    override fun close() {
+        if (!transport.complete) { abort(); return }
+        if (!closed.compareAndSet(false,true)) return
+        try { control.close() } catch (_: IOException) {}
+        try { frames.close() } catch (_: IOException) {}
+    }
+
+    companion object {
+        fun connect(child: Process, workspace: File, foreground: () -> Boolean): GameLocalSockets221 {
+            check(Looper.myLooper() != Looper.getMainLooper())
+            check(workspace.isDirectory && workspace.absolutePath == workspace.canonicalPath)
+            fun connectOne(name: String): LocalSocket {
+                val path = File(workspace,name)
+                check(path.absolutePath == path.canonicalPath)
+                check(path.absolutePath.toByteArray(Charsets.UTF_8).size <= 103)
+                val deadline = SystemClock.elapsedRealtime() + 15000L
+                while (child.isAlive && foreground() && SystemClock.elapsedRealtime() < deadline) {
+                    val socket = LocalSocket()
+                    try {
+                        socket.connect(LocalSocketAddress(path.absolutePath,LocalSocketAddress.Namespace.FILESYSTEM))
+                        socket.soTimeout = 250
+                        check(child.isAlive && foreground() && SystemClock.elapsedRealtime() <= deadline)
+                        return socket
+                    } catch (e: Exception) {
+                        try { socket.close() } catch (_: IOException) {}
+                        if (e !is IOException) throw e
+                        Thread.sleep(100)
+                    }
+                }
+                error("Private VM socket unavailable: $name")
+            }
+            var control: LocalSocket? = null
+            var frames: LocalSocket? = null
+            try {
+                control = connectOne("input185.sock")
+                frames = connectOne("binary210.sock")
+                return GameLocalSockets221(child,control,frames,foreground)
+            } catch (e: Exception) {
+                try { control?.close() } catch (_: IOException) {}
+                try { frames?.close() } catch (_: IOException) {}
+                if (child.isAlive) child.destroyForcibly()
+                throw e
+            }
+        }
+    }
+}
