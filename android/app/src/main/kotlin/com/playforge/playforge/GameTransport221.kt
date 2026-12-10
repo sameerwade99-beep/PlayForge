@@ -42,6 +42,7 @@ internal class GameTransport221(
 
     val canMove: Boolean get() = synchronized(this) { !failed && policy.canMove }
     val canStopControls: Boolean get() = synchronized(this) { !failed && policy.canStopControls }
+    val streamStopSent: Boolean get() = synchronized(this) { !failed && stopWritten }
     val complete: Boolean get() = synchronized(this) { !failed && streamEnded && policy.controlsStopped }
 
     fun readFrame(input: InputStream): GameFrameWire221.Frame {
