@@ -7,7 +7,10 @@ import android.os.SystemClock
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import java.net.SocketTimeoutException
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -50,31 +53,40 @@ internal class GameLocalSockets221 private constructor(
         }
     }
 
-    // An absolute deadline covers the entire packet, including fragmented
-    // reads. The socket timeout alone is not a whole-packet deadline.
+    // Poll before reading: Android LocalSocket's short SO_RCVTIMEO may
+    // otherwise surface ordinary idle periods as IOException("Try again").
+    // Use typed errno from Os.read, never retry arbitrary IOException or EOF.
     private fun bounded(socket: LocalSocket, timeoutMs: Long): InputStream {
         require(timeoutMs in 1..650000L)
         val end = SystemClock.elapsedRealtime() + timeoutMs
-        val raw = socket.inputStream
-        return object : InputStream() {
-            override fun read(): Int {
-                val byte = ByteArray(1)
-                return if (read(byte,0,1) < 0) -1 else byte[0].toInt() and 255
-            }
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
-                if (len == 0) return 0
-                while (true) {
-                    check(active() && SystemClock.elapsedRealtime() < end) { "Private VM read timeout or cancellation" }
-                    try {
-                        val n = raw.read(b,off,minOf(len,16384))
-                        check(active() && SystemClock.elapsedRealtime() <= end)
-                        return n
-                    } catch (_: SocketTimeoutException) {
-                        // Recheck absolute deadline and foreground.
-                    }
-                }
-            }
+        val descriptor = checkNotNull(socket.fileDescriptor)
+        val pfd = StructPollfd().apply {
+            fd = descriptor
+            events = OsConstants.POLLIN.toShort()
         }
+        return GameBoundedRead221(end, { SystemClock.elapsedRealtime() }, ::active,
+            { interval ->
+                pfd.revents = 0
+                val ready = try { Os.poll(arrayOf(pfd),interval) }
+                catch (e: ErrnoException) {
+                    if (e.errno == OsConstants.EINTR) 0 else throw e
+                }
+                val events = pfd.revents.toInt()
+                check(events and (OsConstants.POLLNVAL or OsConstants.POLLERR) == 0) {
+                    "Private VM socket poll error: $events"
+                }
+                ready > 0 && events and (OsConstants.POLLIN or OsConstants.POLLHUP) != 0
+            },
+            { bytes, offset, count ->
+                try {
+                    val n = Os.read(descriptor,bytes,offset,count)
+                    if (n == 0) -1 else n
+                } catch (e: ErrnoException) {
+                    if (e.errno == OsConstants.EAGAIN || e.errno == OsConstants.EINTR) null
+                    else throw e
+                }
+            },
+            { Thread.sleep(1) })
     }
 
     // The original fixed-input regression precedes all game frames on the
@@ -193,6 +205,39 @@ internal class GameLocalSockets221 private constructor(
                 if (child.isAlive) child.destroyForcibly()
                 throw e
             }
+        }
+    }
+}
+
+/** Independently testable absolute-deadline reader: null means transient errno,
+ * -1 means EOF, and only a positive read consumes bytes. */
+internal class GameBoundedRead221(
+    private val deadline: Long,
+    private val now: () -> Long,
+    private val active: () -> Boolean,
+    private val poll: (Int) -> Boolean,
+    private val readSome: (ByteArray, Int, Int) -> Int?,
+    private val idle: () -> Unit
+) : InputStream() {
+    override fun read(): Int {
+        val b = ByteArray(1)
+        return if (read(b,0,1) < 0) -1 else b[0].toInt() and 255
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (off < 0 || len < 0 || off > b.size - len) throw IndexOutOfBoundsException()
+        if (len == 0) return 0
+        while (true) {
+            val remaining = deadline - now()
+            check(active() && remaining > 0) { "Private VM read timeout or cancellation" }
+            if (!poll(minOf(250L,remaining).toInt())) continue
+            check(active() && now() < deadline) { "Private VM read timeout or cancellation" }
+            val count = minOf(len,16384)
+            val n = readSome(b,off,count)
+            check(active() && now() <= deadline) { "Private VM read completed outside session" }
+            if (n == null) { idle(); continue }
+            check(n == -1 || n in 1..count) { "Invalid private VM read count" }
+            return n
         }
     }
 }
