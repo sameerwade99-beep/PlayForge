@@ -9,6 +9,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Android filesystem-socket owner for the pinned offline Research 220 VM.
@@ -26,6 +27,8 @@ internal class GameLocalSockets221 private constructor(
     private val closed = AtomicBoolean(false)
     private val readingFrame = AtomicBoolean(false)
     private val readingReady = AtomicBoolean(false)
+    // 0 = awaiting consent, 1 = initial token in progress, 2 = sent, 3 = guest click confirmed.
+    private val initialClick = AtomicInteger(0)
     private val transport = GameTransport221(control.outputStream, frames.outputStream,
         { SystemClock.elapsedRealtime() }, { abort() })
 
@@ -40,8 +43,7 @@ internal class GameLocalSockets221 private constructor(
     }
 
     private inline fun <T> operation(block: () -> T): T {
-        checkWorker()
-        try { return block() } catch (e: Exception) {
+        try { checkWorker(); return block() } catch (e: Exception) {
             abort()
             throw e
         }
@@ -74,7 +76,34 @@ internal class GameLocalSockets221 private constructor(
         }
     }
 
+    // The original fixed-input regression precedes all game frames on the
+    // same private control channel. A real user must consent; never replay
+    // this token automatically or accept it as a movement.
+    fun sendInitialClick(userConfirmed: Boolean, consoleMarker: String, timeoutMs: Long) = operation {
+        check(userConfirmed && consoleMarker == "PF_INPUT_185_READY")
+        check(initialClick.compareAndSet(0,1))
+        check(readingReady.compareAndSet(false,true))
+        try {
+            val input = bounded(control,timeoutMs)
+            for (c in "PF_ARMED_185\n") check(input.read() == c.code) { "Invalid initial readiness token" }
+            control.outputStream.write("PF_CLICK_185\n".toByteArray(Charsets.US_ASCII))
+            control.outputStream.flush()
+            check(initialClick.compareAndSet(1,2))
+        } finally { readingReady.set(false) }
+    }
+
+    fun confirmInitialClick(consoleLines: List<String>) = operation {
+        val required = listOf("PF_GUI_FRAME_END 0","PF_INPUT_185_READY",
+            "PF_INPUT_185_TOKEN_ACCEPTED","PF_INPUT_185_WIN_CLICK_OK","PF_GUI_FRAME_BEGIN 1")
+        check(required.all { marker -> consoleLines.count { it == marker } == 1 })
+        check(required.map { consoleLines.indexOf(it) }.zipWithNext().all { (a,b) -> a < b })
+        check(consoleLines.none { it.startsWith("PF_INPUT_185_HELPER_FAILED") ||
+            it.startsWith("PLAYFORGE_VM_WINE_FAILED") })
+        check(initialClick.compareAndSet(2,3))
+    }
+
     fun readFrame(timeoutMs: Long): GameFrameWire221.Frame = operation {
+        check(initialClick.get() == 3) { "Initial fixed click not confirmed" }
         check(readingFrame.compareAndSet(false,true))
         try { transport.readFrame(bounded(frames,timeoutMs)) }
         finally { readingFrame.set(false) }
@@ -84,6 +113,7 @@ internal class GameLocalSockets221 private constructor(
 
     fun readReady(step: Int, consoleMarker: String, timeoutMs: Long) = operation {
         require(step in 1..13)
+        check(initialClick.get() == 3) { "Initial fixed click not confirmed" }
         check(readingReady.compareAndSet(false,true))
         try {
             val expected = "PF_ARMED_198_${step}\n"
