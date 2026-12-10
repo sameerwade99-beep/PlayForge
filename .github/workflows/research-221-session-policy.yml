@@ -231,3 +231,158 @@ jobs:
           base=android/app/src/main/kotlin/com/playforge/playforge
           kotlinc "$base/GameSessionPolicy221.kt" "$base/GameFrameWire221.kt" "$base/GameTransport221.kt" "$RUNNER_TEMP/Transport221Test.kt" -include-runtime -d "$RUNNER_TEMP/transport221.jar"
           java -jar "$RUNNER_TEMP/transport221.jar"
+      - name: Retrieve exact successful Research 220 runtime evidence
+        uses: actions/download-artifact@v4
+        with:
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 48649405942
+          name: wine11-freedoom-220-variable-controls-report
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/runtime220
+      - name: Replay real Research 220 HD frames and eight verified controls through Android transport
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/runtime220"
+          echo '27be03190f43b063c52be1dbe118e6eb7bfed6e500c4c03f018bc0faeec489d3  gui220-variable-controls-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui220-variable-controls-bootstrap.cpio.gz)" = 23738511
+          python3 - <<'PY'
+          import pathlib,json,struct,hashlib,zlib
+          p=pathlib.Path(".")
+          read=lambda name:json.loads((p/name).read_text())
+          demo=read("207-binary-observation.json")
+          live=read("214-interactive-observation.json")
+          controls=read("191-host-control.json")
+          proof=read("214-interactive-stream-proof.json")
+          cstop=read("220-host-control-stop.json")
+          fstop=read("219-host-stop.json")
+          log=(p/"gui173-guest.log").read_text(errors="replace").splitlines()
+          assert (proof["width"],proof["height"],proof["control_count"],proof["interactive_frames"])==(1280,720,8,16)
+          assert proof["explicit_stop"] and proof["unique_rgb"]>=2 and proof["overlap_frame_indices"]
+          assert len(demo)==20 and len(live)==16 and len(controls)==8
+          assert [r["index"] for r in demo+live]==list(range(36))
+          assert [r["step"] for r in controls]==list(range(1,9))
+          assert cstop["step"]==int((p/"220-guest-control-stop.txt").read_text())==9
+          assert cstop["token"]=="PF220_STOP_9"
+          assert fstop=={"index":35,"ack_ns":live[-1]["ack_ns"],"command":"PSTP"}
+          assert int((p/"219-guest-stop.txt").read_text())==35
+          assert log.count("PF220_CONTROL_STOP step=9")==1
+          assert log.count("PF219_EXPLICIT_STREAM_STOP index=35")==1
+          assert (p/"214-live-acks.txt").read_text().splitlines()==[f'{r["index"]} {r["sha256"]}' for r in live]
+          assert live[0]["ack_ns"]<controls[0]["down_observed_ns"]
+          assert controls[-1]["completed_ns"]<=cstop["observed_ns"]<live[-1]["ack_ns"]
+          assert live[-1]["ack_ns"]-live[0]["ack_ns"]>=15_000_000_000
+          epoch=demo[0]["ack_ns"]
+          events=[]
+          dest=p/"replay"
+          dest.mkdir(exist_ok=False)
+          for r in demo+live:
+              i=r["index"]
+              gz=(p/f"207-frame-{i}.rgb.gz").read_bytes()
+              assert 20<=len(gz)==r["gzip_bytes"]<=262144
+              dec=zlib.decompressobj(31)
+              raw=dec.decompress(gz,1280*720*3+1)
+              assert len(raw)==1280*720*3 and dec.eof and not dec.unused_data and not dec.unconsumed_tail
+              assert hashlib.sha256(raw).hexdigest()==r["sha256"]
+              # Compare interactive RGB with independently captured guest XWD.
+              if i>=20:
+                  x=(p/f"214-live-{i}.xwd").read_bytes()
+                  h=struct.unpack(">25I",x[:100])
+                  assert 100<=h[0]<=4096 and h[1:7]==(7,2,24,1280,720,0) and h[7] in (0,1)
+                  assert h[11]==32 and h[12]==5120 and h[14:17]==(0xff0000,0xff00,0xff) and 0<=h[19]<=256
+                  px=x[h[0]+12*h[19]:]
+                  assert len(px)==1280*720*4
+                  rgb=bytearray(len(raw))
+                  if h[7]==0: rgb[0::3],rgb[1::3],rgb[2::3]=px[2::4],px[1::4],px[0::4]
+                  else: rgb[0::3],rgb[1::3],rgb[2::3]=px[1::4],px[2::4],px[3::4]
+                  assert rgb==raw
+              (dest/f"{i}.packet").write_bytes(struct.pack(">4sBHHIII32s",b"PFHD",1,1280,720,i,len(raw),len(gz),bytes.fromhex(r["sha256"]))+gz)
+              events.append((r["ack_ns"],"FRAME",str(i)))
+          for c in controls:
+              n,d=c["step"],c["direction"]
+              assert d in ("FORWARD","BACKWARD","LEFT","RIGHT")
+              assert c["token"]==f"PF198_{n}_{d}_DOWN" and c["release"]==f"PF198_{n}_{d}_UP"
+              markers=[f"PF198_READY {n}",f"PF198_ACCEPTED {n} {d}",f"PF198_DOWN {n} {d}",f"PF198_UP {n} {d}",f"PF198_KEY_SENT {n} {d}"]
+              assert all(log.count(m)==1 for m in markers)
+              assert [log.index(m) for m in markers]==sorted(log.index(m) for m in markers)
+              assert c["down_observed_ns"]<c["completed_ns"]
+              events.extend([(c["down_observed_ns"],"DOWN",f"{n} {d}"),(c["completed_ns"],"UP",f"{n} {d}")])
+          events.append((cstop["observed_ns"],"STOP","9"))
+          events.sort()
+          (dest/"events.txt").write_text("".join(f"{(ns-epoch)//1_000_000} {kind} {value}\n" for ns,kind,value in events))
+          print("PLAYFORGE_221_PINNED_RUNTIME_EVIDENCE_OK frames=36 controls=8")
+          PY
+          cd "$GITHUB_WORKSPACE"
+          cat > "$RUNNER_TEMP/Replay221Test.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.ByteArrayOutputStream
+          import java.nio.file.Files
+          import java.nio.file.Paths
+          import java.nio.ByteBuffer
+          import com.playforge.playforge.GameSessionPolicy221.Direction
+          fun main(args: Array<String>) {
+              val root = Paths.get(args.single())
+              var now = 0L
+              var aborts = 0
+              val commands = ByteArrayOutputStream()
+              val replies = ByteArrayOutputStream()
+              val transport = GameTransport221(commands,replies,{now},{aborts++})
+              val expectedCommands = StringBuilder()
+              var frames = 0
+              var movements = 0
+              for (line in Files.readAllLines(root.resolve("events.txt"))) {
+                  val v = line.split(" ")
+                  now = v[0].toLong()
+                  val n = v[2].toInt()
+                  when(v[1]) {
+                      "FRAME" -> {
+                          check(n == frames)
+                          if (n == 35) transport.requestStreamStop()
+                          val f = Files.newInputStream(root.resolve("$n.packet")).use { transport.readFrame(it) }
+                          check(replies.size() == n*8 && f.rgb.size == 1280*720*3)
+                          transport.acknowledgeDisplayed(f)
+                          frames++
+                      }
+                      "DOWN" -> {
+                          val d = Direction.valueOf(v[3])
+                          transport.guestReady(n,"PF_ARMED_198_${n}\n","PF198_READY $n")
+                          check(transport.canMove)
+                          transport.press(d)
+                          transport.guestAccepted(n,d)
+                          transport.guestDown(n,d)
+                          expectedCommands.append("PF198_${n}_${d.name}_DOWN\n")
+                      }
+                      "UP" -> {
+                          val d = Direction.valueOf(v[3])
+                          transport.release()
+                          transport.guestUp(n,d)
+                          transport.guestMovementComplete(n,d)
+                          expectedCommands.append("PF198_${n}_${d.name}_UP\n")
+                          movements++
+                      }
+                      "STOP" -> {
+                          transport.guestReady(n,"PF_ARMED_198_${n}\n","PF198_READY $n")
+                          check(transport.canStopControls)
+                          transport.stopControls()
+                          transport.guestControlStop(n)
+                          expectedCommands.append("PF220_STOP_${n}\n")
+                      }
+                      else -> error("Unexpected replay event")
+                  }
+              }
+              check(frames==36 && movements==8)
+              transport.guestStreamStop(35)
+              check(transport.complete && aborts==0)
+              check(commands.toString("US-ASCII")==expectedCommands.toString())
+              val b=ByteBuffer.wrap(replies.toByteArray())
+              for(i in 0..35) {
+                  check(b.int==if(i==35) 0x50535450 else 0x5041434b)
+                  check(b.int==i)
+              }
+              check(!b.hasRemaining())
+              println("PLAYFORGE_221_REAL_RUNTIME_REPLAY_OK frames=36 controls=8")
+          }
+          KT
+          base=android/app/src/main/kotlin/com/playforge/playforge
+          kotlinc "$base/GameSessionPolicy221.kt" "$base/GameFrameWire221.kt" "$base/GameTransport221.kt" "$RUNNER_TEMP/Replay221Test.kt" -include-runtime -d "$RUNNER_TEMP/replay221.jar"
+          java -jar "$RUNNER_TEMP/replay221.jar" "$RUNNER_TEMP/runtime220/replay"
