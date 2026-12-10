@@ -139,7 +139,7 @@ jobs:
               invalid(good.copyOf(52))
               invalid(good.copyOf(good.size-1))
               invalid(good.clone().apply { this[0] = 0 })
-              invalid(good.clone().apply { this[6] = 0 })
+              invalid(good.clone().apply { this[5] = 0 })
               invalid(good.clone().apply { this[21] = (this[21].toInt() xor 1).toByte() })
               invalid(good.clone().apply { this[size-8] = (this[size-8].toInt() xor 1).toByte() })
               invalid(packet(raw,zip(raw)+byteArrayOf(1)))
