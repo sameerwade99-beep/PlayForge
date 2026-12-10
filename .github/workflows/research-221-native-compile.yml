@@ -5507,43 +5507,7 @@ jobs:
           test -x "$manager"
           valid_ndk() {
             test -f "$ndk/source.properties" &&
-            grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*28\.2\.13676358[[:space:]]*        shell: bash
-        run: |
-          set -euo pipefail
-          log="$RUNNER_TEMP/native221-build.log"
-          : > "$log"
-          for attempt in 1 2 3; do
-            attempt_log="$RUNNER_TEMP/native221-build-attempt-$attempt.log"
-            if flutter build apk --debug --build-name 0.1.0 --build-number 221 > "$attempt_log" 2>&1; then
-              cat "$attempt_log" >> "$log"
-              break
-            fi
-            cat "$attempt_log" >> "$log"
-            tail -n 160 "$attempt_log"
-            if [ "$attempt" -eq 3 ] || ! grep -Eq 'Received status code 429|429 Too Many Requests' "$attempt_log"; then
-              exit 1
-            fi
-            echo "Maven rate limit; backing off before retry $((attempt+1))/3" | tee -a "$log"
-            sleep "$((attempt * 120))"
-          done
-          tail -n 40 "$log"
-          test -s build/app/outputs/flutter-apk/app-debug.apk
-          echo PLAYFORGE_221_FULL_ANDROID_COMPILE_OK
-      - name: Retain integration logs and source only, never publish the debug APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: playforge-221-native-compile-evidence
-          path: |
-            ${{ runner.temp }}/native221-build.log
-            ${{ runner.temp }}/native221-ndk.log
-            ${{ runner.temp }}/integrate-preview-221.py
-            android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt
-            android/app/src/main/kotlin/com/playforge/playforge/Game*221.kt
-            lib/features/runtime/presentation/runtime_tools_screen.dart
-          if-no-files-found: warn
-          retention-days: 14
- "$ndk/source.properties" &&
+            grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*28\.2\.13676358[[:space:]]*$' "$ndk/source.properties" &&
             test -x "$ndk/ndk-build" &&
             test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" &&
             "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
@@ -5552,8 +5516,8 @@ jobs:
           : > "$log"
           for attempt in 1 2 3; do
             if valid_ndk; then break; fi
-            # Only remove an incomplete installation of this exact version
-            # inside the disposable hosted runner SDK, never other SDK packages.
+            # Remove only an incomplete installation of this exact NDK
+            # on the disposable hosted runner, not any other SDK packages.
             if [ -e "$ndk" ]; then
               test "$(realpath "$ndk")" = "$sdk/ndk/28.2.13676358"
               rm -rf -- "$ndk"
@@ -5600,6 +5564,7 @@ jobs:
           name: playforge-221-native-compile-evidence
           path: |
             ${{ runner.temp }}/native221-build.log
+            ${{ runner.temp }}/native221-ndk.log
             ${{ runner.temp }}/integrate-preview-221.py
             android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt
             android/app/src/main/kotlin/com/playforge/playforge/Game*221.kt
