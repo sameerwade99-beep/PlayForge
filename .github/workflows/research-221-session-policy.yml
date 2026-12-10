@@ -1,0 +1,98 @@
+name: Research 221 - Android session policy contract
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/research-221-session-policy.yml'
+      - 'android/app/src/main/kotlin/com/playforge/playforge/GameSessionPolicy221.kt'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and exercise bounded control and independent frame stop policy
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          cat > "$RUNNER_TEMP/Policy221Test.kt" <<'KT'
+          package com.playforge.playforge
+          import com.playforge.playforge.GameSessionPolicy221.Direction
+          import java.nio.ByteBuffer
+          fun reject(block: () -> Unit) {
+              check(runCatching(block).exceptionOrNull() is IllegalStateException)
+          }
+          fun frame(p: GameSessionPolicy221, index: Int, time: Long, stop: Boolean = false): Boolean {
+              val reply = p.frameReply(index, time, stop)
+              val wire = reply.bytes()
+              check(wire.size == 8)
+              check(String(wire.copyOfRange(0,4), Charsets.US_ASCII) == if (reply.stop) "PSTP" else "PACK")
+              check(ByteBuffer.wrap(wire,4,4).int == index)
+              p.frameReplyWritten(reply,time)
+              return reply.stop
+          }
+          fun move(p: GameSessionPolicy221, step: Int, d: Direction) {
+              check(p.press(d) == "PF198_${step}_${d.name}_DOWN\n")
+              reject { p.press(d) }
+              reject { p.release() }
+              p.guestDown(step,d)
+              check(p.release() == "PF198_${step}_${d.name}_UP\n")
+              reject { p.guestMovementComplete(step,d) }
+              p.guestUp(step,d)
+              p.guestMovementComplete(step,d)
+              p.guestReady(step+1)
+          }
+          fun main() {
+              val p = GameSessionPolicy221()
+              p.guestReady(1)
+              reject { p.press(Direction.FORWARD) }
+              reject { p.stopControls() }
+              reject { p.frameReply(1,0,false) }
+              for (i in 0..20) check(!frame(p,i,i*1000L,true))
+              val choices = listOf(Direction.FORWARD,Direction.FORWARD,Direction.LEFT,Direction.RIGHT,
+                  Direction.BACKWARD,Direction.RIGHT,Direction.LEFT,Direction.RIGHT)
+              for ((i,d) in choices.withIndex()) move(p,i+1,d)
+              check(p.movements == 8 && p.stopControls() == "PF220_STOP_9\n")
+              reject { p.guestControlStop(8) }
+              for (i in 21..31) check(!frame(p,i,i*1000L,true))
+              p.guestControlStop(9)
+              reject { p.press(Direction.LEFT) }
+              for (i in 32..34) check(!frame(p,i,i*1000L,true))
+              check(frame(p,35,35000L,true))
+              p.guestStreamStop(35)
+              reject { p.frameReply(36,36000L,false) }
+              val cap = GameSessionPolicy221()
+              cap.guestReady(1)
+              for (i in 0..20) frame(cap,i,i*1000L)
+              for (i in 1..12) move(cap,i,Direction.LEFT)
+              reject { cap.press(Direction.RIGHT) }
+              check(cap.stopControls() == "PF220_STOP_13\n")
+              cap.guestControlStop(13)
+              for (i in 21..62) check(!frame(cap,i,i*1000L))
+              reject { cap.frameReply(63,63000L,false) }
+              check(frame(cap,63,63000L,true))
+              cap.guestStreamStop(63)
+              val single = GameSessionPolicy221()
+              single.guestReady(1)
+              for (i in 0..20) frame(single,i,i*1000L)
+              move(single,1,Direction.BACKWARD)
+              check(single.stopControls() == "PF220_STOP_2\n")
+              single.guestControlStop(2)
+              for (i in 21..30) check(!frame(single,i,35000L,true))
+              val reply = single.frameReply(31,35000L,true)
+              check(reply.stop)
+              reject { single.frameReply(31,35000L,true) }
+              reject { single.guestStreamStop(31) }
+              single.frameReplyWritten(reply,35000L)
+              single.guestStreamStop(31)
+              println("PLAYFORGE_221_ANDROID_SESSION_POLICY_OK")
+          }
+          KT
+          kotlinc android/app/src/main/kotlin/com/playforge/playforge/GameSessionPolicy221.kt "$RUNNER_TEMP/Policy221Test.kt" -include-runtime -d "$RUNNER_TEMP/policy221.jar"
+          java -jar "$RUNNER_TEMP/policy221.jar"
