@@ -6,6 +6,7 @@ on:
       - '.github/workflows/research-221-session-policy.yml'
       - 'android/app/src/main/kotlin/com/playforge/playforge/GameSessionPolicy221.kt'
       - 'android/app/src/main/kotlin/com/playforge/playforge/GameFrameWire221.kt'
+      - 'android/app/src/main/kotlin/com/playforge/playforge/GameTransport221.kt'
   workflow_dispatch:
 permissions:
   contents: read
@@ -152,3 +153,81 @@ jobs:
           KT
           kotlinc android/app/src/main/kotlin/com/playforge/playforge/GameFrameWire221.kt "$RUNNER_TEMP/Wire221Test.kt" -include-runtime -d "$RUNNER_TEMP/wire221.jar"
           java -jar "$RUNNER_TEMP/wire221.jar"
+      - name: Exercise combined serial transport and fail-closed handling
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/Transport221Test.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.ByteArrayInputStream
+          import java.io.ByteArrayOutputStream
+          import java.io.OutputStream
+          import java.io.IOException
+          import java.nio.ByteBuffer
+          import java.security.MessageDigest
+          import java.util.zip.GZIPOutputStream
+          import com.playforge.playforge.GameSessionPolicy221.Direction
+          fun main() {
+              val raw = ByteArray(GameFrameWire221.RAW_BYTES) { (it % 13).toByte() }
+              val compressed = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use { it.write(raw) } }.toByteArray()
+              val hash = MessageDigest.getInstance("SHA-256").digest(raw)
+              fun packet(i: Int) = ByteBuffer.allocate(53).putInt(0x50464844).put(1.toByte())
+                  .putShort(1280.toShort()).putShort(720.toShort()).putInt(i).putInt(raw.size)
+                  .putInt(compressed.size).put(hash).array() + compressed
+              var now = 0L
+              var aborts = 0
+              val commands = ByteArrayOutputStream()
+              val replies = ByteArrayOutputStream()
+              val t = GameTransport221(commands,replies,{now},{aborts++})
+              fun receive(i: Int) {
+                  now = i*1000L
+                  val frame = t.readFrame(ByteArrayInputStream(packet(i)))
+                  check(replies.size() == i*8)
+                  check(frame.rgb.contentEquals(raw))
+                  t.acknowledgeDisplayed(frame)
+                  check(replies.size() == (i+1)*8)
+              }
+              t.guestReady(1,"PF_ARMED_198_1\n","PF198_READY 1")
+              for (i in 0..19) receive(i)
+              check(!t.canMove)
+              receive(20)
+              check(t.canMove)
+              t.press(Direction.RIGHT)
+              t.guestAccepted(1,Direction.RIGHT)
+              t.guestDown(1,Direction.RIGHT)
+              t.release()
+              t.guestUp(1,Direction.RIGHT)
+              t.guestMovementComplete(1,Direction.RIGHT)
+              t.guestReady(2,"PF_ARMED_198_2\n","PF198_READY 2")
+              check(t.canStopControls)
+              t.stopControls()
+              t.requestStreamStop()
+              t.guestControlStop(2)
+              for (i in 21..35) receive(i)
+              check(!t.complete)
+              t.guestStreamStop(35)
+              check(t.complete && aborts == 0)
+              check(commands.toString("US-ASCII") == "PF198_1_RIGHT_DOWN\nPF198_1_RIGHT_UP\nPF220_STOP_2\n")
+              val wire = ByteBuffer.wrap(replies.toByteArray())
+              for (i in 0..35) {
+                  check(wire.int == if(i == 35) 0x50535450 else 0x5041434b)
+                  check(wire.int == i)
+              }
+              val badReplies = ByteArrayOutputStream()
+              val bad = GameTransport221(ByteArrayOutputStream(),badReplies,{now},{aborts++})
+              check(runCatching { bad.readFrame(ByteArrayInputStream(packet(0).copyOf(54))) }.isFailure)
+              check(badReplies.size() == 0 && aborts == 1)
+              check(runCatching { bad.readFrame(ByteArrayInputStream(packet(0))) }.isFailure && aborts == 1)
+              val unsolicited = GameTransport221(ByteArrayOutputStream(),ByteArrayOutputStream(),{now},{aborts++})
+              check(runCatching { unsolicited.guestAccepted(1,Direction.LEFT) }.isFailure && aborts == 2)
+              val broken = GameTransport221(ByteArrayOutputStream(),object : OutputStream() {
+                  override fun write(b: Int) { throw IOException("simulated serial failure") }
+              },{now},{aborts++})
+              val frame = broken.readFrame(ByteArrayInputStream(packet(0)))
+              check(runCatching { broken.acknowledgeDisplayed(frame) }.isFailure && aborts == 3 && !broken.complete)
+              println("PLAYFORGE_221_COMBINED_TRANSPORT_OK")
+          }
+          KT
+          base=android/app/src/main/kotlin/com/playforge/playforge
+          kotlinc "$base/GameSessionPolicy221.kt" "$base/GameFrameWire221.kt" "$base/GameTransport221.kt" "$RUNNER_TEMP/Transport221Test.kt" -include-runtime -d "$RUNNER_TEMP/transport221.jar"
+          java -jar "$RUNNER_TEMP/transport221.jar"
