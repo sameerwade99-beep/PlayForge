@@ -39,7 +39,7 @@ change(root/"GameLocalSockets221.kt",[
 change(root/"GameNativeSession221.kt",[
 ("private val activity: Activity,","private val activity: Activity,\n    private val limits: GameLimits221 = GameLimits221.SHORT,"),
 ('private val actions = ArrayBlockingQueue<Action>(2)','private val actions = ArrayBlockingQueue<Action>(2)\n    @Volatile private var firstLiveAckMs = -1L\n    @Volatile private var finalLiveAckMs = -1L\n    fun deliverySpanMs(): Long = if(firstLiveAckMs >= 0 && finalLiveAckMs >= firstLiveAckMs) finalLiveAckMs-firstLiveAckMs else 0L'),
-('step in 1..13','step in 1..(limits.moves+1)'),
+('check(actions.isEmpty() && held == null && step in 1..13)','check(actions.isEmpty() && held == null && step in 1..(limits.moves+1))'),
 ('step <= 12','step <= limits.moves'),
 ('if(step==13) "بلغت حد 12 حركة — أنه الجلسة"','if(step==limits.moves+1) "بلغت حد ${limits.moves} حركة — أنه الجلسة"'),
 ('GameLocalSockets221.connect(process,workspace,::active)','GameLocalSockets221.connect(process,workspace,::active,limits)'),
