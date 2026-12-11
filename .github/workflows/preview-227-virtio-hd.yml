@@ -5336,6 +5336,25 @@ jobs:
           a='|| call.method == "testWineExternal187")'
           assert s.count(a)==1
           s=s.replace(a,'|| call.method == "testWineExternal187" || call.method == "testWineGame189" || call.method == "testWineGame190" || call.method == "testWineGame191" || call.method == "testWineGame194" || call.method == "testWineGame195" || call.method == "testWineGame196" || call.method == "testWineGame197" || call.method == "testWineGame198" || call.method == "testWineGame199" || call.method == "testWineGame202" || call.method == "testWineGame210" || call.method == "testWineGame217" || call.method == "testWineGame221" || call.method == "testWineGame222" || call.method == "testWineGame223")')
+          a="""assert 'tcg,thread=single' in raw_boot and 'else "pc,accel=tcg"' in raw_boot"""
+          b="""tcg_policy = Path("android/app/src/main/kotlin/com/playforge/playforge/GameTcg227.kt").read_text()
+          assert 'else "pc,accel=tcg"' in raw_boot
+          assert raw_boot.count('GameTcg227.select(gui,virtio223,live?.multi227 == true)') == 1
+          assert raw_boot.count('*tcg227.accelArgs()') == 1
+          assert '"-cpu", "max", "-smp", tcg227.cpus, "-m", "3072"' in raw_boot
+          assert 'SINGLE("1",' in tcg_policy and 'DUAL("2",' in tcg_policy and 'CONSOLE("1",' in tcg_policy
+          assert 'SINGLE -> arrayOf("-accel","tcg,thread=single")' in tcg_policy
+          assert 'DUAL -> arrayOf("-accel","tcg,thread=multi")' in tcg_policy
+          assert 'CONSOLE -> emptyArray()' in tcg_policy
+          assert 'require(!optIn || (gui && virtio))' in tcg_policy and 'require(!virtio || gui)' in tcg_policy
+          assert 'return if(optIn) DUAL else if(gui) SINGLE else CONSOLE' in tcg_policy
+          assert 'val optIn227 = if (virtio223) android.widget.CheckBox(this).apply {' in p
+          assert 'isChecked = false' in p[p.index('val optIn227'):p.index('virtio223 && optIn227?.isChecked == true')]
+          assert p.count('virtio223 && optIn227?.isChecked == true') == 1
+          assert p.index('.setPositiveButton',p.index('val optIn227')) < p.index('virtio223 && optIn227?.isChecked == true')
+          assert 'val multi227: Boolean = false' in p"""
+          assert s.count(a)==1
+          s=s.replace(a,b)
           pathlib.Path(sys.argv[2]).write_text(s)
           PY
           bash "$RUNNER_TEMP/preview-218-verify-security.sh"
