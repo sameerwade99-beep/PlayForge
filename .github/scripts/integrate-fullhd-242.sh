@@ -647,11 +647,11 @@ for old,new in [("game234","game242"),("Game234","Game242"),("GAME_234","GAME_24
     assert old in clone,old
     clone=clone.replace(old,new)
 p.write_text(s[:b]+clone+s[b:])
-edit(p,"private val game234Request = 7237","private val game234Request = 7237\n    private val game242Request = 7238")
-edit(p,"&& requestCode != game234Request) return","&& requestCode != game234Request && requestCode != game242Request) return")
+edit(p,"private val game234Request = 7237","private val game234Request = 7237\n    private val game242Request = 7239")
+edit(p,"&& requestCode != exe235Request) return","&& requestCode != exe235Request && requestCode != game242Request) return")
 edit(p,"game234Request -> importGame234(uri)","game234Request -> importGame234(uri)\n                    game242Request -> importGame242(uri)")
-edit(p,'"importGame234", "ackGame199"','"importGame234", "importGame242", "ackGame199"')
-edit(p,'if (call.method == "importGame234" ||','if (call.method == "importGame242" || call.method == "importGame234" ||')
+edit(p,'"importGame234", "inspectGameExe235", "ackGame199"','"importGame234", "importGame242", "inspectGameExe235", "ackGame199"')
+edit(p,'if (call.method == "inspectGameExe235" ||','if (call.method == "importGame242" || call.method == "inspectGameExe235" ||')
 edit(p,'"importGame234" -> game234Request','"importGame234" -> game234Request\n                            "importGame242" -> game242Request')
 edit(p,'val optInRam242 = if (virtio223) android.widget.Spinner(this).apply {','''val fullOpt242 = if (virtio223) android.widget.CheckBox(this).apply {
               text = "Full HD 1920 × 1080 — requires RAW and Bootstrap 242"
