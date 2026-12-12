@@ -5363,8 +5363,8 @@ jobs:
         run: |
           set -euo pipefail
           recipe="$RUNNER_TEMP/integrate-surface-236.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-live-238.sh?ref=485123db5a954b46c6fb3d146dbf3484bd13d052" --jq .content | base64 -d > "$recipe"
-          test "$(git hash-object "$recipe")" = "3d2611f1bf03dbb7338b3cb19cd2b2ff4a27d9cf"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-live-239.sh?ref=fdf47580ee45bcdbe2a1379fb4f3f6aa5b876a61" --jq .content | base64 -d > "$recipe"
+          test "$(git hash-object "$recipe")" = "c32bb96805d8007031618cbd2c71e79b4b3a6ed5"
           unset GH_TOKEN
           bash "$recipe"
       - name: Install dependencies
