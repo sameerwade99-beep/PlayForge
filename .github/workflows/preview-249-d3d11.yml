@@ -39,7 +39,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/gate-d3d11-249.sh?ref=b835e5585b586ba697b0fa4a7c498b909948a96b" --jq .content | base64 -d > "$RUNNER_TEMP/gate-d3d11-249.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/gate-d3d11-249.sh?ref=6562e9e19611e0f66157d7ab35e22b1ac918b178" --jq .content | base64 -d > "$RUNNER_TEMP/gate-d3d11-249.sh"
           bash "$RUNNER_TEMP/gate-d3d11-249.sh"
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-d3d11-249.py?ref=52584ce88d0846d5613561abb1c10d374d065182" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-d3d11-249.py"
           python3 "$RUNNER_TEMP/integrate-d3d11-249.py" --evidence "$RUNNER_TEMP/wine11-249-evidence" --sha256 "$(cat "$RUNNER_TEMP/249-bootstrap.sha256")" --bytes "$(cat "$RUNNER_TEMP/249-bootstrap.bytes")"
