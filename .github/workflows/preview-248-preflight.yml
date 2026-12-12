@@ -1,0 +1,19 @@
+name: PlayForge 248 - external PE preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview-248-external-launch-preflight]
+    paths:
+      - '.github/scripts/external-game-preflight-248.py'
+      - '.github/workflows/preview-248-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test PE validation and path confinement
+        run: python3 -I .github/scripts/external-game-preflight-248.py --self-test
