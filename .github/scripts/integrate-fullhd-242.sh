@@ -743,6 +743,7 @@ s=s.replace("jobject self,jobject surface) {","jobject self,jobject surface,jint
 s=s.replace("    State *p=calloc(1,sizeof(*p));if(!p)return 0;","    if(!((width==1280&&height==720)||(width==1920&&height==1080)))return 0;\n    State *p=calloc(1,sizeof(*p));if(!p)return 0;\n    p->width=(uint32_t)width;p->height=(uint32_t)height;")
 s=re.sub(r"\bW\b","p->width",s)
 s=re.sub(r"\bH\b","p->height",s)
+s=s.replace("GetArrayLength(e,rgb)!=p->width*p->height*3","GetArrayLength(e,rgb)!=(jsize)(p->width*p->height*3)")
 assert "desc.width=p->width" in s and "desc.height=p->height" in s
 p.write_text(s)
 PY
