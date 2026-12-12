@@ -5363,8 +5363,8 @@ jobs:
         run: |
           set -euo pipefail
           recipe="$RUNNER_TEMP/integrate-surface-236.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-surface-237.sh?ref=e0ab2dddce875495775a4f130837401bdea8d404" --jq .content | base64 -d > "$recipe"
-          test "$(git hash-object "$recipe")" = "9902dc4daa6c4fb68a71743f2e4a8f445e527e66"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-surface-237.sh?ref=ec968d127306138cce19244bfadfdb884bb421b9" --jq .content | base64 -d > "$recipe"
+          test "$(git hash-object "$recipe")" = "1021558ad90c7a78a5e65e250927c271f04e7dd8"
           unset GH_TOKEN
           bash "$recipe"
       - name: Install dependencies
@@ -6868,6 +6868,7 @@ jobs:
               assert names.count("lib/arm64-v8a/libplayforge_surface236.so")==1
               assert names.count("lib/arm64-v8a/libplayforge_surface237.so")==1
               for f in Path("android/app/src/main/assets/diagnostic/surface237").iterdir():
+                  assert names.count("assets/diagnostic/surface237/"+f.name)==1,(f.name,[n for n in names if "surface237/" in n])
                   assert apk.read("assets/diagnostic/surface237/"+f.name)==f.read_bytes()
               approved = "lib/arm64-v8a/libbox64.so"
               assert names.count(approved) == 1
