@@ -1166,6 +1166,7 @@ edit(p,'GameLimits221.EXTENDED else GameLimits221.SHORT, raw234, surface238, ful
 edit(p,'val delta245 = live?.delta245 == true','''val optimized246 = live?.optimized246 == true
               check(!optimized246 || live?.delta245 != true) { "Select exactly one Delta profile, 245 or 246; no fallback" }
               val delta245 = live?.delta245 == true || optimized246''')
+edit(p,'Persistent Delta requires Full HD + RAW + Bootstrap 245; disable Continuous 243; no fallback','Delta requires Full HD + RAW + selected Bootstrap 245/246; disable Continuous 243; no fallback')
 edit(p,'val gameSource = if (delta245) game245Source()','val gameSource = if (optimized246) game246Source().also { verifyGame246Source(it) } else if (delta245) game245Source()')
 edit(p,'val gameBytes = if (delta245) game245Bytes','val gameBytes = if (optimized246) game246Bytes else if (delta245) game245Bytes')
 edit(p,'val gameSha = if (delta245) game245Sha','val gameSha = if (optimized246) game246Sha else if (delta245) game245Sha')
@@ -1192,7 +1193,7 @@ edit(p,'val deltaMarker="PF245_PERSISTENT_DELTA"\n                  val nativeMa
 edit(p,'return@runCatching "PF245_GUEST_GZIP_INIT "+stats(groups[0])+" fallback="+fallback+"\\nPF245_GUEST_DELTA_ALL "+stats(storage[0])+" pre_send_"+stats(snapshot[0])','''val prefix=if(optimized246) "PF246" else "PF245"
                 val extra=if(optimized246) "\\n"+stage246(lines,expected-2) else ""
                 return@runCatching prefix+"_GUEST_GZIP_INIT "+stats(groups[0])+" fallback="+fallback+"\\n"+prefix+"_GUEST_DELTA_ALL "+stats(storage[0])+" pre_send_"+stats(snapshot[0])+extra''')
-edit(p,'              private val number=Regex("[0-9]{1,7}[.][0-9]{2}")','''              private val number=Regex("[0-9]{1,7}[.][0-9]{2}")
+edit(p,'    private val number=Regex("[0-9]{1,7}[.][0-9]{2}")','''    private val number=Regex("[0-9]{1,7}[.][0-9]{2}")
               private fun stage246(lines:List<String>,count:Int):String {
                   require(count in 10..138)
                   val start="PF246_STAGE_BEGIN count=$count"
