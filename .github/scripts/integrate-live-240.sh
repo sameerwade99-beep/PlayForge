@@ -1,0 +1,533 @@
+set -euo pipefail
+candidate="$RUNNER_TEMP/surface236"
+(cd "$candidate"; sha256sum --strict -c SHA256SUMS; grep -Fxq PLAYFORGE_236_PIXEL_STRIDE_HOST_OK host-test.txt)
+python3 - <<'PY'
+from pathlib import Path
+import os, shutil
+r=Path(os.environ["RUNNER_TEMP"])/"surface236"
+root=Path("android/app/src/main/kotlin/com/playforge/playforge")
+lib=Path("android/app/src/main/jniLibs/arm64-v8a/libplayforge_surface236.so")
+assert not lib.exists()
+lib.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(r/"libplayforge_surface236.so",lib)
+shutil.copyfile(r/"GameSurface236.kt",root/"GameSurface236.kt")
+def edit(p,a,b):
+    s=p.read_text()
+    assert s.count(a)==1,(str(p),a,s.count(a))
+    p.write_text(s.replace(a,b))
+p=root/"MainActivity.kt"
+edit(p,'val permitted = setOf("testNativeDisplay144", "testVulkanSurface",','val permitted = setOf("testNativeDisplay144", "testVulkanSurface", "testHardwareBuffer236",')
+edit(p,'                if (call.method == "testVulkanSurface") {','''                if (call.method == "testHardwareBuffer236") {
+                    if (call.arguments != null || wineCandidateBusy.get() || synchronized(linuxBootLock) { linuxBootProcess?.isAlive == true }) {
+                        result.error("SURFACE_BUSY", "Close other diagnostics first; no arguments accepted.", null)
+                        return@setMethodCallHandler
+                    }
+                    android.app.AlertDialog.Builder(this)
+                        .setTitle("HardwareBuffer / EGL 236")
+                        .setMessage("اختبار 12 إطارا اصطناعيا HD، دون تشغيل لعبة. / 12 fixed HD test frames, no game execution.")
+                        .setNegativeButton("Cancel / إلغاء") { _, _ -> result.success(mapOf("status" to "cancelled")) }
+                        .setOnCancelListener { result.success(mapOf("status" to "cancelled")) }
+                        .setPositiveButton("Start / بدء") { _, _ ->
+                            try {
+                                startActivity(android.content.Intent(this, Surface236Activity::class.java))
+                                result.success(mapOf("status" to "launched", "message" to "Copy the report from the separate surface diagnostic."))
+                            } catch (e: Exception) {
+                                result.error("SURFACE_LAUNCH", e.javaClass.simpleName, null)
+                            }
+                        }.show()
+                    return@setMethodCallHandler
+                }
+                if (call.method == "testVulkanSurface") {''')
+m=Path("android/app/src/main/AndroidManifest.xml")
+edit(m,'        <activity android:name=".VulkanSurfaceProbeActivity"','        <activity android:name=".Surface236Activity" android:exported="false" android:process=":surface236" android:theme="@android:style/Theme.Material.NoActionBar" />\n        <activity android:name=".VulkanSurfaceProbeActivity"')
+ui=Path("lib/features/runtime/presentation/runtime_tools_screen.dart")
+a="onTap: _busy ? null : () => _x11('inspectGameExe235'),\n          )),"
+edit(ui,a,a+"""
+          Card(child: ListTile(
+            title: Text(t('اختبار HardwareBuffer / EGL 236', 'HardwareBuffer / EGL test 236')),
+            subtitle: Text(t('12 إطارا اصطناعيا HD؛ اختبار مستقل للعرض', '12 synthetic HD frames; independent display diagnostic')),
+            onTap: _busy ? null : () => _x11('testHardwareBuffer236'),
+          )),""")
+(root/"Surface236Activity.kt").write_text('''package com.playforge.playforge
+
+import android.app.Activity
+import android.os.Bundle
+import android.graphics.SurfaceTexture
+import android.view.Surface
+import android.view.TextureView
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Button
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+
+/** Dedicated display diagnostic process; never shares a window or EGL display with Flutter. */
+class Surface236Activity : Activity() {
+    private val lock = Any()
+    private var started = false
+    private var running = false
+    private var detached: SurfaceTexture? = null
+    private var report = "Waiting for display surface"
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val panel = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setBackgroundColor(android.graphics.Color.BLACK) }
+        val status = TextView(this).apply { text=report; setTextColor(android.graphics.Color.WHITE); setPadding(16,12,16,12); setTextIsSelectable(true) }
+        val copy = Button(this).apply {
+            text="Copy report / نسخ النتيجة"
+            isEnabled=false
+            setOnClickListener {
+                (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("PlayForge 236",report))
+            }
+        }
+        val exit = Button(this).apply { text="Close / إغلاق"; setOnClickListener { finish() } }
+        val texture=TextureView(this)
+        panel.addView(texture, LinearLayout.LayoutParams(-1,0,1f))
+        panel.addView(status); panel.addView(copy); panel.addView(exit)
+        texture.surfaceTextureListener=object:TextureView.SurfaceTextureListener {
+            override fun onSurfaceTextureAvailable(t:SurfaceTexture,w:Int,h:Int) {
+                synchronized(lock) { if(started) return; started=true; running=true }
+                val surface=Surface(t)
+                status.text="Running 12 fixed HD frames..."
+                Thread {
+                    val value=try { GameSurface236().runOnDedicatedSurface(surface) }
+                    catch(e:Throwable) { "PLAYFORGE_236_NATIVE_SURFACE_FAILED stage=java error="+e.javaClass.simpleName }
+                    finally {
+                        surface.release()
+                        synchronized(lock) {
+                            running=false
+                            detached?.release()
+                            detached=null
+                        }
+                    }
+                    runOnUiThread {
+                        if(!isDestroyed && !isFinishing) {
+                            report=value
+                            status.text=value
+                            copy.isEnabled=true
+                        }
+                    }
+                }.start()
+            }
+            override fun onSurfaceTextureSizeChanged(t:SurfaceTexture,w:Int,h:Int) {}
+            override fun onSurfaceTextureUpdated(t:SurfaceTexture) {}
+            override fun onSurfaceTextureDestroyed(t:SurfaceTexture):Boolean = synchronized(lock) {
+                if(running) { detached=t; false } else true
+            }
+        }
+        setContentView(panel)
+    }
+}
+''')
+assert 'android:exported="false" android:process=":surface236"' in m.read_text()
+PY
+git diff --check
+echo PLAYFORGE_236_SURFACE_INTEGRATION_SOURCE_OK
+
+
+python3 - <<'PY'
+from pathlib import Path
+import os,json,hashlib,gzip,struct
+work=Path(os.environ["RUNNER_TEMP"])
+source=work/"runtime234"
+out=Path("android/app/src/main/assets/diagnostic/surface237")
+out.mkdir(parents=True,exist_ok=False)
+rows=json.loads((source/"214-interactive-observation.json").read_text())
+proof=json.loads((source/"214-interactive-stream-proof.json").read_text())
+assert proof["width"]==1280 and proof["height"]==720 and proof["interactive_frames"]==88
+assert [v["index"] for v in rows]==list(range(20,108))
+manifest=[]
+for i in (22,24,28,32):
+    r=rows[i-20]
+    assert r["mode"]=="raw"
+    rgb=(source/f"234-live-{i}.rgb").read_bytes()
+    xwd=(source/f"234-live-{i}.xwd").read_bytes()
+    assert len(rgb)==2764800 and 100<=len(xwd)<=4194304
+    h=struct.unpack(">25I",xwd[:100])
+    assert 100<=h[0]<=4096 and h[1:7]==(7,2,24,1280,720,0)
+    assert h[7] in (0,1) and h[11]==32 and h[12]==5120 and h[14:17]==(0xff0000,0xff00,0xff) and 0<=h[19]<=256
+    pixels=xwd[h[0]+12*h[19]:]
+    assert len(pixels)==3686400
+    check=bytearray(2764800)
+    for c,k in enumerate((2,1,0) if h[7]==0 else (1,2,3)):
+        check[c::3]=pixels[k::4]
+    sha=hashlib.sha256(rgb).hexdigest()
+    assert check==rgb and sha==r["sha256"]
+    (out/f"{i}.rgb.bin").write_bytes(gzip.compress(rgb,compresslevel=6,mtime=0))
+    manifest.append(f"{i} {sha}")
+assert len(set(v.split()[1] for v in manifest))>=3
+(out/"manifest.txt").write_text("\n".join(manifest)+"\n")
+root=Path("android/app/src/main/kotlin/com/playforge/playforge")
+def edit(p,a,b):
+    s=p.read_text()
+    assert s.count(a)==1,(str(p),a,s.count(a))
+    p.write_text(s.replace(a,b))
+p=root/"Surface236Activity.kt"
+edit(p,'val value=try { GameSurface236().runOnDedicatedSurface(surface) }','''val value=try {
+                        val first=GameSurface236().runOnDedicatedSurface(surface)
+                        val second=if(first.startsWith("PLAYFORGE_236_NATIVE_SURFACE_OK")) GameSurface237.run(assets,surface) else "PLAYFORGE_237_REAL_FRAME_SKIPPED prerequisite failed"
+                        first+"\\n"+second
+                    }''')
+(root/"GameSurface237.kt").write_text('''package com.playforge.playforge
+
+import android.content.res.AssetManager
+import android.view.Surface
+import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
+
+internal object GameSurface237 {
+    private const val SIZE=1280*720*3
+    private external fun nativeProbe(surface:Surface, images:ByteArray):String
+    fun run(assets:AssetManager,surface:Surface):String {
+        check(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper() && surface.isValid)
+        val ids=listOf(22,24,28,32)
+        val lines=assets.open("diagnostic/surface237/manifest.txt").bufferedReader().use { it.readText() }.trim().lines()
+        require(lines.size==ids.size)
+        val all=ByteArray(SIZE*ids.size)
+        for((j,id) in ids.withIndex()) {
+            val parts=lines[j].split(" ")
+            require(parts.size==2 && parts[0]==id.toString() && parts[1].matches(Regex("[a-f0-9]{64}")))
+            GZIPInputStream(assets.open("diagnostic/surface237/$id.rgb.bin")).use { gz ->
+                var n=0
+                while(n<SIZE) {
+                    val got=gz.read(all,j*SIZE+n,SIZE-n)
+                    require(got>0)
+                    n+=got
+                }
+                require(gz.read()==-1)
+            }
+            val md=MessageDigest.getInstance("SHA-256")
+            md.update(all,j*SIZE,SIZE)
+            require(md.digest().joinToString(""){"%02x".format(it.toInt() and 255)}==parts[1])
+        }
+        System.loadLibrary("playforge_surface237")
+        return nativeProbe(surface,all)
+    }
+}
+''')
+# Reuse only the exact reviewed 236 source; keep the original diagnostic unchanged.
+c=(work/"surface236/surface236.c").read_text()
+def rep(a,b):
+    global c
+    assert c.count(a)==1,(a,c.count(a))
+    c=c.replace(a,b)
+rep('enum { W=1280, H=720, FRAMES=12 };','enum { W=1280, H=720, FRAMES=4 };')
+# The fixture fill and palette are not used in the Android build of this variant.
+rep('static const uint8_t palette[4][4]', '#ifdef PF236_HOST_TEST\nstatic const uint8_t palette[4][4]')
+rep('#ifdef PF236_HOST_TEST\n#include <stdlib.h>','#include <stdlib.h>')
+rep('#include <stdlib.h>\nstatic int ext', '''#include <stdlib.h>
+static int fill_real(uint8_t *p,size_t stride,const uint8_t *rgb) {
+    if(!p||!rgb||stride<W||stride>8192) return 0;
+    for(size_t y=0;y<H;y++) for(size_t x=0;x<W;x++) {
+        const uint8_t *s=rgb+3*(y*W+x);
+        uint8_t *d=p+4*(y*stride+x);
+        d[0]=s[0];d[1]=s[1];d[2]=s[2];d[3]=255;
+    }
+    return 1;
+}
+static int ext''')
+rep('Java_com_playforge_playforge_GameSurface236_nativeProbe(JNIEnv *env,jobject self,jobject surface)', 'Java_com_playforge_playforge_GameSurface237_nativeProbe(JNIEnv *env,jobject self,jobject surface,jbyteArray images)')
+rep('GLuint vs=0,fs=0,program=0,tex=0;','GLuint vs=0,fs=0,program=0,tex=0,fbo=0,verify_tex=0;\n    uint8_t *rgb=NULL,*readback=NULL;')
+rep('if(!surface) goto done;','''if(!surface||!images||(*env)->GetArrayLength(env,images)!=FRAMES*W*H*3) goto done;
+    rgb=malloc(W*H*3);readback=malloc(W*H*4);
+    if(!rgb||!readback) goto done;''')
+rep('attribute vec2 a; varying vec2 uv; void main(){gl_Position=vec4(a,0.,1.);uv=(a+1.)*.5;}','attribute vec2 a; varying highp vec2 uv; uniform float flipY; void main(){gl_Position=vec4(a,0.,1.);uv=(a+1.)*.5;uv.y=mix(uv.y,1.-uv.y,flipY);}')
+rep('precision mediump float; varying vec2 uv; uniform sampler2D t; void main(){gl_FragColor=texture2D(t,uv);}','precision highp float; varying highp vec2 uv; uniform sampler2D t; void main(){gl_FragColor=texture2D(t,uv);}')
+rep('if(sampler<0) goto done;','GLint flip=glGetUniformLocation(program,"flipY");\n    if(sampler<0||flip<0) goto done;')
+rep('glActiveTexture(GL_TEXTURE0);','''glActiveTexture(GL_TEXTURE0);
+    status="verify_fbo";
+    glGenTextures(1,&verify_tex);glBindTexture(GL_TEXTURE_2D,verify_tex);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA,W,H,0,GL_RGBA,GL_UNSIGNED_BYTE,NULL);
+    glGenFramebuffers(1,&fbo);glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_TEXTURE_2D,verify_tex,0);
+    if(!verify_tex||!fbo||glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE||glGetError()!=GL_NO_ERROR) goto done;
+    glBindFramebuffer(GL_FRAMEBUFFER,0);''')
+rep('uint64_t a=now();','''(*env)->GetByteArrayRegion(env,images,(jsize)(f*W*H*3),W*H*3,(jbyte*)rgb);
+        if((*env)->ExceptionCheck(env)) goto done;
+        uint64_t a=now();''')
+rep('if(!fill(pixels,desc.stride,f)) goto done;','if(!fill_real(pixels,desc.stride,rgb)) goto done;')
+rep('''        glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+        for(unsigned stripe=0;stripe<4;stripe++) {
+            uint8_t rgba[4]={0};
+            glReadPixels((GLint)((2*stripe+1)*(unsigned)width/8),height/2,1,1,GL_RGBA,GL_UNSIGNED_BYTE,rgba);
+            if(memcmp(rgba,palette[(stripe+f)%4],3)||glGetError()!=GL_NO_ERROR) goto done;
+        }
+        glFinish();''','''        glBindFramebuffer(GL_FRAMEBUFFER,fbo);
+        glViewport(0,0,W,H);glUniform1f(flip,0.0f);
+        glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+        glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,readback);
+        if(glGetError()!=GL_NO_ERROR) goto done;
+        for(size_t i=0;i<(size_t)W*H;i++) {
+            if(memcmp(readback+4*i,rgb+3*i,3)||readback[4*i+3]!=255) goto done;
+        }
+        glBindFramebuffer(GL_FRAMEBUFFER,0);
+        glViewport(0,0,width,height);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+        EGLint vw=width,vh=(EGLint)((int64_t)width*H/W);
+        if(vh>height) { vh=height;vw=(EGLint)((int64_t)height*W/H); }
+        glViewport((width-vw)/2,(height-vh)/2,vw,vh);
+        glUniform1f(flip,1.0f);
+        glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+        glFinish();
+        if(glGetError()!=GL_NO_ERROR) goto done;''')
+rep('if(program) glDeleteProgram(program);','if(fbo) glDeleteFramebuffers(1,&fbo);\n        if(verify_tex) glDeleteTextures(1,&verify_tex);\n        if(program) glDeleteProgram(program);')
+rep('if(win) ANativeWindow_release(win);','if(win) ANativeWindow_release(win);\n    free(rgb);free(readback);\n    if((*env)->ExceptionCheck(env)) return NULL;')
+rep('PLAYFORGE_236_NATIVE_SURFACE_%s','PLAYFORGE_237_REAL_FRAME_SURFACE_%s')
+rep('synthetic fixture only, no game FPS','recorded Wine frames; exact offscreen RGB+alpha, not live or FPS')
+p=Path("android/app/src/main/cpp/surface237.c")
+p.parent.mkdir(parents=True,exist_ok=True)
+p.write_text(c)
+print("PLAYFORGE_237_REAL_CAPTURE_SOURCE_OK")
+PY
+git diff --check
+
+
+python3 - <<'PY'
+from pathlib import Path
+root=Path("android/app/src/main/kotlin/com/playforge/playforge")
+def edit(p,a,b):
+    s=p.read_text()
+    assert s.count(a)==1,(str(p),a,s.count(a))
+    p.write_text(s.replace(a,b))
+p=root/"MainActivity.kt"
+edit(p,'val rawOpt234 = if (virtio223) android.widget.CheckBox(this).apply {','''val surfaceOpt238 = if (virtio223) android.widget.CheckBox(this).apply {
+              text = "Live HardwareBuffer / EGL 238 — عرض مباشر تجريبي"
+              setTextColor(android.graphics.Color.WHITE)
+              isChecked = false
+          } else null
+          val rawOpt234 = if (virtio223) android.widget.CheckBox(this).apply {''')
+edit(p,'addView(checkNotNull(rawOpt234))','addView(checkNotNull(rawOpt234))\n                              addView(checkNotNull(surfaceOpt238))')
+edit(p,'rawOpt234?.isChecked == true) else null','rawOpt234?.isChecked == true, surfaceOpt238?.isChecked == true) else null')
+edit(p,'val raw234: Boolean = false) {','val raw234: Boolean = false, val surface238: Boolean = false) {')
+edit(p,'GameLimits221.EXTENDED else GameLimits221.SHORT, raw234) {','GameLimits221.EXTENDED else GameLimits221.SHORT, raw234, surface238) {')
+p=root/"GameNativeSession221.kt"
+edit(p,'private val mixed: Boolean = false,','private val mixed: Boolean = false,\n    private val surface238: Boolean = false,')
+edit(p,'private var image: ImageView? = null','''private var image: ImageView? = null
+    @Volatile private var surfaceReady238: android.view.Surface? = null
+    private var renderer238: GameLive238? = null
+    @Volatile private var presented238 = 0
+    private val render238Ns = mutableListOf<Long>()
+    private fun surface238Summary(): String {
+        val v = synchronized(render238Ns) { render238Ns.sorted() }
+        return "PF238_LIVE_SURFACE enabled=$surface238 frames=$presented238 median_us="+
+            (if(v.isEmpty()) 0L else v[v.size/2]/1000L)
+    }''')
+edit(p,'fun perf225Summary(): String = if(mixed) perf234.summary() else perf225.summary() + "\\n" + perf226.summary()','fun perf225Summary(): String = (if(mixed) perf234.summary() else perf225.summary() + "\\n" + perf226.summary()) + "\\n" + surface238Summary()')
+edit(p,'root.addView(image,LinearLayout.LayoutParams(-1,0,1f))','''if(surface238) {
+            val view=android.view.SurfaceView(activity)
+            view.holder.addCallback(object:android.view.SurfaceHolder.Callback {
+                override fun surfaceCreated(h:android.view.SurfaceHolder) { surfaceReady238=h.surface }
+                override fun surfaceChanged(h:android.view.SurfaceHolder,f:Int,w:Int,z:Int) {}
+                override fun surfaceDestroyed(h:android.view.SurfaceHolder) {
+                    surfaceReady238=null
+                    if(!closingUi && active()) abortFromUi("Native EGL surface destroyed")
+                }
+            })
+            root.addView(view,LinearLayout.LayoutParams(-1,0,1f))
+        } else root.addView(image,LinearLayout.LayoutParams(-1,0,1f))''')
+edit(p,'private fun showFrame(frame: GameFrameWire221.Frame): Pair<Long,Long> {\n        val start = System.nanoTime()','''private fun showFrame(frame: GameFrameWire221.Frame): Pair<Long,Long> {
+        if(surface238) {
+            if(renderer238==null) {
+                ui { ensurePanel() }
+                waitUntil(10000,"Live EGL surface unavailable") { surfaceReady238?.isValid==true }
+                renderer238=GameLive238(checkNotNull(surfaceReady238))
+            }
+            val begin=System.nanoTime()
+            check(active())
+            checkNotNull(renderer238).draw(frame.rgb,frame.index)
+            val elapsed=System.nanoTime()-begin
+            presented238++
+            if(frame.index>=22) synchronized(render238Ns) { render238Ns.add(elapsed) }
+            if(frame.index<20) ui { status?.text="HardwareBuffer HD \${frame.index+1}/20" }
+            return 0L to elapsed
+        }
+        val start = System.nanoTime()'''.replace("\\$","$"))
+edit(p,'} catch(e: Exception) { abort("Frames: "+(e.message?:e.javaClass.simpleName)) }','''} catch(e: Throwable) { abort("Frames: "+(e.message?:e.javaClass.simpleName)) }
+                finally { renderer238?.close(); renderer238=null }''')
+edit(p,'if(!transportDone || aborted.get() || exit!=0 || !complete','if((surface238 && presented238!=frames) || !transportDone || aborted.get() || exit!=0 || !complete')
+(root/"GameLive238.kt").write_text('''package com.playforge.playforge
+
+import android.view.Surface
+
+/** All JNI calls owned by the existing frame worker. No fallback or arbitrary inputs. */
+internal class GameLive238(surface:Surface) : AutoCloseable {
+    private val owner=Thread.currentThread()
+    private var handle:Long
+    private var next=0
+    init {
+        check(surface.isValid && android.os.Looper.myLooper()!=android.os.Looper.getMainLooper())
+        System.loadLibrary("playforge_live238")
+        handle=openNative(surface)
+        check(handle!=0L) { "Live EGL initialization failed" }
+    }
+    private external fun openNative(surface:Surface):Long
+    private external fun drawNative(handle:Long,rgb:ByteArray,index:Int):Int
+    private external fun closeNative(handle:Long)
+    fun draw(rgb:ByteArray,index:Int) {
+        check(Thread.currentThread()===owner && handle!=0L && index==next && index in 0..159 && rgb.size==2764800)
+        val rc=drawNative(handle,rgb,index)
+        check(rc==0) { "Live EGL draw failed stage=$rc index=$index" }
+        next++
+    }
+    override fun close() {
+        check(Thread.currentThread()===owner)
+        if(handle!=0L) { closeNative(handle);handle=0L }
+    }
+}
+''')
+PY
+cat > android/app/src/main/cpp/live238.c <<'C'
+#include <jni.h>
+#include <android/hardware_buffer.h>
+#include <android/native_window_jni.h>
+#include <EGL/egl.h>
+#include <EGL/eglext.h>
+#include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+enum { W=1280,H=720 };
+typedef struct {
+    ANativeWindow *window;
+    AHardwareBuffer *buf;
+    EGLDisplay d;
+    EGLSurface s;
+    EGLContext c;
+    PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC client;
+    PFNEGLCREATEIMAGEKHRPROC create;
+    PFNEGLDESTROYIMAGEKHRPROC destroy;
+    PFNGLEGLIMAGETARGETTEXTURE2DOESPROC target;
+    GLuint program,vs,fs,texture;
+    uint32_t stride;
+    uint8_t *rgb;
+    int next,current;
+} State;
+static GLuint shader(GLenum kind,const char *src) {
+    GLuint a=glCreateShader(kind);
+    if(!a) return 0;
+    glShaderSource(a,1,&src,NULL);glCompileShader(a);
+    GLint ok=0;glGetShaderiv(a,GL_COMPILE_STATUS,&ok);
+    if(!ok){glDeleteShader(a);return 0;}
+    return a;
+}
+static void cleanup(State *p) {
+    if(!p)return;
+    if(p->current) {
+        glFinish();
+        if(p->texture)glDeleteTextures(1,&p->texture);
+        if(p->program)glDeleteProgram(p->program);
+        if(p->vs)glDeleteShader(p->vs);
+        if(p->fs)glDeleteShader(p->fs);
+        eglMakeCurrent(p->d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);
+    }
+    if(p->s!=EGL_NO_SURFACE)eglDestroySurface(p->d,p->s);
+    if(p->c!=EGL_NO_CONTEXT)eglDestroyContext(p->d,p->c);
+    /* EGLDisplay may also be used by Flutter; never eglTerminate it here. */
+    eglReleaseThread();
+    if(p->buf)AHardwareBuffer_release(p->buf);
+    if(p->window)ANativeWindow_release(p->window);
+    free(p->rgb);free(p);
+}
+JNIEXPORT jlong JNICALL Java_com_playforge_playforge_GameLive238_openNative(JNIEnv *e,jobject self,jobject surface) {
+    (void)self;
+    State *p=calloc(1,sizeof(*p));if(!p)return 0;
+    p->d=EGL_NO_DISPLAY;p->s=EGL_NO_SURFACE;p->c=EGL_NO_CONTEXT;
+    p->window=ANativeWindow_fromSurface(e,surface);if(!p->window)goto fail;
+    p->rgb=malloc(W*H*3);if(!p->rgb)goto fail;
+    p->d=eglGetDisplay(EGL_DEFAULT_DISPLAY);
+    if(p->d==EGL_NO_DISPLAY||!eglInitialize(p->d,NULL,NULL)||!eglBindAPI(EGL_OPENGL_ES_API))goto fail;
+    p->client=(PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
+    p->create=(PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
+    p->destroy=(PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
+    p->target=(PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
+    if(!p->client||!p->create||!p->destroy||!p->target)goto fail;
+    EGLConfig cfg;EGLint n=0,visual=0;
+    const EGLint attrs[]={EGL_SURFACE_TYPE,EGL_WINDOW_BIT,EGL_RENDERABLE_TYPE,EGL_OPENGL_ES2_BIT,EGL_RED_SIZE,8,EGL_GREEN_SIZE,8,EGL_BLUE_SIZE,8,EGL_ALPHA_SIZE,8,EGL_NONE};
+    if(!eglChooseConfig(p->d,attrs,&cfg,1,&n)||n!=1||!eglGetConfigAttrib(p->d,cfg,EGL_NATIVE_VISUAL_ID,&visual))goto fail;
+    if(ANativeWindow_setBuffersGeometry(p->window,0,0,visual))goto fail;
+    const EGLint ca[]={EGL_CONTEXT_CLIENT_VERSION,2,EGL_NONE};
+    p->c=eglCreateContext(p->d,cfg,EGL_NO_CONTEXT,ca);
+    if(p->c==EGL_NO_CONTEXT)goto fail;
+    p->s=eglCreateWindowSurface(p->d,cfg,p->window,NULL);
+    if(p->s==EGL_NO_SURFACE||!eglMakeCurrent(p->d,p->s,p->s,p->c))goto fail;
+    p->current=1;
+    p->vs=shader(GL_VERTEX_SHADER,"attribute vec2 a; varying highp vec2 uv; void main(){gl_Position=vec4(a,0.,1.);uv=(a+1.)*.5;uv.y=1.-uv.y;}");
+    p->fs=shader(GL_FRAGMENT_SHADER,"precision highp float; varying highp vec2 uv; uniform sampler2D t; void main(){gl_FragColor=texture2D(t,uv);}");
+    if(!p->vs||!p->fs)goto fail;
+    p->program=glCreateProgram();if(!p->program)goto fail;
+    glAttachShader(p->program,p->vs);glAttachShader(p->program,p->fs);glBindAttribLocation(p->program,0,"a");glLinkProgram(p->program);
+    GLint linked=0;glGetProgramiv(p->program,GL_LINK_STATUS,&linked);if(!linked)goto fail;
+    glUseProgram(p->program);
+    GLint sampler=glGetUniformLocation(p->program,"t");if(sampler<0)goto fail;
+    glUniform1i(sampler,0);glDisable(GL_DITHER);glActiveTexture(GL_TEXTURE0);
+    static const GLfloat xy[]={-1,-1,1,-1,-1,1,1,1};
+    glBindBuffer(GL_ARRAY_BUFFER,0);glVertexAttribPointer(0,2,GL_FLOAT,GL_FALSE,0,xy);glEnableVertexAttribArray(0);
+    AHardwareBuffer_Desc desc={0};desc.width=W;desc.height=H;desc.layers=1;
+    desc.format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+    desc.usage=AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN|AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+    if(AHardwareBuffer_allocate(&desc,&p->buf)||!p->buf)goto fail;
+    AHardwareBuffer_describe(p->buf,&desc);
+    if(desc.width!=W||desc.height!=H||desc.layers!=1||desc.format!=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM||desc.stride<W||desc.stride>8192||glGetError()!=GL_NO_ERROR)goto fail;
+    p->stride=desc.stride;
+    return (jlong)(intptr_t)p;
+fail:cleanup(p);return 0;
+}
+JNIEXPORT jint JNICALL Java_com_playforge_playforge_GameLive238_drawNative(JNIEnv *e,jobject self,jlong handle,jbyteArray rgb,jint index) {
+    (void)self;State *p=(State*)(intptr_t)handle;
+    if(!p||!rgb||index!=p->next||index<0||index>159||(*e)->GetArrayLength(e,rgb)!=W*H*3)return 1;
+    (*e)->GetByteArrayRegion(e,rgb,0,W*H*3,(jbyte*)p->rgb);
+    if((*e)->ExceptionCheck(e))return 2;
+    void *mem=NULL;
+    if(AHardwareBuffer_lock(p->buf,AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN,-1,NULL,&mem))return 3;
+    if(!mem){AHardwareBuffer_unlock(p->buf,NULL);return 4;}
+    for(size_t y=0;y<H;y++)for(size_t x=0;x<W;x++) {
+        uint8_t *d=(uint8_t*)mem+4*(y*p->stride+x);
+        const uint8_t *s=p->rgb+3*(y*W+x);
+        d[0]=s[0];d[1]=s[1];d[2]=s[2];d[3]=255;
+    }
+    if(AHardwareBuffer_unlock(p->buf,NULL))return 5;
+    EGLClientBuffer cb=p->client(p->buf);if(!cb)return 6;
+    const EGLint ia[]={EGL_IMAGE_PRESERVED_KHR,EGL_TRUE,EGL_NONE};
+    EGLImageKHR img=p->create(p->d,EGL_NO_CONTEXT,EGL_NATIVE_BUFFER_ANDROID,cb,ia);
+    if(img==EGL_NO_IMAGE_KHR)return 7;
+    int rc=8;
+    glGenTextures(1,&p->texture);
+    if(!p->texture)goto done;
+    glBindTexture(GL_TEXTURE_2D,p->texture);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE);glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
+    p->target(GL_TEXTURE_2D,(GLeglImageOES)img);
+    EGLint w=0,h=0;
+    if(glGetError()!=GL_NO_ERROR||!eglQuerySurface(p->d,p->s,EGL_WIDTH,&w)||!eglQuerySurface(p->d,p->s,EGL_HEIGHT,&h)||w<16||h<16||w>8192||h>8192)goto done;
+    glViewport(0,0,w,h);glClearColor(0,0,0,1);glClear(GL_COLOR_BUFFER_BIT);
+    EGLint vw=w,vh=(EGLint)((int64_t)w*H/W);
+    if(vh>h){vh=h;vw=(EGLint)((int64_t)h*W/H);}
+    glViewport((w-vw)/2,(h-vh)/2,vw,vh);glDrawArrays(GL_TRIANGLE_STRIP,0,4);
+    glFinish();
+    if(glGetError()!=GL_NO_ERROR){rc=9;goto done;}
+    if(!eglSwapBuffers(p->d,p->s)){rc=10;goto done;}
+    rc=0;
+done:
+    glFinish();
+    if(p->texture){glDeleteTextures(1,&p->texture);p->texture=0;}
+    if(!p->destroy(p->d,img)&&!rc)rc=11;
+    if(!rc)p->next++;
+    return rc;
+}
+JNIEXPORT void JNICALL Java_com_playforge_playforge_GameLive238_closeNative(JNIEnv *e,jobject self,jlong handle) {
+    (void)e;(void)self;cleanup((State*)(intptr_t)handle);
+}
+C
+# Build the independent live adapter; use the same exact NDK revision as 236.
+NDK="$ANDROID_HOME/ndk/28.2.13676358"
+if [ ! -x "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" ]; then
+  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'ndk;28.2.13676358'
+fi
+TOOL="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+"$TOOL/aarch64-linux-android31-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -Wl,--no-undefined,-z,max-page-size=16384 android/app/src/main/cpp/live238.c -landroid -lEGL -lGLESv2 -o android/app/src/main/jniLibs/arm64-v8a/libplayforge_live238.so
+"$TOOL/llvm-readelf" -h -l -d -Ws android/app/src/main/jniLibs/arm64-v8a/libplayforge_live238.so > "$RUNNER_TEMP/live238-elf.txt"
+grep -Fq Java_com_playforge_playforge_GameLive238_drawNative "$RUNNER_TEMP/live238-elf.txt"
+git diff --check
+echo PLAYFORGE_238_LIVE_SURFACE_INTEGRATION_SOURCE_OK
