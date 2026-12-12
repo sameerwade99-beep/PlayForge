@@ -1,4 +1,4 @@
-name: PlayForge 239 - signed steady RAW with live HardwareBuffer EGL
+name: PlayForge 239 - signed RAW + EGL
 
 on:
   workflow_dispatch:
@@ -5317,7 +5317,7 @@ jobs:
           base=android/app/src/main/kotlin/com/playforge/playforge
           kotlinc -jvm-target 1.8 "$base/GameGuest228.kt" "$RUNNER_TEMP/Guest228Test.kt" -include-runtime -d "$RUNNER_TEMP/guest228.jar"
           java -jar "$RUNNER_TEMP/guest228.jar"
-      - name: Retrieve successful 234 live comparison evidence
+      - name: Retrieve verified 239 RAW
         uses: actions/download-artifact@v4
         with:
           repository: sameerwade99-beep/PlayForge-Runtimes
@@ -5325,7 +5325,7 @@ jobs:
           name: wine11-freedoom-239-steady-raw-xwd-candidate
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/runtime234
-      - name: Pin 234 bootstrap and integrate opt-in Android raw decoder
+      - name: Pin 239 RAW and integrate decoder
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -5346,17 +5346,8 @@ jobs:
           PY
           cd "$GITHUB_WORKSPACE"
           recipe="$RUNNER_TEMP/integrate-raw-234.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-exe-235.sh?ref=981ab609623cb5d6c92c2f258b7f81c2dbd60a75" --jq .content | base64 -d > "$recipe"
-          test "$(git hash-object "$recipe")" = "95adf61fbaa0bad9f03c1ff97c728177f671f8cc"
-          python3 - "$recipe" <<'PY'
-          import pathlib,sys
-          p=pathlib.Path(sys.argv[1])
-          s=p.read_text()
-          for a,b,n in [["gui234-live-raw-xwd-bootstrap","gui239-steady-raw-xwd-bootstrap",2],["23740018L","23740065L",1],["166e53163fbdce8d17bc9ffd6392e5ae0e497e158e5d479e51e7dce9d1df5aa4","bdb25cee49c3e36210a9aa09666e7165c96fb56c99dffcb97fddc62281497719",1],["استيراد ملف النقل الخام 234","استيراد ملف النقل الخام 239",1],["Import raw XWD comparison 234 bootstrap","Import steady RAW 239 bootstrap",1],["Raw XWD / GZIP (45s) — النقل الخام (45 ثانية) — ملف 234","RAW steady-state (45s) — النقل الخام المستمر — ملف 239",1],["expectedIndex>=22 && expectedIndex%2==0","expectedIndex>=22",1],["i>=2 && i%2==0","i>=2",1],["index in 22..158 && index%2==0","index in 22..159",2],["index>=22 && index%2==0","index>=22",1],["if(i>=22 && i%2==0)","if(i>=22)",1],["if(i>=2) groups[if(raw) 1 else 0].add","if(mixed) groups[if(raw) 1 else 0].add",1],["if(index>=22) {","if(index>=20) {",1],["PF234_GUEST_RAW frames=5","PF239_GUEST_RAW frames=10",1],["PF234_GUEST_GZIP","PF239_GUEST_GZIP_INIT",1],["PF234_GUEST_RAW","PF239_GUEST_RAW",1],["\"PF234_HOST_\"","\"PF239_HOST_\"",1],["\"PF234_RAW_COMPARISON=\"","\"PF239_STEADY_RAW=\"",1],["check(runCatching { read(p,23,true) }.isFailure)","check(runCatching { read(p,23,true) }.isFailure)\n    val odd=p.clone().apply { ByteBuffer.wrap(this).putInt(4,23) }\n    check(read(odd,23,true).rgb.contentEquals(expected))\n    check(String(GameRaw234.ack(31,true,MessageDigest.getInstance(\"SHA-256\").digest(expected)).copyOfRange(0,4))==\"PRST\")",1]]:
-              assert s.count(a)==n,(a,s.count(a),n)
-              s=s.replace(a,b)
-          p.write_text(s)
-          PY
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-raw-239.sh?ref=1ef00003aabe72506b811d702ec2ec31a353c3b0" --jq .content | base64 -d > "$recipe"
+          test "$(git hash-object "$recipe")" = "4b8eed6f4a5b2d17aa048668cefdc359cc2458b6"
           unset GH_TOKEN
           bash "$recipe"
       - uses: actions/download-artifact@v4
