@@ -153,7 +153,7 @@ for i in (22,24,28,32):
         check[c::3]=pixels[k::4]
     sha=hashlib.sha256(rgb).hexdigest()
     assert check==rgb and sha==r["sha256"]
-    (out/f"{i}.rgb.gz").write_bytes(gzip.compress(rgb,compresslevel=6,mtime=0))
+    (out/f"{i}.rgb.bin").write_bytes(gzip.compress(rgb,compresslevel=6,mtime=0))
     manifest.append(f"{i} {sha}")
 assert len(set(v.split()[1] for v in manifest))>=3
 (out/"manifest.txt").write_text("\n".join(manifest)+"\n")
@@ -187,7 +187,7 @@ internal object GameSurface237 {
         for((j,id) in ids.withIndex()) {
             val parts=lines[j].split(" ")
             require(parts.size==2 && parts[0]==id.toString() && parts[1].matches(Regex("[a-f0-9]{64}")))
-            GZIPInputStream(assets.open("diagnostic/surface237/$id.rgb.gz")).use { gz ->
+            GZIPInputStream(assets.open("diagnostic/surface237/$id.rgb.bin")).use { gz ->
                 var n=0
                 while(n<SIZE) {
                     val got=gz.read(all,j*SIZE+n,SIZE-n)
