@@ -5492,7 +5492,7 @@ jobs:
           s=pathlib.Path(sys.argv[1]).read_text()
           a='"testWineExternal187", "sendWineGui185FixedClick"'
           assert s.count(a)==1
-          s=s.replace(a,'"testWineExternal187", "importGame189", "testWineGame189", "importGame190", "testWineGame190", "importGame191", "testWineGame191", "importGame194", "testWineGame194", "importGame195", "testWineGame195", "testWineGame196", "importGame197", "testWineGame197", "importGame198", "testWineGame198", "importGame199", "testWineGame199", "importGame202", "testWineGame202", "importGame210", "testWineGame210", "importGame217", "testWineGame217", "importGame221", "testWineGame221", "importGame222", "testWineGame222", "importGame223", "testWineGame223", "importGame234", "importGame242", "importGame243", "importGame245", "importGame246", "inspectGameExe235", "ackGame199", "sendGameForward191", "sendWineGui185FixedClick"')
+          s=s.replace(a,'"testWineExternal187", "importGame189", "testWineGame189", "importGame190", "testWineGame190", "importGame191", "testWineGame191", "importGame194", "testWineGame194", "importGame195", "testWineGame195", "testWineGame196", "importGame197", "testWineGame197", "importGame198", "testWineGame198", "importGame199", "testWineGame199", "importGame202", "testWineGame202", "importGame210", "testWineGame210", "importGame217", "testWineGame217", "importGame221", "testWineGame221", "importGame222", "testWineGame222", "importGame223", "testWineGame223", "importGame234", "importGame242", "importGame243", "importGame245", "importGame246", "importGame247", "inspectGameExe235", "ackGame199", "sendGameForward191", "sendWineGui185FixedClick"')
           a='|| call.method == "testWineExternal187")'
           assert s.count(a)==1
           s=s.replace(a,'|| call.method == "testWineExternal187" || call.method == "testWineGame189" || call.method == "testWineGame190" || call.method == "testWineGame191" || call.method == "testWineGame194" || call.method == "testWineGame195" || call.method == "testWineGame196" || call.method == "testWineGame197" || call.method == "testWineGame198" || call.method == "testWineGame199" || call.method == "testWineGame202" || call.method == "testWineGame210" || call.method == "testWineGame217" || call.method == "testWineGame221" || call.method == "testWineGame222" || call.method == "testWineGame223")')
@@ -5543,6 +5543,8 @@ jobs:
           assert 'val virtio223 = call.method == "testWineGame223"' in p
           assert 'game223Request -> importGame223(uri)' in p
           assert all(t in p for t in ('game234Request -> importGame234(uri)','verifyGame234Source(it)','rawOpt234?.isChecked == true','check(!raw234 || virtio223)'))
+          assert 'game247Request -> importGame247(uri)' in p and 'verifyGame247Source(it)' in boot
+          assert 'asyncOpt247?.isChecked == true' in p and 'setView(android.widget.ScrollView(this@MainActivity).apply {' in p
           assert boot.count('virtserialport,chardev=pfhd,name=org.playforge.hd223')==1
           assert 'if (virtio223) arrayOf("-chardev", "socket,id=pfhd,path=binary210.sock,server=on,wait=off", "-device", "virtio-serial-pci", "-device", "virtserialport,chardev=pfhd,name=org.playforge.hd223") else if (gameBinary210 || game221) arrayOf("-serial", "unix:binary210.sock,server=on,wait=off")' in boot
           assert 'GameVirtioProof223.verify(report)' in boot
@@ -6555,7 +6557,7 @@ jobs:
           PY
           install -m 644 gui178-bootstrap.cpio.gz "$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic/wine11-178-gui-bootstrap.bin"
           echo PLAYFORGE_GUI178_BOOTSTRAP_PIN_OK
-      - name: Retrieve exact successful 
+      - name: Retrieve exact s
         uses: actions/download-artifact@v4
         with:
           name: wine11-gui-181-sequence-host-report
@@ -6563,7 +6565,7 @@ jobs:
           run-id: 47923289732
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/wine11-181-evidence
-      - name: Verify exact 181 bootstrap
+      - name: Verify exact 181
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/wine11-181-evidence"
@@ -6590,7 +6592,7 @@ jobs:
           PY
           install -m 644 gui181-bootstrap.cpio.gz "$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic/wine11-181-gui-bootstrap.bin"
           echo PLAYFORGE_GUI181_BOOTSTRAP_PIN_OK
-      - name: Retrieve exact successful 
+      - name: Retrieve exact s
         uses: actions/download-artifact@v4
         with:
           name: wine11-gui-185-input-host-report
@@ -6598,7 +6600,7 @@ jobs:
           run-id: 47956291104
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/wine11-185-evidence
-      - name: Recheck pinned 185 input b
+      - name: Recheck pinned 1
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/wine11-185-evidence"
@@ -6637,7 +6639,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses/libxtst"
           install -m 644 libxtst6-copyright.txt "$GITHUB_WORKSPACE/android/app/src/main/assets/licenses/libxtst/copyright.txt"
           echo PLAYFORGE_GUI185_BOOTSTRAP_PIN_OK
-      - name: Retrieve pinned successful
+      - name: Retrieve pinned 
         uses: actions/download-artifact@v4
         with:
           name: wine11-external-187-host-report
@@ -6645,7 +6647,7 @@ jobs:
           run-id: 47973163451
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/wine11-187-evidence
-      - name: Verify exact external bootstrap and independent host evidence
+      - name: Verify exact ext
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/wine11-187-evidence"
@@ -6682,9 +6684,9 @@ jobs:
           done
           printf '%s\n' 'Unmodified 7-Zip 26.06 x64 by Igor Pavlov.' 'Corresponding source: https://github.com/ip7z/7zip/tree/26.06' 'Original release: https://github.com/ip7z/7zip/releases/tag/26.06' > "$licenses/provenance.txt"
           test -s "$licenses/License.txt"
-      - name: Set up Gradle dependency cache
+      - name: Set up Gradle de
         uses: gradle/actions/setup-gradle@v4
-      - name: Prepare and verify exact Android NDK before Gradle
+      - name: Prepare and veri
         shell: bash
         run: |
           set -euo pipefail
@@ -6722,7 +6724,7 @@ jobs:
           done
           valid_ndk
           echo PLAYFORGE_221_NDK_PREFLIGHT_OK
-      - name: Route Flutter engine artifacts exclusively to official Flutter Maven repository
+      - name: Route Flutter en
         shell: bash
         run: |
           set -euo pipefail
@@ -6768,7 +6770,7 @@ jobs:
           done
           git diff --check
           echo PLAYFORGE_222_OFFICIAL_ENGINE_POMS_OK
-      - name: Build installable debug preview APK
+      - name: Build installabl
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
@@ -6796,7 +6798,7 @@ jobs:
           python3 -c 'import zipfile; z=zipfile.ZipFile("PlayForge-preview.apk"); print("Linux disk entries:", [(i.filename,i.file_size) for i in z.infolist() if "linux-disk-initramfs" in i.filename])'
           echo "Box64 copies at Gradle build stages (diagnostic only):"
           find build/app android/app/build -type f -name libbox64.so -exec sha256sum {} \; 2>/dev/null || true
-      - name: Test inert nested archive staging and ELF dependency audit before publication
+      - name: Test inert neste
         working-directory: android
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
