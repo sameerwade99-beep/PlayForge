@@ -20,12 +20,12 @@ jobs:
     name: Build signed preview 242
     runs-on: ubuntu-24.04
     steps:
-      - name: Checkout exact reviewed app baseline
+      - name: Checkout exact reviewed ap
         uses: actions/checkout@v4
         with:
           ref: 61769cc1741aa584339620b0e190a48eeca24c05
           persist-credentials: false
-      - name: Reject obsolete or reused preview numbers
+      - name: Reject obsolete or reused 
         env:
           GH_TOKEN: ${{ github.token }}
           BUILD_NUMBER: 242
@@ -45,17 +45,17 @@ jobs:
           channel: stable
           flutter-version: '3.50.2'
           cache: true
-      - name: Generate Android platform scaffold w
+      - name: Generate Android platform 
         shell: bash
         run: |
           if [ ! -f android/settings.gradle ] && [ ! -f android/settings.gradle.kts ]; then
             rm -f android/README.md
             flutter create --platforms=android --org com.playforge .
           fi
-      - name: Remove experimental native runtime p
+      - name: Remove experimental native
         run: |
           rm -f android/app/src/main/jniLibs/arm64-v8a/libbox64.so android/app/src/main/jniLibs/arm64-v8a/libproot.so android/app/src/main/jniLibs/arm64-v8a/libproot-loader.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux.so android/app/src/main/jniLibs/arm64-v8a/libproot-termux-loader.so android/app/src/main/jniLibs/arm64-v8a/libzstdtool.so android/app/src/main/jniLibs/arm64-v8a/libtalloc.so android/app/src/main/jniLibs/arm64-v8a/libandroid-shmem.so
-      - name: Generate pinned reference manifests
+      - name: Generate pinned reference 
         shell: bash
         run: |
           set -euo pipefail
@@ -127,7 +127,7 @@ jobs:
           wine wine-bookworm-amd64-4/playforge-wine-debian12-amd64.tar.zst cab8f793ed9dbc9e6ad69d54f1bf9bdfa69ff88f55f4b5556ae871bbb44a6364
           x11 x11-bookworm-46874101068/playforge-x11-arm64.tar.zst fb5853fa25a3c0b71580e648aa1c0477ab0a844e3fe4bbb721f288be6283fc83
           REFERENCES
-      - name: Apply restricted fixed-disk integrat
+      - name: Apply restricted fixed-dis
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -1451,7 +1451,7 @@ jobs:
           git diff --check
           git diff -- android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt android/app/build.gradle.kts lib/features/runtime/presentation/runtime_tools_screen.dart lib/core/runtime/runtime_bridge.dart test/runtime_tools_screen_test.dart > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Add isolated native display diagnost
+      - name: Add isolated native displa
         run: |
           set -euo pipefail
           cat > android/app/src/main/kotlin/com/playforge/playforge/NativeDisplayProbeActivity.kt <<'KOTLIN'
@@ -1731,7 +1731,7 @@ jobs:
           git diff --check
           git diff -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt android/app/src/main/kotlin/com/playforge/playforge/NativeDisplayProbeActivity.kt android/app/build.gradle.kts lib/features/runtime/presentation/runtime_tools_screen.dart lib/core/runtime/runtime_bridge.dart test/runtime_tools_screen_test.dart > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Persist language and request first-l
+      - name: Persist language and reque
         run: |
           set -euo pipefail
           mkdir -p lib/core/settings
@@ -2009,7 +2009,7 @@ jobs:
           git diff --check
           git diff -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin/com/playforge/playforge/MainActivity.kt android/app/src/main/kotlin/com/playforge/playforge/NativeDisplayProbeActivity.kt android/app/build.gradle.kts lib/main.dart lib/app/playforge_app.dart lib/core/settings/app_settings_store.dart lib/features/settings/presentation/settings_screen.dart lib/features/runtime/presentation/runtime_tools_screen.dart lib/core/runtime/runtime_bridge.dart test/runtime_tools_screen_test.dart test/app_settings_store_test.dart > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Add isolated Vulkan Surface benchmar
+      - name: Add isolated Vulkan Surfac
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -2019,7 +2019,7 @@ jobs:
           test "$(git hash-object "$script")" = "accab0ef7b5d67ed14a0f02b929156d14847f664"
           unset GH_TOKEN
           bash "$script"
-      - name: Add isolated approved-channel update
+      - name: Add isolated approved-chan
         run: |
           set -euo pipefail
           mkdir -p android/app/src/main/res/xml android/app/src/test/kotlin/com/playforge/playforge
@@ -2573,7 +2573,7 @@ jobs:
           git diff --check
           git diff -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin android/app/src/main/cpp/vulkan_surface_probe.c android/app/src/main/res/xml/approved_update_paths.xml android/app/src/test/kotlin/com/playforge/playforge/ApprovedUpdatePolicyTest.kt android/app/build.gradle.kts lib/main.dart lib/app lib/core/settings lib/features/settings lib/features/runtime lib/core/runtime test > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Checkout exact artwork input from re
+      - name: Checkout exact artwork inp
         uses: actions/checkout@v4
         with:
           ref: 1cd98f30c77cfd172a65c05d96cae4649c8488f0
@@ -2581,7 +2581,7 @@ jobs:
           sparse-checkout: playforge-branding-152.zip
           sparse-checkout-cone-mode: false
           persist-credentials: false
-      - name: Apply exact approved branding to lau
+      - name: Apply exact approved brand
         run: |
           set -euo pipefail
           test -f branding-input/playforge-branding-152.zip
@@ -2680,7 +2680,7 @@ jobs:
           git diff --check
           git diff --binary -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin android/app/src/main/cpp/vulkan_surface_probe.c android/app/src/main/res android/app/src/test/kotlin/com/playforge/playforge/ApprovedUpdatePolicyTest.kt android/app/build.gradle.kts lib/main.dart lib/app lib/core/settings lib/features/settings lib/features/runtime lib/core/runtime lib/features/home pubspec.yaml assets/branding test > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Add read-only Box64 readiness eviden
+      - name: Add read-only Box64 readin
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -2757,7 +2757,7 @@ jobs:
           git diff --check
           git diff --binary -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin android/app/src/main/cpp/vulkan_surface_probe.c android/app/src/main/res android/app/src/test/kotlin/com/playforge/playforge/ApprovedUpdatePolicyTest.kt android/app/src/test/kotlin/com/playforge/playforge/Box64ReadinessTest.kt android/app/build.gradle.kts lib/main.dart lib/app lib/core/settings lib/features/settings lib/features/runtime lib/core/runtime lib/features/home pubspec.yaml assets/branding test > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Classify extra runtime files using e
+      - name: Classify extra runtime fil
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -2824,7 +2824,7 @@ jobs:
           git diff --check
           git diff --binary -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin android/app/src/main/cpp/vulkan_surface_probe.c android/app/src/main/res android/app/src/test/kotlin/com/playforge/playforge/ApprovedUpdatePolicyTest.kt android/app/src/test/kotlin/com/playforge/playforge/Box64ReadinessTest.kt android/app/src/test/kotlin/com/playforge/playforge/RuntimeAuditEvidenceTest.kt android/app/build.gradle.kts lib/main.dart lib/app lib/core/settings lib/features/settings lib/features/runtime lib/core/runtime lib/features/home pubspec.yaml assets/branding test > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Add manual engine diagnostic shortcu
+      - name: Add manual engine diagnost
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -2934,7 +2934,7 @@ jobs:
           git diff --check
           git diff --binary -- android/app/src/main/AndroidManifest.xml android/app/src/main/kotlin android/app/src/main/cpp/vulkan_surface_probe.c android/app/src/main/res android/app/src/test/kotlin/com/playforge/playforge/ApprovedUpdatePolicyTest.kt android/app/src/test/kotlin/com/playforge/playforge/Box64ReadinessTest.kt android/app/src/test/kotlin/com/playforge/playforge/RuntimeAuditEvidenceTest.kt android/app/build.gradle.kts lib/main.dart lib/app lib/core/settings lib/features/settings lib/features/runtime lib/core/runtime lib/features/home pubspec.yaml assets/branding test > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Add manually selected large disk pro
+      - name: Add manually selected larg
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -3020,7 +3020,7 @@ jobs:
           git diff --check
           git diff --binary > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Add bounded read-only app-private st
+      - name: Add bounded read-only app-
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -3117,7 +3117,7 @@ jobs:
           git diff --check
           git diff --binary > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Select reviewed 166 engine only for 
+      - name: Select reviewed 166 engine
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -3161,7 +3161,7 @@ jobs:
           git diff --check
           git diff --binary > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Isolate snapshot layer with disposab
+      - name: Isolate snapshot layer wit
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -3201,7 +3201,7 @@ jobs:
           git diff --check
           git diff --binary > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Add fixed Wine 11 disk import and se
+      - name: Add fixed Wine 11 disk imp
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -3941,7 +3941,7 @@ jobs:
           git diff --check
           git diff --binary > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Display verified Wine 11 frame in di
+      - name: Display verified Wine 11 f
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -4106,7 +4106,7 @@ jobs:
           git diff --check
           git diff --binary > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Add and audit bounded readiness stat
+      - name: Add and audit bounded read
         run: |
           set -euo pipefail
           main=android/app/src/main/kotlin/com/playforge/playforge
@@ -4256,14 +4256,14 @@ jobs:
           git add -N "$main/FixedInputReadiness186.kt" "$main/FixedClickPolicy188.kt" "$tests/FixedInputReadiness186Test.kt"
           git diff --binary > "$RUNNER_TEMP/preview-189-integration.patch"
           test -s "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Retrieve successful pinned game deco
+      - name: Retrieve successful pinned
         uses: actions/download-artifact@v4
         with:
           name: game-frame-189-decoder-review
           run-id: 48042200253
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/game189-decoder-review
-      - name: Integrate reviewed decoder and fixed
+      - name: Integrate reviewed decoder
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -4420,7 +4420,7 @@ jobs:
           git add -N "$main/GameFrame189Decoder.kt"
           git diff --check
           git diff --binary > "$RUNNER_TEMP/preview-189-integration.patch"
-      - name: Retrieve successful pinned game 190 
+      - name: Retrieve successful pinned
         uses: actions/download-artifact@v4
         with:
           name: game-frame-190-stream-review
@@ -5385,8 +5385,8 @@ jobs:
           PY
           cd "$GITHUB_WORKSPACE"
           recipe="$RUNNER_TEMP/integrate-surface-236.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-fullhd-242.sh?ref=3ec02d65186b5f0521b0d3d5491377c2fae8c7fd" --jq .content | base64 -d > "$recipe"
-          test "$(git hash-object "$recipe")" = "c4d7a96ee5752877f3bebd4d7a1bd9768def4a97"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-fullhd-242.sh?ref=cd033b492498c51a6319561e1c77c88723208e01" --jq .content | base64 -d > "$recipe"
+          test "$(git hash-object "$recipe")" = "66ba7efd88748cd0f3ac97d387a276bc032850eb"
           unset GH_TOKEN
           bash "$recipe"
       - name: Install dependencies
@@ -7114,6 +7114,13 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ runner.temp }}/runtime234/gui241-fused-raw-bootstrap.cpio.gz
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/runtime242/gui242-fullhd-octa-bootstrap.cpio.gz
           archive: false
           if-no-files-found: error
           retention-days: 14
