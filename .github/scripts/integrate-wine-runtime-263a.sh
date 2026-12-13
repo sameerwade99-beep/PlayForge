@@ -74,6 +74,12 @@ for r in link["native"]:
         src=c/"candidate"/name
         assert sha(src)==crows[name]["sha256"] and src.stat().st_size==crows[name]["bytes"]
         if name!="libplayforge_ntdll260.so": assert sha(src)==r["sha256"]
+    # The existing APK security hold permits only the original WineServer.
+    # Keep the new server in the research artifact, not in this APK.
+    if name=="libplayforge_wineserver260.so":
+        assert not (native/name).exists()
+        print("PF263A3_NEW_WINESERVER_EXCLUDED")
+        continue
     dest=native/name
     if dest.exists():
         assert name in {"libplayforge_wine260.so","libplayforge_ntdll260.so"}
@@ -90,7 +96,7 @@ assert sha(data)==link["data_sha256"]
 shutil.copyfile(pre,assets/"preloader.bin")
 shutil.copyfile(data,assets/"windows-data.zip")
 assetpins={p.name:dict(sha256=sha(p),bytes=p.stat().st_size) for p in assets.iterdir()}
-manifest=dict(native=pins,assets=assetpins,scope="Fixed native dlopen diagnostic only. Preloader and Windows archive inert, no extraction, WineBoot or PE execution.")
+manifest=dict(native=pins,assets=assetpins,scope="Fixed native dlopen diagnostic only. New WineServer excluded from APK. Preloader and Windows archive inert, no extraction, WineBoot or PE execution.")
 (t/"263a-manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
 lic=root/"assets/licenses/wine263"
 lic.mkdir(parents=True,exist_ok=False)
