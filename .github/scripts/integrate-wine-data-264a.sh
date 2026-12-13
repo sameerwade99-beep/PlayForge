@@ -134,7 +134,8 @@ method=r'''    private fun stageWine264Data(): Map<String, Any> {
     }
 
 '''
-method=method.replace("ARCHIVE_BYTES",str(ap["bytes"])).replace("ARCHIVE_SHA",ap["sha256"]).replace("DATA_BYTES",str(total))
+method=method.replace("ARCHIVE_BYTESL",str(ap["bytes"])+"L").replace('"ARCHIVE_SHA"','"'+ap["sha256"]+'"').replace("DATA_BYTESL",str(total)+"L")
+assert "PF264A_ARCHIVE_SHA256_OK" in method and "PF264A_DATA_BYTES=" in method
 s=one(s,'    private fun testWine263Linkage(): Map<String, Any> {',method+'    private fun testWine263Linkage(): Map<String, Any> {')
 assert 'PLAYFORGE_NATIVE_PREFIX_BLOCKED_MEMORY' in s and 'PLAYFORGE_WINE11_PREFIX_BLOCKED_MEMORY' in s and 'result.error("SECURITY_REVIEW",' in s
 # Correct literal newline formatting in the previous report.
