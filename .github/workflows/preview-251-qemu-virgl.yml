@@ -6811,7 +6811,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-qemu-virgl-251.sh?ref=1ca5abf8b4d701d9b0304d83aa569dd9973135e6" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-qemu-virgl-251.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-qemu-virgl-251.sh?ref=d296ec9093229ad0fd01a461805d19ee0732a0cb" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-qemu-virgl-251.sh"
           bash "$RUNNER_TEMP/integrate-qemu-virgl-251.sh"
       - name: Build installabl
         env:
@@ -7066,10 +7066,28 @@ jobs:
               exe="lib/arm64-v8a/libplayforge_qemu_virgl251.so"
               assert z.namelist().count(exe)==1
               assert hashlib.sha256(z.read(exe)).hexdigest()=="5ff2379a12a0b15be7e4ea2ada50a0b2390735730f86551cfc58d9d8ce7daeea"
-              for f in (root/"assets/diagnostic/virgl251").rglob("*"):
-                  if f.is_file():
-                      p=f.relative_to(root).as_posix()
-                      assert z.namelist().count(p)==1 and z.read(p)==f.read_bytes(),p
+              base="assets/diagnostic/virgl251/"
+              pins={
+                  "kernel":"83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd",
+                  "initramfs.bin":"248de8bf6ea71b9159c90f999400aa61b314f56179b5becee00a9e7976a4d406",
+                  "firmware/bios-256k.bin":"ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
+                  "firmware/kvmvapic.bin":"cdf057a71b07e3b52b19cbe210bdefa59250d01a9810b960f7fe1f98eed95a27",
+                  "firmware/linuxboot_dma.bin":"9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950",
+                  "firmware/vgabios-virtio.bin":"02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee",
+                  "reference-rgba.bin":"40f1950d408882e71c6b42283fc204b7ddb331738662d793ae8d878f30b70f1b"
+              }
+              expected={base+n for n in (*pins,"SCOPE.txt")}
+              actual=[n for n in z.namelist() if n.startswith(base) and not n.endswith("/")]
+              assert len(actual)==len(expected) and set(actual)==expected, (sorted(expected-set(actual)),sorted(set(actual)-expected))
+              for name,digest in pins.items():
+                  p=base+name
+                  payload=z.read(p)
+                  found=hashlib.sha256(payload).hexdigest()
+                  print(p,len(payload),found,flush=True)
+                  assert found==digest,(p,digest,found)
+                  assert payload==(root/p).read_bytes(),p
+              assert z.read(base+"initramfs.bin")[:2]==b"\x1f\x8b"
+              assert z.read(base+"SCOPE.txt")==(root/(base+"SCOPE.txt")).read_bytes()
           print("PLAYFORGE_251_QEMU_VIRGL_APK_CONTENTS_OK")
           PY
       - name: Retrieve preview 250
