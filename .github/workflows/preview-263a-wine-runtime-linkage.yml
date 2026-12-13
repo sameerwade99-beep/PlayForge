@@ -1,4 +1,4 @@
-name: PlayForge 263A - native Wine linkage and packaged data diagnostic
+name: PlayForge 263A3 - native linkage diagnostic without extra WineServer
 
 on:
   workflow_dispatch:
@@ -6855,7 +6855,7 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-native-loader-260b.sh?ref=bc2a8239126f7649507a3d5282d9edc914fa2ec3" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-native-loader-260b.sh"
           bash "$RUNNER_TEMP/integrate-native-loader-260b.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-runtime-263a.sh?ref=fc9cc3f61c7bf86429325a79856848bf54d02315" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-wine-runtime-263a.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-runtime-263a.sh?ref=29cef9a915a0f954a10981eaf866d1b471cd0e69" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-wine-runtime-263a.sh"
           bash "$RUNNER_TEMP/integrate-wine-runtime-263a.sh"
       - name: Build installabl
         env:
@@ -7212,7 +7212,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-263a.sh?ref=fb67ee990c4c3eeac5b9c2091c2233ad731d4ad6" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-263a.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-263a.sh?ref=079735ca9e4563e389df5710c4359d19ba4cf525" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-263a.sh"
           bash "$RUNNER_TEMP/finish-preview-263a.sh"
       - name: Retain gated signed preview and source as a workflow artifact only
         uses: actions/upload-artifact@v4
