@@ -25,9 +25,14 @@ test ! -e "$native/libplayforge_qemu_virgl251.so"
 install -m 755 "$work/engine/qemu-android-virgl-251a" "$native/libplayforge_qemu_virgl251.so"
 dest=android/app/src/main/assets/diagnostic/virgl251
 mkdir -p "$dest/firmware"
-for f in kernel initramfs.gz firmware/bios-256k.bin firmware/kvmvapic.bin firmware/linuxboot_dma.bin firmware/vgabios-virtio.bin; do
+for f in kernel firmware/bios-256k.bin firmware/kvmvapic.bin firmware/linuxboot_dma.bin firmware/vgabios-virtio.bin; do
   install -m 644 "$work/guest/$f" "$dest/$f"
 done
+# Preserve the gzip bytes but avoid special treatment of .gz asset names by Android packaging.
+install -m 644 "$work/guest/initramfs.gz" "$dest/initramfs.bin"
+cmp "$work/guest/initramfs.gz" "$dest/initramfs.bin"
+echo '248de8bf6ea71b9159c90f999400aa61b314f56179b5becee00a9e7976a4d406  '"$dest/initramfs.bin" | sha256sum -c -
+test ! -e "$dest/initramfs.gz"
 cp "$work/guest/evidence/virgl-rgba.bin" "$dest/reference-rgba.bin"
 cp "$work/guest/SCOPE.txt" "$dest/SCOPE.txt"
 python3 - <<'PY'
@@ -147,7 +152,8 @@ internal object QemuVirgl251 {
                 check(okay()) { "Staging resource gate" }
                 val f = File(work,name)
                 f.parentFile?.mkdirs()
-                assets.open("diagnostic/virgl251/$name").use { input ->
+                val assetName = if (name == "initramfs.gz") "initramfs.bin" else name
+                assets.open("diagnostic/virgl251/$assetName").use { input ->
                     f.outputStream().use { output -> input.copyTo(output) }
                 }
                 check(sha(f) == digest) { "Guest asset identity: $name" }
