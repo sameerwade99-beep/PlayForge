@@ -11,7 +11,9 @@ with zipfile.ZipFile("PlayForge-preview.apk") as z:
             assert z.getinfo(p).file_size==pin["bytes"],p
             with z.open(p) as f: assert hashlib.file_digest(f,"sha256").hexdigest()==pin["sha256"],p
     assert not any(n.lower().endswith(("/ntdll.dll","/wineboot.exe","/cmd.exe")) for n in z.namelist())
-    assert len(pins["native"])==28 and len(pins["assets"])==2
+    assert len(pins["native"])==27 and len(pins["assets"])==2
+    assert "libplayforge_wineserver260.so" not in pins["native"]
+    assert "lib/arm64-v8a/libplayforge_wineserver260.so" not in z.namelist()
 print("PF263A_APK_PAYLOADS_VERIFIED")
 PY
 python3 - "$RUNNER_TEMP/anon259.sha256" <<'PY'
@@ -183,7 +185,7 @@ mkdir -p "$dest/wine263a-candidate"
 cp "$RUNNER_TEMP/"{integrate-wine-runtime-263a.sh,263a-manifest.json} "$dest/wine263a-candidate/"
 cp android/app/src/main/cpp/wine263_linkage.c "$dest/wine263a-candidate/"
 cp -a "$RUNNER_TEMP/"{262b,262c,262d2} "$dest/wine263a-candidate/"
-printf '%s\n' '263A: fixed native dlopen diagnostic; bundled PE and preloader assets inert. Original Wine and security gates unchanged. The isolated 260B ntdll candidate is superseded by 262C. No WineBoot, Prefix, CMD or PE execution.' > "$dest/SCOPE.txt"
+printf '%s\n' '263A3: fixed native dlopen diagnostic; extra WineServer excluded; bundled PE and preloader assets inert. Original Wine and security gates unchanged. The isolated 260B ntdll candidate is superseded by 262C. No WineBoot, Prefix, CMD or PE execution.' > "$dest/SCOPE.txt"
 python3 - "$dest" <<'PY'
 import sys,json,hashlib,pathlib
 dest=pathlib.Path(sys.argv[1])
