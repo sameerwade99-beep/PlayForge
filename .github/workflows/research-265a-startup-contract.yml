@@ -1,0 +1,46 @@
+name: Research 265A - Android Wine startup contract audit
+on:
+  push:
+    branches: [research-265a-startup-contract]
+    paths: ['.github/workflows/research-265a-startup-contract.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 1f75cd2af25b7b6186e103a40b7c440d416a0020
+          persist-credentials: false
+      - name: Retrieve exact successful signed preview and retained evidence
+        uses: actions/download-artifact@v4
+        with:
+          name: playforge-264a-native-data-readiness-build-only
+          run-id: 49175796599
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preview264
+      - name: Verify retained package manifest
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/preview264"
+          sha256sum --strict -c SHA256SUMS
+      - name: Review actual APK startup path contract and server identity
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/265a-report"
+          python3 .github/scripts/audit-startup-265a.py "$RUNNER_TEMP/preview264" "$RUNNER_TEMP/265a-report" | tee "$RUNNER_TEMP/265a-report/audit.log"
+          grep -Fxq PF265A_READ_ONLY_AUDIT_COMPLETE "$RUNNER_TEMP/265a-report/audit.log"
+          grep -Fxq PF265A_STARTUP_BLOCKED "$RUNNER_TEMP/265a-report/audit.log"
+          cp .github/scripts/audit-startup-265a.py "$RUNNER_TEMP/265a-report/"
+          (cd "$RUNNER_TEMP/265a-report"; sha256sum *.json *.txt *.log *.py > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-265a-startup-contract-report
+          path: ${{ runner.temp }}/265a-report/
+          if-no-files-found: warn
+          retention-days: 14
