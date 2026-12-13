@@ -9,7 +9,7 @@ permissions:
   actions: read
 jobs:
   audit:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Retrieve exact published 250 and 251 APKs
@@ -19,10 +19,22 @@ jobs:
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/apk-audit"/{250,251,report}
           cd "$RUNNER_TEMP/apk-audit"
-          gh run download 49025078198 --repo "$GITHUB_REPOSITORY" --name PlayForge-preview-250.apk --dir 250
-          gh run download 49087388844 --repo "$GITHUB_REPOSITORY" --name PlayForge-preview-251.apk --dir 251
-          test -f 250/PlayForge-preview-250.apk
-          test -f 251/PlayForge-preview-251.apk
+          fetch() {
+            local version="$1" id="$2" size="$3" digest="$4"
+            curl -fL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 240 --retry 2 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$version.zip"
+            test "$(stat -c %s "$version.zip")" = "$size"
+            echo "$digest  $version.zip" | sha256sum -c -
+            unzip -l "$version.zip" | tee "report/$version-artifact-entries.txt"
+            unzip -q "$version.zip" -d "$version"
+            find "$version" -type f -printf '%p %s\n'
+            mapfile -d '' files < <(find "$version" -type f -name '*.apk' -print0)
+            test "${#files[@]}" = 1
+            if test "${files[0]}" != "$version/PlayForge-preview-$version.apk"; then
+              mv "${files[0]}" "$version/PlayForge-preview-$version.apk"
+            fi
+          }
+          fetch 250 16638239815 234106992 86e6862b094cbaa27621ea9e6ac6540b0a3c2ee052a081e5b34bdcf32098a55b
+          fetch 251 16665383021 351325431 0ecce45193e8534aad475701e6176ea953d7c82dec18cfeba9cdf90807b78faa
       - name: Audit APK identity signatures manifest ZIP and native alignment
         run: |
           set -euo pipefail
