@@ -1,0 +1,83 @@
+name: Audit 251 - published APK install diagnostics
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview-251-qemu-virgl-probe]
+    paths: ['.github/workflows/audit-251-install.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Retrieve exact published 250 and 251 APKs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/apk-audit"/{250,251,report}
+          cd "$RUNNER_TEMP/apk-audit"
+          gh run download 49025078198 --repo "$GITHUB_REPOSITORY" --name PlayForge-preview-250.apk --dir 250
+          gh run download 49087388844 --repo "$GITHUB_REPOSITORY" --name PlayForge-preview-251.apk --dir 251
+          test -f 250/PlayForge-preview-250.apk
+          test -f 251/PlayForge-preview-251.apk
+      - name: Audit APK identity signatures manifest ZIP and native alignment
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/apk-audit"
+          tools=$(dirname "$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)")
+          for v in 250 251; do
+            f="$v/PlayForge-preview-$v.apk"
+            stat -c '%n %s bytes' "$f" | tee "report/$v-size.txt"
+            sha256sum "$f" | tee "report/$v-sha256.txt"
+            "$tools/apksigner" verify --verbose --print-certs "$f" | tee "report/$v-signature.txt"
+            "$tools/aapt" dump badging "$f" > "report/$v-badging.txt"
+            "$tools/aapt" dump xmltree "$f" AndroidManifest.xml > "report/$v-manifest.txt"
+            if "$tools/zipalign" -c -P 16 -v 4 "$f" > "report/$v-zipalign.txt" 2>&1; then
+              echo "APK $v ZIP_ALIGNMENT_16K_OK"
+            else
+              echo "APK $v ZIP_ALIGNMENT_16K_FAILED"
+            fi
+          done
+          python3 - <<'PY'
+          import pathlib, zipfile, struct, json, re
+          report = pathlib.Path("report")
+          metadata = {}
+          for v in (250,251):
+              p=pathlib.Path(str(v))/f"PlayForge-preview-{v}.apk"
+              with p.open("rb") as f, zipfile.ZipFile(p) as z:
+                  assert z.testzip() is None, "CRC failure"
+                  names=z.namelist()
+                  assert len(names)==len(set(names)), "duplicate ZIP entry"
+                  libs=[]
+                  for i in z.infolist():
+                      if not (i.filename.startswith("lib/") and i.filename.endswith(".so")): continue
+                      f.seek(i.header_offset)
+                      h=f.read(30)
+                      assert h[:4]==b"PK\x03\x04"
+                      n,x=struct.unpack_from("<HH",h,26)
+                      offset=i.header_offset+30+n+x
+                      libs.append({"name":i.filename,"bytes":i.file_size,"compression":i.compress_type,"data_offset":offset,"aligned_4k":offset%4096==0,"aligned_16k":offset%16384==0})
+                  metadata[v]={"apk_bytes":p.stat().st_size,"entries":len(names),"uncompressed_bytes":sum(i.file_size for i in z.infolist()),"native_libs":libs}
+                  print(f"APK {v}: CRC OK, {len(libs)} native libraries")
+                  for lib in libs:
+                      if lib["compression"]==0 and not lib["aligned_16k"]:
+                          print("UNALIGNED_STORED_NATIVE",v,lib["name"],lib["data_offset"])
+                  print("MANIFEST",v)
+                  for line in (report/f"{v}-manifest.txt").read_text().splitlines():
+                      if any(k in line for k in ("extractNativeLibs","versionCode","minSdkVersion","targetSdkVersion")): print(line)
+          old={x["name"] for x in metadata[250]["native_libs"]}
+          print("NEW_NATIVE_LIBS", [x for x in metadata[251]["native_libs"] if x["name"] not in old])
+          (report/"apk-layout.json").write_text(json.dumps(metadata,indent=2))
+          print("APK_STATIC_AUDIT_COMPLETE; device installation not tested")
+          PY
+      - name: Retain install audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-251-install-audit
+          path: ${{ runner.temp }}/apk-audit/report/
+          if-no-files-found: warn
+          retention-days: 14
