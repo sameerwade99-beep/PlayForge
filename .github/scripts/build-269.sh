@@ -8,6 +8,6 @@ gh api "repos/$repo/actions/artifacts/$artifact" | jq -e '.name=="triangle269" a
 curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 120 --retry 2 --max-filesize 4157 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$artifact/zip" -o "$RUNNER_TEMP/triangle269.zip"
 mkdir "$RUNNER_TEMP/src269"
 for file in build_probe.py integrate269.py verify269.kt motion269.kt guest269.sh; do
-  gh api "repos/$repo/contents/research/d3d11-readback/$file?ref=f211fe9329a0335837a76604b6073031dd9b9c69" --jq .content | base64 -d > "$RUNNER_TEMP/src269/$file"
+  gh api "repos/$repo/contents/research/d3d11-readback/$file?ref=02e1085165a3c6af58c24c51e74ca1a2093f3e96" --jq .content | base64 -d > "$RUNNER_TEMP/src269/$file"
 done
 python3 -B "$RUNNER_TEMP/src269/integrate269.py"
