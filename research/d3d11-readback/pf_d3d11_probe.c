@@ -21,12 +21,16 @@ static void number(U v){char b[11];U i=10;b[i]=0;do{b[--i]=(char)('0'+v%10);v/=1
 static void release(P p){if(p)SLOT(p,2,U(*)(P))(p);}
 static U run(U driver,const char *name){
  P dev=0,ctx=0,target=0,stage=0,rtv=0; U level=0,result=1,checked=0,mismatch=0;
+#ifdef PF_FL93
+ const U levels[]={0x9300};
+#else
  const U levels[]={0xb000,0xa100,0xa000};
+#endif
  TextureDesc d={64,64,1,1,28,1,0,0,32,0,0}; /* RGBA8, DEFAULT, RENDER_TARGET */
  const float colors[3][4]={{1,0,0,1},{0,1,0,1},{0,0,1,1}};
  HRESULT h;
  out("BACKEND=");out(name);out("\r\n");
- h=D3D11CreateDevice(0,driver,0,0,levels,3,7,&dev,&level,&ctx);
+ h=D3D11CreateDevice(0,driver,0,0,levels,sizeof(levels)/sizeof(levels[0]),7,&dev,&level,&ctx);
  out("DEVICE_HRESULT=");hex((U)h);out(" FEATURE_LEVEL=");hex(level);out("\r\n");
  if(h<0||!dev||!ctx)goto done;
  h=SLOT(dev,5,HRESULT(*)(P,const TextureDesc*,P,P*))(dev,&d,0,&target);
@@ -57,7 +61,11 @@ static U run(U driver,const char *name){
  out("\r\nRESULT=");out(result?"FAIL":"PASS");out("\r\n");return result;
 }
 void mainCRTStartup(void){
+#ifdef PF_FL93
+ out("PLAYFORGE_D3D11_READBACK_X64_FL93\r\n");
+#else
  out("PLAYFORGE_D3D11_READBACK_X64\r\n");
+#endif
  U hardware=run(1,"HARDWARE_REQUEST"),warp=run(5,"WARP_REQUEST");
  out("SUMMARY HARDWARE=");out(hardware?"FAIL":"PASS");out(" WARP=");out(warp?"FAIL":"PASS");out("\r\n");
  ExitProcess(hardware | (warp<<1));

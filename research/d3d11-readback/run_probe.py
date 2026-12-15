@@ -9,11 +9,14 @@ from verify_runtime import verify
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--fl93', action='store_true')
     p.add_argument('--wine', default='wine')
     p.add_argument('--timeout', type=int, default=90, choices=range(1, 601), metavar='1..600')
     args = p.parse_args()
     folder = Path(__file__).resolve().parent / 'build'
-    folder.mkdir(exist_ok=True)
+    if args.fl93:
+        folder /= 'fl93'
+    folder.mkdir(parents=True, exist_ok=True)
     exe = folder / 'PlayForge-D3D11-Probe.exe'
     runtime = shutil.which(args.wine)
     report = {'runtime': 'NOT_RUN', 'android_apk': 'NOT_BUILT'}
@@ -27,7 +30,7 @@ def main():
             (folder / 'runtime-stderr.txt').write_bytes(result.stderr)
             report.update(runtime='EXECUTED', process_exit_code=result.returncode)
             report.update(verify(result.stdout.decode('utf-8'), result.returncode,
-                                 result.stderr.decode('utf-8', errors='replace')))
+                                 result.stderr.decode('utf-8', errors='replace'), fl93=args.fl93))
             code = result.returncode
         except subprocess.TimeoutExpired as e:
             (folder / 'runtime-stdout.txt').write_bytes(e.stdout or b'')

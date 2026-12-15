@@ -49,3 +49,17 @@ success. Android retains only the tail of the engine log, so missing lines
 can reflect truncation. The tool cannot authenticate logs or recheck raw
 pixels. Even a consistent report covers an offscreen D3D11 draw at feature
 level 10_1 only. Presentation, game FPS and level 11_0 remain untested.
+
+## Isolated feature level 9_3 experiment
+
+Preview 265 reported successful D3D11 device creation for 9_3, 9_2 and 9_1.
+Requests for 10_0, 10_1 and 11_0 failed with E_FAIL on that VirGL session.
+The 10_1 draw stopped at D3D11CreateDevice. The earlier triangle belongs
+to the software control. No VirGL pixels were verified.
+
+Run `python3 build_probe.py` to build both profiles. On a supported Wine
+host use `python3 run_probe.py --fl93` for the separate build/fl93 probe,
+or `python3 verify_runtime.py --fl93 stdout.txt --exit-code 0` with the
+observed exit code. Default validation rejects the FL93 header. This checks
+three clear colors and staging readback only. The 255 triangle uses SM4.1
+shaders and requires its own 10_1 test. No Android payloads are replaced.
