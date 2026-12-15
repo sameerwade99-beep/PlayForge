@@ -7208,19 +7208,12 @@ jobs:
               assert z.namelist().count("assets/diagnostic/winevirgl255/initramfs.bin")==1
           print("PLAYFORGE_256_NATIVE_CAPABILITY_APK_CONTENTS_OK")
           PY
-      - name: Retrieve preview 269
-        uses: actions/download-artifact@v4
-        with:
-          name: playforge-269-motion-build-only
-          run-id: 49537098668
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/previous-preview
       - name: Verify 270 payload hashes and signing against 269 and retain source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-270.sh?ref=54c00bc5ea158451c5fd7ba1677262e0c0e39498" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-270.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-270.sh?ref=55e650cc96c9b85a6dee01a0f65b97caf97d8872" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-270.sh"
           bash "$RUNNER_TEMP/finish-preview-270.sh"
       - name: Retain gated signed preview and source as a workflow artifact only
         uses: actions/upload-artifact@v4
