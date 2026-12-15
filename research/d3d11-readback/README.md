@@ -80,3 +80,22 @@ green, blue order). Run `bash check267.sh` with Kotlin on PATH to test the
 verifier against synthetic serial output. A device pass requires the complete
 ordered markers, matching renderers, all 12,288 pixels, intact source disk,
 and a clean shutdown. This is a clear and readback test, not a shader test.
+
+## Preview 268 triangle
+
+The 267 device report confirmed three FL9_3 clears on VirGL (Adreno 830),
+49,152 bytes and zero mismatches. Keep that button as the readback control.
+
+The new triangle uses the same 64 by 64 target and geometry as 249. It uses
+a POSITION vertex buffer and Windows SDK FXC profiles vs_4_0_level_9_3 and
+ps_4_0_level_9_3. Windows workflow 49526707998 checked a separate WARP
+control against the pinned 249 image. Only the hardware build is installed
+in the new guest. The Android build checks the control, archive, executable
+imports and original bootstrap before preparing the isolated payload.
+
+Run `bash check268.sh` with Kotlin on PATH for the synthetic verifier tests.
+The test computes coverage at pixel centers and checks its SHA-256 against
+249. A device pass requires ordered shader and draw markers, the Adreno
+VirGL renderer, 16,384 RGBA bytes, 1,352 green pixels and no differences
+from the pinned reference. Offscreen readback does not measure presentation
+or game performance. Keep the original 267 and 255 results separate.
