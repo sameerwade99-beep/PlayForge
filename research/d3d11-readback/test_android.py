@@ -49,3 +49,22 @@ RGBA SHA256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"""
         self.assertTrue(result['empty_rgba_digest'])
         self.assertEqual(result['status'], 'FAILED_255_REPORTED')
         self.assertIn('Adreno', result['diagnostics'][0])
+
+    def test_265_excerpt(self):
+        result = review(PREFIX + """FAILED
+Missing markers: [PF254_WINE_RGBA_BEGIN, PF254_WINE_RGBA_END]
+Diagnostic | PF255_FEATURE_REQUEST=a100 HRESULT=0x00000000 RETURNED=a100
+Diagnostic | PF255_FEATURE_REQUEST=b000 HRESULT=0x80004005 RETURNED=0000
+Diagnostic | PF249_FAILED CreateTexture2D HRESULT=0x80070057
+PF255_FEATURE_REQUEST=a100 HRESULT=0x00000000 RETURNED=a100""")
+        self.assertEqual(result['feature_probes'], {'a100': 'CREATED', 'b000': 'FAILED_0x80004005'})
+        self.assertEqual(len(result['draw_errors']), 1)
+        self.assertNotIn('PF250C_DRM_READY', result['reported_missing'])
+        self.assertIn('PF250C_DRM_READY', result['not_seen_in_excerpt'])
+
+    def test_conflicting_probe(self):
+        result = review(PREFIX + """FAILED
+PF255_FEATURE_REQUEST=a100 HRESULT=0x00000000 RETURNED=a100
+PF255_FEATURE_REQUEST=a100 HRESULT=0x80004005 RETURNED=0000""")
+        self.assertEqual(result['feature_probes']['a100'], 'CONFLICT')
+        self.assertNotIn('reported_missing', result)

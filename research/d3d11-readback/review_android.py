@@ -15,6 +15,38 @@ STAGES = (
 )
 
 
+def failure_details(lines):
+    # The 265 header repeats selected guest lines. Prefer it for short copies.
+    details = [s.removeprefix('Diagnostic | ') for s in lines]
+    missing = [s for s in lines if s.startswith('Missing markers:')]
+    result = {}
+    if len(missing) == 1:
+        match = re.fullmatch(r'Missing markers: \[([A-Z0-9_, ]*)\]', missing[0])
+        if match:
+            result['reported_missing'] = match[1].split(', ') if match[1] else []
+    pattern = re.compile(r'PF255_FEATURE_REQUEST=([a-f0-9]{4}) HRESULT=0x([a-f0-9]{8}) RETURNED=([a-f0-9]{4})', re.I)
+    probes = {}
+    for line in details:
+        match = pattern.fullmatch(line)
+        if match:
+            level, hr, returned = (v.lower() for v in match.groups())
+            probes.setdefault(level, set()).add((hr, returned))
+    result['feature_probes'] = {}
+    for level, observations in probes.items():
+        if len(observations) != 1:
+            status = 'CONFLICT'
+        else:
+            hr, returned = next(iter(observations))
+            if int(hr, 16) >= 0x80000000:
+                status = 'FAILED_0x' + hr
+            else:
+                status = 'CREATED' if returned == level else 'LEVEL_MISMATCH'
+        result['feature_probes'][level] = status
+    result['draw_errors'] = list(dict.fromkeys(
+        s for s in details if s.startswith('PF249_FAILED ')))
+    return result
+
+
 def review(report):
     lines = [s.strip() for s in report.splitlines() if s.strip()]
     headers = [s for s in lines if s.startswith(PREFIX) or s == BASE or
@@ -29,7 +61,8 @@ def review(report):
                 'empty_rgba_digest': empty,
                 'diagnostics': [s for s in lines if s.startswith(
                     ('RGBA state:', 'Diagnostic | ', 'Missing markers:', 'Wine renderer:'))],
-                'missing_stages': [s for s in STAGES if s not in lines]}
+                'not_seen_in_excerpt': [s for s in STAGES if s not in lines],
+                **failure_details(lines)}
     if headers[0] != PREFIX + 'OK':
         return {'status': 'UNSUPPORTED_REPORT'}
 
