@@ -1,0 +1,28 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui271;
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test('274 preserves RGBA order, stride and final pixel', () async {
+    final bytes = Uint8List(16384);
+    for (var i = 0; i < bytes.length; i += 4) {
+      bytes[i] = (i ~/ 4) % 64;
+      bytes[i + 1] = i ~/ 256;
+      bytes[i + 2] = 255;
+      bytes[i + 3] = 255;
+    }
+    final image = await _decode274(bytes);
+    try {
+      final data = await image.toByteData(format: ui271.ImageByteFormat.rawRgba);
+      expect(data!.buffer.asUint8List(), orderedEquals(bytes));
+    } finally {
+      image.dispose();
+    }
+  });
+  test('274 rejects invalid frame lengths', () async {
+    for (final size in [0, 16383, 16385]) {
+      await expectLater(_decode274(Uint8List(size)), throwsFormatException);
+    }
+  });
+}
