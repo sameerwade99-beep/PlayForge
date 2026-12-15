@@ -6863,19 +6863,8 @@ jobs:
           bash "$RUNNER_TEMP/build-267.sh"
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-268.sh?ref=d2735a7a75401baca237040343611bdec35a9d92" --jq .content | base64 -d > "$RUNNER_TEMP/build-268.sh"
           bash "$RUNNER_TEMP/build-268.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-274.sh?ref=33c5fd2afce15ddb12abb84a8e5e3496f8b0a538" --jq .content | base64 -d > "$RUNNER_TEMP/build-274.sh"
-          bash "$RUNNER_TEMP/build-274.sh"
-          set -euo pipefail
-          timing="$RUNNER_TEMP/src275"
-          mkdir "$timing"
-          for file in FrameTiming275.kt Test275.kt integrate275.py; do
-            gh api "repos/$GITHUB_REPOSITORY/contents/research/frame-timing-275/$file?ref=066f56c7158c0f5b5562f98c091166307f5d7c58" --jq .content | base64 -d > "$timing/$file"
-          done
-          kotlinc "$timing/FrameTiming275.kt" "$timing/Test275.kt" -include-runtime -d "$RUNNER_TEMP/timing275.jar"
-          java -jar "$RUNNER_TEMP/timing275.jar"
-          python3 -B "$timing/integrate275.py"
-          test -s android/app/src/main/kotlin/com/playforge/playforge/FrameTiming275.kt
-          bash "$timing/check275.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-275.sh?ref=3fd190b46c181da332ce661b14903beb161ae2bc" --jq .content | base64 -d > "$RUNNER_TEMP/build-275.sh"
+          bash "$RUNNER_TEMP/build-275.sh"
       - name: Build installabl
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
