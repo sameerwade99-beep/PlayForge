@@ -36,3 +36,16 @@ class AndroidReport(unittest.TestCase):
                         LOG.replace('PF255_FEATURE_REQUEST=2', ''), LOG + '\n' + STAGES[0]):
             with self.subTest(log=altered):
                 self.assertEqual(review(altered)['status'], 'INCOMPLETE_OR_CONFLICTING')
+
+    def test_device_failure_excerpt(self):
+        excerpt = PREFIX + """FAILED
+Process exit: 0
+Output complete: true
+Ordered proof: false
+Wine renderer: [0130:trace:d3d:wined3d_adapter_init_gl_caps GL_RENDERER: "virgl (Adreno (TM) 830)".]
+Independent pixels OK: false; green=0; reference mismatches=4096
+RGBA SHA256: e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"""
+        result = review(excerpt)
+        self.assertTrue(result['empty_rgba_digest'])
+        self.assertEqual(result['status'], 'FAILED_255_REPORTED')
+        self.assertIn('Adreno', result['diagnostics'][0])

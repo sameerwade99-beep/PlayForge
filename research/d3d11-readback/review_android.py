@@ -1,5 +1,6 @@
 """Review one copied PlayForge report. No device access or binary verification."""
 import argparse
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -23,7 +24,11 @@ def review(report):
     if headers[0] == BASE:
         return {'status': 'SOFTWARE_249_REPORTED', 'virgl': 'UNVERIFIED'}
     if headers[0].startswith(PREFIX + 'FAILED'):
+        empty = 'RGBA SHA256: ' + hashlib.sha256(b'').hexdigest() in lines
         return {'status': 'FAILED_255_REPORTED',
+                'empty_rgba_digest': empty,
+                'diagnostics': [s for s in lines if s.startswith(
+                    ('RGBA state:', 'Diagnostic | ', 'Missing markers:', 'Wine renderer:'))],
                 'missing_stages': [s for s in STAGES if s not in lines]}
     if headers[0] != PREFIX + 'OK':
         return {'status': 'UNSUPPORTED_REPORT'}

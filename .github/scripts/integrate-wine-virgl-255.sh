@@ -187,12 +187,13 @@ internal object WineVirgl255 {
             }.toList()
             val begin = lines.indexOf("PF254_WINE_RGBA_BEGIN")
             val end = lines.indexOf("PF254_WINE_RGBA_END")
+            var decodeFailed = false
             val raw = try {
                 if (begin >= 0 && end > begin && lines.count { it == "PF254_WINE_RGBA_BEGIN" } == 1 &&
                     lines.count { it == "PF254_WINE_RGBA_END" } == 1)
                     Base64.decode(lines.subList(begin+1,end).joinToString(""),Base64.DEFAULT)
                 else ByteArray(0)
-            } catch (_: IllegalArgumentException) { ByteArray(0) }
+            } catch (_: IllegalArgumentException) { decodeFailed = true; ByteArray(0) }
             val reference = File(work,"reference-d3d11-rgba.bin").readBytes()
             val green = byteArrayOf(0,-1,0,-1)
             val blue = byteArrayOf(0,0,-1,-1)
@@ -230,10 +231,32 @@ internal object WineVirgl255 {
                 ordered && lines.count { it.startsWith("PF255_FEATURE_REQUEST=") }==6 &&
                 lines.count { it.startsWith("PF249_D3D11_ADAPTER ") && it.contains("feature=a100 ") }==1 && unchanged && lines.any { it.contains("reboot: Power down") } &&
                 lines.none { it.contains("Kernel panic") || it.contains("PLAYFORGE_VM_WINE_FAILED") || it.contains("PF250C_MODULE_LOAD_FAILED") }
+            val rgbaState = when {
+                begin < 0 || end < 0 -> "MISSING_BOUNDARY"
+                end <= begin || lines.count { it == "PF254_WINE_RGBA_BEGIN" } != 1 ||
+                    lines.count { it == "PF254_WINE_RGBA_END" } != 1 -> "INVALID_BOUNDARIES"
+                decodeFailed -> "DECODE_FAILED"
+                raw.isEmpty() -> "EMPTY"
+                raw.size != 16384 -> "INVALID_SIZE"
+                reference.size != 16384 -> "INVALID_REFERENCE"
+                else -> "COMPARED"
+            }
+            val pixelReport = if (rgbaState == "COMPARED")
+                "$pixelOkay; green=$greenCount; reference mismatches=$mismatch"
+            else "false; comparison skipped"
+            val details = if (good) "" else buildString {
+                append("RGBA state: $rgbaState; bytes=${raw.size}\n")
+                append("Missing markers: ${required.filterNot { it in lines }}\n")
+                lines.asSequence().filter {
+                    it.startsWith("PF255") || it.startsWith("PF250C_") ||
+                    it.startsWith("PF249_D3D11_") || it.startsWith("PF254_") ||
+                    it.contains(":err:d3d") || it.contains("HRESULT")
+                }.take(24).forEach { append("Diagnostic | ${it.take(200)}\n") }
+            }
             val summary = lines.filterIndexed { i,_ -> !(begin>=0 && end>begin && i>begin && i<end) }.joinToString("\n")
             val marker = if(good) "PLAYFORGE_ANDROID_255_WINE_D3D11_VIRGL_OK" else "PLAYFORGE_ANDROID_255_WINE_D3D11_VIRGL_FAILED"
             return mapOf("status" to if(good) "ok" else "failed",
-                "message" to "$marker\nProcess exit: $code\nOutput complete: $drained\nStop reason: $stop\nVerified engine and guest assets: true\nOriginal disk unchanged: $unchanged\nOrdered proof: $ordered\nWine renderer: $wine\nIndependent pixels OK: $pixelOkay; green=$greenCount; reference mismatches=$mismatch\nRGBA SHA256: "+hex(MessageDigest.getInstance("SHA-256").digest(raw))+"\n"+summary.takeLast(48000)+"\nFixed offline Wine D3D11 FL10_1 SM4_1 offscreen proof only; display scanout and game performance not verified.")
+                "message" to "$marker\nProcess exit: $code\nOutput complete: $drained\nStop reason: $stop\nVerified engine and guest assets: true\nOriginal disk unchanged: $unchanged\nOrdered proof: $ordered\n${details}Wine renderer: $wine\nIndependent pixels OK: $pixelReport\nRGBA SHA256: "+hex(MessageDigest.getInstance("SHA-256").digest(raw))+"\n"+summary.takeLast(48000)+"\nFixed offline Wine D3D11 FL10_1 SM4_1 offscreen proof only; display scanout and game performance not verified.")
         } finally {
             child?.let { if(it.isAlive) { it.destroyForcibly(); it.waitFor(3,TimeUnit.SECONDS) } }
             if(child?.isAlive != true) work.deleteRecursively()
