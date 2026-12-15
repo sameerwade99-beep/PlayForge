@@ -1,0 +1,28 @@
+name: FL93 eight-frame Windows SDK control
+on:
+  push:
+    branches: [preview-269-motion]
+    paths: ['research/triangle269/**', '.github/workflows/shaders-269.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: cmd
+        run: research\triangle269\build.cmd
+      - shell: pwsh
+        working-directory: research/triangle269
+        run: |
+          if ((Get-FileHash control.rgba).Hash -ne 'eac979488eea965a7fd9d956776d5cdf97ff03904a67648644b6899afd58dd64') { throw "WARP differs from eight shifted 249 frames" }
+          Get-FileHash pf269.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: triangle269
+          path: |
+            research/triangle269/pf269.exe
+            research/triangle269/control.rgba
+          if-no-files-found: error
