@@ -31,3 +31,21 @@ only. It cannot associate a context with HARDWARE versus WARP or prove host
 GPU acceleration. Inspect HARDWARE readback and feature level independently.
 Only 0xb000 indicates level 11_0 in this probe. Levels 10_0 and 10_1 can pass
 the D3D11 API test. This test does not cover shaders or presentation.
+
+## Android report review (265 research)
+
+The supplied 264 device log confirms software test 249 (1352 green pixels,
+guest readback, exit 0 and 60/60 frames delivered). Its guest lacked /dev/dri.
+The separate 264A log confirms inert data readiness only. Neither log identifies
+a VirGL context. Keep 249 as the software control.
+
+Use the existing manual Wine VirGL 255 (FL10_1) diagnostic in preview 264.
+Save one complete result and run `python3 review_android.py report.txt`.
+The 255 script pinned by the 264A workflow at commit
+52de3e9ba95f14c15715952823bab7685dda9ca3 matches the reviewed source.
+The script checks Adreno specifically. Other renderers need separate review.
+A nonzero exit means the supplied text cannot establish a consistent 255
+success. Android retains only the tail of the engine log, so missing lines
+can reflect truncation. The tool cannot authenticate logs or recheck raw
+pixels. Even a consistent report covers an offscreen D3D11 draw at feature
+level 10_1 only. Presentation, game FPS and level 11_0 remain untested.
