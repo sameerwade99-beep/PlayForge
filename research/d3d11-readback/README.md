@@ -99,3 +99,21 @@ The test computes coverage at pixel centers and checks its SHA-256 against
 VirGL renderer, 16,384 RGBA bytes, 1,352 green pixels and no differences
 from the pinned reference. Offscreen readback does not measure presentation
 or game performance. Keep the original 267 and 255 results separate.
+
+## Preview 269 motion
+
+The device report for 268 confirmed FL9_3 shaders, draw and readback on
+VirGL (Adreno 830). All 4096 pixels matched 249 including 1352 green pixels.
+
+269 keeps the original tests and draws eight 64 × 64 frames at horizontal
+offsets 0, 3, 6, 4, 1, -2, -5, -3 pixels. Each offset stays within the
+blue margin. The Windows WARP control (run 49534241178) checks the complete
+131072-byte stream against the rasterized geometry. Android compares each
+frame to the shifted pinned 249 image before returning any PNGs to Flutter.
+Run bash check269.sh with Kotlin on PATH to test order, corruption, missing
+markers and split serial reads with synthetic data.
+
+The guest counter sums clear, draw, copy and blocking map intervals. The
+Android counter measures the serial receive window between the data markers
+including Base64 transport and scheduling. It excludes PNG preparation and
+Flutter replay. The two clocks are independent. Neither interval is FPS.
