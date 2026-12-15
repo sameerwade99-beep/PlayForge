@@ -63,3 +63,20 @@ or `python3 verify_runtime.py --fl93 stdout.txt --exit-code 0` with the
 observed exit code. Default validation rejects the FL93 header. This checks
 three clear colors and staging readback only. The 255 triangle uses SM4.1
 shaders and requires its own 10_1 test. No Android payloads are replaced.
+
+## Preview 267 Android integration
+
+The separate 267 button runs an offline hardware request at FL9_3, with no
+WARP fallback. The Android variant sends raw tightly packed RGBA8 to stdout
+and diagnostics to stderr. The original standalone profiles remain unchanged.
+The signed build checks the existing 255C artifact, builds the fixed x64 PE
+twice, checks its imports and appends a Linux newc overlay to a private copy
+of the bootstrap. It retains the 249 control before starting the RGB probe.
+The 255 button still requests FL10_1. Only the isolated 267 guest runs the
+new executable. No external executable, path or launch argument is accepted.
+
+The expected payload is 49,152 bytes (three 64 by 64 RGBA images, in red,
+green, blue order). Run `bash check267.sh` with Kotlin on PATH to test the
+verifier against synthetic serial output. A device pass requires the complete
+ordered markers, matching renderers, all 12,288 pixels, intact source disk,
+and a clean shutdown. This is a clear and readback test, not a shader test.
