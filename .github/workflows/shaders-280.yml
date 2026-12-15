@@ -1,0 +1,28 @@
+name: FL93 64-frame Windows SDK control
+on:
+  push:
+    branches: [preview-280-stream]
+    paths: ['research/triangle280/triangle.c', 'research/triangle280/triangle.hlsl', 'research/triangle280/build.cmd', '.github/workflows/shaders-280.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: cmd
+        run: research\triangle280\build.cmd
+      - shell: pwsh
+        working-directory: research/triangle280
+        run: |
+          if ((Get-FileHash control.rgba).Hash -ne '949e058943d0960921f453a3d402f5be551ae0fb89663cfc76b8c4072448f6ad') { throw "WARP differs from 64 shifted 249 frames" }
+          Get-FileHash pf280.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: triangle280
+          path: |
+            research/triangle280/pf280.exe
+            research/triangle280/control.rgba
+          if-no-files-found: error
