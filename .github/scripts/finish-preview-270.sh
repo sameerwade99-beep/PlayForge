@@ -64,6 +64,20 @@ PY
 set -euo pipefail
 APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
+# Reject a partial prior build before extracting any of its files.
+archive="$RUNNER_TEMP/previous-269.zip"
+digest=cca07cb8e4cad03a5653e2a64f1ff346e5ef29383aa5202a52dea030c140e1c2
+api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/16879967493"
+gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16879967493" | jq -e --arg expected "sha256:$digest" '.workflow_run.id==49537098668 and .expired==false and .name=="playforge-269-motion-build-only" and .digest==$expected and .size_in_bytes==2266541785'
+for attempt in 1 2 3; do
+  if curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 65536 --speed-time 90 --max-time 900 --max-filesize 2266541785 -H "Authorization: Bearer $GH_TOKEN" "$api/zip" -o "$archive" &&
+      echo "$digest  $archive" | sha256sum -c -; then
+    break
+  fi
+  test "$attempt" -lt 3
+  sleep 10
+done
+unzip -q "$archive" -d "$RUNNER_TEMP/previous-preview"
 mkdir -p "$RUNNER_TEMP/previous-preview"
 (cd "$RUNNER_TEMP/previous-preview"; sha256sum -c SHA256SUMS)
 "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview-269.apk" > "$RUNNER_TEMP/old-certs.txt"
