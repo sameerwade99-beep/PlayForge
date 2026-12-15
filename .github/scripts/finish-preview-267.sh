@@ -1,5 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
+python3 - <<'PY267'
+import hashlib, os, pathlib, zipfile
+digest = pathlib.Path(os.environ['RUNNER_TEMP'],'proof267/initramfs.sha256').read_text()
+with zipfile.ZipFile('PlayForge-preview.apk') as z:
+    name = 'assets/diagnostic/winevirgl267/initramfs.bin'
+    assert z.namelist().count(name) == 1
+    assert hashlib.sha256(z.read(name)).hexdigest() == digest
+    assert digest in pathlib.Path('android/app/src/main/kotlin/com/playforge/playforge/WineVirgl267.kt').read_text()
+PY267
 python3 - "$RUNNER_TEMP/263a-manifest.json" <<'PY'
 import hashlib,json,sys,zipfile
 pins=json.load(open(sys.argv[1]))
