@@ -7,10 +7,24 @@ import re
 from pathlib import Path
 
 HEADER = 'PLAYFORGE_D3D11_READBACK_X64'
-LEVELS = {0xb000, 0xa100, 0xa000}
+LEVELS = {0xb000: '11_0', 0xa100: '10_1', 0xa000: '10_0'}
 
 
-def verify(output, exit_code):
+def renderer_evidence(trace):
+    """Classify WineD3D GL renderer lines without attributing them to a driver request."""
+    values = set()
+    for line in trace.splitlines():
+        match = re.search(r":(?:trace|fixme|warn|err):d3d:\w+\s+GL_RENDERER:\s*(.+)", line)
+        if match:
+            values.add(match[1].strip().rstrip('.').strip('"').lower())
+    if not values:
+        return 'UNKNOWN'
+    if len(values) > 1:
+        return 'MIXED'
+    return 'VIRGL' if re.match(r'virgl(?:$|[ (])', values.pop()) else 'OTHER'
+
+
+def verify(output, exit_code, trace=''):
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     if not lines or lines[0] != HEADER or lines.count(HEADER) != 1:
         raise ValueError('Missing or repeated probe header')
@@ -32,6 +46,8 @@ def verify(output, exit_code):
         counts = tuple(map(int, pixels.groups())) if pixels else None
         if counts and (counts[0] != 12288 or counts[1] > counts[0]):
             raise ValueError('Invalid pixel counts')
+        if len(part) > 2 and (hr >= 0x80000000 or level not in LEVELS):
+            raise ValueError('Readback stage without a valid device')
         if passed:
             if hr >= 0x80000000 or level not in LEVELS or counts != (12288, 0):
                 raise ValueError('PASS without complete successful readback')
@@ -47,21 +63,23 @@ def verify(output, exit_code):
                     raise ValueError('Unrecognized failure record')
             else:
                 raise ValueError('Unexpected extra backend records')
-        results[name] = {'result': result[1], 'hresult': device[1], 'feature_level': device[2], 'pixels_checked': counts[0] if counts else None, 'mismatches': counts[1] if counts else None}
+        results[name] = {'result': result[1], 'hresult': device[1], 'feature_level': device[2], 'feature_level_name': LEVELS.get(level) if hr < 0x80000000 else None, 'pixels_checked': counts[0] if counts else None, 'mismatches': counts[1] if counts else None}
     summary = 'SUMMARY HARDWARE=' + results['HARDWARE']['result'] + ' WARP=' + results['WARP']['result']
     expected = int(results['HARDWARE']['result'] == 'FAIL') + 2 * int(results['WARP']['result'] == 'FAIL')
     if lines[-1] != summary or exit_code != expected:
         raise ValueError('Summary or actual process exit code mismatch')
-    return {'report_consistency': 'PASS', 'backends': results, 'process_exit_code': exit_code, 'physical_gpu_acceleration': 'NOT_VERIFIED', 'android_apk': 'NOT_BUILT'}
+    return {'session_gl_renderer': renderer_evidence(trace), 'report_consistency': 'PASS', 'backends': results, 'process_exit_code': exit_code, 'physical_gpu_acceleration': 'NOT_VERIFIED', 'android_apk': 'NOT_BUILT'}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stdout', type=Path)
     parser.add_argument('--exit-code', type=int, required=True)
+    parser.add_argument('--wine-stderr', type=Path)
     args = parser.parse_args()
     try:
-        result = verify(args.stdout.read_text(encoding='utf-8'), args.exit_code)
+        result = verify(args.stdout.read_text(encoding='utf-8'), args.exit_code,
+                        args.wine_stderr.read_text(errors='replace') if args.wine_stderr else '')
     except ValueError as exc:
         parser.exit(4, f'INVALID_REPORT: {exc}\n')
     print(json.dumps(result, indent=2))

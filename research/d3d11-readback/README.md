@@ -8,3 +8,26 @@ clang --target=x86_64-pc-windows-msvc -std=c11 -O2 -Wall -Wextra -Werror -ffrees
 lld-link /entry:mainCRTStartup /subsystem:console /machine:x64 /nodefaultlib /out:PlayForge-D3D11-Probe.exe pf_d3d11_probe.obj kernel32.lib d3d11.lib
 ```
 Run only using an ordinary supported Windows/Wine application launch facility. This is not an APK and existing fixed Android diagnostic modes may not support external EXEs. Record the actual console output and process exit code. No workflow changes are included.
+
+## WineD3D and VirGL evidence
+
+Keep the reported on-device success of 249 as the baseline. The separate host
+artifact checked by gate-d3d11-249.sh does not identify the device renderer.
+For a supported Wine installation using its built-in WineD3D OpenGL backend
+and Mesa's virgl driver, capture one run at a time. The guest requires a
+3D-capable virtio-gpu and a compatible host virglrenderer. No DLL overrides,
+Android settings changes or replacement drivers are required by the probe.
+
+Script usage with an existing diagnostic log from the same process
+
+    python3 verify_runtime.py stdout.txt --exit-code 2 --wine-stderr stderr.txt
+
+Replace 2 with the actual exit status. The runner also reads stderr directly.
+Wine 11 logs GL_RENDERER on the d3d trace channel in
+[adapter_gl.c](https://github.com/wine-mirror/wine/blob/wine-11.0/dlls/wined3d/adapter_gl.c).
+Tracing is optional and verbose. Keep logs local. Missing lines yield UNKNOWN,
+multiple distinct renderers yield MIXED. VIRGL identifies a session observation
+only. It cannot associate a context with HARDWARE versus WARP or prove host
+GPU acceleration. Inspect HARDWARE readback and feature level independently.
+Only 0xb000 indicates level 11_0 in this probe. Levels 10_0 and 10_1 can pass
+the D3D11 API test. This test does not cover shaders or presentation.

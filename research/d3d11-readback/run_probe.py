@@ -26,7 +26,8 @@ def main():
             (folder / 'runtime-stdout.txt').write_bytes(result.stdout)
             (folder / 'runtime-stderr.txt').write_bytes(result.stderr)
             report.update(runtime='EXECUTED', process_exit_code=result.returncode)
-            report.update(verify(result.stdout.decode('utf-8'), result.returncode))
+            report.update(verify(result.stdout.decode('utf-8'), result.returncode,
+                                 result.stderr.decode('utf-8', errors='replace')))
             code = result.returncode
         except subprocess.TimeoutExpired as e:
             (folder / 'runtime-stdout.txt').write_bytes(e.stdout or b'')
