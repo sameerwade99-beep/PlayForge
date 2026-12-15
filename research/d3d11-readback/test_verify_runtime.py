@@ -35,5 +35,15 @@ class TestReports(unittest.TestCase):
     def test_failure_hresult_on_pass(self):
         with self.assertRaises(ValueError): verify(fixture().replace('0x00000000', '0x80004005', 1), 0)
 
+    def test_unrecognized_failure_record(self):
+        with self.assertRaises(ValueError): verify(fixture(warp='FAIL').replace('RESULT=FAIL', 'UNKNOWN_ERROR\nRESULT=FAIL'), 2)
+    def test_extra_failure_records(self):
+        with self.assertRaises(ValueError): verify(fixture(warp='FAIL').replace('RESULT=FAIL', 'INVALID_READBACK\nINVALID_READBACK\nRESULT=FAIL'), 2)
+    def test_missing_failure_evidence(self):
+        with self.assertRaises(ValueError): verify(fixture(warp='FAIL').replace('DEVICE_HRESULT=0x80004005 FEATURE_LEVEL=0x00000000', 'DEVICE_HRESULT=0x00000000 FEATURE_LEVEL=0x0000b000'), 2)
+    def test_known_readback_failure(self):
+        report=fixture(warp='FAIL').replace('DEVICE_HRESULT=0x80004005 FEATURE_LEVEL=0x00000000', 'DEVICE_HRESULT=0x00000000 FEATURE_LEVEL=0x0000b000\nMAP_FAILED=0x80004005')
+        self.assertEqual(verify(report, 2)['backends']['WARP']['result'], 'FAIL')
+
 
 if __name__ == '__main__': unittest.main()
