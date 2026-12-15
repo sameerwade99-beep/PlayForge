@@ -247,11 +247,21 @@ internal object WineVirgl255 {
             val details = if (good) "" else buildString {
                 append("RGBA state: $rgbaState; bytes=${raw.size}\n")
                 append("Missing markers: ${required.filterNot { it in lines }}\n")
-                lines.asSequence().filter {
-                    it.startsWith("PF255") || it.startsWith("PF250C_") ||
-                    it.startsWith("PF249_D3D11_") || it.startsWith("PF254_") ||
-                    it.contains(":err:d3d") || it.contains("HRESULT")
-                }.take(24).forEach { append("Diagnostic | ${it.take(200)}\n") }
+                // Reserve space for the draw and probes even after verbose module loading.
+                val selected = linkedSetOf<String>()
+                fun include(limit: Int, matches: (String) -> Boolean) {
+                    lines.asSequence().filter(matches).distinct().take(limit).forEach { selected.add(it) }
+                }
+                include(3) { it.startsWith("PF249_FAILED ") || it.startsWith("PF250C_MODULE_LOAD_FAILED") }
+                include(6) { it.startsWith("PF255_FEATURE_REQUEST=") }
+                include(3) { it.startsWith("PF249_D3D11_ADAPTER ") || it.startsWith("PF255B_") }
+                include(5) { it.contains(":err:d3d") || it.contains("Failed to create command stream") }
+                include(7) { it.startsWith("PF250C_") && !it.startsWith("PF250C_MODULE_LOADED ") ||
+                    it.startsWith("PF249_D3D11_TRIANGLE_OK") || it.startsWith("PF254_") }
+                selected.forEach {
+                    val excerpt = if (it.length <= 200) it else it.take(157) + "..." + it.takeLast(40)
+                    append("Diagnostic | $excerpt\n")
+                }
             }
             val summary = lines.filterIndexed { i,_ -> !(begin>=0 && end>begin && i>begin && i<end) }.joinToString("\n")
             val marker = if(good) "PLAYFORGE_ANDROID_255_WINE_D3D11_VIRGL_OK" else "PLAYFORGE_ANDROID_255_WINE_D3D11_VIRGL_FAILED"

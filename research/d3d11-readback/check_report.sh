@@ -33,6 +33,13 @@ fun main() {
     val failure = report(List(5000) { "kernel" } + List(100) { "PF255_FEATURE_REQUEST=" + "x".repeat(300) }, 0)
     check("comparison skipped" in failure && "4096" !in failure)
     check("PF255_FEATURE_REQUEST=" in failure && failure.length < 6000)
+    val probes = listOf("b000","a100","a000","9300","9200","9100").map { "PF255_FEATURE_REQUEST=$it" }
+    val noisy = List(100) { "PF250C_MODULE_LOADED mod$it" } + List(100) { "0130:err:d3d:$it" }
+    val error = "PF249_FAILED " + "x".repeat(300) + " HRESULT=0x80004005"
+    val result = report(noisy + probes + error, 0)
+    check(probes.all { it in result })
+    check("PF249_FAILED" in result && "HRESULT=0x80004005" in result)
+    check(result.lines().count { it.startsWith("Diagnostic | ") } <= 24)
 }
 KT
 } > "$work/Check.kt"
