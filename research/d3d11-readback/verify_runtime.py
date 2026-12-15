@@ -1,0 +1,61 @@
+"""Validate the standalone D3D11 probe's actual stdout and exit code.
+A HARDWARE request is not proof of a physical GPU. No Android integration.
+"""
+import argparse
+import json
+import re
+from pathlib import Path
+
+HEADER = 'PLAYFORGE_D3D11_READBACK_X64'
+LEVELS = {0xb000, 0xa100, 0xa000}
+
+
+def verify(output, exit_code):
+    lines = [line.strip() for line in output.splitlines() if line.strip()]
+    if not lines or lines[0] != HEADER or lines.count(HEADER) != 1:
+        raise ValueError('Missing or repeated probe header')
+    starts = [i for i, line in enumerate(lines) if line.startswith('BACKEND=')]
+    if len(starts) != 2 or starts[0] != 1 or [lines[i] for i in starts] != ['BACKEND=HARDWARE_REQUEST', 'BACKEND=WARP_REQUEST']:
+        raise ValueError('Missing, extra or out-of-order backend records')
+    results = {}
+    for index, name in enumerate(('HARDWARE', 'WARP')):
+        part = lines[starts[index]+1:starts[index+1] if index == 0 else -1]
+        if len(part) < 2:
+            raise ValueError('Incomplete backend record')
+        device = re.fullmatch(r'DEVICE_HRESULT=(0x[0-9a-f]{8}) FEATURE_LEVEL=(0x[0-9a-f]{8})', part[0])
+        result = re.fullmatch(r'RESULT=(PASS|FAIL)', part[-1])
+        if not device or not result:
+            raise ValueError('Malformed backend record')
+        hr, level = (int(value, 16) for value in device.groups())
+        passed = result[1] == 'PASS'
+        pixels = re.fullmatch(r'PIXELS_CHECKED=(\d+) MISMATCHES=(\d+)', part[1]) if len(part) == 3 else None
+        counts = tuple(map(int, pixels.groups())) if pixels else None
+        if counts and (counts[0] != 12288 or counts[1] > counts[0]):
+            raise ValueError('Invalid pixel counts')
+        if passed:
+            if hr >= 0x80000000 or level not in LEVELS or counts != (12288, 0):
+                raise ValueError('PASS without complete successful readback')
+        elif counts == (12288, 0):
+            raise ValueError('FAIL conflicts with successful pixel counts')
+        results[name] = {'result': result[1], 'hresult': device[1], 'feature_level': device[2], 'pixels_checked': counts[0] if counts else None, 'mismatches': counts[1] if counts else None}
+    summary = 'SUMMARY HARDWARE=' + results['HARDWARE']['result'] + ' WARP=' + results['WARP']['result']
+    expected = int(results['HARDWARE']['result'] == 'FAIL') + 2 * int(results['WARP']['result'] == 'FAIL')
+    if lines[-1] != summary or exit_code != expected:
+        raise ValueError('Summary or actual process exit code mismatch')
+    return {'report_consistency': 'PASS', 'backends': results, 'process_exit_code': exit_code, 'physical_gpu_acceleration': 'NOT_VERIFIED', 'android_apk': 'NOT_BUILT'}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('stdout', type=Path)
+    parser.add_argument('--exit-code', type=int, required=True)
+    args = parser.parse_args()
+    try:
+        result = verify(args.stdout.read_text(encoding='utf-8'), args.exit_code)
+    except ValueError as exc:
+        parser.exit(4, f'INVALID_REPORT: {exc}\n')
+    print(json.dumps(result, indent=2))
+
+
+if __name__ == '__main__':
+    main()
