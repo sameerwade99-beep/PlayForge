@@ -117,3 +117,23 @@ The guest counter sums clear, draw, copy and blocking map intervals. The
 Android counter measures the serial receive window between the data markers
 including Base64 transport and scheduling. It excludes PNG preparation and
 Flutter replay. The two clocks are independent. Neither interval is FPS.
+
+## Preview 270 progressive delivery
+
+269 device baseline on VirGL (Adreno 830) matched all eight frames with zero
+differences. Guest clear/draw/copy/map totaled 544140 us and serial reception
+took 436861 us. These are separate intervals, not measured display FPS.
+
+270 uses the identical Windows executable and streams stdout through Base64
+while the fixed Wine command is running. Linux and Wine may buffer writes.
+Android validates each full frame against the pinned 249 reference before
+PNG encoding. Flutter acknowledges the frame index after image precaching
+and an end-of-frame callback. The native callback checks foreground state
+and QEMU liveness. Eight acknowledgments, full independent pixel comparison,
+renderer evidence, unchanged source disk and clean shutdown are all needed.
+The marker window includes Wine startup, buffering and acknowledgment time,
+so it cannot be compared directly with the 269 transfer-only interval.
+Actual physical scan-out and Wine liveness at each acknowledgment are not
+measured. Keep the 270 card visible during the test. Replay uses the existing
+269 viewer after success. Run bash check270.sh with Kotlin on PATH for
+synthetic incremental decoding and acknowledgment tests.
