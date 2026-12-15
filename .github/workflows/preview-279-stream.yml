@@ -6117,7 +6117,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/verify-vulkan-host-257.sh?ref=2bf3a3bf1b0fe644ab9ec834cc61629d296d5c4a" --jq .content | base64 -d > "$RUNNER_TEMP/verify-vulkan-host-257.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/verify-vulkan-host-279.sh?ref=ed02bed4a20e5882d5e715277c0f14321b482314" --jq .content | base64 -d > "$RUNNER_TEMP/verify-vulkan-host-257.sh"
           bash "$RUNNER_TEMP/verify-vulkan-host-257.sh"
       - name: Compile Android
         run: |
