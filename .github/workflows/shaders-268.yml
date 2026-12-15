@@ -1,0 +1,28 @@
+name: FL93 Windows SDK shader control
+on:
+  push:
+    branches: [preview-268-triangle]
+    paths: ['research/triangle268/**', '.github/workflows/shaders-268.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: cmd
+        run: research\triangle268\build.cmd
+      - shell: pwsh
+        working-directory: research/triangle268
+        run: |
+          if ((Get-FileHash control.rgba).Hash -ne '1098d6c1ffe5069f7869f1b825ee662fd75895e60d5c28863985a46dc4e1a634') { throw "WARP differs from 249" }
+          Get-FileHash pf268.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: triangle268
+          path: |
+            research/triangle268/pf268.exe
+            research/triangle268/control.rgba
+          if-no-files-found: error
