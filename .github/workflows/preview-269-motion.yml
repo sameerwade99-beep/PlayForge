@@ -6863,7 +6863,7 @@ jobs:
           bash "$RUNNER_TEMP/build-267.sh"
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-268.sh?ref=d2735a7a75401baca237040343611bdec35a9d92" --jq .content | base64 -d > "$RUNNER_TEMP/build-268.sh"
           bash "$RUNNER_TEMP/build-268.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-269.sh?ref=90fcc028f61f70c713eeefea97885599f6e4c31c" --jq .content | base64 -d > "$RUNNER_TEMP/build-269.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-269.sh?ref=e106c64e0345563c812808b3900f11c50cd20320" --jq .content | base64 -d > "$RUNNER_TEMP/build-269.sh"
           bash "$RUNNER_TEMP/build-269.sh"
       - name: Build installabl
         env:
