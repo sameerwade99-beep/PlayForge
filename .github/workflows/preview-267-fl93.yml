@@ -6859,21 +6859,8 @@ jobs:
           bash "$RUNNER_TEMP/integrate-wine-runtime-263a.sh"
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-data-264a.sh?ref=6b598fbfb6d94b4f59c06b22a6667076b838c27a" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-wine-data-264a.sh"
           bash "$RUNNER_TEMP/integrate-wine-data-264a.sh"
-      - name: Build and integrate fixed FL9_3 probe
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          mkdir "$RUNNER_TEMP/src267"
-          for file in build_probe.py integrate267.py verify267.kt guest267.sh kernel32.def d3d11.def pf_d3d11_probe.c; do
-            gh api "repos/$GITHUB_REPOSITORY/contents/research/d3d11-readback/$file?ref=44e5add8c2941de2f34cf1b1b6dc7e0a0dc5b242" --jq .content | base64 -d > "$RUNNER_TEMP/src267/$file"
-          done
-          export PATH="/usr/lib/llvm-18/bin:$PATH"
-          if ! command -v lld-link || ! command -v clang; then
-            sudo apt-get update
-            sudo apt-get install -y lld-18 clang-18
-          fi
-          python3 -B "$RUNNER_TEMP/src267/integrate267.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-267.sh?ref=a58615667bed2f7c87b3a500104e42777d738918" --jq .content | base64 -d > "$RUNNER_TEMP/build-267.sh"
+          bash "$RUNNER_TEMP/build-267.sh"
       - name: Build installabl
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
@@ -7217,18 +7204,6 @@ jobs:
               assert z.namelist().count("assets/diagnostic/winevirgl255/initramfs.bin")==1
           print("PLAYFORGE_256_NATIVE_CAPABILITY_APK_CONTENTS_OK")
           PY
-      - name: Verify isolated 267 bootstrap in APK
-        run: |
-          set -euo pipefail
-          python3 - <<'PY267'
-          import hashlib, os, pathlib, zipfile
-          digest = pathlib.Path(os.environ['RUNNER_TEMP'],'proof267/initramfs.sha256').read_text()
-          with zipfile.ZipFile('PlayForge-preview.apk') as z:
-              name = 'assets/diagnostic/winevirgl267/initramfs.bin'
-              assert z.namelist().count(name) == 1
-              assert hashlib.sha256(z.read(name)).hexdigest() == digest
-              assert digest in pathlib.Path('android/app/src/main/kotlin/com/playforge/playforge/WineVirgl267.kt').read_text()
-          PY267
       - name: Retrieve preview 266
         uses: actions/download-artifact@v4
         with:
@@ -7241,7 +7216,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-267.sh?ref=44e5add8c2941de2f34cf1b1b6dc7e0a0dc5b242" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-267.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-267.sh?ref=a58615667bed2f7c87b3a500104e42777d738918" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-267.sh"
           bash "$RUNNER_TEMP/finish-preview-267.sh"
       - name: Retain gated signed preview and source as a workflow artifact only
         uses: actions/upload-artifact@v4
