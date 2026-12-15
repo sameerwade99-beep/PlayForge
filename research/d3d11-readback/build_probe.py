@@ -20,12 +20,12 @@ def run(*args, cwd=None):
 def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def build(folder, fl93=False):
+def build(folder, fl93=False, android=False):
     for name in FILES:
         shutil.copyfile(SOURCE / name, folder / name)
     for dll in ('kernel32', 'd3d11'):
         run('lld-link', '/lib', '/def:' + dll + '.def', '/machine:x64', '/out:' + dll + '.lib', cwd=folder)
-    run('clang', *(['-DPF_FL93'] if fl93 else []), '--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-ffreestanding', '-fno-stack-protector', '-c', FILES[0], '-o', 'probe.obj', cwd=folder)
+    run('clang', *(['-DPF_ANDROID267'] if android else []), *(['-DPF_FL93'] if fl93 else []), '--target=x86_64-pc-windows-msvc', '-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-ffreestanding', '-fno-stack-protector', '-c', FILES[0], '-o', 'probe.obj', cwd=folder)
     run('lld-link', '/entry:mainCRTStartup', '/subsystem:console', '/machine:x64', '/nodefaultlib', '/Brepro', '/out:' + EXE, 'probe.obj', 'kernel32.lib', 'd3d11.lib', cwd=folder)
     return folder / EXE
 

@@ -15,7 +15,15 @@ __declspec(dllimport) int WriteFile(P,const void*,DWORD,DWORD*,P);
 __declspec(dllimport) __declspec(noreturn) void ExitProcess(U);
 int _fltused;
 #define SLOT(p,i,type) ((type)((*(void ***)(p))[i]))
-static void out(const char *s){DWORD n=0,w;while(s[n])++n;WriteFile(GetStdHandle((DWORD)-11),s,n,&w,0);}
+#ifdef PF_ANDROID267
+#ifndef PF_FL93
+#error "Android probe requires FL9_3"
+#endif
+#define LOG_HANDLE ((DWORD)-12)
+#else
+#define LOG_HANDLE ((DWORD)-11)
+#endif
+static void out(const char *s){DWORD n=0,w;while(s[n])++n;WriteFile(GetStdHandle(LOG_HANDLE),s,n,&w,0);}
 static void hex(U v){char b[11];const char *d="0123456789abcdef";b[0]='0';b[1]='x';for(U i=0;i<8;i++)b[2+i]=d[(v>>(28-4*i))&15];b[10]=0;out(b);}
 static void number(U v){char b[11];U i=10;b[i]=0;do{b[--i]=(char)('0'+v%10);v/=10;}while(v);out(b+i);}
 static void release(P p){if(p)SLOT(p,2,U(*)(P))(p);}
@@ -33,6 +41,9 @@ static U run(U driver,const char *name){
  h=D3D11CreateDevice(0,driver,0,0,levels,sizeof(levels)/sizeof(levels[0]),7,&dev,&level,&ctx);
  out("DEVICE_HRESULT=");hex((U)h);out(" FEATURE_LEVEL=");hex(level);out("\r\n");
  if(h<0||!dev||!ctx)goto done;
+#ifdef PF_ANDROID267
+ if(level!=0x9300)goto done;
+#endif
  h=SLOT(dev,5,HRESULT(*)(P,const TextureDesc*,P,P*))(dev,&d,0,&target);
  if(h<0||!target){out("CREATE_TARGET_FAILED=");hex((U)h);goto done;}
  h=SLOT(dev,9,HRESULT(*)(P,P,P,P*))(dev,target,0,&rtv);
@@ -47,6 +58,15 @@ static U run(U driver,const char *name){
   h=SLOT(ctx,14,HRESULT(*)(P,P,U,U,U,Mapped*))(ctx,stage,0,1,0,&m);
   if(h<0){out("MAP_FAILED=");hex((U)h);goto done;}
   if(!m.data||m.row_pitch<256){SLOT(ctx,15,void(*)(P,P,U))(ctx,stage,0);out("INVALID_READBACK\r\n");goto done;}
+#ifdef PF_ANDROID267
+  for(U y=0;y<64;y++){
+   DWORD bytes=0;
+   if(!WriteFile(GetStdHandle((DWORD)-11),(const unsigned char*)m.data+y*m.row_pitch,256,&bytes,0)||bytes!=256){
+    SLOT(ctx,15,void(*)(P,P,U))(ctx,stage,0);
+    out("PF267_WRITE_FAILED");goto done;
+   }
+  }
+#endif
   for(U y=0;y<64;y++)for(U x=0;x<64;x++){
    const unsigned char *p=(const unsigned char*)m.data+y*m.row_pitch+4*x;
    if(p[0]!=(c==0?255:0)||p[1]!=(c==1?255:0)||p[2]!=(c==2?255:0)||p[3]!=255)++mismatch;
@@ -66,7 +86,11 @@ void mainCRTStartup(void){
 #else
  out("PLAYFORGE_D3D11_READBACK_X64\r\n");
 #endif
+#ifdef PF_ANDROID267
+ ExitProcess(run(1,"HARDWARE_REQUEST"));
+#else
  U hardware=run(1,"HARDWARE_REQUEST"),warp=run(5,"WARP_REQUEST");
  out("SUMMARY HARDWARE=");out(hardware?"FAIL":"PASS");out(" WARP=");out(warp?"FAIL":"PASS");out("\r\n");
  ExitProcess(hardware | (warp<<1));
+#endif
 }
