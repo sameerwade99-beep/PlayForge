@@ -1,0 +1,28 @@
+name: FL93 32-frame Windows SDK control
+on:
+  push:
+    branches: [preview-277-stream]
+    paths: ['research/triangle277/triangle.c', 'research/triangle277/triangle.hlsl', 'research/triangle277/build.cmd', '.github/workflows/shaders-277.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: cmd
+        run: research\triangle277\build.cmd
+      - shell: pwsh
+        working-directory: research/triangle277
+        run: |
+          if ((Get-FileHash control.rgba).Hash -ne '70950847ff872835fda57a59fc5163b53d69eb9c645a002d76451a13c3477d30') { throw "WARP differs from 32 shifted 249 frames" }
+          Get-FileHash pf277.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: triangle277
+          path: |
+            research/triangle277/pf277.exe
+            research/triangle277/control.rgba
+          if-no-files-found: error
