@@ -37,6 +37,16 @@ def verify(output, exit_code):
                 raise ValueError('PASS without complete successful readback')
         elif counts == (12288, 0):
             raise ValueError('FAIL conflicts with successful pixel counts')
+        elif not passed and counts is None:
+            if len(part) == 2:
+                if hr < 0x80000000 and level in LEVELS:
+                    raise ValueError('Missing failure evidence after successful device creation')
+            elif len(part) == 3:
+                failure = re.fullmatch(r'(?:CREATE_TARGET|CREATE_VIEW|CREATE_STAGING|MAP)_FAILED=(0x[0-9a-f]{8})', part[1])
+                if part[1] != 'INVALID_READBACK' and not failure:
+                    raise ValueError('Unrecognized failure record')
+            else:
+                raise ValueError('Unexpected extra backend records')
         results[name] = {'result': result[1], 'hresult': device[1], 'feature_level': device[2], 'pixels_checked': counts[0] if counts else None, 'mismatches': counts[1] if counts else None}
     summary = 'SUMMARY HARDWARE=' + results['HARDWARE']['result'] + ' WARP=' + results['WARP']['result']
     expected = int(results['HARDWARE']['result'] == 'FAIL') + 2 * int(results['WARP']['result'] == 'FAIL')
