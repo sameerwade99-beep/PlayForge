@@ -67,17 +67,6 @@ def integrate(digest, base):
     screen = Path('lib/features/runtime/presentation/runtime_tools_screen.dart')
     anchor = '_quickEnginePanel(),'
     ui = screen.read_text()
-    ui = once(ui, "final gameSequence = _x11Result!['gameSequencePng'];",
-              "final gameSequence = _x11Result!['gameSequencePng'];\n    final motion = _x11Result!['motion269'];")
-    key = "if (gameSequence is List && gameSequence.length == 5 &&"
-    ui = once(ui, key, """if (motion is List && motion.length == 8 &&
-              motion.every((f) => f is Uint8List && f.isNotEmpty && f.length <= 32768)) ...[
-            Text(t('ثمانية إطارات 64 × 64 بعد الاختبار، وليست عرضًا مباشرًا',
-                'Eight verified 64 × 64 frames, replay only')),
-            _VerifiedFrameReplay(key: ObjectKey(motion), frames: motion.cast<Uint8List>(),
-                label: t('إعادة عرض حركة المثلث', 'Replay triangle motion')),
-          ],
-          """ + key)
     screen.write_text(once(ui, anchor, anchor + """
           Card(child: ListTile(
             leading: const Icon(Icons.movie),
@@ -85,7 +74,53 @@ def integrate(digest, base):
             subtitle: Text(t('ثمانية إطارات وإعادة عرض، 10 GiB مساحة و6 GiB ذاكرة متاحة',
                 'Eight frames and replay, 10 GiB disk and 6 GiB available RAM')),
             onTap: _busy ? null : () => _x11('testWineVirgl269'),
-          )),"""))
+          )),
+          if (_x11Result?['motion269'] is List)
+            _MotionReplay269(
+              key: ObjectKey(_x11Result?['motion269']),
+              frames: (_x11Result!['motion269'] as List).cast<Uint8List>(),
+              label: t('إعادة عرض حركة المثلث', 'Replay triangle motion'),
+              caption: t('ثمانية إطارات مسجلة بعد الاختبار', 'Eight recorded frames after the test'),
+            ),""") + """
+
+class _MotionReplay269 extends StatefulWidget {
+  const _MotionReplay269({super.key, required this.frames, required this.label, required this.caption});
+  final List<Uint8List> frames;
+  final String label;
+  final String caption;
+  @override
+  State<_MotionReplay269> createState() => _MotionReplay269State();
+}
+
+class _MotionReplay269State extends State<_MotionReplay269> {
+  int replay = 0;
+  @override
+  Widget build(BuildContext context) {
+    if (widget.frames.length != 8 ||
+        widget.frames.any((f) => f.isEmpty || f.length > 32768)) {
+      return const SizedBox.shrink();
+    }
+    return Card(child: Column(children: [
+      Text(widget.caption),
+      TweenAnimationBuilder<double>(
+        key: ValueKey(replay),
+        tween: Tween<double>(begin: 0.0, end: 8.0),
+        duration: const Duration(milliseconds: 2400),
+        builder: (context, value, child) {
+          final index = value.floor().clamp(0, 7).toInt();
+          return Column(children: [
+            Image.memory(widget.frames[index], width: 224, height: 224,
+              filterQuality: FilterQuality.none, gaplessPlayback: true),
+            Text('${index + 1} / 8'),
+          ]);
+        },
+      ),
+      TextButton.icon(onPressed: () => setState(() { replay++; }),
+          icon: const Icon(Icons.replay), label: Text(widget.label)),
+    ]));
+  }
+}
+""")
 
 
 def main():
