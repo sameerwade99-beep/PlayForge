@@ -137,3 +137,21 @@ Actual physical scan-out and Wine liveness at each acknowledgment are not
 measured. Keep the 270 card visible during the test. Replay uses the existing
 269 viewer after success. Run bash check270.sh with Kotlin on PATH for
 synthetic incremental decoding and acknowledgment tests.
+
+## Preview 271 Flutter paint
+
+The supplied 270 device log on VirGL (Adreno 830) confirms eight exact
+frames and eight Flutter acknowledgments during QEMU. The first-to-last
+acknowledgment span was 721706 us for seven intervals. The 22218486 us
+stream window includes guest setup. The screenshot shows the smaller
+post-run replay under 269 and cannot establish when each frame was painted.
+
+271 adds a separate button using WineVirgl270.run and its pinned assets.
+The client decodes the 64 by 64 PNG and paints it into a 256 logical pixel
+square. Keep the test card in view. Flutter returns an index only after the
+corresponding paint callback with an overlapping clip and end of frame.
+The native side checks the returned index, foreground state and QEMU liveness.
+Each reported round trip includes messaging, decode, scheduling and painting.
+The callback proves that Flutter issued a draw command. Compositor output,
+physical scan-out and game frame rate remain unmeasured. A completed 271 run
+places replay directly in the 271 card. Preview 270 remains available.
