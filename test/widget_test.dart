@@ -10,6 +10,9 @@ void main() {
     expect(find.text('مرحباً بك في PlayForge'), findsOneWidget);
     await tester.tap(find.byTooltip('الإعدادات'));
     await tester.pumpAndSettle();
+    expect(find.text('الأزرار الافتراضية'), findsWidgets);
+    await tester.tap(find.text('عام'));
+    await tester.pumpAndSettle();
     expect(find.text('لغة التطبيق'), findsOneWidget);
     await tester.tap(find.byTooltip('إغلاق الإعدادات'));
     await tester.pumpAndSettle();

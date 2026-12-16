@@ -41,7 +41,9 @@ class _HomeScreenState extends State<HomeScreen> {
       _dashboard(),
       GameLibraryScreen(locale: widget.locale),
       RuntimeToolsScreen(locale: widget.locale),
-      SettingsScreen(
+      if (_index == 3) SettingsScreen(
+        onClose: _toggleSettings,
+        onEngines: () => setState(() => _index = 2),
         locale: widget.locale,
         onLocaleChanged: widget.onLocaleChanged,
       ),
@@ -57,16 +59,17 @@ class _HomeScreenState extends State<HomeScreen> {
           ? TextDirection.rtl
           : TextDirection.ltr,
       child: Scaffold(
-        appBar: AppBar(
+        backgroundColor: _index == 3 ? const Color(0xff141416) : null,
+        appBar: _index == 3 ? null : AppBar(
           title: const Text(
             'PLAYFORGE',
             style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 2),
           ),
           actions: [
             IconButton(
-              tooltip: _index == 3 ? t('إغلاق الإعدادات', 'Close settings') : t('الإعدادات', 'Settings'),
+              tooltip: t('الإعدادات', 'Settings'),
               onPressed: _toggleSettings,
-              icon: Icon(_index == 3 ? Icons.close : Icons.settings_outlined),
+              icon: const Icon(Icons.settings_outlined),
             ),
           ],
         ),
