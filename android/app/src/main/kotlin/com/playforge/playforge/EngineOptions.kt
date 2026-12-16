@@ -30,7 +30,8 @@ object EngineOptions {
                         result.success(mapOf("layout" to next, "history" to previous))
                     }
                     "device" -> {
-                        val pads = InputDevice.getDeviceIds().mapNotNull { InputDevice.getDevice(it) }
+                        val pads = InputDevice.getDeviceIds().map { InputDevice.getDevice(it) }
+                            .filterNotNull()
                             .filter { !it.isVirtual && (it.supportsSource(InputDevice.SOURCE_GAMEPAD) ||
                                 it.supportsSource(InputDevice.SOURCE_JOYSTICK)) }.map { it.name }
                         val features = listOf("android.hardware.usb.host", "android.hardware.bluetooth",
