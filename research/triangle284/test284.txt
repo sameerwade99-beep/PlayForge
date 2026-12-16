@@ -1,0 +1,41 @@
+import 'package:flutter/foundation.dart' as state284;
+import 'dart:ui' as ui271;
+import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart' as local284;
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  testWidgets('284 paints all 64 frames while the parent stays built', (tester) async {
+    final frames = state284.ValueNotifier<_Paint284?>(null);
+    final images = List.generate(2, (i) {
+      final recorder = ui271.PictureRecorder();
+      ui271.Canvas(recorder).drawColor(i == 0 ? Colors.green : Colors.blue, ui271.BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = picture.toImageSync(64,64);
+      picture.dispose();
+      return image;
+    });
+    var builds = 0;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: Builder(builder: (_) {
+      builds++;
+      return _Preview284(frames, 'Preparing');
+    }))));
+    expect(find.text('Preparing'), findsOneWidget);
+    final before = builds;
+    for (var i = 0; i < 64; i++) {
+      final painter = _Frame271(images[i%2]);
+      frames.value = _Paint284(i, painter);
+      expect(painter.painted, isFalse);
+      await tester.pump();
+      expect(painter.painted, isTrue);
+      expect(find.text('${i+1} / 64'), findsOneWidget);
+    }
+    expect(builds, before);
+    frames.value = null;
+    await tester.pump();
+    expect(find.text('Preparing'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    frames.dispose();
+    for (final image in images) { image.dispose(); }
+  });
+}
