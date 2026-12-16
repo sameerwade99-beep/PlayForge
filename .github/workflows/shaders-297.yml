@@ -1,0 +1,31 @@
+name: FL93 64-frame Windows SDK control
+on:
+  push:
+    branches: [preview-297-stream]
+    paths: ['research/triangle297/triangle.c', 'research/triangle297/triangle.hlsl', 'research/triangle297/build.cmd', '.github/workflows/shaders-297.yml']
+permissions:
+  contents: read
+jobs:
+  reference:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - shell: cmd
+        run: research\triangle297\build.cmd
+      - shell: pwsh
+        working-directory: research/triangle297
+        run: |
+          python -c "from pathlib import Path; p=Path('control.packed').read_bytes(); assert len(p)==131072; Path('control.rgba').write_bytes(bytes(((b>>k)&1)*255 for b in p for k in range(8)))"
+          if ($LASTEXITCODE) { throw "Expansion failed" }
+          if ((Get-FileHash control.rgba).Hash -ne '949e058943d0960921f453a3d402f5be551ae0fb89663cfc76b8c4072448f6ad') { throw "WARP differs from 64 shifted 249 frames" }
+          Get-FileHash pf297.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: triangle297
+          path: |
+            research/triangle297/pf297.exe
+            research/triangle297/control.packed
+            research/triangle297/control.rgba
+          if-no-files-found: error
