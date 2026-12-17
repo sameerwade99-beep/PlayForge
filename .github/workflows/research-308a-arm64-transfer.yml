@@ -1,0 +1,59 @@
+name: PlayForge 308A - ARM64 guest disk execution and Android test payload
+on:
+  push:
+    branches: [preview-308-stream]
+    paths:
+      - '.github/workflows/research-308a-arm64-transfer.yml'
+      - 'research/arm64-transfer308a/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-308a-arm64-transfer
+  cancel-in-progress: true
+jobs:
+  wine-transfer-proof:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm native ARM64 host
+        run: test "$(uname -m)" = aarch64
+      - name: Repeat 307A transfer writer tests
+        run: python3 -m unittest discover -s research/game-transfer307 -p 'test_*.py' -v
+      - name: Retrieve exact reviewed Wine 11 prepared guest
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-170-android-raw-fixture
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47829364769
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/wine-fixture
+      - name: Install proof dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 cpio e2fsprogs build-essential ninja-build pkg-config python3-venv libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev libffi-dev nasm binutils curl xz-utils
+      - name: Build pinned QEMU 11.1.4 TCG baseline
+        run: bash research/wine-transfer307b/build-qemu.sh
+      - name: Execute transferred PE and reject tampered disk before Wine
+        run: bash research/wine-transfer307b/proof.sh
+      - name: Pin actual tested transport payload for Android candidate
+        run: bash research/arm64-transfer308a/pin-payload.sh
+      - name: Retain validated fixed transport payload
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-308a-fixed-transport-payload
+          path: ${{ runner.temp }}/pf308a-payload/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-308a-arm64-wine-evidence
+          path: ${{ runner.temp }}/pf307b/evidence/
+          if-no-files-found: warn
+          retention-days: 14
