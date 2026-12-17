@@ -1,11 +1,43 @@
 import 'package:material_ui/material_ui.dart';
 import '../../../l10n/app_strings.dart';
 
-class GameLibraryScreen extends StatelessWidget {
+class GameLibraryScreen extends StatefulWidget {
   const GameLibraryScreen({super.key, required this.locale});
   final Locale locale;
 
-  String t(String ar, String en) => AppStrings.text(locale, ar, en);
+  @override
+  State<GameLibraryScreen> createState() => _GameLibraryScreenState();
+}
+
+class _GameLibraryScreenState extends State<GameLibraryScreen> {
+  final List<String> _games = [];
+
+  String t(String ar, String en) => AppStrings.text(widget.locale, ar, en);
+
+  Future<void> _addGame() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(t('إضافة لعبة', 'Add a game')),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(
+            labelText: t('اسم اللعبة أو مسار الملف', 'Game name or file path'),
+            hintText: 'game.pce',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('إلغاء', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: Text(t('إضافة', 'Add'))),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (!mounted || name == null || name.isEmpty) return;
+    setState(() => _games.add(name));
+  }
 
   @override
   Widget build(BuildContext context) => ListView(
@@ -18,15 +50,13 @@ class GameLibraryScreen extends StatelessWidget {
           const SizedBox(height: 12),
           Card(
             child: ListTile(
+              onTap: _addGame,
               leading: const Icon(Icons.add_circle_outline),
               title: Text(t('إضافة لعبة', 'Add a game')),
-              subtitle: Text(t(
-                'سيتم تفعيل استيراد الألعاب في مرحلة لاحقة.',
-                'Game import will be implemented in a later phase.',
-              )),
+              subtitle: Text(t('أضف اسم اللعبة أو مسار ملفها.', 'Add a game name or file path.')),
             ),
           ),
-          Card(
+          if (_games.isEmpty) Card(
             child: ListTile(
               leading: const Icon(Icons.sports_esports),
               title: Text(t('مكتبتك فارغة حالياً', 'Your library is empty')),
@@ -36,6 +66,13 @@ class GameLibraryScreen extends StatelessWidget {
               )),
             ),
           ),
+          ..._games.map((game) => Card(
+                child: ListTile(
+                  leading: const Icon(Icons.sports_esports),
+                  title: Text(game),
+                  subtitle: Text(t('تمت الإضافة إلى المكتبة', 'Added to library')),
+                ),
+              )),
         ],
       );
 }
