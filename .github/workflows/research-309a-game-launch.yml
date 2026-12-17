@@ -1,0 +1,50 @@
+name: PlayForge 309A - Configurable Wine launch and disposable game storage
+on:
+  push:
+    branches: [preview-309-stream]
+    paths:
+      - '.github/workflows/research-309a-game-launch.yml'
+      - 'research/game-launch309a/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-309a-game-launch
+  cancel-in-progress: true
+jobs:
+  wine-transfer-proof:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Confirm native ARM64 host
+        run: test "$(uname -m)" = aarch64
+      - name: Repeat 307A transfer writer tests
+        run: python3 -m unittest discover -s research/game-transfer307 -p 'test_*.py' -v
+      - name: Retrieve exact reviewed Wine 11 prepared guest
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-170-android-raw-fixture
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47829364769
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/wine-fixture
+      - name: Install proof dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 cpio e2fsprogs build-essential ninja-build pkg-config python3-venv libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev libffi-dev nasm binutils curl xz-utils
+      - name: Build pinned QEMU 11.1.4 TCG baseline
+        run: bash research/wine-transfer307b/build-qemu.sh
+      - name: Execute selected nested PE with two profiles and reject altered data before extraction
+        run: bash research/game-launch309a/proof.sh
+      - name: Retain proof evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-309a-configurable-launch-evidence
+          path: ${{ runner.temp }}/pf309a/evidence/
+          if-no-files-found: warn
+          retention-days: 14
