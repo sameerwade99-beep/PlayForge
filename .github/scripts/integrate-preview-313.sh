@@ -101,7 +101,23 @@ s=s[:i]+"""
     expect(calls, contains('testFixedProfile309'));
     expect(find.text('Fixed Wine profile passed'), findsOneWidget);
   });
-"""+s[i:];f.write_text(s)
+  testWidgets('variable session diagnostic nested selector', (tester) async {
+    await tester.pumpWidget(app(const Locale('en')));
+    await tester.pumpAndSettle();
+    final target = find.text('Test Wine session nested');
+    await tester.scrollUntilVisible(target, 100, scrollable: find.byType(Scrollable).first);
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+    expect(calls, contains('testFixedProfile309'));
+    expect(find.text('Fixed Wine profile passed'), findsOneWidget);
+  });
+"""+s[i:]
+# The extra session cards push legacy diagnostics outside the lazily built viewport.
+# Scroll the library list until the target exists before tapping; retain all assertions.
+old="await tester.ensureVisible(target);"
+assert s.count(old)>=3
+s=s.replace(old,"await tester.scrollUntilVisible(target, 100, scrollable: find.byType(Scrollable).first);")
+f.write_text(s)
 PY
 dart format lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart
 flutter analyze --no-pub
