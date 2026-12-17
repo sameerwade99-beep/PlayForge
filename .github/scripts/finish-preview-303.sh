@@ -214,7 +214,7 @@ set -euo pipefail
 APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
 # Reject a partial prior build before extracting any of its files.
-archive="$RUNNER_TEMP/previous-301.zip"
+archive="$RUNNER_TEMP/previous-302.zip"
 digest=4a17f2a006bf85837dee3d87fb1df231b47cbf423ffeeae729402accccdd85be
 api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17092246471"
 gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17092246471" | jq -e --arg expected "sha256:$digest" '.workflow_run.id==49999545619 and .expired==false and .name=="playforge-302-stream-build-only" and .digest==$expected and .size_in_bytes==2545428653'
@@ -229,7 +229,7 @@ done
 unzip -q "$archive" -d "$RUNNER_TEMP/previous-preview"
 mkdir -p "$RUNNER_TEMP/previous-preview"
 (cd "$RUNNER_TEMP/previous-preview"; sha256sum -c SHA256SUMS)
-"$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview-301.apk" > "$RUNNER_TEMP/old-certs.txt"
+"$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview-302.apk" > "$RUNNER_TEMP/old-certs.txt"
 sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
 sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
 test -s "$RUNNER_TEMP/old-digests.txt"
@@ -239,7 +239,7 @@ grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$R
 echo "Preview signing certificate matches build 300"
 AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
-"$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview-301.apk" > "$RUNNER_TEMP/old-badging.txt"
+"$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview-302.apk" > "$RUNNER_TEMP/old-badging.txt"
 python3 - "$RUNNER_TEMP/old-badging.txt" "$RUNNER_TEMP/new-badging.txt" <<'PY'
 import re, sys
 def info(path):
@@ -247,7 +247,7 @@ def info(path):
     return re.search(r"name='([^']+)'", line)[1], int(re.search(r"versionCode='([0-9]+)'", line)[1])
 old, new = map(info, sys.argv[1:])
 assert old[0] == new[0], "Application ID mismatch"
-assert old == ("com.playforge.playforge", 301) and new[1] == 303, "Expected exact preview 300 -> 301 upgrade"
+assert old == ("com.playforge.playforge", 302) and new[1] == 303, "Expected exact preview 302 -> 303 upgrade"
 print("Application ID and upgrade version verified:", old, new)
 PY
 
