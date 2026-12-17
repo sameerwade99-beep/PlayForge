@@ -120,3 +120,99 @@ dart format lib/features/library/presentation/game_library_screen.dart test/game
 flutter analyze --no-pub
 flutter test --no-pub
 git diff --check
+
+# Preserve the exact previously verified legacy diagnostic initramfs after comparing newc contents.
+archive="$RUNNER_TEMP/previous-307.zip"
+digest=6a350cddad4ae5baab8b01884385fada0a287194cd4a08c31ab09e575d38601c
+api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17127071503"
+gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17127071503" | jq -e --arg expected "sha256:$digest" '.workflow_run.id==50071477275 and .expired==false and .name=="playforge-307-stream-build-only" and .digest==$expected and .size_in_bytes==2545540231'
+for attempt in 1 2 3; do
+  if curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 65536 --speed-time 90 --max-time 900 --max-filesize 2545540231 -H "Authorization: Bearer $GH_TOKEN" "$api/zip" -o "$archive" &&
+      echo "$digest  $archive" | sha256sum -c -; then
+    break
+  fi
+  test "$attempt" -lt 3
+  sleep 10
+done
+unzip -q "$archive" -d "$RUNNER_TEMP/previous-preview"
+mkdir -p "$RUNNER_TEMP/previous-preview"
+(cd "$RUNNER_TEMP/previous-preview"; sha256sum -c SHA256SUMS)
+
+python3 - "$RUNNER_TEMP" <<'PY308PRESERVE'
+import gzip, hashlib, io, json, pathlib, sys, zipfile
+root=pathlib.Path(sys.argv[1])
+base=pathlib.Path("android/app/src/main/assets/diagnostic")
+prior=root/"previous-preview/PlayForge-preview-307.apk"
+with prior.open("rb") as stream:
+    assert hashlib.file_digest(stream,"sha256").hexdigest()=="0b03f5a61087897ca8f668170bd72496541f5ac3b0debf9a57adeca36137c64e"
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+def inventory(blob):
+    # newc headers contain host-dependent inode, device and mtime values.
+    # Compare ordered paths, type/mode, ownership, links, device nodes, and every payload byte.
+    assert 0<len(blob)<=8388608
+    with gzip.GzipFile(fileobj=io.BytesIO(blob)) as stream:
+        raw=stream.read(64*1024*1024+1)
+    assert len(raw)<=64*1024*1024
+    pos=0
+    result=[]
+    names=set()
+    while True:
+        header=raw[pos:pos+110]
+        assert len(header)==110 and header[:6]==b"070701"
+        ino,mode,uid,gid,nlink,mtime,size,devmaj,devmin,rdevmaj,rdevmin,namesize,check=(
+            int(header[i:i+8],16) for i in range(6,110,8))
+        assert check==0 and 1<=namesize<=4096 and size<=len(raw)
+        pos+=110
+        name=raw[pos:pos+namesize]
+        assert len(name)==namesize and name[-1:]==b"\0" and b"\0" not in name[:-1]
+        name=name[:-1]
+        pos=(pos+namesize+3)&~3
+        payload=raw[pos:pos+size]
+        assert len(payload)==size
+        pos=(pos+size+3)&~3
+        if name==b"TRAILER!!!":
+            assert not size and not any(raw[pos:])
+            break
+        assert name not in names
+        names.add(name)
+        # These archives contain no hardlinked regular files; a change is not metadata-only.
+        if mode & 0o170000 == 0o100000:
+            assert nlink==1, name
+        result.append((name,mode,uid,gid,nlink,rdevmaj,rdevmin,size,sha(payload)))
+    assert result
+    return result
+def validate_triplet(blob,hash_bytes,size_bytes):
+    assert sha(blob)==hash_bytes.decode("ascii").strip()
+    assert len(blob)==int(size_bytes)
+    return inventory(blob)
+report={}
+with zipfile.ZipFile(prior) as z:
+    for stem,candidate in (
+        ("qemu-linux-disk-initramfs",root/"linux-disk-candidate"),
+        ("qemu-large-disk-initramfs",root/"large-disk-candidate"),
+    ):
+        prefix="assets/diagnostic/"+stem
+        for ext in (".bin",".sha256",".bytes"):
+            assert z.namelist().count(prefix+ext)==1
+        old=z.read(prefix+".bin")
+        oldsha=z.read(prefix+".sha256")
+        oldsize=z.read(prefix+".bytes")
+        oldcontents=validate_triplet(old,oldsha,oldsize)
+        current=candidate/"qemu-linux-disk-initramfs.cpio.gz"
+        current_sha=candidate/"qemu-linux-disk-initramfs.sha256"
+        new=current.read_bytes()
+        newcontents=validate_triplet(new,current_sha.read_bytes(),str(len(new)).encode())
+        assert oldcontents==newcontents, ("Legacy archive content/permission mismatch",stem)
+        report[stem]={"generated_sha256":sha(new),"retained_sha256":sha(old),"entries":len(oldcontents),"content_equal":True}
+        # The small fixture is copied by the existing build step; the large one is already staged.
+        if stem=="qemu-linux-disk-initramfs":
+            current.write_bytes(old)
+            current_sha.write_bytes(oldsha)
+            (candidate/"qemu-linux-disk-initramfs.bytes").write_bytes(oldsize)
+        else:
+            for ext,data in ((".bin",old),(".sha256",oldsha),(".bytes",oldsize)):
+                (base/(stem+ext)).write_bytes(data)
+        print("PF308_LEGACY_INITRAMFS_EQUAL_AND_RETAINED",stem,sha(old),flush=True)
+(root/"pf308b-source/legacy-initramfs-preservation.json").write_text(json.dumps(report,indent=2)+"\n")
+PY308PRESERVE
