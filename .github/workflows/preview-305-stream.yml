@@ -6865,21 +6865,8 @@ jobs:
           bash "$RUNNER_TEMP/build-268.sh"
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-305.sh?ref=aad21f9a36b57da73b54c616bfebad7e0fa15948" --jq .content | base64 -d > "$RUNNER_TEMP/build-305.sh"
           bash "$RUNNER_TEMP/build-305.sh"
-      - name: Integrate real Android SAF game library and run regression tests
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          for path in android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt android/app/src/test/java/com/playforge/playforge/GamePe301Test.kt lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart research/library301/integrate.py; do
-            mkdir -p "$(dirname "$path")"
-            gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$GITHUB_SHA" --jq .content | base64 -d > "$path"
-            test -s "$path"
-          done
-          python3 -B research/library301/integrate.py
-          dart format lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart
-          flutter analyze --no-pub
-          flutter test --no-pub
-          git diff --check
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/library-305.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/library-305.sh"
+          bash "$RUNNER_TEMP/library-305.sh"
       - name: Build installabl
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
