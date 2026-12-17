@@ -34,7 +34,7 @@ internal class FixedProfile309(
 ) {
     data class Pin(val bytes: Long, val sha256: String)
     companion object {
-        private val enginePin = Pin(67455840L, "4ef21e2d082df86e89b845e53a11104be0147d1130e13f07a2abf60a6aa2f3bb")
+        private val enginePin = Pin(67457312L, "3133876470ae207640c6fa89d212ba924de44bf29f61939591068864af3521bc")
         private val sourcePin = Pin(1453540373L, "2e080b53d4af88a96215221e9a987735730ae9dbc558cb6df6432252bc36fa85")
         private val rootPin = Pin(8589934592L, "467c81100a15d1ecbb103d47f9b2b9e945a76108f9b9a653d160ad039098ab6b")
         private const val MAX_OUTPUT = 1024 * 1024
@@ -99,7 +99,7 @@ internal class FixedProfile309(
             check(activity.cacheDir.usableSpace >= 9663676416L + bootPin.bytes + dataPin.bytes + scratchPin.bytes)
             verifyReviewedInputs()
             val deadline = SystemClock.elapsedRealtime() + 360000L
-            val engine = File(activity.applicationInfo.nativeLibraryDir, "libplayforge_qemu_fragment.so")
+            val engine = File(activity.applicationInfo.nativeLibraryDir, "libplayforge_qemu_scratch311.so")
             verifyFile(engine, enginePin, deadline)
             verifyFile(source, sourcePin, deadline)
             phases.add("PF309_ANDROID_FIXED_INPUTS_OK")
@@ -124,7 +124,7 @@ internal class FixedProfile309(
             }
             verifyFile(disk, rootPin, deadline)
             phases.add("PF309_ANDROID_DISPOSABLE_ROOT_OK")
-            phases.add("PF310_ANDROID_DIRECT_SCRATCH_SELECTED")
+            phases.add("PF311_ANDROID_DIRECT_SCRATCH_SELECTED")
             val builder = ProcessBuilder(engine.absolutePath,
                 "-no-user-config", "-L", File(guestRoot, "firmware").absolutePath,
                 "-bios", File(guestRoot, "firmware/bios-256k.bin").absolutePath,
@@ -134,7 +134,7 @@ internal class FixedProfile309(
                 "-initrd", boot.absolutePath, "-append", "console=ttyS0 rdinit=/init panic=1",
                 "-drive", "file=" + disk.absolutePath + ",format=raw,if=ide,index=0",
                 "-drive", "file=" + data.absolutePath + ",format=raw,if=ide,index=1,snapshot=on",
-                "-drive", "file=" + scratch.absolutePath + ",format=raw,if=ide,index=2")
+                "-drive", "file=" + scratch.absolutePath + ",format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off")
                 .directory(dir).redirectErrorStream(true)
             val env = builder.environment()
             env.clear()
@@ -143,6 +143,7 @@ internal class FixedProfile309(
             env["TMPDIR"] = dir.absolutePath
             env["PLAYFORGE_FIXED_SYNC_IO"] = "1"
             env["PLAYFORGE_LARGE_DISK_PATH"] = disk.absolutePath
+            env["PLAYFORGE_SCRATCH_DISK_PATH"] = scratch.absolutePath
             checkDeadline(deadline, 5368709120L)
             val process = start(builder)
             child = process
@@ -172,16 +173,17 @@ internal class FixedProfile309(
             check(!reader.isAlive && !failedRead.get()) { "Guest output incomplete" }
             check(process.exitValue() == 0) { "QEMU exit: ${process.exitValue()}" }
             FixedProfileEvidence309.requireSuccess(output.toString("UTF-8"))
+            phases.add("PF311_ANDROID_SCRATCH_SYNC_IO_PROVEN")
             val finalDeadline = SystemClock.elapsedRealtime() + 180000L
             checkDeadline(finalDeadline)
             check(scratch.isFile && scratch.canonicalPath == scratch.absolutePath)
             java.io.RandomAccessFile(scratch, "r").use { FixedProfileEvidence309.requireFormattedScratch(it, scratchPin.bytes) }
-            phases.add("PF310_ANDROID_DIRECT_SCRATCH_EXT4_OK")
+            phases.add("PF311_ANDROID_DIRECT_SCRATCH_EXT4_OK")
             verifyFile(data, dataPin, finalDeadline)
             verifyFile(boot, bootPin, finalDeadline)
             verifyFile(source, sourcePin, finalDeadline)
             verifyReviewedInputs()
-            phases.add("PF310_ANDROID_FIXED_PROFILE_OK")
+            phases.add("PF311_ANDROID_FIXED_PROFILE_OK")
             ok = true
         } catch (e: Exception) {
             reason = e.message ?: e.javaClass.simpleName
@@ -220,6 +222,9 @@ internal object FixedProfileEvidence309 {
         val lines = log.lines()
         check(!Regex("Kernel panic|Oops:|BUG: unable to handle page fault|PLAYFORGE_VM_WINE_FAILED|PF309_TAMPER_REJECTED_BEFORE_EXTRACT", RegexOption.IGNORE_CASE).containsMatchIn(log))
         check("reboot: Power down" in log && "wine-11.0" in lines)
+        check(lines.count { it == "PLAYFORGE_311_SCRATCH_SYNC_IO_ACTIVE" } == 1) { "Scratch synchronous path not proven" }
+        check(lines.count { it == "PLAYFORGE_184_FIXED_MAX_TRANSFER bytes=1048576" } >= 2) { "Root and scratch transfer bounds not proven" }
+        check(!Regex("PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED|PLAYFORGE_183_RAW_REQUEST[^\\n]*file_bytes=(536870912|3221225472)( |$)").containsMatchIn(log)) { "Scratch fallback or ownership rejection" }
         check(expected.all { marker -> lines.count { it == marker } == 1 })
         val indexes = expected.map(lines::indexOf)
         check(indexes == indexes.sorted())
