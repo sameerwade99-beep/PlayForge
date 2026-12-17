@@ -56,6 +56,8 @@ s=s.replace(anchor,'''  Future<void> _testFixedTransfer() async {
       throw StateError('Invalid fixed Wine test result');
     }
     final ok = report['status'] == 'fixed_wine_disk_ok';
+    final scope = t('اختبار مستقل بملف ثابت. لم تشغل لعبتك ولم يختبر التحكم.', 'Independent fixed fixture. Your game was not run and controls were not tested.');
+    final details = [report['phases'], report['reason'], report['log']].join('\\n');
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
@@ -65,8 +67,7 @@ s=s.replace(anchor,'''  Future<void> _testFixedTransfer() async {
           width: 560,
           child: SingleChildScrollView(
             child: SelectableText(
-              t('اختبار مستقل بملف ثابت. لم تشغل لعبتك ولم يختبر التحكم.', 'Independent fixed fixture. Your game was not run and controls were not tested.') +
-              '\\n\\n' + [report['phases'], report['reason'], report['log']].join('\\n'),
+              '$scope\\n\\n$details',
             ),
           ),
         ),
