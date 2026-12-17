@@ -252,8 +252,8 @@ print("Application ID and upgrade version verified:", old, new)
 PY
 
 set -euo pipefail
-mkdir -p "$RUNNER_TEMP/preview301-diagnostic"
-dest="$RUNNER_TEMP/preview301-diagnostic"
+mkdir -p "$RUNNER_TEMP/preview302-diagnostic"
+dest="$RUNNER_TEMP/preview302-diagnostic"
 cp -r "$RUNNER_TEMP/src271" "$dest/"
 cp test/virgl271_test.dart "$dest/src271/"
 cp -r "$RUNNER_TEMP/proof270" "$dest/"
