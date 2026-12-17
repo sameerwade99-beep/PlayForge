@@ -13,6 +13,21 @@ class FixedProfileEvidence309Test {
         "PF309_GUEST_PROFILE_OK", "PF307B_WINE_EXTERNAL_OK", "PF309_SELECTED_EXE_AND_SIBLINGS_OK",
         "PLAYFORGE_VM_WINE_FIXED_TESTS_OK", "[ 100.0] reboot: Power down"
     ).joinToString("\n")
+    @Test fun validatesActualScratchHeaderAndSize() {
+        val scratch = java.io.File.createTempFile("pf310-test", ".raw")
+        try {
+            java.io.RandomAccessFile(scratch, "rw").use { file ->
+                file.setLength(4096)
+                assertThrows(Exception::class.java) { FixedProfileEvidence309.requireFormattedScratch(file, 4096) }
+                file.seek(1080)
+                file.write(byteArrayOf(0x53, 0xef.toByte()))
+                FixedProfileEvidence309.requireFormattedScratch(file, 4096)
+                assertThrows(Exception::class.java) { FixedProfileEvidence309.requireFormattedScratch(file, 8192) }
+            }
+        } finally {
+            scratch.delete()
+        }
+    }
     @Test fun acceptsCompleteOrderedGuestEvidence() {
         FixedProfileEvidence309.requireSuccess(good)
     }
