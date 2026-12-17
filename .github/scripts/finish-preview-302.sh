@@ -214,12 +214,12 @@ set -euo pipefail
 APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
 # Reject a partial prior build before extracting any of its files.
-archive="$RUNNER_TEMP/previous-302.zip"
-digest=5e0e233cab9c55a22042035a59b838af050d43f8a6f3e961692f21e011eada0f
-api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17051596395"
-gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17051596395" | jq -e --arg expected "sha256:$digest" '.workflow_run.id==49906577749 and .expired==false and .name=="playforge-302-stream-build-only" and .digest==$expected and .size_in_bytes==2545361743'
+archive="$RUNNER_TEMP/previous-301.zip"
+digest=dcb05648d5800a2d24f93df7defe98e0cb7ae2e72aae1cc2fe0e6d6fb5f7a618
+api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17066496256"
+gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17066496256" | jq -e --arg expected "sha256:$digest" '.workflow_run.id==49939378267 and .expired==false and .name=="playforge-301-stream-build-only" and .digest==$expected and .size_in_bytes==2545428758'
 for attempt in 1 2 3; do
-  if curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 65536 --speed-time 90 --max-time 900 --max-filesize 2545361743 -H "Authorization: Bearer $GH_TOKEN" "$api/zip" -o "$archive" &&
+  if curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 65536 --speed-time 90 --max-time 900 --max-filesize 2545428758 -H "Authorization: Bearer $GH_TOKEN" "$api/zip" -o "$archive" &&
       echo "$digest  $archive" | sha256sum -c -; then
     break
   fi
@@ -229,17 +229,17 @@ done
 unzip -q "$archive" -d "$RUNNER_TEMP/previous-preview"
 mkdir -p "$RUNNER_TEMP/previous-preview"
 (cd "$RUNNER_TEMP/previous-preview"; sha256sum -c SHA256SUMS)
-"$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview-302.apk" > "$RUNNER_TEMP/old-certs.txt"
+"$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview-301.apk" > "$RUNNER_TEMP/old-certs.txt"
 sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
 sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
 test -s "$RUNNER_TEMP/old-digests.txt"
 test -s "$RUNNER_TEMP/new-digests.txt"
 diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
 grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-echo "Preview signing certificate matches build 302"
+echo "Preview signing certificate matches build 301"
 AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
-"$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview-302.apk" > "$RUNNER_TEMP/old-badging.txt"
+"$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview-301.apk" > "$RUNNER_TEMP/old-badging.txt"
 python3 - "$RUNNER_TEMP/old-badging.txt" "$RUNNER_TEMP/new-badging.txt" <<'PY'
 import re, sys
 def info(path):
@@ -247,7 +247,7 @@ def info(path):
     return re.search(r"name='([^']+)'", line)[1], int(re.search(r"versionCode='([0-9]+)'", line)[1])
 old, new = map(info, sys.argv[1:])
 assert old[0] == new[0], "Application ID mismatch"
-assert old == ("com.playforge.playforge", 302) and new[1] == 302, "Expected exact preview 302 -> 302 upgrade"
+assert old == ("com.playforge.playforge", 301) and new[1] == 302, "Expected exact preview 302 -> 302 upgrade"
 print("Application ID and upgrade version verified:", old, new)
 PY
 
@@ -333,7 +333,7 @@ cp -r "$RUNNER_TEMP/src267" "$dest/"
 cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl267.kt "$dest/proof267/"
 cp -r "$RUNNER_TEMP/surface236" "$dest/"
 cp "$RUNNER_TEMP/integrate-surface-236.sh" android/app/src/main/kotlin/com/playforge/playforge/{Surface236Activity,GameSurface237}.kt android/app/src/main/cpp/surface237.c "$RUNNER_TEMP/surface237-elf.txt" "$dest/"
-cp PlayForge-preview.apk "$dest/PlayForge-preview-302.apk"
+cp PlayForge-preview.apk "$dest/PlayForge-preview-301.apk"
 cp "$RUNNER_TEMP/preview-190-integration.patch" "$RUNNER_TEMP/preview-191-integration.patch" "$RUNNER_TEMP/preview-192-integration.patch" "$RUNNER_TEMP/preview-193-integration.patch" "$RUNNER_TEMP/preview-194-integration.patch" "$RUNNER_TEMP/preview-195-integration.patch" "$RUNNER_TEMP/preview-196-integration.patch" "$RUNNER_TEMP/preview-197-integration.patch" "$RUNNER_TEMP/preview-198-integration.patch" "$dest/"
 cp "$RUNNER_TEMP/192-source-review/brace-fix.diff" "$dest/"
 cp "$RUNNER_TEMP/preview-187-verify-security.sh" "$RUNNER_TEMP/preview-218-verify-security.sh" "$dest/"
@@ -466,7 +466,7 @@ printf '%s\n' '264A: verified inert Windows data staging in isolated app-private
 python3 - "$dest" <<'PY'
 import sys,json,hashlib,pathlib
 dest=pathlib.Path(sys.argv[1])
-apk=dest/"PlayForge-preview-302.apk"
+apk=dest/"PlayForge-preview-301.apk"
 with apk.open("rb") as f:
     digest=hashlib.file_digest(f,"sha256").hexdigest()
 data={"schema":1,"package":"com.playforge.playforge","versionCode":302,"bytes":apk.stat().st_size,"sha256":digest,"asset":apk.name}
@@ -474,7 +474,7 @@ data={"schema":1,"package":"com.playforge.playforge","versionCode":302,"bytes":a
 PY
 (
   cd "$dest"
-  test -f PlayForge-preview-302.apk
+  test -f PlayForge-preview-301.apk
   test -f wine11-174-gui-evidence/gui173-frame.png
   test -z "$(find . -type l -print -quit)"
   find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS
