@@ -52,7 +52,10 @@ echo "3bbfffa652bdf9ffa40cdcee8f6a4caf59d0c63036aa98cc8242517094b118bc  $n/qemu-
 install -m 755 "$n/qemu-fixed-sync-io-research" android/app/src/main/jniLibs/arm64-v8a/libplayforge_qemu_data312.so
 a=android/app/src/main/assets/diagnostic/fixed312
 mkdir -p "$a"
-install -m 644 "$p/boot.bin" "$p/game.raw.gz" "$a/"
+install -m 644 "$p/boot.bin" "$a/boot.bin"
+# AAPT may unpack or rename .gz assets; keep the exact gzip bytes in an opaque .bin asset.
+install -m 644 "$p/game.raw.gz" "$a/game.bin"
+echo "4b4ad17e4adf8b8e72679511bd02086060b98eb2aff8ff56f95b17db3be1d77d  $a/game.bin" | sha256sum -c -
 lic=android/app/src/main/assets/licenses/qemu-data312
 mkdir -p "$lic"
 cp android/app/src/main/assets/licenses/qemu-fragment/{COPYING,GLib-LGPL-2.1.txt,libffi-LICENSE} "$lic/"
