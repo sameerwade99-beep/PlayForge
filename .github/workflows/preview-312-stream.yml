@@ -1,5 +1,4 @@
 name: PlayForge 312 - Android bounded large game data
-
 on:
   workflow_dispatch:
   push:
@@ -8,15 +7,12 @@ on:
       - '.github/workflows/preview-312-stream.yml'
       - '.github/scripts/*-preview-312.sh'
       - 'research/android-profile312/**'
-
 concurrency:
   group: playforge-preview-312-stream
   cancel-in-progress: true
-
 permissions:
   contents: read
   actions: read
-
 jobs:
   build-and-verify-preview:
     name: Build signed preview 312
@@ -5537,7 +5533,6 @@ jobs:
           pathlib.Path(sys.argv[2]).write_text(s)
           PY
           bash "$RUNNER_TEMP/preview-218-verify-security.sh"
-
       - name: Verify all thre
         run: |
           set -euo pipefail
@@ -6869,10 +6864,11 @@ jobs:
           bash "$RUNNER_TEMP/build-305.sh"
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/library-305.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/library-305.sh"
           bash "$RUNNER_TEMP/library-305.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-preview-311.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-preview-311.sh"
-          bash "$RUNNER_TEMP/integrate-preview-311.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-preview-312.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-preview-312.sh"
-          bash "$RUNNER_TEMP/integrate-preview-312.sh"
+          for v in 311 312; do
+            s=integrate-preview-$v.sh
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/$s?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/$s"
+            bash "$RUNNER_TEMP/$s"
+          done
       - name: Build installabl
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
@@ -7230,7 +7226,6 @@ jobs:
           path: ${{ runner.temp }}/preview312-diagnostic/
           if-no-files-found: error
           retention-days: 14
-
       - name: Retain verified signed APK alone for
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
