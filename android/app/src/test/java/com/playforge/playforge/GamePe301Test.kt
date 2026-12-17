@@ -28,4 +28,29 @@ class GamePe301Test {
         val badOffset = fixture().apply { this[63] = 0x7f }
         assertThrows(Exception::class.java) { GamePe301.inspect(ByteArrayInputStream(badOffset)) }
     }
+
+    @Test fun stagingCopiesExactBytesAndRejectsOverflow() {
+        val bytes = "abc".toByteArray()
+        val out = java.io.ByteArrayOutputStream()
+        assertEquals(3L to "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            GameStage306.copy(ByteArrayInputStream(bytes), out, 3) {})
+        org.junit.Assert.assertArrayEquals(bytes, out.toByteArray())
+        val rejected = java.io.ByteArrayOutputStream()
+        assertThrows(Exception::class.java) { GameStage306.copy(ByteArrayInputStream(bytes), rejected, 2) {} }
+        assertEquals(0, rejected.size())
+        assertThrows(Exception::class.java) {
+            GameStage306.copy(ByteArrayInputStream(bytes), rejected, 3) { error("space") }
+        }
+        assertEquals(0, rejected.size())
+    }
+    @Test fun stagingPathsAndProfilesAreBounded() {
+        assertEquals("bin/game.exe", GameStage306.relative("bin/game.exe"))
+        for (path in listOf("../game.exe", "/game.exe", "bin//game.exe", "C:/game.exe", "bin/NUL.exe", "bin/name."))
+            assertThrows(Exception::class.java) { GameStage306.relative(path) }
+        assertEquals(listOf("-smp", "8", "-m", "3072"),
+            GameStage306.profile(8, 3072, "1280x720"))
+        assertThrows(Exception::class.java) { GameStage306.profile(16, 3072, "1280x720") }
+        assertThrows(Exception::class.java) { GameStage306.profile(8, 8192, "1280x720") }
+        assertThrows(Exception::class.java) { GameStage306.profile(8, 3072, "invalid") }
+    }
 }

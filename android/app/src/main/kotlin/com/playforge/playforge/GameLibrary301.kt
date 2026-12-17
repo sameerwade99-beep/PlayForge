@@ -11,8 +11,11 @@ import org.json.JSONObject
 import java.io.DataInputStream
 import java.io.InputStream
 import java.util.UUID
+import java.io.File
+import java.security.MessageDigest
+import java.util.Locale
 
-/** SAF library only. Never executes, copies, or modifies the selected game files. */
+/** SAF library and explicit private staging. Never executes or modifies source files. */
 internal class GameLibrary301(private val activity: Activity) {
     companion object {
         const val CHANNEL = "com.playforge/library301"
@@ -134,6 +137,21 @@ internal class GameLibrary301(private val activity: Activity) {
                     // Removing the record never removes source files or other app data.
                     result.success(null)
                 }
+                "discardPrepared" -> {
+                    val row = find(rows(), checkNotNull(call.argument<String>("id")))
+                    work(result) {
+                        val id = UUID.fromString(row.getString("id")).toString()
+                        File(activity.cacheDir, "external-game-306").listFiles()
+                            ?.filter { it.name.startsWith("$id-") }?.forEach {
+                                check(it.deleteRecursively()) { "Cannot clear staged cache" }
+                            }
+                        null
+                    }
+                }
+                "prepare" -> {
+                    val row = find(rows(), checkNotNull(call.argument<String>("id")))
+                    work(result) { prepare(row) }
+                }
                 "verify" -> {
                     val row = find(rows(), checkNotNull(call.argument<String>("id")))
                     work(result) {
@@ -223,6 +241,98 @@ internal class GameLibrary301(private val activity: Activity) {
         return files.sortedBy { it.path.lowercase() }
     }
 
+    /** A fresh private cache snapshot, not guest execution. No host folder is shared with Wine. */
+    private fun prepare(row: JSONObject): Map<String, Any> {
+        val grant = Uri.parse(row.getString("grant"))
+        check(checkGrant(grant)) { "Folder or file permission expired; add it again" }
+        val entry = row.getString("path")
+        val selected = Uri.parse(row.getString("uri"))
+        val candidates = if (row.getBoolean("folder")) stageCandidates(grant) else listOf(Candidate(selected, entry))
+        check(candidates.count { it.uri == selected && it.path == entry } == 1) { "Game entry changed; add it again" }
+        val id = UUID.fromString(row.getString("id")).toString()
+        val root = File(activity.cacheDir, "external-game-306")
+        check(root.isDirectory || root.mkdirs()) { "Cannot create private staging cache" }
+        val temp = File(root, "$id-${UUID.randomUUID()}")
+        check(temp.mkdir()) { "Cannot create fresh staging directory" }
+        try {
+            val gameDir = File(temp, "files")
+            check(gameDir.mkdir())
+            val manifest = JSONArray()
+            var total = 0L
+            val seen = mutableSetOf<String>()
+            for (candidate in candidates.sortedBy { it.path }) {
+                val normalized = GameStage306.relative(candidate.path)
+                require(seen.add(normalized.lowercase(Locale.ROOT))) { "Conflicting Windows game paths" }
+                val target = File(gameDir, normalized)
+                check(target.parentFile!!.isDirectory || target.parentFile!!.mkdirs()) { "Cannot create game folder" }
+                check(target.createNewFile()) { "Duplicate game path" }
+                val source = resolver.openInputStream(candidate.uri) ?: error("Cannot open game file")
+                val copied = source.use { input ->
+                    target.outputStream().use { output ->
+                        GameStage306.copy(input, output, GameStage306.MAX_BYTES - total) {
+                            check(temp.usableSpace >= 1024L * 1024 * 1024) { "Insufficient staging storage" }
+                        }
+                    }
+                }
+                total += copied.first
+                manifest.put(JSONObject().put("path", normalized).put("bytes", copied.first).put("sha256", copied.second))
+            }
+            val stagedEntry = File(gameDir, GameStage306.relative(entry))
+            val arch = stagedEntry.inputStream().use(GamePe301::inspect)
+            check(arch == row.getString("architecture")) { "Executable architecture changed" }
+            val cpu = row.optInt("cpu", 8)
+            val ram = row.optInt("ram", 3072)
+            val resolution = row.optString("resolution", "1280x720")
+            val profile = GameStage306.profile(cpu, ram, resolution)
+            val report = JSONObject().put("schema", 1).put("entry", entry).put("architecture", arch)
+                .put("files", manifest).put("bytes", total).put("wine", "11")
+                .put("cpu", cpu).put("ramMiB", ram).put("resolution", resolution)
+                .put("requestedQemuResourceArgs", JSONArray(profile)).put("executed", false)
+                .put("executionAuthorized", false)
+            File(temp, "manifest.json").writeText(report.toString())
+            // Remove only snapshots belonging to this record after the new one succeeds.
+            root.listFiles()?.filter { it != temp && it.name.startsWith("$id-") }?.forEach { it.deleteRecursively() }
+            return mapOf("status" to "staged_not_executed", "files" to candidates.size, "bytes" to total,
+                "cpu" to cpu, "ram" to ram, "resolution" to resolution, "architecture" to arch)
+        } catch (e: Exception) {
+            temp.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun stageCandidates(tree: Uri): List<Candidate> {
+        val root = DocumentsContract.getTreeDocumentId(tree)
+        val queue = ArrayDeque<Triple<String, String, Int>>()
+        queue.add(Triple(root, "", 0))
+        val visited = mutableSetOf(root)
+        val files = mutableListOf<Candidate>()
+        val paths = mutableSetOf<String>()
+        var count = 0
+        val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_DISPLAY_NAME, DocumentsContract.Document.COLUMN_MIME_TYPE)
+        while (queue.isNotEmpty()) {
+            val (id, prefix, depth) = queue.removeFirst()
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+            val cursor = resolver.query(children, columns, null, null, null) ?: error("Cannot read game folder")
+            cursor.use {
+                while (it.moveToNext()) {
+                    check(++count <= MAX_FILES) { "Game folder exceeds staging file limit" }
+                    val child = it.getString(0)
+                    val name = it.getString(1)
+                    val path = prefix + GameStage306.component(name)
+                    require(visited.add(child) && paths.add(path.lowercase(Locale.ROOT))) { "Duplicate or cyclic game folder" }
+                    if (it.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                        check(depth < 16) { "Game folder is too deeply nested" }
+                        queue.add(Triple(child, "$path/", depth + 1))
+                    } else {
+                        files.add(Candidate(DocumentsContract.buildDocumentUriUsingTree(tree, child), path))
+                    }
+                }
+            }
+        }
+        return files
+    }
+
     private fun inspect(uri: Uri): String = resolver.openInputStream(uri)?.use(GamePe301::inspect)
         ?: error("Cannot open executable")
 }
@@ -255,5 +365,40 @@ internal object GamePe301 {
             0x8664 to 0x20b -> "x86_64"
             else -> error("Unsupported Windows PE architecture")
         }
+    }
+}
+
+/** Pure JVM helpers used by staging; requested arguments are not an execution authorization. */
+internal object GameStage306 {
+    const val MAX_BYTES = 128L * 1024 * 1024 * 1024
+    fun component(name: String): String {
+        require(name.isNotEmpty() && name != "." && name != ".." && name.length <= 255)
+        require(name.none { it.code < 32 || it in "/\\:\"<>|?*" } && !name.endsWith(".") && !name.endsWith(" "))
+        val stem = name.substringBefore('.').uppercase(Locale.ROOT)
+        require(stem !in setOf("CON", "PRN", "AUX", "NUL") && !stem.matches(Regex("(COM|LPT)[1-9]")))
+        return name
+    }
+    fun relative(path: String): String = path.split('/').map(::component).joinToString("/")
+    fun profile(cpu: Int, ram: Int, resolution: String): List<String> {
+        require(cpu in listOf(2, 4, 8) && ram in listOf(2048, 3072, 4096))
+        require(resolution in listOf("960x540", "1280x720", "1920x1080"))
+        return listOf("-smp", cpu.toString(), "-m", ram.toString())
+    }
+    fun copy(source: InputStream, output: java.io.OutputStream, limit: Long, checkSpace: () -> Unit): Pair<Long, String> {
+        require(limit >= 0)
+        val digest = MessageDigest.getInstance("SHA-256")
+        val buffer = ByteArray(1024 * 1024)
+        var size = 0L
+        while (true) {
+            val n = source.read(buffer)
+            if (n < 0) break
+            check(n > 0) { "Game file provider stalled" }
+            check(n.toLong() <= limit - size) { "Game exceeds staging byte limit" }
+            checkSpace()
+            output.write(buffer, 0, n)
+            digest.update(buffer, 0, n)
+            size += n
+        }
+        return size to digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
     }
 }

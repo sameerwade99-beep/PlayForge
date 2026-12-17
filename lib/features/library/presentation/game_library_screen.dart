@@ -191,6 +191,39 @@ class _GameLibraryScreenState extends State<GameLibraryScreen> {
         'File access and EXE header verified only. Game not run.'))));
   }
 
+  Future<void> _prepare(Map<String, dynamic> game) async {
+    final result = await _channel.invokeMapMethod<String, dynamic>('prepare', {'id': game['id']});
+    if (!mounted) return;
+    if (result == null || result['status'] != 'staged_not_executed') {
+      throw StateError('Game staging failed');
+    }
+    final report = result;
+    final mib = (report['bytes'] as int) / (1024 * 1024);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t('اكتمل تجهيز ملفات اللعبة', 'Game files staged')),
+        content: Text(
+          '${t('الملفات', 'Files')}: ${report['files']}\n'
+          '${t('الحجم', 'Size')}: ${mib.toStringAsFixed(1)} MiB\n'
+          'vCPU: ${report['cpu']} | RAM: ${report['ram']} MiB\n'
+          '${t('الدقة', 'Resolution')}: ${report['resolution']}\n\n'
+          '${t('نسخة مؤقتة خاصة بالتطبيق. لم تبدأ Wine ولم تطبق الإعدادات على المحرك.', 'Private temporary copy. Wine has not started and settings are not applied to the engine.')}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(t('إغلاق', 'Close'))),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _discard(Map<String, dynamic> game) async {
+    await _channel.invokeMethod<void>('discardPrepared', {'id': game['id']});
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t(
+      'تم مسح النسخة المؤقتة فقط.', 'Temporary copy cleared.'))));
+  }
+
   @override
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.all(18),
@@ -273,11 +306,22 @@ class _GameLibraryScreenState extends State<GameLibraryScreen> {
                     const SizedBox(height: 8),
                     Text(t('التشغيل والتحكم الخارجي غير معتمدين بعد.',
                         'External game launch and controls are not validated yet.')),
+                    Text(t('التجهيز ينسخ ملفات اللعبة إلى مساحة مؤقتة وقد يتطلب مساحة كبيرة.', 'Preparation copies game files to temporary storage and may require substantial space.')),
                     Wrap(spacing: 8, children: [
                       OutlinedButton.icon(
                         onPressed: _busy ? null : () => _run(() => _verify(game)),
                         icon: const Icon(Icons.fact_check_outlined),
                         label: Text(t('تحقق من الملف', 'Verify file')),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _run(() => _prepare(game)),
+                        icon: const Icon(Icons.folder_open),
+                        label: Text(t('تجهيز ملفات اللعبة', 'Prepare game files')),
+                      ),
+                      TextButton.icon(
+                        onPressed: _busy ? null : () => _run(() => _discard(game)),
+                        icon: const Icon(Icons.delete_outline),
+                        label: Text(t('مسح النسخة المؤقتة', 'Clear temporary copy')),
                       ),
                       TextButton.icon(
                         onPressed: _busy ? null : () => _run(() => _settings(game)),

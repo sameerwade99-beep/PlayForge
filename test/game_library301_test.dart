@@ -30,6 +30,13 @@ void main() {
           return records.last;
         case 'cancelSelection':
           return null;
+        case 'prepare':
+          expect(call.arguments, {'id': '1'});
+          return {'status': 'staged_not_executed', 'files': 2, 'bytes': 1048576,
+            'cpu': 8, 'ram': 3072, 'resolution': '1280x720', 'architecture': 'x86_64'};
+        case 'discardPrepared':
+          expect(call.arguments, {'id': '1'});
+          return null;
         case 'verify':
           return {'status': 'verified_header', 'architecture': 'x86_64'};
         default:
@@ -66,6 +73,26 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(app(const Locale('en')));
     await tester.pumpAndSettle();
+    expect(find.text('game'), findsOneWidget);
+  });
+
+  testWidgets('preparation calls native, reports staged not executed and clears cache', (tester) async {
+    records.add({'id': '1', 'name': 'game', 'path': 'bin/game.exe',
+      'architecture': 'x86_64', 'folder': true, 'cpu': 8, 'ram': 3072, 'resolution': '1280x720'});
+    await tester.pumpWidget(app(const Locale('en')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Prepare game files'));
+    await tester.tap(find.text('Prepare game files'));
+    await tester.pumpAndSettle();
+    expect(calls, contains('prepare'));
+    expect(find.text('Game files staged'), findsOneWidget);
+    expect(find.textContaining('Wine has not started'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Clear temporary copy'));
+    await tester.tap(find.text('Clear temporary copy'));
+    await tester.pumpAndSettle();
+    expect(calls, contains('discardPrepared'));
     expect(find.text('game'), findsOneWidget);
   });
 
