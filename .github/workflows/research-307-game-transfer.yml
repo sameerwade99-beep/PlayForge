@@ -1,0 +1,37 @@
+name: PlayForge 307A - isolated external game transfer proof
+on:
+  push:
+    branches: [preview-307-stream]
+    paths:
+      - '.github/workflows/research-307-game-transfer.yml'
+      - 'research/game-transfer307/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: playforge-307a-transfer
+  cancel-in-progress: true
+jobs:
+  transfer-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test writer and negative paths
+        run: python3 -m unittest discover -s research/game-transfer307 -p 'test_*.py' -v
+      - name: Install host proof dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 cpio kmod zstd gcc-mingw-w64-x86-64
+      - name: Boot isolated Linux and verify intact and tampered payload
+        run: bash research/game-transfer307/guest-proof.sh
+      - name: Retain transfer evidence (not an APK)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-307a-guest-transfer-evidence
+          path: ${{ runner.temp }}/pf307/evidence/
+          if-no-files-found: warn
+          retention-days: 14
