@@ -34,7 +34,7 @@ jobs:
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
           latest=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[].tag_name' | sed -nE 's/^preview-[0-9.]+-([0-9]+)$/\1/p' | sort -n | tail -1)
           test "$BUILD_NUMBER" -gt "${latest:-41}"
-      - name: Require exact successful 249 host rendering proof
+      - name: Require exact successful 249 host
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -6105,7 +6105,7 @@ jobs:
           mkdir -p android/app/src/main/assets/diagnostic
           sha256sum "$native" | cut -d' ' -f1 > android/app/src/main/assets/diagnostic/native-memory.sha256
           echo "Fixed native diagnostic baseline verified; no mapped bytes executed."
-      - name: Expand native Vulkan host capability inventory without enabling Venus
+      - name: Expand native Vulkan host capability
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -6771,7 +6771,7 @@ jobs:
           done
           git diff --check
           echo PLAYFORGE_222_OFFICIAL_ENGINE_POMS_OK
-      - name: Retrieve successful 248 offline game-directory proof
+      - name: Retrieve successful 248 offline
         uses: actions/download-artifact@v4
         with:
           name: wine11-external-game-248-host-report
@@ -6789,7 +6789,7 @@ jobs:
           bash "$recipe"
           python3 "$RUNNER_TEMP/integrate-d3d11-249.py" --evidence "$RUNNER_TEMP/wine11-249-evidence" --sha256 "$(cat "$RUNNER_TEMP/249-bootstrap.sha256")" --bytes "$(cat "$RUNNER_TEMP/249-bootstrap.bytes")" --android-root .
           git diff --check
-      - name: Integrate verified native Android VirGL probe
+      - name: Integrate verified native Android VirGL
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -6798,14 +6798,14 @@ jobs:
           bash "$RUNNER_TEMP/integrate-native-virgl-250.sh"
           gh api "repos/sameerwade99-beep/PlayForge-Runtimes/contents/.github/workflows/research-250d-android-virgl.yml?ref=8134b2fceddad61c8963c79498f01523dc8e3b72" --jq .content | base64 -d > "$RUNNER_TEMP/virgl250-native/250d-recipe.yml"
           test -s "$RUNNER_TEMP/virgl250-native/250d-recipe.yml"
-      - name: Integrate pinned 252A isolated shader renderer and 251B guest
+      - name: Integrate pinned 252A isolated shader
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-qemu-virgl-253.sh?ref=858cf96da20ae07166ec866bf1a47d1bd88551c1" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-qemu-virgl-253.sh"
           bash "$RUNNER_TEMP/integrate-qemu-virgl-253.sh"
-      - name: Integrate exact verified 254A Wine guest and preserve 253 diagnostic
+      - name: Integrate exact verified 254A Wine guest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -6819,21 +6819,21 @@ jobs:
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-virgl-255.sh?ref=4b39472417d698d2af4d950401311db9eca034b8" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-wine-virgl-255.sh"
           bash "$RUNNER_TEMP/integrate-wine-virgl-255.sh"
-      - name: Integrate independent verified 256B native-capability engine
+      - name: Integrate independent verified 256B
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-virgl-256.sh?ref=089b350ddbb559049d567aa60ac6b914332dad0e" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-wine-virgl-256.sh"
           bash "$RUNNER_TEMP/integrate-wine-virgl-256.sh"
-      - name: Review and pin fixed Vulkan probe and expose manual test
+      - name: Review and pin fixed Vulkan probe and
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-reviewed-vulkan-258.sh?ref=57c01b2aad3a42a00a4c298fb112ba582f987ca4" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-reviewed-vulkan-258.sh"
           bash "$RUNNER_TEMP/integrate-reviewed-vulkan-258.sh"
-      - name: Integrate independent bounded anonymous memory diagnostic
+      - name: Integrate independent bounded anonymous
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -6903,7 +6903,7 @@ jobs:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
           bash ./gradlew :app:testDebugUnitTest --tests 'com.playforge.playforge.NestedWineReviewTest' --tests 'com.playforge.playforge.WineLinkAuditTest' --tests 'com.playforge.playforge.WineVirtualLinksTest' --tests 'com.playforge.playforge.WineInertLayoutTest' --tests 'com.playforge.playforge.WineVersionWorkspaceTest' --tests 'com.playforge.playforge.NativePrefixStagingTest' --tests 'com.playforge.playforge.ApprovedUpdatePolicyTest' --tests 'com.playforge.playforge.Box64ReadinessTest' --tests 'com.playforge.playforge.RuntimeAuditEvidenceTest' --tests 'com.playforge.playforge.FixedInputReadiness186Test' --tests 'com.playforge.playforge.GamePe301Test' --tests 'com.playforge.playforge.FixedTransferEvidence308Test' --no-daemon
-      - name: Verify exact fixed sync input before APK content gates
+      - name: Verify exact fixed sync input before APK
         run: |
           set -euo pipefail
           native=android/app/src/main/jniLibs/arm64-v8a/libplayforge_qemu_fixed_sync.so
@@ -7096,7 +7096,7 @@ jobs:
               print("Dynamic x86_64 fixture bytes verified in APK")
               print("Pinned native WineServer, Box64 and remaining runtime payload exclusion verified")
           PY
-      - name: Verify exact 250 native diagnostic APK contents
+      - name: Verify exact 250 native diagnostic APK
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -7157,7 +7157,7 @@ jobs:
               assert z.read(base+"SCOPE.txt")==(root/(base+"SCOPE.txt")).read_bytes()
           print("PLAYFORGE_253_QEMU_VIRGL_APK_CONTENTS_OK")
           PY
-      - name: Verify exact 254 Wine guest payload and preserved engine
+      - name: Verify exact 254 Wine guest payload and
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -7193,7 +7193,7 @@ jobs:
               assert not any(n.endswith("wine-root.ext4.gz") or n.endswith("wine-root.ext4") for n in z.namelist())
           print("PLAYFORGE_255_WINE_VIRGL_APK_CONTENTS_OK")
           PY
-      - name: Verify exact isolated 256B native payload alongside 253 and 255C
+      - name: Verify exact isolated 256B native
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -7212,14 +7212,14 @@ jobs:
               assert z.namelist().count("assets/diagnostic/winevirgl255/initramfs.bin")==1
           print("PLAYFORGE_256_NATIVE_CAPABILITY_APK_CONTENTS_OK")
           PY
-      - name: Verify 308 payload hashes and signing against 307 and retain source
+      - name: Verify 308 payload hashes and signing
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-308.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-308.sh"
           bash "$RUNNER_TEMP/finish-preview-308.sh"
-      - name: Retain gated signed preview and source as a workflow artifact only
+      - name: Retain gated signed preview and source
         uses: actions/upload-artifact@v4
         with:
           name: playforge-308-stream-build-only
@@ -7227,7 +7227,7 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Retain verified signed APK alone for direct installation
+      - name: Retain verified signed APK alone for
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           path: ${{ runner.temp }}/preview308-diagnostic/PlayForge-preview-308.apk
