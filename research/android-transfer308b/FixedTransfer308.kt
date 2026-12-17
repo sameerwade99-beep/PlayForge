@@ -36,10 +36,10 @@ internal class FixedTransfer308(
         private val rootPin = Pin(8589934592L, "467c81100a15d1ecbb103d47f9b2b9e945a76108f9b9a653d160ad039098ab6b")
         private const val MAX_OUTPUT = 1024 * 1024
     }
-    private val manager = activity.getSystemService(ActivityManager::class.java)
-    private val power = activity.getSystemService(PowerManager::class.java)
     private fun resources(min: Long) {
         check(foreground()) { "App is no longer foreground" }
+        val manager = checkNotNull(activity.getSystemService(ActivityManager::class.java)) { "Activity manager unavailable" }
+        val power = checkNotNull(activity.getSystemService(PowerManager::class.java)) { "Power manager unavailable" }
         val info = ActivityManager.MemoryInfo()
         manager.getMemoryInfo(info)
         check(!info.lowMemory && info.availMem >= min) { "Insufficient host memory: ${info.availMem / 1048576L} MiB" }
