@@ -7222,7 +7222,7 @@ jobs:
       - name: Retain gated signed preview and source as a workflow artifact only
         uses: actions/upload-artifact@v4
         with:
-          name: playforge-307-stream-build-only
+          name: playforge-308-stream-build-only
           path: ${{ runner.temp }}/preview308-diagnostic/
           if-no-files-found: error
           retention-days: 14
