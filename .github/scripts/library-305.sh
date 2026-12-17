@@ -20,8 +20,13 @@ if old in text:
 else:
     assert new in text
 PY
-dart fix --apply --code=curly_braces_in_flow_control_structures
-dart format lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart lib/features/runtime/presentation/runtime_tools_screen.dart test/engine_options_test.dart test/virgl284_test.dart
+# Formatting may expand single-line if bodies, revealing further brace lints.
+# Repeat the scoped real fix after formatting; keep the final strict analysis.
+for pass in 1 2 3; do
+  echo "Dart formatting and scoped brace correction pass $pass"
+  dart format lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart lib/features/runtime/presentation/runtime_tools_screen.dart test/engine_options_test.dart test/virgl284_test.dart
+  dart fix --apply --code=curly_braces_in_flow_control_structures
+done
 flutter analyze --no-pub
 flutter test --no-pub
 git diff --check
