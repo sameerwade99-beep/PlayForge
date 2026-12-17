@@ -1,0 +1,69 @@
+name: PF313B - Android-compatible immutable-boot session writer proof
+on:
+  push:
+    branches: [preview-313-stream]
+    paths:
+      - 'research/game-launch313b/**'
+      - '.github/workflows/research-313b-android-session-writer.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-session-writer-proof:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Pin exact successful 313A trusted boot and evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50155450455" | jq -e '.conclusion == "success" and .head_sha == "ae2db16c10173ae548ae10394d718b25d634bfdb"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17163603703" | jq -e '.name == "playforge-313a-variable-session-evidence" and .size_in_bytes == 45061 and .digest == "sha256:9aa4369383f4065caa1a39170e99c024f28a851e0a0a351ed46e1b1cf5ac8909" and .expired == false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17163603703/zip" > "$RUNNER_TEMP/pf313a-reviewed.zip"
+          echo "9aa4369383f4065caa1a39170e99c024f28a851e0a0a351ed46e1b1cf5ac8909  $RUNNER_TEMP/pf313a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf313a-reviewed.zip" -d "$RUNNER_TEMP/pf313a-reviewed"
+          python3 research/game-launch313a/verify.py "$RUNNER_TEMP/pf313a-reviewed"
+      - name: Confirm native ARM64 host
+        run: test "$(uname -m)" = aarch64
+      - name: Repeat transfer writer tests
+        run: python3 -m unittest discover -s research/game-transfer307 -p 'test_*.py' -v
+      - name: Retrieve exact reviewed Wine 11 guest
+        uses: actions/download-artifact@v4
+        with:
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47829364769
+          name: wine11-170-android-raw-fixture
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/wine-fixture
+      - name: Install proof dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 cpio e2fsprogs build-essential ninja-build pkg-config python3-venv libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev libffi-dev nasm binutils curl xz-utils
+      - name: Build pinned QEMU 11.1.4 TCG baseline
+        run: bash research/wine-transfer307b/build-qemu.sh
+      - name: Execute two Java-generated sessions against exact trusted boot and reject tampering
+        run: |
+          bash -n research/game-launch313b/proof.sh
+          bash research/game-launch313b/proof.sh
+      - name: Retain proof evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-313b-android-session-writer-evidence
+          path: ${{ runner.temp }}/pf313b/evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain tested fixed Android candidate payload only
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-313b-tested-session-payload
+          path: ${{ runner.temp }}/pf313b/payload/
+          if-no-files-found: error
+          retention-days: 14
