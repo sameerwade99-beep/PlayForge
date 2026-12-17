@@ -6,6 +6,8 @@ on:
     branches: [preview-308-stream]
     paths:
       - '.github/workflows/preview-308-stream.yml'
+      - '.github/scripts/*-preview-308.sh'
+      - 'research/android-transfer308b/**'
 
 concurrency:
   group: playforge-preview-308-stream
@@ -6848,7 +6850,7 @@ jobs:
           run-id: 49160759398
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/260a-candidate
-      - name: Integrate version-only 260B candidate
+      - name: Integrate runtime and fixed Wine disk test
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
