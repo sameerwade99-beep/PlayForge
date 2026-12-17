@@ -114,7 +114,7 @@ internal class FixedProfile309(
                 check(cpu == 8 && ram == 3072 && dataPin.bytes == 2156093440L)
                 val compressed = File(dir, "game.raw.gz")
                 stageAsset("diagnostic/fixed312/boot.bin", boot, bootPin, deadline)
-                stageAsset("diagnostic/fixed312/game.raw.gz", compressed, compressedDataPin, deadline)
+                stageAsset("diagnostic/fixed312/game.bin", compressed, compressedDataPin, deadline)
                 check(data.createNewFile())
                 data.outputStream().use { out ->
                     GZIPInputStream(compressed.inputStream().buffered(), 1024 * 1024).use { input ->
