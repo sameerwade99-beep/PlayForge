@@ -1,0 +1,115 @@
+name: PF312C-R2 - independent engine review scoped by actual functions
+on:
+  push:
+    branches: [preview-312-stream]
+    paths:
+      - '.github/workflows/research-312c-engine-review-r2.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  independent-engine-review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Retrieve exact reviewed 311 and candidate 312B source artifacts
+        run: |
+          set -euo pipefail
+          runtime=sameerwade99-beep/PlayForge-Runtimes
+          fetch() {
+            local run="$1" commit="$2" id="$3" digest="$4" bytes="$5" name="$6" dest="$7"
+            gh api "repos/$runtime/actions/runs/$run" | jq -e --arg sha "$commit" '.conclusion=="success" and .head_sha==$sha'
+            gh api "repos/$runtime/actions/artifacts/$id" | jq -e --arg digest "sha256:$digest" --arg name "$name" --argjson run "$run" --argjson bytes "$bytes" '.workflow_run.id==$run and .expired==false and .name==$name and .digest==$digest and .size_in_bytes==$bytes'
+            mkdir "$dest"
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$runtime/actions/artifacts/$id/zip" -o "$dest.zip"
+            echo "$digest  $dest.zip" | sha256sum -c -
+            unzip -q "$dest.zip" -d "$dest"
+            (cd "$dest"; sha256sum --strict -c SHA256SUMS)
+          }
+          cd "$RUNNER_TEMP"
+          fetch 50118954250 63cec27771b35f1faec67c5c584b1e92c5290c54 17145654657 c598c69097757c67d5673e9687764b9cc175c862721a9538cc71b05b191ac9ac 174859568 qemu-11-1-4-android-scratch-311-candidate old311
+          fetch 50131059898 f254b6d99dac102673aecb60667cbaa08db6e0f3 17150759807 f6315be0c91f5ac4c5cb0ce9471f20432096e56ebdd53e365dfcf3e2528287e6 174899076 qemu-11-1-4-android-data-312-candidate new312
+      - name: Independently verify unchanged coroutine guard and exact bounded data source scope
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir review312
+          python3 - <<'PY' | tee review312/source-review.txt
+          import json, pathlib, tarfile, hashlib
+          old,new=map(pathlib.Path,("old311","new312"))
+          names={"util/coroutine-sigaltstack.c","block/file-posix.c","block/io.c"}
+          def source(root):
+              result={}
+              with tarfile.open(root/"corresponding-source.tar.xz","r|xz") as tf:
+                  for member in tf:
+                      if member.name.startswith("qemu-11.1.4/") and member.name[12:] in names:
+                          name=member.name[12:]
+                          assert member.isfile() and name not in result
+                          result[name]=tf.extractfile(member).read().decode()
+              assert set(result)==names
+              return result
+          a,b=source(old),source(new)
+          assert a["util/coroutine-sigaltstack.c"]==b["util/coroutine-sigaltstack.c"]
+          assert a["block/io.c"]==b["block/io.c"]
+          prev=a["block/file-posix.c"]; current=b["block/file-posix.c"]
+          # Remove only the new data selection blocks, preserving all previous code verbatim.
+          comment="    /* A separate private data copy, exact byte count supplied by host."
+          targets=(
+              ("static bool pf_fixed_sync_io(","static void pf_fixed_sync_marker","    /* The host must explicitly designate its fixed private fixture."),
+              ("static bool pf_fragment_fixture(","#endif","    if (st.st_size == (8LL << 30)) {"),
+          )
+          assert current.count(comment)==2
+          removed=[]
+          for start,stop,end in targets:
+              begin=current.index(start); finish=current.index(stop,begin)
+              section=current[begin:finish]
+              assert section.count(comment)==1,start
+              i=begin+section.index(comment)
+              j=begin+section.index(end,i-begin)
+              assert i<j<finish,start
+              part=current[i:j]
+              for token in ('PLAYFORGE_DATA_DISK_PATH','PLAYFORGE_DATA_DISK_BYTES','(2560ULL << 20)','data_bytes % 512','st.st_nlink == 1','st.st_uid == geteuid()','lstat(data, &expected)','expected.st_ino == st.st_ino','stat(scratch, &scratch_stat)'):
+                  assert token in part,token
+              removed.append(part)
+              current=current[:i]+current[j:]
+          assert current.count("static int large_logged, scratch_logged, data_logged;")==1
+          current=current.replace("static int large_logged, scratch_logged, data_logged;","static int large_logged, scratch_logged;")
+          if current!=prev:
+              import difflib
+              print("".join(difflib.unified_diff(prev.splitlines(True),current.splitlines(True),fromfile="311",tofile="312 without reviewed additions"))[:12000])
+              raise AssertionError("Changes outside reviewed data predicates")
+          m=json.loads((new/"manifest.json").read_text())
+          assert m["build_commit"]=="f254b6d99dac102673aecb60667cbaa08db6e0f3" and str(m["build_run"])=="50131059898"
+          assert m["data_disk_max_bytes"]==2684354560
+          assert m["max_sync_request_bytes"]==m["fixed_fixture_block_max_transfer"]==1048576
+          for key in ("data_disk_explicit_path_required","data_disk_exact_env_bytes_required","data_disk_same_inode_required","data_disk_single_link_owner_required","data_disk_predicate_host_test","data_disk_fragment_host_readback","cross_thread_restore_rejected"):
+              assert m[key] is True,key
+          for key in ("android_policy_changed","fixed_sync_io_default_enabled","data_disk_android_execution_verified","guest_execution"):
+              assert m[key] is False,key
+          elf=new/"qemu-fixed-sync-io-research"
+          assert elf.stat().st_size==m["bytes"]==67460024
+          with elf.open("rb") as f:
+              assert hashlib.file_digest(f,"sha256").hexdigest()==m["sha256"]=="3bbfffa652bdf9ffa40cdcee8f6a4caf59d0c63036aa98cc8242517094b118bc"
+          print("PF312C_ENGINE_SOURCE_SCOPE_AND_OWNER_GUARD_OK")
+          PY
+          grep -Fx PF312_DATA_FRAGMENT_HOST_READBACK_OK new312/fragment-host-data-proof.log
+          readelf -W -h -l -d new312/qemu-fixed-sync-io-research > review312/elf.txt
+          grep -q AArch64 review312/elf.txt
+          grep -q /system/bin/linker64 review312/elf.txt
+          ! grep -E 'RPATH|RUNPATH|TEXTREL|libc\.so\.6' review312/elf.txt
+          strings new312/qemu-fixed-sync-io-research > "$RUNNER_TEMP/strings312.txt"
+          grep -F PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED "$RUNNER_TEMP/strings312.txt"
+          grep -F PLAYFORGE_311_SCRATCH_SYNC_IO_ACTIVE "$RUNNER_TEMP/strings312.txt"
+          grep -F PLAYFORGE_312_DATA_SYNC_IO_ACTIVE "$RUNNER_TEMP/strings312.txt"
+          cp new312/manifest.json review312/
+          echo PF312C_ENGINE_INDEPENDENT_REVIEW_OK | tee -a review312/source-review.txt
+      - name: Retain independent engine review
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-312c-engine-review-r2
+          path: ${{ runner.temp }}/review312/
+          if-no-files-found: error
+          retention-days: 14
