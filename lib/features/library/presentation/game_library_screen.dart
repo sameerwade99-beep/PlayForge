@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../l10n/app_strings.dart';
 
 class GameLibraryScreen extends StatefulWidget {
@@ -10,69 +11,284 @@ class GameLibraryScreen extends StatefulWidget {
 }
 
 class _GameLibraryScreenState extends State<GameLibraryScreen> {
-  final List<String> _games = [];
-
+  static const _channel = MethodChannel('com.playforge/library301');
+  List<Map<String, dynamic>> _games = [];
+  bool _busy = true;
+  String? _error;
   String t(String ar, String en) => AppStrings.text(widget.locale, ar, en);
 
-  Future<void> _addGame() async {
-    final controller = TextEditingController();
-    final name = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t('إضافة لعبة', 'Add a game')),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(
-            labelText: t('اسم اللعبة أو مسار الملف', 'Game name or file path'),
-            hintText: 'game.pce',
+  @override
+  void initState() {
+    super.initState();
+    _run(_reload);
+  }
+
+  Future<void> _reload() async {
+    final records = await _channel.invokeListMethod<dynamic>('list') ?? [];
+    if (!mounted) return;
+    setState(() {
+      _games = records.map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    });
+  }
+
+  Future<void> _run(Future<void> Function() operation) async {
+    if (!mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await operation();
+    } on PlatformException catch (e) {
+      if (mounted) setState(() => _error = '${e.code}: ${e.message ?? ""}');
+    } on MissingPluginException {
+      if (mounted) {
+        setState(() => _error = t('مكتبة Android غير متوفرة في هذا البناء.',
+            'Android library is unavailable in this build.'));
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _add(bool folder) async {
+    final paths = await _channel.invokeListMethod<String>(
+        folder ? 'pickFolder' : 'pickExe');
+    if (!mounted || paths == null || paths.isEmpty) return;
+    try {
+      final selected = await showDialog<int>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(t('اختر ملف التشغيل', 'Choose game executable')),
+          content: SizedBox(
+            width: 480,
+            child: ListView.builder(
+              shrinkWrap: true,
+              itemCount: paths.length,
+              itemBuilder: (_, i) => ListTile(
+                leading: const Icon(Icons.insert_drive_file_outlined),
+                title: Text(paths[i]),
+                onTap: () => Navigator.pop(context, i),
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(t('إلغاء', 'Cancel')),
+            ),
+          ],
+        ),
+      );
+      if (selected == null) return;
+      await _channel.invokeMethod<dynamic>('add', {'index': selected});
+      await _reload();
+    } finally {
+      await _channel.invokeMethod<void>('cancelSelection');
+    }
+  }
+
+  Future<void> _settings(Map<String, dynamic> game) async {
+    final name = TextEditingController(text: game['name'] as String);
+    var cpu = game['cpu'] as int;
+    var ram = game['ram'] as int;
+    var resolution = game['resolution'] as String;
+    try {
+      final result = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: Text(t('إعدادات اللعبة', 'Game settings')),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  TextField(
+                    controller: name,
+                    maxLength: 120,
+                    decoration: InputDecoration(labelText: t('الاسم', 'Name')),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(t(
+                      'يتم حفظ تفضيلات المحرك فقط. لن تطبق حتى يتم اعتماد تشغيل الألعاب الخارجية.',
+                      'Engine preferences are saved only, not applied until external game execution is validated.')),
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<int>(
+                    initialValue: cpu,
+                    decoration: const InputDecoration(labelText: 'vCPU'),
+                    items: [2, 4, 8].map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
+                    onChanged: (v) => setDialogState(() => cpu = v!),
+                  ),
+                  DropdownButtonFormField<int>(
+                    initialValue: ram,
+                    decoration: const InputDecoration(labelText: 'RAM (MiB)'),
+                    items: [2048, 3072, 4096].map((v) => DropdownMenuItem(value: v, child: Text('$v'))).toList(),
+                    onChanged: (v) => setDialogState(() => ram = v!),
+                  ),
+                  DropdownButtonFormField<String>(
+                    initialValue: resolution,
+                    decoration: InputDecoration(labelText: t('الدقة', 'Resolution')),
+                    items: ['960x540', '1280x720', '1920x1080'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+                    onChanged: (v) => setDialogState(() => resolution = v!),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context), child: Text(t('إلغاء', 'Cancel'))),
+              FilledButton(
+                onPressed: () {
+                  if (name.text.trim().isEmpty) return;
+                  Navigator.pop(context, {
+                    'id': game['id'], 'name': name.text.trim(),
+                    'cpu': cpu, 'ram': ram, 'resolution': resolution,
+                  });
+                },
+                child: Text(t('حفظ', 'Save')),
+              ),
+            ],
           ),
         ),
+      );
+      if (result != null) {
+        await _channel.invokeMethod<dynamic>('settings', result);
+        await _reload();
+      }
+    } finally {
+      name.dispose();
+    }
+  }
+
+  Future<void> _remove(Map<String, dynamic> game) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t('إزالة من المكتبة؟', 'Remove from library?')),
+        content: Text(t('لن تحذف ملفات اللعبة الأصلية.', 'Original game files will not be deleted.')),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('إلغاء', 'Cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(ctx, controller.text.trim()), child: Text(t('إضافة', 'Add'))),
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t('إلغاء', 'Cancel'))),
+          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(t('إزالة', 'Remove'))),
         ],
       ),
     );
-    controller.dispose();
-    if (!mounted || name == null || name.isEmpty) return;
-    setState(() => _games.add(name));
+    if (confirmed != true) return;
+    await _channel.invokeMethod<void>('remove', {'id': game['id']});
+    await _reload();
+  }
+
+  Future<void> _verify(Map<String, dynamic> game) async {
+    final result = await _channel.invokeMapMethod<String, dynamic>('verify', {'id': game['id']});
+    if (!mounted) return;
+    if (result?['status'] != 'verified_header') {
+      throw StateError('Executable verification failed');
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t(
+        'تم التحقق من الوصول وترويسة EXE فقط. لم تشغل اللعبة.',
+        'File access and EXE header verified only. Game not run.'))));
   }
 
   @override
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.all(18),
         children: [
-          Text(
-            t('مكتبة الألعاب', 'Game library'),
-            style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-          ),
+          Text(t('مكتبة الألعاب', 'Game library'),
+              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
           const SizedBox(height: 12),
           Card(
-            child: ListTile(
-              onTap: _addGame,
-              leading: const Icon(Icons.add_circle_outline),
-              title: Text(t('إضافة لعبة', 'Add a game')),
-              subtitle: Text(t('أضف اسم اللعبة أو مسار ملفها.', 'Add a game name or file path.')),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(t('إضافة لعبة', 'Add a game'),
+                      style: Theme.of(context).textTheme.titleLarge),
+                  const SizedBox(height: 8),
+                  Text(t('اختر مجلد اللعبة كاملا للاحتفاظ بالوصول إلى ملفاتها، أو حدد ملف EXE منفردا.',
+                      'Choose a game folder to retain access to its files, or select a single EXE.')),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      FilledButton.icon(
+                        onPressed: _busy ? null : () => _run(() => _add(true)),
+                        icon: const Icon(Icons.folder_open),
+                        label: Text(t('اختيار مجلد اللعبة', 'Choose game folder')),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _run(() => _add(false)),
+                        icon: const Icon(Icons.insert_drive_file_outlined),
+                        label: Text(t('اختيار EXE', 'Choose EXE')),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
-          if (_games.isEmpty) Card(
-            child: ListTile(
+          if (_busy) const LinearProgressIndicator(),
+          if (_error != null)
+            Card(child: ListTile(
+              leading: const Icon(Icons.error_outline),
+              title: Text(t('تعذر إكمال العملية', 'Operation could not complete')),
+              subtitle: Text(_error!),
+              trailing: IconButton(
+                tooltip: t('إعادة التحميل', 'Reload'),
+                onPressed: _busy ? null : () => _run(_reload),
+                icon: const Icon(Icons.refresh),
+              ),
+            )),
+          if (_games.isEmpty && !_busy && _error == null)
+            Card(child: ListTile(
               leading: const Icon(Icons.sports_esports),
-              title: Text(t('مكتبتك فارغة حالياً', 'Your library is empty')),
-              subtitle: Text(t(
-                'ستظهر الألعاب التي تضيفها هنا.',
-                'Games you add will appear here.',
-              )),
-            ),
-          ),
-          ..._games.map((game) => Card(
-                child: ListTile(
-                  leading: const Icon(Icons.sports_esports),
-                  title: Text(game),
-                  subtitle: Text(t('تمت الإضافة إلى المكتبة', 'Added to library')),
+              title: Text(t('مكتبتك فارغة حاليا', 'Your library is empty')),
+            )),
+          for (final game in _games)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      const Icon(Icons.sports_esports, size: 32),
+                      const SizedBox(width: 12),
+                      Expanded(child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(game['name'] as String, style: Theme.of(context).textTheme.titleLarge),
+                          Text(game['path'] as String),
+                          Text('${game["architecture"]} • Wine 11'),
+                        ],
+                      )),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text(t('التشغيل والتحكم الخارجي غير معتمدين بعد.',
+                        'External game launch and controls are not validated yet.')),
+                    Wrap(spacing: 8, children: [
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _run(() => _verify(game)),
+                        icon: const Icon(Icons.fact_check_outlined),
+                        label: Text(t('تحقق من الملف', 'Verify file')),
+                      ),
+                      TextButton.icon(
+                        onPressed: _busy ? null : () => _run(() => _settings(game)),
+                        icon: const Icon(Icons.settings),
+                        label: Text(t('الإعدادات', 'Settings')),
+                      ),
+                      TextButton.icon(
+                        onPressed: _busy ? null : () => _run(() => _remove(game)),
+                        icon: const Icon(Icons.remove_circle_outline),
+                        label: Text(t('إزالة', 'Remove')),
+                      ),
+                    ]),
+                  ],
                 ),
-              )),
+              ),
+            ),
         ],
       );
 }

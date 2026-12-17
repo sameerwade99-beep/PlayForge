@@ -214,12 +214,12 @@ set -euo pipefail
 APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
 # Reject a partial prior build before extracting any of its files.
-archive="$RUNNER_TEMP/previous-302.zip"
-digest=4a17f2a006bf85837dee3d87fb1df231b47cbf423ffeeae729402accccdd85be
-api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17092246471"
-gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17092246471" | jq -e --arg expected "sha256:$digest" '.workflow_run.id==49999545619 and .expired==false and .name=="playforge-302-stream-build-only" and .digest==$expected and .size_in_bytes==2545428653'
+archive="$RUNNER_TEMP/previous-304.zip"
+digest=6a3776084bc1d9074a8f4f42694f36261f9d6d3a57e95ed21717615ffa1a24dd
+api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17105167764"
+gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17105167764" | jq -e --arg expected "sha256:$digest" '.workflow_run.id==50028962754 and .expired==false and .name=="playforge-304-stream-build-only" and .digest==$expected and .size_in_bytes==2545429042'
 for attempt in 1 2 3; do
-  if curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 65536 --speed-time 90 --max-time 900 --max-filesize 2545428653 -H "Authorization: Bearer $GH_TOKEN" "$api/zip" -o "$archive" &&
+  if curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 65536 --speed-time 90 --max-time 900 --max-filesize 2545429042 -H "Authorization: Bearer $GH_TOKEN" "$api/zip" -o "$archive" &&
       echo "$digest  $archive" | sha256sum -c -; then
     break
   fi
@@ -229,17 +229,17 @@ done
 unzip -q "$archive" -d "$RUNNER_TEMP/previous-preview"
 mkdir -p "$RUNNER_TEMP/previous-preview"
 (cd "$RUNNER_TEMP/previous-preview"; sha256sum -c SHA256SUMS)
-"$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview-302.apk" > "$RUNNER_TEMP/old-certs.txt"
+"$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview-304.apk" > "$RUNNER_TEMP/old-certs.txt"
 sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
 sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/old-certs.txt" | sort -u > "$RUNNER_TEMP/old-digests.txt"
 test -s "$RUNNER_TEMP/old-digests.txt"
 test -s "$RUNNER_TEMP/new-digests.txt"
 diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
 grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-echo "Preview signing certificate matches build 300"
+echo "Preview signing certificate matches build 304"
 AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
-"$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview-302.apk" > "$RUNNER_TEMP/old-badging.txt"
+"$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview-304.apk" > "$RUNNER_TEMP/old-badging.txt"
 python3 - "$RUNNER_TEMP/old-badging.txt" "$RUNNER_TEMP/new-badging.txt" <<'PY'
 import re, sys
 def info(path):
@@ -247,13 +247,18 @@ def info(path):
     return re.search(r"name='([^']+)'", line)[1], int(re.search(r"versionCode='([0-9]+)'", line)[1])
 old, new = map(info, sys.argv[1:])
 assert old[0] == new[0], "Application ID mismatch"
-assert old == ("com.playforge.playforge", 302) and new[1] == 305, "Expected exact preview 302 -> 305 upgrade"
+assert old == ("com.playforge.playforge", 304) and new[1] == 305, "Expected exact preview 304 -> 305 upgrade"
 print("Application ID and upgrade version verified:", old, new)
 PY
 
 set -euo pipefail
 mkdir -p "$RUNNER_TEMP/preview305-diagnostic"
 dest="$RUNNER_TEMP/preview305-diagnostic"
+mkdir -p "$dest/library301-source"
+cp android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt "$dest/library301-source/"
+cp android/app/src/test/java/com/playforge/playforge/GamePe301Test.kt "$dest/library301-source/"
+cp lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart research/library301/integrate.py "$dest/library301-source/"
+printf '%s\n' 'SAF import and persisted library only. External game execution, real control integration and on-device frame regression are NOT VERIFIED.' > "$dest/library301-source/SCOPE.txt"
 cp -r "$RUNNER_TEMP/src271" "$dest/"
 cp test/virgl271_test.dart "$dest/src271/"
 cp -r "$RUNNER_TEMP/proof270" "$dest/"

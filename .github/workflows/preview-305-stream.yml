@@ -288,7 +288,7 @@ jobs:
                   check(packed.size in 1..4096 && packed.size == m.groupValues[2].toInt() &&
                       java.util.Base64.getEncoder().encodeToString(packed) == m.groupValues[3]) { "Invalid compressed frame" }
                   // One extra byte makes overlong expansion a hard failure, not a truncation.
-                  val rgb = ByteArray(230501)
+                  val rgb = ByteArray(230401)
                   val inflater = java.util.zip.Inflater()
                   var n = 0
                   try {
@@ -298,10 +298,10 @@ jobs:
                           n += count
                           if (count == 0 && !inflater.finished()) error("Incomplete frame stream")
                       }
-                      check(inflater.finished() && inflater.remaining == 0 && n == 230500) { "Invalid expanded frame size or trailing data" }
+                      check(inflater.finished() && inflater.remaining == 0 && n == 230400) { "Invalid expanded frame size or trailing data" }
                   } finally { inflater.end() }
-                  val raw = rgb.copyOf(230500)
-                  check(candidateComponentHash(java.io.ByteArrayInputStream(raw), 230500L) == m.groupValues[1]) { "Frame SHA256 mismatch" }
+                  val raw = rgb.copyOf(230400)
+                  check(candidateComponentHash(java.io.ByteArrayInputStream(raw), 230400L) == m.groupValues[1]) { "Frame SHA256 mismatch" }
                   val colors = IntArray(320 * 240) { i ->
                       val j = i * 3
                       (0xff shl 24) or ((raw[j].toInt() and 255) shl 16) or
@@ -419,7 +419,7 @@ jobs:
                       val packed = java.util.Base64.getDecoder().decode(m.groupValues[4])
                       check(packed.size in 1..4096 && packed.size == m.groupValues[3].toInt() &&
                           java.util.Base64.getEncoder().encodeToString(packed) == m.groupValues[4]) { "Invalid compressed frame" }
-                      val rgb = ByteArray(230501)
+                      val rgb = ByteArray(230401)
                       val inflater = java.util.zip.Inflater()
                       var n = 0
                       try {
@@ -429,10 +429,10 @@ jobs:
                               n += count
                               if (count == 0 && !inflater.finished()) error("Incomplete frame stream")
                           }
-                          check(inflater.finished() && inflater.remaining == 0 && n == 230500) { "Invalid expanded frame size" }
+                          check(inflater.finished() && inflater.remaining == 0 && n == 230400) { "Invalid expanded frame size" }
                       } finally { inflater.end() }
-                      val raw = rgb.copyOf(230500)
-                      check(candidateComponentHash(java.io.ByteArrayInputStream(raw), 230500L) == m.groupValues[2]) { "Frame SHA256 mismatch" }
+                      val raw = rgb.copyOf(230400)
+                      check(candidateComponentHash(java.io.ByteArrayInputStream(raw), 230400L) == m.groupValues[2]) { "Frame SHA256 mismatch" }
                       val colors = IntArray(320 * 240) { i ->
                           val j = i * 3
                           (0xff shl 24) or ((raw[j].toInt() and 255) shl 16) or
@@ -1104,7 +1104,7 @@ jobs:
                   return png'''+dec[end:]
           dec += '''
               private fun encodeFixedFastPng(raw: ByteArray): ByteArray {
-                  check(raw.size == 230500)
+                  check(raw.size == 230400)
                   val out = java.io.ByteArrayOutputStream()
                   val data = java.io.DataOutputStream(out)
                   data.write(byteArrayOf(-119,80,78,71,13,10,26,10))
@@ -2123,7 +2123,7 @@ jobs:
                       try {
                           when (val code = c.responseCode) {
                               200 -> return c
-                              301, 305, 305, 307, 308 -> {
+                              301, 302, 303, 307, 308 -> {
                                   val location = c.getHeaderField("Location") ?: error("Missing redirect")
                                   url = URL(url, location)
                               }
@@ -4466,7 +4466,7 @@ jobs:
           set -euo pipefail
           grep -Fx 'PLAYFORGE_191_KOTLIN_CONTROL_REVIEW_OK evidence_negatives=16 gate=one_shot' "$RUNNER_TEMP/game191-control-review/control-review.txt"
           main=android/app/src/main/kotlin/com/playforge/playforge
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/game-control-191/GameControl191Evidence.kt?ref=3057b1629f0c5fadb58388b0c78353459280464e" --jq .content | base64 -d > "$main/GameControl191Evidence.kt"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/game-control-191/GameControl191Evidence.kt?ref=11f9d8c620e14fdfb4210e603f29641526285688" --jq .content | base64 -d > "$main/GameControl191Evidence.kt"
           test "$(git hash-object "$main/GameControl191Evidence.kt")" = 1ed69d81cf2bd3409e9c60f07f19d03d87fb0456
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/game-control-191/GameForward191Gate.kt?ref=06e8caa9b4c405bfb579b88ba63f4ea98408813c" --jq .content | base64 -d > "$main/GameForward191Gate.kt"
           test "$(git hash-object "$main/GameForward191Gate.kt")" = e33aba99f93f58bb56a2605a1d088a74470f1ca6
@@ -6865,6 +6865,21 @@ jobs:
           bash "$RUNNER_TEMP/build-268.sh"
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-305.sh?ref=aad21f9a36b57da73b54c616bfebad7e0fa15948" --jq .content | base64 -d > "$RUNNER_TEMP/build-305.sh"
           bash "$RUNNER_TEMP/build-305.sh"
+      - name: Integrate real Android SAF game library and run regression tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for path in android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt android/app/src/test/java/com/playforge/playforge/GamePe301Test.kt lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart research/library301/integrate.py; do
+            mkdir -p "$(dirname "$path")"
+            gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$GITHUB_SHA" --jq .content | base64 -d > "$path"
+            test -s "$path"
+          done
+          python3 -B research/library301/integrate.py
+          dart format lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart
+          flutter analyze --no-pub
+          flutter test --no-pub
+          git diff --check
       - name: Build installabl
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
@@ -6898,7 +6913,7 @@ jobs:
         env:
           PLAYFORGE_KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
         run: |
-          bash ./gradlew :app:testDebugUnitTest --tests 'com.playforge.playforge.NestedWineReviewTest' --tests 'com.playforge.playforge.WineLinkAuditTest' --tests 'com.playforge.playforge.WineVirtualLinksTest' --tests 'com.playforge.playforge.WineInertLayoutTest' --tests 'com.playforge.playforge.WineVersionWorkspaceTest' --tests 'com.playforge.playforge.NativePrefixStagingTest' --tests 'com.playforge.playforge.ApprovedUpdatePolicyTest' --tests 'com.playforge.playforge.Box64ReadinessTest' --tests 'com.playforge.playforge.RuntimeAuditEvidenceTest' --tests 'com.playforge.playforge.FixedInputReadiness186Test' --no-daemon
+          bash ./gradlew :app:testDebugUnitTest --tests 'com.playforge.playforge.NestedWineReviewTest' --tests 'com.playforge.playforge.WineLinkAuditTest' --tests 'com.playforge.playforge.WineVirtualLinksTest' --tests 'com.playforge.playforge.WineInertLayoutTest' --tests 'com.playforge.playforge.WineVersionWorkspaceTest' --tests 'com.playforge.playforge.NativePrefixStagingTest' --tests 'com.playforge.playforge.ApprovedUpdatePolicyTest' --tests 'com.playforge.playforge.Box64ReadinessTest' --tests 'com.playforge.playforge.RuntimeAuditEvidenceTest' --tests 'com.playforge.playforge.FixedInputReadiness186Test' --tests 'com.playforge.playforge.GamePe301Test' --no-daemon
       - name: Verify exact fixed sync input before APK content gates
         run: |
           set -euo pipefail
@@ -7208,12 +7223,12 @@ jobs:
               assert z.namelist().count("assets/diagnostic/winevirgl255/initramfs.bin")==1
           print("PLAYFORGE_256_NATIVE_CAPABILITY_APK_CONTENTS_OK")
           PY
-      - name: Verify 305 payload hashes and signing against 300 and retain source
+      - name: Verify 305 payload hashes and signing against 304 and retain source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-305.sh?ref=aad21f9a36b57da73b54c616bfebad7e0fa15948" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-305.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-305.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-305.sh"
           bash "$RUNNER_TEMP/finish-preview-305.sh"
       - name: Retain gated signed preview and source as a workflow artifact only
         uses: actions/upload-artifact@v4

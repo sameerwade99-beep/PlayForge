@@ -13,6 +13,7 @@ import java.util.zip.ZipInputStream
 import java.util.concurrent.TimeUnit
 
 class MainActivity : FlutterActivity() {
+    private val gameLibrary301 by lazy { GameLibrary301(this) }
     // Fixed, separately confirmed Linux disk diagnostic; no external images or arbitrary commands.
     private fun testFixedLinuxDiskBoot(): String {
         var process: Process? = null
@@ -1745,6 +1746,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (gameLibrary301.onActivityResult(requestCode, resultCode, data)) return
         if (requestCode != wineCandidateRequest && requestCode != wineSupplementRequest && requestCode != nativePrefixDataRequest && requestCode != linuxGuestReviewRequest && requestCode != vmWineReviewRequest) return
         val reply = wineCandidatePicker ?: return
         wineCandidatePicker = null
@@ -1774,6 +1776,8 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, GameLibrary301.CHANNEL)
+            .setMethodCallHandler { call, result -> gameLibrary301.handle(call, result) }
         EngineOptions.register(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, channelName)
             .setMethodCallHandler { call, result ->
