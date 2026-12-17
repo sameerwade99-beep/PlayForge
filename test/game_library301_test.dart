@@ -34,6 +34,10 @@ void main() {
           expect(call.arguments, {'id': '1'});
           return {'status': 'staged_not_executed', 'files': 2, 'bytes': 1048576,
             'cpu': 8, 'ram': 3072, 'resolution': '1280x720', 'architecture': 'x86_64'};
+        case 'buildGuestDisk':
+          expect(call.arguments, {'id': '1'});
+          return {'status': 'disk_not_executed', 'files': 2, 'bytes': 1048576,
+            'cpu': 8, 'ram': 3072, 'resolution': '1280x720', 'sha256': 'test-digest'};
         case 'discardPrepared':
           expect(call.arguments, {'id': '1'});
           return null;
@@ -87,6 +91,14 @@ void main() {
     expect(calls, contains('prepare'));
     expect(find.text('Game files staged'), findsOneWidget);
     expect(find.textContaining('Wine has not started'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Create game disk'));
+    await tester.tap(find.text('Create game disk'));
+    await tester.pumpAndSettle();
+    expect(calls, contains('buildGuestDisk'));
+    expect(find.text('Game disk created'), findsOneWidget);
+    expect(find.textContaining('game has not started'), findsOneWidget);
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Clear temporary copy'));

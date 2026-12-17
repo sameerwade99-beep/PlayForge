@@ -152,6 +152,10 @@ internal class GameLibrary301(private val activity: Activity) {
                     val row = find(rows(), checkNotNull(call.argument<String>("id")))
                     work(result) { prepare(row) }
                 }
+                "buildGuestDisk" -> {
+                    val row = find(rows(), checkNotNull(call.argument<String>("id")))
+                    work(result) { buildGuestDisk(row) }
+                }
                 "verify" -> {
                     val row = find(rows(), checkNotNull(call.argument<String>("id")))
                     work(result) {
@@ -300,6 +304,59 @@ internal class GameLibrary301(private val activity: Activity) {
         }
     }
 
+    /** Create a data-only USTAR block image from a previously verified private snapshot. */
+    private fun buildGuestDisk(row: JSONObject): Map<String, Any> {
+        val id = UUID.fromString(row.getString("id")).toString()
+        val root = File(activity.cacheDir.canonicalFile, "external-game-306")
+        val candidates = root.listFiles()?.filter { it.isDirectory && it.name.startsWith("$id-") &&
+            File(it, "manifest.json").isFile } ?: emptyList()
+        check(candidates.size == 1) { "Prepare game files again before creating the guest disk" }
+        val snapshot = candidates.single()
+        check(snapshot.canonicalFile == snapshot.absoluteFile) { "Invalid snapshot path" }
+        val manifestFile = File(snapshot, "manifest.json")
+        check(manifestFile.canonicalFile == manifestFile.absoluteFile && manifestFile.length() in 1L..16777216L)
+        val manifest = JSONObject(manifestFile.readText())
+        check(manifest.getInt("schema") == 1 && !manifest.getBoolean("executed") &&
+            !manifest.getBoolean("executionAuthorized"))
+        val entry = manifest.getString("entry")
+        check(entry == row.getString("path") && manifest.getString("architecture") == row.getString("architecture"))
+        val cpu = row.optInt("cpu", 8)
+        val ram = row.optInt("ram", 3072)
+        val resolution = row.optString("resolution", "1280x720")
+        GameStage306.profile(cpu, ram, resolution)
+        val entries = manifest.getJSONArray("files")
+        check(entries.length() in 1..MAX_FILES)
+        val files = (0 until entries.length()).map { index ->
+            val item = entries.getJSONObject(index)
+            GameDisk307.Entry(item.getString("path"), item.getLong("bytes"), item.getString("sha256"))
+        }
+        check(files.any { it.path == entry })
+        val size = GameDisk307.diskBytes(files)
+        check(files.sumOf { it.bytes } == manifest.getLong("bytes"))
+        check(size <= snapshot.usableSpace - 1073741824L) { "Not enough free storage for the separate guest disk" }
+        val temp = File(snapshot, "disk307-${UUID.randomUUID()}")
+        check(temp.mkdir())
+        try {
+            val disk = File(temp, "game.raw")
+            val checksums = File(temp, "expected.sha256")
+            val proof = GameDisk307.write(File(snapshot, "files"), files, disk, checksums) {
+                check(temp.usableSpace >= 1073741824L) { "Insufficient guest disk storage" }
+            }
+            check(proof.bytes == size)
+            File(temp, "manifest307.json").writeText(JSONObject()
+                .put("schema", 1).put("entry", entry).put("cpu", cpu).put("ramMiB", ram)
+                .put("resolution", resolution).put("diskBytes", proof.bytes)
+                .put("diskSha256", proof.sha256).put("checksumsSha256", proof.checksumsSha256)
+                .put("files", files.size).put("executed", false).put("executionAuthorized", false).toString())
+            snapshot.listFiles()?.filter { it != temp && it.name.startsWith("disk307-") }?.forEach { it.deleteRecursively() }
+            return mapOf("status" to "disk_not_executed", "files" to files.size, "bytes" to proof.bytes,
+                "sha256" to proof.sha256, "cpu" to cpu, "ram" to ram, "resolution" to resolution)
+        } catch (e: Exception) {
+            temp.deleteRecursively()
+            throw e
+        }
+    }
+
     private fun stageCandidates(tree: Uri): List<Candidate> {
         val root = DocumentsContract.getTreeDocumentId(tree)
         val queue = ArrayDeque<Triple<String, String, Int>>()
@@ -400,5 +457,111 @@ internal object GameStage306 {
             size += n
         }
         return size to digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
+}
+
+/** Deterministic data-only USTAR writer compatible with the PF307A/B guest reader. */
+internal object GameDisk307 {
+    data class Entry(val path: String, val bytes: Long, val sha256: String)
+    data class Proof(val bytes: Long, val sha256: String, val checksumsSha256: String)
+    private const val BLOCK = 512
+    private const val MAX_ENTRY_BYTES = 8589934591L
+    private fun digest() = MessageDigest.getInstance("SHA-256")
+    private fun hex(bytes: ByteArray) = bytes.joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private fun nameFields(path: String): Pair<ByteArray, ByteArray> {
+        val name = path.toByteArray(Charsets.UTF_8)
+        if (name.size <= 100) return name to ByteArray(0)
+        for (index in path.indices.reversed()) {
+            if (path[index] != '/') continue
+            val prefix = path.substring(0, index).toByteArray(Charsets.UTF_8)
+            val leaf = path.substring(index + 1).toByteArray(Charsets.UTF_8)
+            if (prefix.size <= 155 && leaf.size <= 100) return leaf to prefix
+        }
+        error("Game path exceeds USTAR limits")
+    }
+    fun diskBytes(entries: List<Entry>): Long {
+        require(entries.size in 1..10000)
+        val paths = mutableSetOf<String>()
+        var total = 0L
+        var disk = 1024L
+        for (entry in entries) {
+            require(GameStage306.relative(entry.path) == entry.path && entry.path.split('/').size <= 17)
+            nameFields(entry.path)
+            require(entry.bytes in 0L..MAX_ENTRY_BYTES && entry.sha256.matches(Regex("[0-9a-f]{64}")))
+            require(paths.add(entry.path.lowercase(Locale.ROOT))) { "Conflicting game paths" }
+            total += entry.bytes
+            require(total <= GameStage306.MAX_BYTES)
+            disk += BLOCK + ((entry.bytes + BLOCK - 1) / BLOCK) * BLOCK
+        }
+        for (path in paths) {
+            val pieces = path.split('/')
+            for (i in 1 until pieces.size) require(pieces.take(i).joinToString("/") !in paths)
+        }
+        return ((disk + 10239) / 10240) * 10240
+    }
+    private fun header(entry: Entry): ByteArray {
+        val h = ByteArray(BLOCK)
+        fun put(offset: Int, bytes: ByteArray) { bytes.copyInto(h, offset) }
+        fun ascii(offset: Int, value: String) = put(offset, value.toByteArray(Charsets.US_ASCII))
+        fun octal(offset: Int, width: Int, value: Long) {
+            val digits = value.toString(8)
+            require(digits.length < width)
+            ascii(offset, digits.padStart(width - 1, '0'))
+        }
+        val (name, prefix) = nameFields(entry.path)
+        put(0, name); put(345, prefix)
+        octal(100, 8, 384); octal(108, 8, 0); octal(116, 8, 0)
+        octal(124, 12, entry.bytes); octal(136, 12, 0)
+        for (i in 148..155) h[i] = 32
+        h[156] = '0'.code.toByte()
+        ascii(257, "ustar"); ascii(263, "00")
+        val sum = h.sumOf { it.toInt() and 255 }
+        ascii(148, sum.toString(8).padStart(6, '0'))
+        h[154] = 0; h[155] = 32
+        return h
+    }
+    fun write(root: File, entries: List<Entry>, disk: File, checksums: File, space: () -> Unit): Proof {
+        val expectedSize = diskBytes(entries)
+        check(root.isDirectory && root.canonicalFile == root.absoluteFile)
+        check(disk.canonicalFile != checksums.canonicalFile)
+        check(!disk.canonicalPath.startsWith(root.canonicalPath + File.separator) &&
+            !checksums.canonicalPath.startsWith(root.canonicalPath + File.separator))
+        val hash = digest()
+        val checksumBytes = entries.sortedBy { it.path }.joinToString("") { "${it.sha256}  ${it.path}\n" }.toByteArray(Charsets.UTF_8)
+        var madeDisk = false
+        var madeChecksums = false
+        try {
+            check(disk.createNewFile()) { "Guest disk already exists" }
+            madeDisk = true
+            disk.outputStream().use { raw ->
+                val out = java.security.DigestOutputStream(raw, hash)
+                var written = 0L
+                for (entry in entries.sortedBy { it.path }) {
+                    val source = File(root, entry.path)
+                    check(source.isFile && source.canonicalFile == source.absoluteFile && source.length() == entry.bytes) { "Staged file changed" }
+                    space()
+                    out.write(header(entry))
+                    val copied = source.inputStream().use { GameStage306.copy(it, out, entry.bytes, space) }
+                    check(copied.first == entry.bytes && copied.second == entry.sha256) { "Staged file digest changed" }
+                    val pad = ((BLOCK - entry.bytes % BLOCK) % BLOCK).toInt()
+                    out.write(ByteArray(pad))
+                    written += BLOCK + entry.bytes + pad
+                }
+                check(expectedSize - written in 1024L..11263L)
+                out.write(ByteArray((expectedSize - written).toInt()))
+                out.flush()
+                raw.fd.sync()
+            }
+            check(disk.length() == expectedSize)
+            check(checksums.createNewFile()) { "Guest checksums already exist" }
+            madeChecksums = true
+            checksums.outputStream().use { it.write(checksumBytes); it.fd.sync() }
+            return Proof(expectedSize, hex(hash.digest()), hex(digest().digest(checksumBytes)))
+        } catch (e: Exception) {
+            if (madeDisk) disk.delete()
+            if (madeChecksums) checksums.delete()
+            throw e
+        }
     }
 }

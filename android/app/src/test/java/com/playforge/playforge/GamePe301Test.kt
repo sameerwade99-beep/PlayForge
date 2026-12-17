@@ -53,4 +53,55 @@ class GamePe301Test {
         assertThrows(Exception::class.java) { GameStage306.profile(8, 8192, "1280x720") }
         assertThrows(Exception::class.java) { GameStage306.profile(8, 3072, "invalid") }
     }
+
+    private fun sha(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    @Test fun guestDiskWritesPortableUstarAndIndependentHashes() {
+        val tmp = java.nio.file.Files.createTempDirectory("pf307-test").toFile().canonicalFile
+        try {
+            val root = java.io.File(tmp, "files").apply { mkdir() }
+            val payloads = mapOf("Game Probe.exe" to "MZ fixture".toByteArray(),
+                "Game Data/asset.dat" to ByteArray(513) { (it % 256).toByte() },
+                "a".repeat(110) + "/zero.bin" to ByteArray(0))
+            val entries = payloads.map { (path, bytes) ->
+                java.io.File(root, path).apply { parentFile!!.mkdirs(); writeBytes(bytes) }
+                GameDisk307.Entry(path, bytes.size.toLong(), sha(bytes))
+            }
+            val disk = java.io.File(tmp, "game.raw")
+            val checksums = java.io.File(tmp, "expected.sha256")
+            val proof = GameDisk307.write(root, entries, disk, checksums) {}
+            val bytes = disk.readBytes()
+            assertEquals(GameDisk307.diskBytes(entries), proof.bytes)
+            assertEquals(sha(bytes), proof.sha256)
+            assertEquals(sha(checksums.readBytes()), proof.checksumsSha256)
+            assertEquals(0L, proof.bytes % 10240L)
+            assertEquals("ustar", String(bytes, 257, 5, Charsets.US_ASCII))
+            // Independent Python tarfile gate consumes the exact JVM-produced bytes in CI.
+            System.getenv("RUNNER_TEMP")?.let { runner ->
+                val evidence = java.io.File(runner, "pf307-android-writer").apply { mkdirs() }
+                disk.copyTo(java.io.File(evidence, "game.raw"), overwrite = true)
+                checksums.copyTo(java.io.File(evidence, "expected.sha256"), overwrite = true)
+            }
+            assertThrows(Exception::class.java) { GameDisk307.write(root, entries, disk, checksums) {} }
+            assertEquals(proof.sha256, sha(disk.readBytes()))
+            java.io.File(root, "Game Probe.exe").writeText("MZ altered")
+            val badDisk = java.io.File(tmp, "bad.raw")
+            assertThrows(Exception::class.java) {
+                GameDisk307.write(root, entries, badDisk, java.io.File(tmp, "bad.sha256")) {}
+            }
+            org.junit.Assert.assertFalse(badDisk.exists())
+        } finally { tmp.deleteRecursively() }
+    }
+
+    @Test fun guestDiskRejectsInvalidManifestPathsAndSizes() {
+        val hash = sha(ByteArray(0))
+        for (path in listOf("../game.exe", "/game.exe", "a//b", "a".repeat(101), "NUL.exe")) {
+            assertThrows(Exception::class.java) { GameDisk307.diskBytes(listOf(GameDisk307.Entry(path, 0, hash))) }
+        }
+        val entry = GameDisk307.Entry("Game.exe", 0, hash)
+        assertThrows(Exception::class.java) { GameDisk307.diskBytes(listOf(entry, entry.copy(path = "game.EXE"))) }
+        assertThrows(Exception::class.java) { GameDisk307.diskBytes(listOf(entry, entry.copy(path = "Game.exe/x"))) }
+        assertThrows(Exception::class.java) { GameDisk307.diskBytes(listOf(entry.copy(bytes = 8589934592L))) }
+    }
 }

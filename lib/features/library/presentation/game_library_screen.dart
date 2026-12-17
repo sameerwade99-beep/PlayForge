@@ -217,6 +217,32 @@ class _GameLibraryScreenState extends State<GameLibraryScreen> {
     );
   }
 
+  Future<void> _buildGuestDisk(Map<String, dynamic> game) async {
+    final report = await _channel.invokeMapMethod<String, dynamic>('buildGuestDisk', {'id': game['id']});
+    if (!mounted) return;
+    if (report == null || report['status'] != 'disk_not_executed') {
+      throw StateError('Guest disk generation failed');
+    }
+    final mib = (report['bytes'] as int) / (1024 * 1024);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(t('تم إنشاء قرص اللعبة', 'Game disk created')),
+        content: Text(
+          '${t('الملفات', 'Files')}: ${report['files']}\n'
+          '${t('الحجم', 'Size')}: ${mib.toStringAsFixed(1)} MiB\n'
+          'vCPU: ${report['cpu']} | RAM: ${report['ram']} MiB\n'
+          '${t('الدقة', 'Resolution')}: ${report['resolution']}\n'
+          'SHA-256: ${report['sha256']}\n\n'
+          '${t('قرص بيانات محلي فقط. لم يرفق بالمحرك ولم تبدأ اللعبة.', 'Local data disk only. It has not been attached to the engine and the game has not started.')}',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(t('إغلاق', 'Close'))),
+        ],
+      ),
+    );
+  }
+
   Future<void> _discard(Map<String, dynamic> game) async {
     await _channel.invokeMethod<void>('discardPrepared', {'id': game['id']});
     if (!mounted) return;
@@ -317,6 +343,11 @@ class _GameLibraryScreenState extends State<GameLibraryScreen> {
                         onPressed: _busy ? null : () => _run(() => _prepare(game)),
                         icon: const Icon(Icons.folder_open),
                         label: Text(t('تجهيز ملفات اللعبة', 'Prepare game files')),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : () => _run(() => _buildGuestDisk(game)),
+                        icon: const Icon(Icons.storage),
+                        label: Text(t('إنشاء قرص اللعبة', 'Create game disk')),
                       ),
                       TextButton.icon(
                         onPressed: _busy ? null : () => _run(() => _discard(game)),

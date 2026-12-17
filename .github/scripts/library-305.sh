@@ -1,5 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
+# Fail closed unless the exact offline Wine 11 secondary-disk proof succeeded.
+repo="$GITHUB_REPOSITORY"
+run=50069251972
+artifact=17123453182
+digest=101c0afebd0472f7bfd81ed44444242e942382f4c861f8f22fc3c6af436d8c81
+gh api "repos/$repo/actions/runs/$run" | jq -e '.conclusion=="success" and .head_sha=="dda91e4f4575b0b93360a5f894449382b2143aab"'
+gh api "repos/$repo/actions/artifacts/$artifact" | jq -e --arg digest "sha256:$digest" '.workflow_run.id==50069251972 and .expired==false and .name=="playforge-307b-wine-external-disk-evidence" and .digest==$digest and .size_in_bytes==49991'
+proof="$RUNNER_TEMP/pf307b-reviewed"
+mkdir -p "$proof"
+curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 49991 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$artifact/zip" -o "$RUNNER_TEMP/pf307b-proof.zip"
+echo "$digest  $RUNNER_TEMP/pf307b-proof.zip" | sha256sum -c -
+unzip -q "$RUNNER_TEMP/pf307b-proof.zip" -d "$proof"
+gh api "repos/$repo/contents/research/wine-transfer307b/verify.py?ref=dda91e4f4575b0b93360a5f894449382b2143aab" --jq .content | base64 -d > "$proof/verify.py"
+python3 "$proof/verify.py" "$proof"
+grep -E '^QEMU emulator version 11\.1\.4([[:space:]]|$)' "$proof/qemu-version.txt"
 for path in android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt android/app/src/test/java/com/playforge/playforge/GamePe301Test.kt lib/features/library/presentation/game_library_screen.dart test/game_library301_test.dart research/library301/integrate.py; do
   mkdir -p "$(dirname "$path")"
   gh api "repos/$GITHUB_REPOSITORY/contents/$path?ref=$GITHUB_SHA" --jq .content | base64 -d > "$path"
