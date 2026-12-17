@@ -1,0 +1,5 @@
+# PF308B – fixed transport Android launcher candidate (not active)
+
+Device preview 307 screenshot: REPO data disk created, 286 files, 2056.1 MiB, 8 vCPU/3072 MiB/1280x720 requested. This is an on-device data-disk creation result, not execution.
+
+This candidate is prepared while 308A ARM64 host proof is running. It is deliberately not wired into APK or a signed build until the exact successful 308A payload digest/manifest are independently pinned. FixedTransfer308 accepts no user game path or process args, uses the independently pinned existing Android fragment engine, reviewed imported kernel/firmware and raw Wine 11 source, a disposable root disk and fixed secondary data disk. It has resource/foreground limits, shared engine lock callback, bounded output and run time, fixed guest marker proof, and rehashes data/boot/source after execution. Explicitly no user game execution or controls claimed. The candidate requires Android review and compile/unit tests and a real device pass; host-only proofs do not establish Android engine compatibility. No APK, package or signing changes made by this candidate.
