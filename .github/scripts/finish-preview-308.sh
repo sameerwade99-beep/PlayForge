@@ -214,20 +214,9 @@ set -euo pipefail
 APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 "$APKSIGNER" verify --print-certs PlayForge-preview.apk | tee "$RUNNER_TEMP/new-certs.txt"
 # Reject a partial prior build before extracting any of its files.
-archive="$RUNNER_TEMP/previous-307.zip"
-digest=6a350cddad4ae5baab8b01884385fada0a287194cd4a08c31ab09e575d38601c
-api="https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17127071503"
-gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17127071503" | jq -e --arg expected "sha256:$digest" '.workflow_run.id==50071477275 and .expired==false and .name=="playforge-307-stream-build-only" and .digest==$expected and .size_in_bytes==2545540231'
-for attempt in 1 2 3; do
-  if curl -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 30 --speed-limit 65536 --speed-time 90 --max-time 900 --max-filesize 2545540231 -H "Authorization: Bearer $GH_TOKEN" "$api/zip" -o "$archive" &&
-      echo "$digest  $archive" | sha256sum -c -; then
-    break
-  fi
-  test "$attempt" -lt 3
-  sleep 10
-done
-unzip -q "$archive" -d "$RUNNER_TEMP/previous-preview"
-mkdir -p "$RUNNER_TEMP/previous-preview"
+# The archive was retrieved, checked and used before APK packaging.
+test -s "$RUNNER_TEMP/previous-307.zip"
+echo "6a350cddad4ae5baab8b01884385fada0a287194cd4a08c31ab09e575d38601c  $RUNNER_TEMP/previous-307.zip" | sha256sum -c -
 (cd "$RUNNER_TEMP/previous-preview"; sha256sum -c SHA256SUMS)
 "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-preview/PlayForge-preview-307.apk" > "$RUNNER_TEMP/old-certs.txt"
 sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/new-certs.txt" | sort -u > "$RUNNER_TEMP/new-digests.txt"
@@ -267,9 +256,13 @@ with zipfile.ZipFile(sys.argv[2]) as old, zipfile.ZipFile("PlayForge-preview.apk
         return {n for n in z.namelist() if (n.startswith("assets/diagnostic/") or n.startswith("lib/arm64-v8a/libplayforge_")) and not n.endswith("/")}
     added={"assets/diagnostic/fixed308/boot.bin":"boot.cpio.gz","assets/diagnostic/fixed308/game.bin":"game.raw"}
     assert protected(new)==protected(old)|set(added), (protected(new)-protected(old),protected(old)-protected(new))
-    for n in protected(old):
+    differences=[]
+    for n in sorted(protected(old)):
         assert old.namelist().count(n)==new.namelist().count(n)==1
-        assert old.getinfo(n).file_size==new.getinfo(n).file_size and digest(old,n)==digest(new,n),n
+        a,b=digest(old,n),digest(new,n)
+        if old.getinfo(n).file_size!=new.getinfo(n).file_size or a!=b:
+            differences.append((n,a,b))
+    assert not differences, differences
     for n,k in added.items():
         assert new.namelist().count(n)==1
         assert new.getinfo(n).file_size==m["entries"][k]["bytes"] and digest(new,n)==m["entries"][k]["sha256"],n
