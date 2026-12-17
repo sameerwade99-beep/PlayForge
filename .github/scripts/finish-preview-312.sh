@@ -244,7 +244,7 @@ set -euo pipefail
 mkdir -p "$RUNNER_TEMP/preview312-diagnostic"
 dest="$RUNNER_TEMP/preview312-diagnostic"
 mkdir -p "$dest/library301-source"
-# Only the independently reviewed scratch311 engine may be added; all prior protected entries and 309B fixture pins must remain exact.
+# Only independently reviewed scratch311 and data312 payloads may be added; all earlier protected entries remain exact.
 python3 - "$RUNNER_TEMP/pf309b-reviewed/manifest.json" "$RUNNER_TEMP/previous-preview/PlayForge-preview-310.apk" <<'PY308'
 import hashlib,json,sys,zipfile
 m=json.load(open(sys.argv[1]))
@@ -258,15 +258,16 @@ with zipfile.ZipFile(sys.argv[2]) as old, zipfile.ZipFile("PlayForge-preview.apk
     scratch="lib/arm64-v8a/libplayforge_qemu_scratch311.so"
     assert scratch not in protected(old)
     data_engine="lib/arm64-v8a/libplayforge_qemu_data312.so"
-    extra={"assets/diagnostic/fixed312/boot.bin":(1178142,"fda41024fae7a185179c28c0eae5c35cc79190eb7fdbfc38795dd5e5140add76"),"assets/diagnostic/fixed312/game.raw.gz":(9483774,"4b4ad17e4adf8b8e72679511bd02086060b98eb2aff8ff56f95b17db3be1d77d"),data_engine:(67460024,"3bbfffa652bdf9ffa40cdcee8f6a4caf59d0c63036aa98cc8242517094b118bc")}
+    extra={"assets/diagnostic/fixed312/boot.bin":(1178142,"fda41024fae7a185179c28c0eae5c35cc79190eb7fdbfc38795dd5e5140add76"),"assets/diagnostic/fixed312/game.bin":(9483774,"4b4ad17e4adf8b8e72679511bd02086060b98eb2aff8ff56f95b17db3be1d77d"),data_engine:(67460024,"3bbfffa652bdf9ffa40cdcee8f6a4caf59d0c63036aa98cc8242517094b118bc")}
     assert protected(new)==protected(old)|{scratch}|set(extra) and set(added)<=protected(old), (protected(new)-protected(old),protected(old)-protected(new))
     for name,(size,sha) in extra.items():
         assert new.namelist().count(name)==1 and new.getinfo(name).file_size==size and digest(new,name)==sha,name
     assert new.namelist().count(scratch)==1 and new.getinfo(scratch).file_size==67457312
     assert digest(new,scratch)=="3133876470ae207640c6fa89d212ba924de44bf29f61939591068864af3521bc"
     for name in ("COPYING","GLib-LGPL-2.1.txt","libffi-LICENSE","manifest.json","fixed-sync-io.patch","coroutine-provenance.patch","owner-trace-177.patch","io-trace-177.patch","fragment-184.patch","SOURCE.txt"):
-        n="assets/licenses/qemu-scratch311/"+name
-        assert new.namelist().count(n)==1
+        for engine in ("qemu-scratch311","qemu-data312"):
+            n="assets/licenses/"+engine+"/"+name
+            assert new.namelist().count(n)==1
     differences=[]
     for n in sorted(protected(old)):
         assert old.namelist().count(n)==new.namelist().count(n)==1
@@ -526,6 +527,7 @@ unzip -p "$RUNNER_TEMP/previous-311.zip" PlayForge-preview-311.apk > "$RUNNER_TE
 rm "$RUNNER_TEMP/previous-311.zip"
 "$APKSIGNER" verify --print-certs "$RUNNER_TEMP/previous-311.apk" > "$RUNNER_TEMP/311-certs.txt"
 sed -nE 's/^(Signer #[0-9]+|V[0-9]+ Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\2/p' "$RUNNER_TEMP/311-certs.txt" | sort -u > "$RUNNER_TEMP/311-digests.txt"
+test -s "$RUNNER_TEMP/311-digests.txt"
 diff -u "$RUNNER_TEMP/311-digests.txt" "$RUNNER_TEMP/new-digests.txt"
 "$AAPT" dump badging "$RUNNER_TEMP/previous-311.apk" > "$RUNNER_TEMP/311-badging.txt"
 grep -E "^package: name='com.playforge.playforge' versionCode='311'" "$RUNNER_TEMP/311-badging.txt"
@@ -536,7 +538,7 @@ def sha(z,n):
 def protected(z):
     return {n for n in z.namelist() if (n.startswith("assets/diagnostic/") or n.startswith("lib/arm64-v8a/libplayforge_")) and not n.endswith("/")}
 with zipfile.ZipFile(sys.argv[1]) as old,zipfile.ZipFile("PlayForge-preview.apk") as new:
-    extra={"assets/diagnostic/fixed312/boot.bin","assets/diagnostic/fixed312/game.raw.gz","lib/arm64-v8a/libplayforge_qemu_data312.so"}
+    extra={"assets/diagnostic/fixed312/boot.bin","assets/diagnostic/fixed312/game.bin","lib/arm64-v8a/libplayforge_qemu_data312.so"}
     assert protected(new)==protected(old)|extra
     for n in protected(old):
         assert old.namelist().count(n)==new.namelist().count(n)==1
