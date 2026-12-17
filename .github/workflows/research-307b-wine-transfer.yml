@@ -1,0 +1,46 @@
+name: PlayForge 307B - Wine 11 external data disk execution
+on:
+  push:
+    branches: [preview-307-stream]
+    paths:
+      - '.github/workflows/research-307b-wine-transfer.yml'
+      - 'research/wine-transfer307b/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-307b-wine-transfer
+  cancel-in-progress: true
+jobs:
+  wine-transfer-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Repeat 307A transfer writer tests
+        run: python3 -m unittest discover -s research/game-transfer307 -p 'test_*.py' -v
+      - name: Retrieve exact reviewed Wine 11 prepared guest
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-170-android-raw-fixture
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47829364769
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/wine-fixture
+      - name: Install proof dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-x86-64 cpio e2fsprogs
+      - name: Execute transferred PE and reject tampered disk before Wine
+        run: bash research/wine-transfer307b/proof.sh
+      - name: Retain evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-307b-wine-external-disk-evidence
+          path: ${{ runner.temp }}/pf307b/evidence/
+          if-no-files-found: warn
+          retention-days: 14
