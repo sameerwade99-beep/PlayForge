@@ -24,7 +24,8 @@ class _GameLibraryScreenState extends State<GameLibraryScreen> {
   }
 
   Future<void> _reload() async {
-    final records = await _channel.invokeListMethod<dynamic>('list') ?? [];
+    final records = await _channel.invokeListMethod<dynamic>('list')
+        .timeout(const Duration(seconds: 10)) ?? [];
     if (!mounted) return;
     setState(() {
       _games = records.map((e) => Map<String, dynamic>.from(e as Map)).toList();
@@ -64,8 +65,8 @@ class _GameLibraryScreenState extends State<GameLibraryScreen> {
           title: Text(t('اختر ملف التشغيل', 'Choose game executable')),
           content: SizedBox(
             width: 480,
+            height: (paths.length > 5 ? 280 : paths.length * 56).toDouble(),
             child: ListView.builder(
-              shrinkWrap: true,
               itemCount: paths.length,
               itemBuilder: (_, i) => ListTile(
                 leading: const Icon(Icons.insert_drive_file_outlined),
@@ -229,7 +230,11 @@ class _GameLibraryScreenState extends State<GameLibraryScreen> {
               ),
             ),
           ),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(t('جار إكمال العملية…', 'Operation in progress…')),
+            ),
           if (_error != null)
             Card(child: ListTile(
               leading: const Icon(Icons.error_outline),

@@ -1,4 +1,4 @@
-name: PlayForge 305 - PC Engine and library strict verification
+name: PlayForge 305 - PC Engine and library interaction tests
 
 on:
   workflow_dispatch:
