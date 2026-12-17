@@ -6863,7 +6863,7 @@ jobs:
           bash "$RUNNER_TEMP/build-267.sh"
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-268.sh?ref=d2735a7a75401baca237040343611bdec35a9d92" --jq .content | base64 -d > "$RUNNER_TEMP/build-268.sh"
           bash "$RUNNER_TEMP/build-268.sh"
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-303.sh?ref=4f740a3c6aa789238cd137b039bdfc7d43ff855d" --jq .content | base64 -d > "$RUNNER_TEMP/build-303.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/build-303.sh?ref=8e9bb03" --jq .content | base64 -d > "$RUNNER_TEMP/build-303.sh"
           bash "$RUNNER_TEMP/build-303.sh"
       - name: Build installabl
         env:
@@ -7213,7 +7213,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-303.sh?ref=4f740a3c6aa789238cd137b039bdfc7d43ff855d" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-303.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-303.sh?ref=8e9bb03" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-303.sh"
           bash "$RUNNER_TEMP/finish-preview-303.sh"
       - name: Retain gated signed preview and source as a workflow artifact only
         uses: actions/upload-artifact@v4
