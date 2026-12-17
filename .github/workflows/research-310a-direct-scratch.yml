@@ -1,0 +1,47 @@
+name: PlayForge 310A - direct disposable scratch proof
+on:
+  push:
+    branches: [preview-310-stream]
+    paths:
+      - 'research/game-launch310a/**'
+      - '.github/workflows/research-310a-direct-scratch.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  direct-scratch-proof:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Confirm native ARM64 host
+        run: test "$(uname -m)" = aarch64
+      - name: Repeat transfer writer tests
+        run: python3 -m unittest discover -s research/game-transfer307 -p 'test_*.py' -v
+      - name: Retrieve exact reviewed Wine 11 guest
+        uses: actions/download-artifact@v4
+        with:
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47829364769
+          name: wine11-170-android-raw-fixture
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/wine-fixture
+      - name: Install proof dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 cpio e2fsprogs build-essential ninja-build pkg-config python3-venv libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev libffi-dev nasm binutils curl xz-utils
+      - name: Build pinned QEMU 11.1.4 TCG baseline
+        run: bash research/wine-transfer307b/build-qemu.sh
+      - name: Execute two profiles with direct disposable scratch and reject tampering
+        run: |
+          bash -n research/game-launch310a/proof.sh
+          bash research/game-launch310a/proof.sh
+      - name: Retain proof evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-310a-direct-scratch-evidence
+          path: ${{ runner.temp }}/pf310a/evidence/
+          if-no-files-found: error
+          retention-days: 14
