@@ -5,6 +5,8 @@ import org.junit.Test
 
 class FixedProfileEvidence309Test {
     private val good = listOf(
+        "PLAYFORGE_184_FIXED_MAX_TRANSFER bytes=1048576", "PLAYFORGE_184_FIXED_MAX_TRANSFER bytes=1048576",
+        "PLAYFORGE_311_SCRATCH_SYNC_IO_ACTIVE",
         "PF309_DATA_DISK_READ_ONLY_OK", "PF309_RAW_DISK_HASH_OK",
         "PF309B_SCRATCH_FORMATTED_IN_GUEST", "PF309_DISPOSABLE_GAME_STORAGE_OK", "PF309_GAME_FILES_VERIFIED",
         "PLAYFORGE_VM_ROOT_DISK_MOUNT_OK", "wine-11.0", "PLAYFORGE_VM_WINE_VERSION_OK",
@@ -37,6 +39,9 @@ class FixedProfileEvidence309Test {
             good + "\nPF307B_WINE_EXTERNAL_OK",
             good.replace("PF309_GUEST_PROFILE_OK\nPF307B_WINE_EXTERNAL_OK", "PF307B_WINE_EXTERNAL_OK\nPF309_GUEST_PROFILE_OK"),
             good + "\nPLAYFORGE_VM_WINE_FAILED",
+            good.replace("PLAYFORGE_311_SCRATCH_SYNC_IO_ACTIVE\n", ""),
+            good + "\nPLAYFORGE_CONTEXT_OWNERSHIP_REJECTED",
+            good + "\nPLAYFORGE_183_RAW_REQUEST seq=3 file_bytes=3221225472 same_inode=0",
             good + "\nPF309_TAMPER_REJECTED_BEFORE_EXTRACT",
             good.replace("reboot: Power down", "unexpected exit"),
             good.replace("wine-11.0", "wine-10.0"))) {
