@@ -124,6 +124,7 @@ internal class FixedProfile309(
             }
             verifyFile(disk, rootPin, deadline)
             phases.add("PF309_ANDROID_DISPOSABLE_ROOT_OK")
+            phases.add("PF310_ANDROID_DIRECT_SCRATCH_SELECTED")
             val builder = ProcessBuilder(engine.absolutePath,
                 "-no-user-config", "-L", File(guestRoot, "firmware").absolutePath,
                 "-bios", File(guestRoot, "firmware/bios-256k.bin").absolutePath,
@@ -133,7 +134,7 @@ internal class FixedProfile309(
                 "-initrd", boot.absolutePath, "-append", "console=ttyS0 rdinit=/init panic=1",
                 "-drive", "file=" + disk.absolutePath + ",format=raw,if=ide,index=0",
                 "-drive", "file=" + data.absolutePath + ",format=raw,if=ide,index=1,snapshot=on",
-                "-drive", "file=" + scratch.absolutePath + ",format=raw,if=ide,index=2,snapshot=on")
+                "-drive", "file=" + scratch.absolutePath + ",format=raw,if=ide,index=2")
                 .directory(dir).redirectErrorStream(true)
             val env = builder.environment()
             env.clear()
@@ -172,12 +173,15 @@ internal class FixedProfile309(
             check(process.exitValue() == 0) { "QEMU exit: ${process.exitValue()}" }
             FixedProfileEvidence309.requireSuccess(output.toString("UTF-8"))
             val finalDeadline = SystemClock.elapsedRealtime() + 180000L
-            verifyFile(scratch, scratchPin, finalDeadline)
+            checkDeadline(finalDeadline)
+            check(scratch.isFile && scratch.canonicalPath == scratch.absolutePath)
+            java.io.RandomAccessFile(scratch, "r").use { FixedProfileEvidence309.requireFormattedScratch(it, scratchPin.bytes) }
+            phases.add("PF310_ANDROID_DIRECT_SCRATCH_EXT4_OK")
             verifyFile(data, dataPin, finalDeadline)
             verifyFile(boot, bootPin, finalDeadline)
             verifyFile(source, sourcePin, finalDeadline)
             verifyReviewedInputs()
-            phases.add("PF309_ANDROID_FIXED_PROFILE_OK")
+            phases.add("PF310_ANDROID_FIXED_PROFILE_OK")
             ok = true
         } catch (e: Exception) {
             reason = e.message ?: e.javaClass.simpleName
@@ -189,13 +193,19 @@ internal class FixedProfile309(
             reader?.join(1000)
             if (child?.isAlive != true) workspace?.deleteRecursively()
         }
-        val log = if (reader?.isAlive == true) "" else output.toString("UTF-8").takeLast(32000)
+        val log = if (reader?.isAlive == true) "" else output.toString("UTF-8").takeLast(12000)
         return mapOf("status" to if (ok) "fixed_profile_ok" else "fixed_profile_failed",
             "phases" to phases.joinToString("\n"), "reason" to reason, "log" to log,
             "cpu" to cpu, "ram" to ram, "userGameExecuted" to false, "controlsVerified" to false)
     }
 }
 internal object FixedProfileEvidence309 {
+    // Host-side evidence that the disposable raw file was actually formatted in the guest.
+    fun requireFormattedScratch(file: java.io.RandomAccessFile, expectedBytes: Long) {
+        check(file.length() == expectedBytes && expectedBytes >= 2048L) { "Scratch size mismatch" }
+        file.seek(1080)
+        check(file.readUnsignedByte() == 0x53 && file.readUnsignedByte() == 0xef) { "Scratch ext4 signature missing" }
+    }
     private val expected = listOf(
         "PF309_DATA_DISK_READ_ONLY_OK", "PF309_RAW_DISK_HASH_OK",
         "PF309B_SCRATCH_FORMATTED_IN_GUEST", "PF309_DISPOSABLE_GAME_STORAGE_OK", "PF309_GAME_FILES_VERIFIED",
