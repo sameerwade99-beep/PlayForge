@@ -49,7 +49,8 @@ fun main(args: Array<String>) {
     println("PF314A_PRODUCTION_WRITER_OK "+proof.bytes+" "+proof.sha256)
 }
 EOF
-bash android/gradlew -p "$jvm" installDist --no-daemon
+gradle --version
+gradle -p "$jvm" installDist --no-daemon
 writer="$jvm/build/install/pf314-writer/bin/pf314-writer"
 test -x "$writer"
 
