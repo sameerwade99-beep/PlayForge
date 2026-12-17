@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 repo="$GITHUB_REPOSITORY"
+gh api "repos/$repo/contents/.github/scripts/integrate-preview-308-base309.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-preview-308-base309.sh"
+bash "$RUNNER_TEMP/integrate-preview-308-base309.sh"
 run=50097302112
 gh api "repos/$repo/actions/runs/$run" | jq -e '.conclusion=="success" and .head_sha=="95ea64cae864fad9b78dfb38a27a8d5ca11c9920"'
 fetch() {
