@@ -151,8 +151,8 @@ with zipfile.ZipFile('PlayForge-preview.apk') as z:
     assert hashlib.sha256(z.read(name)).hexdigest() == digest
     assert digest in pathlib.Path('android/app/src/main/kotlin/com/playforge/playforge/WineVirgl296.kt').read_text()
     assert digest in pathlib.Path('android/app/src/main/kotlin/com/playforge/playforge/WineVirgl299.kt').read_text()
-    assert digest in pathlib.Path('android/app/src/main/kotlin/com/playforge/playforge/WineVirgl302.kt').read_text()
-    assert digest in pathlib.Path('android/app/src/main/kotlin/com/playforge/playforge/WineVirgl302.kt').read_text()
+    assert digest in pathlib.Path('android/app/src/main/kotlin/com/playforge/playforge/WineVirgl301.kt').read_text()
+    assert digest in pathlib.Path('android/app/src/main/kotlin/com/playforge/playforge/WineVirgl301.kt').read_text()
 PY296
 python3 - <<'PY297'
 import hashlib, os, pathlib, zipfile
@@ -236,7 +236,7 @@ test -s "$RUNNER_TEMP/old-digests.txt"
 test -s "$RUNNER_TEMP/new-digests.txt"
 diff -u "$RUNNER_TEMP/old-digests.txt" "$RUNNER_TEMP/new-digests.txt"
 grep -Fxq "6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" "$RUNNER_TEMP/new-digests.txt"
-echo "Preview signing certificate matches build 301"
+echo "Preview signing certificate matches build 300"
 AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
 "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview-301.apk" > "$RUNNER_TEMP/old-badging.txt"
@@ -247,13 +247,13 @@ def info(path):
     return re.search(r"name='([^']+)'", line)[1], int(re.search(r"versionCode='([0-9]+)'", line)[1])
 old, new = map(info, sys.argv[1:])
 assert old[0] == new[0], "Application ID mismatch"
-assert old == ("com.playforge.playforge", 301) and new[1] == 302, "Expected exact preview 302 -> 302 upgrade"
+assert old == ("com.playforge.playforge", 301) and new[1] == 302, "Expected exact preview 300 -> 301 upgrade"
 print("Application ID and upgrade version verified:", old, new)
 PY
 
 set -euo pipefail
-mkdir -p "$RUNNER_TEMP/preview302-diagnostic"
-dest="$RUNNER_TEMP/preview302-diagnostic"
+mkdir -p "$RUNNER_TEMP/preview301-diagnostic"
+dest="$RUNNER_TEMP/preview301-diagnostic"
 cp -r "$RUNNER_TEMP/src271" "$dest/"
 cp test/virgl271_test.dart "$dest/src271/"
 cp -r "$RUNNER_TEMP/proof270" "$dest/"
@@ -318,10 +318,10 @@ cp -r "$RUNNER_TEMP/src298" "$RUNNER_TEMP/proof298" "$dest/"
 cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl298.kt "$dest/src298/"
 cp -r "$RUNNER_TEMP/src299" "$dest/"
 cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl299.kt "$dest/src299/"
-cp -r "$RUNNER_TEMP/src302" "$dest/"
-cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl302.kt "$dest/src302/"
-cp -r "$RUNNER_TEMP/src302" "$dest/"
-cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl302.kt "$dest/src302/"
+cp -r "$RUNNER_TEMP/src300" "$dest/"
+cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl301.kt "$dest/src300/"
+cp -r "$RUNNER_TEMP/src301" "$dest/"
+cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl301.kt "$dest/src301/"
 cp -r "$RUNNER_TEMP/proof269" "$dest/"
 cp -r "$RUNNER_TEMP/src269" "$dest/"
 cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl269.kt "$dest/proof269/"
@@ -333,7 +333,7 @@ cp -r "$RUNNER_TEMP/src267" "$dest/"
 cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl267.kt "$dest/proof267/"
 cp -r "$RUNNER_TEMP/surface236" "$dest/"
 cp "$RUNNER_TEMP/integrate-surface-236.sh" android/app/src/main/kotlin/com/playforge/playforge/{Surface236Activity,GameSurface237}.kt android/app/src/main/cpp/surface237.c "$RUNNER_TEMP/surface237-elf.txt" "$dest/"
-cp PlayForge-preview.apk "$dest/PlayForge-preview-301.apk"
+cp PlayForge-preview.apk "$dest/PlayForge-preview-302.apk"
 cp "$RUNNER_TEMP/preview-190-integration.patch" "$RUNNER_TEMP/preview-191-integration.patch" "$RUNNER_TEMP/preview-192-integration.patch" "$RUNNER_TEMP/preview-193-integration.patch" "$RUNNER_TEMP/preview-194-integration.patch" "$RUNNER_TEMP/preview-195-integration.patch" "$RUNNER_TEMP/preview-196-integration.patch" "$RUNNER_TEMP/preview-197-integration.patch" "$RUNNER_TEMP/preview-198-integration.patch" "$dest/"
 cp "$RUNNER_TEMP/192-source-review/brace-fix.diff" "$dest/"
 cp "$RUNNER_TEMP/preview-187-verify-security.sh" "$RUNNER_TEMP/preview-218-verify-security.sh" "$dest/"
@@ -466,7 +466,7 @@ printf '%s\n' '264A: verified inert Windows data staging in isolated app-private
 python3 - "$dest" <<'PY'
 import sys,json,hashlib,pathlib
 dest=pathlib.Path(sys.argv[1])
-apk=dest/"PlayForge-preview-301.apk"
+apk=dest/"PlayForge-preview-302.apk"
 with apk.open("rb") as f:
     digest=hashlib.file_digest(f,"sha256").hexdigest()
 data={"schema":1,"package":"com.playforge.playforge","versionCode":302,"bytes":apk.stat().st_size,"sha256":digest,"asset":apk.name}
@@ -474,7 +474,7 @@ data={"schema":1,"package":"com.playforge.playforge","versionCode":302,"bytes":a
 PY
 (
   cd "$dest"
-  test -f PlayForge-preview-301.apk
+  test -f PlayForge-preview-302.apk
   test -f wine11-174-gui-evidence/gui173-frame.png
   test -z "$(find . -type l -print -quit)"
   find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS
