@@ -15,7 +15,7 @@ concurrency:
 jobs:
   wine-transfer-proof:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -33,7 +33,9 @@ jobs:
       - name: Install proof dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends qemu-system-x86 gcc-mingw-w64-x86-64 cpio e2fsprogs
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 cpio e2fsprogs build-essential ninja-build pkg-config python3-venv libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev libffi-dev nasm binutils curl xz-utils
+      - name: Build pinned QEMU 11.1.4 TCG baseline
+        run: bash research/wine-transfer307b/build-qemu.sh
       - name: Execute transferred PE and reject tampered disk before Wine
         run: bash research/wine-transfer307b/proof.sh
       - name: Retain evidence only

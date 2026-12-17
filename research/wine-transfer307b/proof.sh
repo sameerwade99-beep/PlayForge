@@ -32,9 +32,13 @@ sh -n "$work/overlay/init-guest"
 cat "$fixture/root-bootstrap.cpio.gz" "$work/overlay.cpio.gz" > "$work/boot.cpio.gz"
 gzip -t "$work/boot.cpio.gz"
 (cd "$work"; sha256sum root.ext4 game.raw tampered.raw boot.cpio.gz expected.sha256) > "$work/evidence/input.sha256"
-qemu-system-x86_64 --version | tee "$work/evidence/qemu-version.txt"
+qemu="$RUNNER_TEMP/pf307b-qemu-build/qemu-system-x86_64"
+test -x "$qemu"
+"$qemu" --version | tee "$work/evidence/qemu-version.txt"
+grep -E '^QEMU emulator version 11\.1\.4([[:space:]]|$)' "$work/evidence/qemu-version.txt"
+sha256sum "$qemu" > "$work/evidence/qemu-binary.sha256"
 for disk in game tampered; do
-  timeout -k 10 600 qemu-system-x86_64 -no-user-config -L "$fixture/firmware" -bios "$fixture/firmware/bios-256k.bin" \
+  timeout -k 10 600 "$qemu" -no-user-config -L "$fixture/firmware" -bios "$fixture/firmware/bios-256k.bin" \
     -machine pc -accel tcg,thread=single -cpu max -smp 8 -m 3072 \
     -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off \
     -kernel "$fixture/bzImage" -initrd "$work/boot.cpio.gz" \
@@ -45,5 +49,5 @@ for disk in game tampered; do
 done
 (cd "$work"; sha256sum -c "$work/evidence/input.sha256")
 (cd "$fixture"; sha256sum -c BUNDLE_SHA256SUMS)
-python3 "$p/verify.py" "$work/evidence"
 cp "$work/overlay/init" "$work/overlay/init-guest" "$work/expected.sha256" "$work/evidence/"
+python3 "$p/verify.py" "$work/evidence"
