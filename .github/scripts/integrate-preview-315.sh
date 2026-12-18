@@ -20,8 +20,12 @@ grep -Fx PF315B_TESTED_GENERIC_SESSION_PAYLOAD_OK "$e/result.txt"
 gh api "repos/$repo/contents/research/game-launch315a/verify.py?ref=5af1dadbfb1e79f6da0cb3a1eb97a3d381b5774c" --jq .content | base64 -d > "$RUNNER_TEMP/pf315a-verify.py"
 python3 "$RUNNER_TEMP/pf315a-verify.py" "$e"
 base=android/app/src/main
-cp research/android-profile315/FixedSession315.kt "$base/kotlin/com/playforge/playforge/"
-cp research/android-profile315/FixedSessionEvidence315Test.kt android/app/src/test/java/com/playforge/playforge/
+for item in FixedSession315.kt FixedSessionEvidence315Test.kt; do
+  gh api "repos/$repo/contents/research/android-profile315/$item?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/$item"
+  test -s "$RUNNER_TEMP/$item"
+done
+cp "$RUNNER_TEMP/FixedSession315.kt" "$base/kotlin/com/playforge/playforge/"
+cp "$RUNNER_TEMP/FixedSessionEvidence315Test.kt" android/app/src/test/java/com/playforge/playforge/
 python3 - "$p" "$e" <<'PY'
 import gzip,hashlib,json,pathlib,re,shutil,sys
 p,e=map(pathlib.Path,sys.argv[1:])
