@@ -1,0 +1,92 @@
+name: PF319A - isolated guest software graphics preflight
+on:
+  push:
+    branches: [research-319a-graphics-preflight]
+    paths:
+      - 'research/game-launch319a/**'
+      - '.github/workflows/research-319a-graphics-preflight.yml'
+  workflow_dispatch:
+concurrency:
+  group: pf319a-graphics-preflight
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-payload-proof:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up pinned Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+      - name: Pin exact successful 313A trusted boot and evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50155450455" | jq -e '.conclusion == "success" and .head_sha == "ae2db16c10173ae548ae10394d718b25d634bfdb"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17163603703" | jq -e '.name == "playforge-313a-variable-session-evidence" and .size_in_bytes == 45061 and .digest == "sha256:9aa4369383f4065caa1a39170e99c024f28a851e0a0a351ed46e1b1cf5ac8909" and .expired == false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17163603703/zip" > "$RUNNER_TEMP/pf313a-reviewed.zip"
+          echo "9aa4369383f4065caa1a39170e99c024f28a851e0a0a351ed46e1b1cf5ac8909  $RUNNER_TEMP/pf313a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf313a-reviewed.zip" -d "$RUNNER_TEMP/pf313a-reviewed"
+          python3 research/game-launch313a/verify.py "$RUNNER_TEMP/pf313a-reviewed"
+      - name: Pin successful 314A production writer proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50177370806" | jq -e '.conclusion == "success" and .head_sha == "bc307fbeb23121a0bd0754f0dd6353747fd7a1c6"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17175205124/zip" > "$RUNNER_TEMP/pf314a-reviewed.zip"
+          echo "45a430401ea347be8c17576c18607c55da7ac66458e1fdf1871c5475c04e2454  $RUNNER_TEMP/pf314a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf314a-reviewed.zip" -d "$RUNNER_TEMP/pf314a-reviewed"
+          python3 research/game-launch313a/verify.py "$RUNNER_TEMP/pf314a-reviewed"
+          grep -Fx PF314A_PRODUCTION_DISK_AND_JAVA_SESSION_WINE_HOST_OK "$RUNNER_TEMP/pf314a-reviewed/result.txt"
+      - name: Pin successful 315A generic session proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50189290946" | jq -e '.conclusion == "success" and .head_sha == "5af1dadbfb1e79f6da0cb3a1eb97a3d381b5774c"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17180350062" | jq -e '.workflow_run.id==50189290946 and .name=="playforge-315a-generic-process-evidence" and .size_in_bytes==46176 and .digest=="sha256:067fb83bf4b06851b18ecfedc317455c30de486c276eaccc9801a80a87f56c1f" and .expired==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17180350062/zip" > "$RUNNER_TEMP/pf315a-reviewed.zip"
+          echo "067fb83bf4b06851b18ecfedc317455c30de486c276eaccc9801a80a87f56c1f  $RUNNER_TEMP/pf315a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf315a-reviewed.zip" -d "$RUNNER_TEMP/pf315a-reviewed"
+          python3 research/game-launch315a/verify.py "$RUNNER_TEMP/pf315a-reviewed"
+          grep -Fx PF315A_GENERIC_PROCESS_EXIT_AND_DISPOSABLE_WRITES_HOST_OK "$RUNNER_TEMP/pf315a-reviewed/result.txt"
+      - name: Confirm native ARM64 host
+        run: test "$(uname -m)" = aarch64
+      - name: Repeat transfer writer tests
+        run: python3 -m unittest discover -s research/game-transfer307 -p 'test_*.py' -v
+      - name: Retrieve exact reviewed Wine 11 guest
+        uses: actions/download-artifact@v4
+        with:
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47829364769
+          name: wine11-170-android-raw-fixture
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/wine-fixture
+      - name: Install proof dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 cpio e2fsprogs build-essential ninja-build pkg-config python3-venv libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev libffi-dev nasm binutils curl xz-utils
+      - name: Build pinned QEMU 11.1.4 TCG baseline
+        run: bash research/wine-transfer307b/build-qemu.sh
+      - name: Exercise guest OpenGL 3.3 software rasterizer and preserve Wine exits
+        run: |
+          bash -n research/game-launch319a/proof.sh
+          bash research/game-launch319a/proof.sh
+      - name: Retain proof evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-319a-graphics-preflight-evidence
+          path: ${{ runner.temp }}/pf319a/evidence/
+          if-no-files-found: error
+          retention-days: 14
