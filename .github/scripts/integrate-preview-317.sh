@@ -176,14 +176,14 @@ s=edit(s,anchor,'''  Future<void> _launchPreparedGame317(Map<String, dynamic> ga
   }
 
 '''+anchor)
-pattern=r"(label:\s*Text\(t\(\s*'فحص جلسة اللعبة',\s*'Verify prepared session'\)\),\s*\),)"
+pattern=r"(label:\s*Text\(\s*t\(\s*'فحص جلسة اللعبة'\s*,\s*'Verify prepared session'\s*,?\s*\)\s*,?\s*\)\s*,\s*\),)"
 s,n=re.subn(pattern,r"""\1
                       OutlinedButton.icon(
                         onPressed: _busy ? null : () => _run(() => _launchPreparedGame317(game)),
                         icon: const Icon(Icons.play_arrow),
                         label: Text(t('تشغيل تجريبي', 'Experimental launch')),
                       ),""",s)
-assert n==1
+assert n==1, f"Expected one prepared-session button, matched {n}"
 # Keep the previous warning truthful for graphical gameplay.
 s=s.replace('External game launch and controls are not validated yet.', 'External game launch and controls are not validated yet.')
 f.write_text(s)
