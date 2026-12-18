@@ -100,9 +100,14 @@ body=s[a:b]
 scratch=re.search(r'8 -> FixedProfile309\(this, source, root, 8, 3072, (FixedProfile309.Pin\(3221225472L, "[0-9a-f]{64}"\)),',body)
 assert scratch
 begin=body.index('        check(wineCandidateBusy.compareAndSet')
-end=body.index('            if (cpu == 315 || cpu == 316)')
+# Stop before ALL fixed-profile dispatch branches, not just the newest branch.
+# The shared lifecycle code must never reference the fixed-profile selector.
+end=body.index('            if (cpu == 313 || cpu == 314)')
+shared=body[begin:end]
+assert not re.search(r'\bcpu\b', shared), "Fixed profile selector leaked into the library launch"
+assert 'val release:' in shared and 'val verify:' in shared and 'val start:' in shared
 addition='''    private fun runPreparedGame317(prepared: Pair<File, PreparedSession316.Meta>): Map<String, Any> {
-'''+body[begin:end]+'''            return FixedSession315(this, source, root, '''+scratch.group(1)+''', SessionPins315.root,
+'''+shared+'''            return FixedSession315(this, source, root, '''+scratch.group(1)+''', SessionPins315.root,
                 verify, foreground, start, release, prepared).run()
         } finally {
             wineCandidateBusy.set(false)
