@@ -83,23 +83,44 @@ for pkg in $(cut -f1 "$work/plan.tsv"); do
         cp -L "$work/tree/usr/share/doc/$pkg/copyright" "$evidence/package-copyright/$pkg.txt"
     fi
 done
-tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C "$work/tree" -cf "$work/supplement.tar" .
+# Do not archive directory entries: Debian may have a merged /usr root where
+# /lib and /bin are existing symlinks. Its directory layout must not be replaced.
+(cd "$work/tree"; find . -mindepth 1 ! -type d -print0 | LC_ALL=C sort -z |
+    tar --null --no-recursion --mtime=@0 --owner=0 --group=0 --numeric-owner -cf "$work/supplement.tar" -T -)
 python3 - "$work/supplement.tar" <<'PY'
 import pathlib,posixpath,sys,tarfile
 p=pathlib.Path(sys.argv[1])
 assert 0<p.stat().st_size<=512*1024*1024
+roots=("usr/", "lib/", "lib64/", "bin/", "sbin/", "etc/", "var/lib/", "var/cache/")
+def allowed(name):
+    return any(name.startswith(prefix) and name!=prefix for prefix in roots)
+def archive_path(raw):
+    assert not raw.startswith("/") and ".." not in raw.split("/"),raw
+    name=posixpath.normpath(raw)
+    assert allowed(name),name
+    return name
 with tarfile.open(p) as t:
+    members={}
     for m in t:
-        name=posixpath.normpath(m.name)
-        assert name=="." or name.startswith("usr/") or name=="usr" or name.startswith("etc/") or name=="etc",name
-        assert m.isfile() or m.isdir() or m.issym() or m.islnk(),name
+        name=archive_path(m.name)
+        assert name not in members,name
+        assert m.isfile() or m.issym() or m.islnk(),name
+        members[name]=m
+    for name,m in members.items():
+        # A supplemental entry may not traverse an ancestor introduced by a link.
+        parent=posixpath.dirname(name)
+        while parent:
+            assert parent not in members,(name,parent)
+            parent=posixpath.dirname(parent)
         if m.issym():
-            # Distribution /usr links may be relative or absolute; only /usr targets.
-            target=posixpath.normpath(m.linkname if m.linkname.startswith("/") else posixpath.join("/"+posixpath.dirname(name),m.linkname))
-            assert target.startswith("/usr/"),(name,m.linkname)
+            raw=m.linkname
+            target=posixpath.normpath(raw if raw.startswith("/") else posixpath.join("/"+posixpath.dirname(name),raw))
+            assert target.startswith("/") and allowed(target[1:]),(name,m.linkname)
         elif m.islnk():
-            assert posixpath.normpath(m.linkname).startswith("usr/"),(name,m.linkname)
-print("PF320A_PACKAGE_ARCHIVE_VALIDATED")
+            target=archive_path(m.linkname)
+            assert target in members and members[target].isfile(),(name,m.linkname)
+    assert members
+    print("PF320A_PACKAGE_ARCHIVE_VALIDATED",len(members))
 PY
 gzip -1 -n -c "$work/supplement.tar" > "$work/supplement.tar.gz"
 test "$(stat -c %s "$work/supplement.tar.gz")" -le 134217728
