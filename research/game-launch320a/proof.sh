@@ -205,8 +205,11 @@ PY
 (cd "$dir"; sha256sum -c "$work/evidence/nested.sha256")
 (cd "$work"; sha256sum -c "$work/evidence/base.sha256")
 (cd "$fixture"; sha256sum -c BUNDLE_SHA256SUMS)
-cp -a "$work/root/overlay" "$work/evidence/trusted-scripts"
+mkdir "$work/evidence/trusted-scripts" "$work/evidence/trusted-supplement"
+for name in init init-original init-guest; do cp -a "$work/root/overlay/$name" "$work/evidence/trusted-scripts/"; done
+for name in pf320-supplement.tar.gz pf320-egl-probe; do cp -a "$work/root/overlay/$name" "$work/evidence/trusted-supplement/"; done
 cp "$work/trusted.cpio.gz" "$work/evidence/"
+python3 research/graphics-payload-validation/verify_320_bundle.py "$work/evidence" | tee "$work/evidence/trusted-bundle.txt"
 python3 research/game-launch315a/verify.py "$work/evidence" | tee "$work/evidence/result.txt"
 
 python3 research/game-launch318a/verify.py "$work/evidence" | tee -a "$work/evidence/result.txt"
