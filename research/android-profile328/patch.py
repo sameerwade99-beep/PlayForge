@@ -123,4 +123,10 @@ assert n==1,n
 s=s.replace('Experimental headless session. Exit code','Experimental Wine session. Exit code')
 s=s.replace('تشغيل تجريبي دون عرض أو تحكم. رمز الخروج','جلسة Wine تجريبية. رمز الخروج')
 f.write_text(s)
+# Keep the existing exit-code and no-gameplay contract, using the new accurate label.
+f=Path("test/game_library301_test.dart")
+s=f.read_text()
+edit("expect(find.textContaining('Experimental headless session. Exit code: 23'), findsOneWidget);", """expect(find.textContaining('Experimental Wine session. Exit code: 23'), findsOneWidget);
+    expect(find.textContaining('PF317_ANDROID_LIBRARY_PROCESS_COMPLETE exit=23'), findsOneWidget);""")
+f.write_text(s)
 print("PF328_REVIEWED_SERIAL_LIVE_BOOT_STAGED",len(payload),pin)
