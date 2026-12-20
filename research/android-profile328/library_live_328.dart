@@ -105,7 +105,7 @@ class _LibraryLive328DialogState extends State<LibraryLive328Dialog> {
     final t = widget.translate;
     return PopScope(canPop: false, child: AlertDialog(
       title: Text(t('معاينة Wine التجريبية', 'Experimental Wine preview')),
-      content: SizedBox(width: 640, child: Column(mainAxisSize: MainAxisSize.min, children: [
+      content: SizedBox(width: 640, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
         AspectRatio(aspectRatio: 16/9, child: LayoutBuilder(builder: (context, constraints) {
           final size = Size(constraints.maxWidth, constraints.maxHeight);
           return GestureDetector(
@@ -120,7 +120,7 @@ class _LibraryLive328DialogState extends State<LibraryLive328Dialog> {
         Text(_pending || _sending ? t('بانتظار استجابة الضيف', 'Waiting for guest response') : _notice),
         Text(t('اضغط على اللقطة لإرسال نقرة واحدة. ليست فيديو مباشرًا ولا اختبار FPS أو إثبات استجابة اللعبة.',
           'Tap the image to send one click. Not live video, FPS or proof of game response.')),
-      ])),
+      ]))),
       actions: [TextButton(onPressed: _token != 0 && _notice != 'stopping' ? _stop : null,
         child: Text(t('إيقاف الجلسة', 'Stop session')))],
     ));
