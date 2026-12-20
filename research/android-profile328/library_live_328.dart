@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -35,18 +34,18 @@ class _LibraryLive328DialogState extends State<LibraryLive328Dialog> {
     _timer?.cancel();
     if (mounted) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) { Navigator.of(context).pop(); }
       });
       WidgetsBinding.instance.scheduleFrame();
     }
   }
 
   Future<void> _poll() async {
-    if (_polling || _done || _sending) return;
+    if (_polling || _done || _sending) { return; }
     _polling = true;
     try {
       final m = await widget.channel.invokeMapMethod<String, dynamic>('libraryLive328Poll', {'after': _sequence});
-      if (!mounted || _done || m == null) return;
+      if (!mounted || _done || m == null) { return; }
       setState(() {
         _token = m['token'] as int? ?? 0;
         _ready = m['ready'] == true;
@@ -62,37 +61,39 @@ class _LibraryLive328DialogState extends State<LibraryLive328Dialog> {
         }
       });
     } on PlatformException catch (_) {
-      if (mounted && !_done) setState(() { _notice = 'preview unavailable'; });
+      if (mounted && !_done) { setState(() { _notice = 'preview unavailable'; }); }
     } finally {
       _polling = false;
     }
   }
 
   Future<void> _tap(TapUpDetails event, Size size) async {
-    if (!_ready || _pending || _sending || _polling || _png == null || _done) return;
+    if (!_ready || _pending || _sending || _polling || _png == null || _done) { return; }
     final x = (event.localPosition.dx * 256 / size.width).floor().clamp(0,255);
     final y = (event.localPosition.dy * 144 / size.height).floor().clamp(0,143);
     setState(() { _sending = true; });
     try {
       final accepted = await widget.channel.invokeMethod<bool>('libraryLive328Tap',
         {'token': _token, 'sequence': _sequence, 'x': x, 'y': y});
-      if (mounted && !_done) setState(() {
-        _pending = accepted == true;
-        if (!_pending) _notice = 'tap not queued';
-      });
+      if (mounted && !_done) {
+        setState(() {
+          _pending = accepted == true;
+          if (!_pending) { _notice = 'tap not queued'; }
+        });
+      }
     } on PlatformException catch (_) {
-      if (mounted && !_done) setState(() { _notice = 'tap unavailable'; });
+      if (mounted && !_done) { setState(() { _notice = 'tap unavailable'; }); }
     } finally {
-      if (mounted && !_done) setState(() { _sending = false; });
+      if (mounted && !_done) { setState(() { _sending = false; }); }
     }
   }
 
   Future<void> _stop() async {
     try {
       await widget.channel.invokeMethod<bool>('libraryLive328Stop', {'token': _token});
-      if (mounted && !_done) setState(() { _notice = 'stopping'; _ready = false; });
+      if (mounted && !_done) { setState(() { _notice = 'stopping'; _ready = false; }); }
     } on PlatformException catch (_) {
-      if (mounted && !_done) setState(() { _notice = 'stop unavailable'; });
+      if (mounted && !_done) { setState(() { _notice = 'stop unavailable'; }); }
     }
   }
 
