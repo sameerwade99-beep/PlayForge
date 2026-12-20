@@ -126,7 +126,7 @@ f.write_text(s)
 # Keep the existing exit-code and no-gameplay contract, using the new accurate label.
 f=Path("test/game_library301_test.dart")
 s=f.read_text()
-edit("expect(find.textContaining('Experimental headless session. Exit code: 23'), findsOneWidget);", """expect(find.textContaining('Experimental Wine session. Exit code: 23'), findsOneWidget);
-    expect(find.textContaining('PF317_ANDROID_LIBRARY_PROCESS_COMPLETE exit=23'), findsOneWidget);""")
+# Dart formatter may split expect() across lines. Match the exact literal only.
+edit("'Experimental headless session. Exit code: 23'", "'Experimental Wine session. Exit code: 23'")
 f.write_text(s)
 print("PF328_REVIEWED_SERIAL_LIVE_BOOT_STAGED",len(payload),pin)
