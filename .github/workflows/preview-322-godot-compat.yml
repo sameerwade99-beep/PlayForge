@@ -4275,40 +4275,54 @@ jobs:
           grep -q 'GNU GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/COPYING
           grep -q 'GNU LESSER GENERAL PUBLIC LICENSE' android/app/src/main/assets/licenses/qemu-tci/GLib-LGPL-2.1.txt
           printf '%s\n' 'QEMU 11.1.4 API 34 TCI research candidate; GPL and dependency licenses included in corresponding source.' "$base/corresponding-source.tar.xz" "$base/build-recipe.yml" 'Fixed offline diagnostics only; the Linux disk initramfs has separate notices and corresponding source archives alongside preview 128.' > android/app/src/main/assets/licenses/qemu-tci-source.txt
-      - name: Retrieve indepe
-        uses: actions/download-artifact@v4
-        with:
-          name: qemu-11-1-4-android-fixed-sync-io-research-candidate
-          repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 47637418392
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/fixed-sync-candidate
-      - name: Retrieve matchi
-        uses: actions/download-artifact@v4
-        with:
-          name: qemu-fixed-sync-io-independent-review
-          repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 47639318480
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/fixed-sync-review
-      - name: Verify and pack
+      - name: Restore exact previously reviewed fixed-sync payload from signed 321 evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          # The original candidate and independent review artifacts have expired.
+          # Recover exact signed payload/source from the successfully gated 321 archive.
+          # This is continuity of the historical review, not a new independent review.
+          gh api "repos/$repo/actions/runs/50593974119" | jq -e '.conclusion=="success" and .head_sha=="86786f0578e5960e97a90687a88cc12cab37be0c"'
+          gh api "repos/$repo/actions/artifacts/17354296511" | jq -e '.workflow_run.id==50593974119 and .expired==false and .name=="playforge-321-vulkan-shader-build-only" and .size_in_bytes==3065024153 and .digest=="sha256:5a0da8869a5ecb7cfcd70c9f5b181b63cf59a5c73e0dc91d7bc64c2d79c3b687"'
+          archive="$RUNNER_TEMP/fixed-sync-reviewed-321.zip"
+          recovery="$RUNNER_TEMP/fixed-sync-reviewed-321"
           candidate="$RUNNER_TEMP/fixed-sync-candidate"
-          review="$RUNNER_TEMP/fixed-sync-review"
-          (cd "$candidate" && sha256sum -c SHA256SUMS)
-          cmp "$candidate/manifest.json" "$review/manifest.json"
-          cmp "$candidate/fixed-sync-io.patch" "$review/fixed-sync-io.patch"
-          cmp "$candidate/coroutine-provenance.patch" "$review/coroutine-provenance.patch"
+          mkdir -p "$recovery" "$candidate"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 600 --max-filesize 3065024153 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/17354296511/zip" -o "$archive"
+          test "$(stat -c %s "$archive")" = 3065024153
+          echo "5a0da8869a5ecb7cfcd70c9f5b181b63cf59a5c73e0dc91d7bc64c2d79c3b687  $archive" | sha256sum -c -
+          unzip -p "$archive" SHA256SUMS > "$recovery/SHA256SUMS"
+          for member in PlayForge-preview-321.apk qemu-fixed-sync-corresponding-source.tar.xz qemu-fixed-sync-build-recipe.yml qemu-fixed-sync-manifest.json; do
+            unzip -p "$archive" "$member" > "$recovery/$member"
+            test -s "$recovery/$member"
+            awk -v member="$member" '$2==("./" member) || $2==member {print; count++} END {if(count!=1) exit 1}' "$recovery/SHA256SUMS" > "$recovery/member.sha256"
+            (cd "$recovery"; sha256sum -c member.sha256)
+          done
+          apk="$recovery/PlayForge-preview-321.apk"
+          unzip -p "$apk" lib/arm64-v8a/libplayforge_qemu_fixed_sync.so > "$candidate/qemu-fixed-sync-io-research"
           echo "1af28d8f9c3ab2916b9ddbab6a505cc3f600c6a02ab658ba13e3cd93627467f7  $candidate/qemu-fixed-sync-io-research" | sha256sum -c -
           test "$(stat -c %s "$candidate/qemu-fixed-sync-io-research")" = 67450688
+          cp "$recovery/qemu-fixed-sync-corresponding-source.tar.xz" "$candidate/corresponding-source.tar.xz"
+          cp "$recovery/qemu-fixed-sync-build-recipe.yml" "$candidate/build-recipe.yml"
+          cp "$recovery/qemu-fixed-sync-manifest.json" "$candidate/manifest.json"
           dir=android/app/src/main/jniLibs/arm64-v8a
           install -m 755 "$candidate/qemu-fixed-sync-io-research" "$dir/libplayforge_qemu_fixed_sync.so"
           licenses=android/app/src/main/assets/licenses/qemu-fixed-sync
           mkdir -p "$licenses"
-          cp android/app/src/main/assets/licenses/qemu-tci/{COPYING,GLib-LGPL-2.1.txt,libffi-LICENSE} "$licenses/"
-          cp "$candidate/manifest.json" "$candidate/fixed-sync-io.patch" "$candidate/coroutine-provenance.patch" "$licenses/"
-          printf '%s\n' 'Fixed 1 MiB offline snapshot diagnostic only. Native TCG, original Bionic authentication and ownership guard retained. Complete corresponding source and build recipe accompany the diagnostic APK artifact.' > "$licenses/SOURCE.txt"
+          for member in COPYING GLib-LGPL-2.1.txt libffi-LICENSE manifest.json fixed-sync-io.patch coroutine-provenance.patch SOURCE.txt; do
+            unzip -p "$apk" "assets/licenses/qemu-fixed-sync/$member" > "$licenses/$member"
+            test -s "$licenses/$member"
+          done
+          cmp "$candidate/manifest.json" "$licenses/manifest.json"
+          for member in COPYING GLib-LGPL-2.1.txt libffi-LICENSE; do
+            cmp "android/app/src/main/assets/licenses/qemu-tci/$member" "$licenses/$member"
+          done
+          cp "$licenses/fixed-sync-io.patch" "$licenses/coroutine-provenance.patch" "$candidate/"
+          echo "PF322_FIXED_SYNC_RESTORED_FROM_EXACT_REVIEWED_321"
+          printf '%s\n' 'Fixed-sync: original candidate/review expired; exact payload, notices and source recovered from pinned successful 321 archive. Original binary size and SHA-256 independently rechecked; no new independent review claimed.' >> "$GITHUB_STEP_SUMMARY"
+          rm -rf "$archive" "$recovery"
       - name: Retrieve exact 
         uses: actions/download-artifact@v4
         with:
