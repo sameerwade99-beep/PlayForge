@@ -62,6 +62,11 @@ internal object LibraryRoot338 {{
 }}
 '''
 def activity(s):
+    # Preserve all pre-existing top-level private declaration names, including the
+    # numerous historical external-game imports placed between the raw importer
+    # and testWineRaw170 by earlier integrations.
+    declarations = lambda text: re.findall(r"^    private (?:fun|val|var) ([A-Za-z_]\w*)", text, re.M)
+    before = declarations(s)
     start=s.index("    private fun runPreparedGame317(")
     end=s.index("    private fun raw170Source()",start)
     part=s[start:end]
@@ -71,10 +76,13 @@ def activity(s):
     part=edit(part,"verify, foreground, start, release, prepared, worker4).run()", "verify, foreground, start, release, prepared, worker4, useNewRoot338).run()")
     s=s[:start]+part+s[end:]
     start=s.index("    private fun importWineRaw170(")
-    end=s.index("    private fun testWineRaw170(",start)
+    # Only the importer's own class-indented closing brace may terminate
+    # this replacement. Never use another method name as an end boundary.
+    end=s.index("\n    }\n",start)+len("\n    }\n")
     old=s[start:end]
     assert "verifyRaw170Source(target)" in old and "ATOMIC_MOVE" in old
-    return s[:start]+r'''    private fun raw338Source(): File {
+    assert old.count("    private fun ")==1 and "return mapOf(" in old
+    result=s[:start]+r'''    private fun raw338Source(): File {
         val root = filesDir.canonicalFile
         val dir = File(root, "wine11-raw-338")
         check(dir.canonicalPath == dir.absolutePath)
@@ -137,6 +145,44 @@ def activity(s):
     }
 
 '''+s[end:]
+    added = {"raw338Source", "verifyRaw338Source"}
+    assert not added.intersection(before)
+    after = declarations(result)
+    assert [name for name in after if name not in added] == before, "Historical private declarations changed"
+    assert all(after.count(name)==1 for name in added)
+    return result
+def activity_boundary_test():
+    old = '''class Fixture {
+    private fun runPreparedGame317() {
+        val source = raw170Source()
+        verifyRaw170Source(source)
+        FixedSession315(verify, foreground, start, release, prepared, worker4).run()
+    }
+    private fun raw170Source(): File = File("old")
+    private fun importWineRaw170(uri: Uri): Map<String, Any> {
+        if (true) {
+            verifyRaw170Source(target)
+            Files.move(tmp, target, ATOMIC_MOVE)
+        }
+        return mapOf("status" to "old")
+    }
+    private val game189Pin = "legacy"
+    private fun importGame189(uri: Uri) {
+        verifyGame189Source(uri)
+    }
+    private fun encodeGame189Png() = "unchanged"
+    private fun testWineRaw170() = "legacy test"
+}
+'''
+    transformed = activity(old)
+    tail = old[old.index("    private val game189Pin"):]
+    assert transformed.endswith(tail)
+    assert transformed.count("private fun importGame189(")==1
+    assert transformed.count("private fun encodeGame189Png(")==1
+    assert transformed.count("private fun importWineRaw170(")==1
+    print("PF338_IMPORT_BOUNDARY_LEGACY_METHOD_REGRESSION_OK")
+activity_boundary_test()
+
 def library(s):
     s=edit(s,'.setNeutralButton("4 workers (test)")','.setNeutralButton("4 workers (auto root)")')
     start=s.index('.setTitle("Experimental offline Wine session")')
