@@ -1,0 +1,232 @@
+name: PF337A - reconstruct and qualify new Wine 11 root
+on:
+  push:
+    branches: [research-337a-wine-root-reconstruction]
+    paths:
+      - 'research/game-launch337a/**'
+      - '.github/workflows/research-337a-wine-root-reconstruction.yml'
+  workflow_dispatch:
+concurrency:
+  group: pf337a-wine-root-reconstruction
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  reconstruct-native-wine-root:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    steps:
+      - uses: actions/checkout@v4
+      - name: Recover exact reviewed Wine compiler output and signed boot inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash research/game-launch337a/recover_inputs.sh
+      - name: Build pinned upstream QEMU 10.2.0 for host-only compatibility research
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/report"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential pkg-config ninja-build python3-venv libglib2.0-dev libpixman-1-dev libfdt-dev curl xz-utils
+          cd "$RUNNER_TEMP"
+          curl --fail --show-error --silent --location --retry 3 https://download.qemu.org/qemu-10.2.0.tar.xz -o qemu-10.2.0.tar.xz
+          printf '%s\n' '9e30ad1b8b9f7b4463001582d1ab297f39cfccea5d08540c0ca6d6672785883a  qemu-10.2.0.tar.xz' | tee "$RUNNER_TEMP/report/qemu-source.sha256" | sha256sum -c -
+          tar -xf qemu-10.2.0.tar.xz
+          mkdir -p "$RUNNER_TEMP/qemu-host-build"
+          cd "$RUNNER_TEMP/qemu-host-build"
+          # Upstream IRET/SMAP fix: 0bd385e7e3c33e987d7a8879918be6df7b111ac4.
+          # Keep guest CPU and protection flags unchanged.
+          "$RUNNER_TEMP/qemu-10.2.0/configure" --target-list=x86_64-softmmu --disable-download --disable-docs --disable-werror --disable-guest-agent --disable-tools 2>&1 | tee "$RUNNER_TEMP/report/qemu-configure.log"
+          ninja -j 4 qemu-system-x86_64 2>&1 | tee "$RUNNER_TEMP/report/qemu-build.log"
+          ./qemu-system-x86_64 --version | tee "$RUNNER_TEMP/report/qemu-host-version.txt"
+          grep -E '^QEMU emulator version 10\.2\.0([[:space:]]|$)' "$RUNNER_TEMP/report/qemu-host-version.txt"
+          sha256sum qemu-system-x86_64 > "$RUNNER_TEMP/report/qemu-host-binary.sha256"
+          echo PLAYFORGE_QEMU_10_2_HOST_BUILD_OK
+      - name: Prepare authenticated Debian x86_64 guest with reviewed Wine 11 candidate
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends debootstrap debian-archive-keyring cpio gcc libc6-dev gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 qemu-system-x86 python3 e2fsprogs kmod zstd
+          root="$RUNNER_TEMP/wine-root"
+          mkdir -p "$RUNNER_TEMP/wine-fixture" "$RUNNER_TEMP/report"
+          sudo debootstrap --arch=amd64 --variant=minbase --keyring=/usr/share/keyrings/debian-archive-keyring.gpg bookworm "$root" https://deb.debian.org/debian
+          printf '#!/bin/sh\nexit 101\n' | sudo tee "$root/usr/sbin/policy-rc.d" >/dev/null
+          sudo chmod 755 "$root/usr/sbin/policy-rc.d"
+          sudo chroot "$root" apt-get update
+          sudo chroot "$root" env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends wine64 wine util-linux xvfb xauth libx11-6 libxext6 libfreetype6 libfontconfig1 libvulkan1 libgl1 libxrender1 libxi6 libxcursor1 libxrandr2 libxfixes3 libdbus-1-3 libgnutls30 libasound2 libcups2 libgstreamer1.0-0 libgstreamer-plugins-base1.0-0 libpulse0
+          sudo chroot "$root" dpkg-query -W > "$RUNNER_TEMP/wine-fixture/packages.tsv"
+          sudo chroot "$root" dpkg-query -W wine64 libwine wine
+          sudo chroot "$root" useradd -m -u 1000 -s /bin/sh pfprobe
+          candidate="$RUNNER_TEMP/wine11-candidate"
+          (cd "$candidate"; sha256sum -c SHA256SUMS; grep -Fx wine-11.0 wine-version.log)
+          cp "$candidate/SHA256SUMS" "$RUNNER_TEMP/wine-fixture/wine11-input.sha256"
+          cp "$candidate/WINE_SOURCE_COMMIT" "$RUNNER_TEMP/wine-fixture/WINE_SOURCE_COMMIT"
+          mkdir -p "$RUNNER_TEMP/wine11-stage"
+          python3 - "$candidate/wine-bookworm.tar.gz" "$RUNNER_TEMP/wine11-stage" <<'PY'
+          import pathlib, sys, tarfile
+          with tarfile.open(sys.argv[1], "r:gz") as t:
+              members=t.getmembers()
+              assert 0 < len(members) <= 100000
+              assert sum(m.size for m in members) <= 4 * 1024**3
+              for m in members:
+                  p=pathlib.PurePosixPath(m.name)
+                  assert p.parts and p.parts[0]=="wine-wow64" and not p.is_absolute() and ".." not in p.parts
+                  assert m.isfile() or m.isdir() or m.issym() or m.islnk()
+              t.extractall(sys.argv[2],members=members,filter="data")
+          PY
+          sudo mkdir -p "$root/github/home"
+          sudo cp -a "$RUNNER_TEMP/wine11-stage/wine-wow64" "$root/github/home/"
+          sudo chown -hR 0:0 "$root/github/home/wine-wow64"
+          sudo chmod -R go-w "$root/github/home/wine-wow64"
+          for f in wine wineserver wineboot; do test -x "$root/github/home/wine-wow64/bin/$f"; done
+          for arch in i386 x86_64; do
+            for dll in ntdll kernel32 kernelbase ws2_32; do
+              test -s "$root/github/home/wine-wow64/lib/wine/$arch-windows/$dll.dll"
+            done
+          done
+          sudo chroot "$root" apt-get clean
+          sudo rm -rf "$root/var/lib/apt/lists/"*
+          sudo mkdir -p "$root/proc" "$root/sys" "$root/dev" "$root/run" "$root/tmp"
+          sudo chmod 1777 "$root/tmp"
+          sudo rm -f "$root/dev/console"
+          sudo mknod -m 600 "$root/dev/console" c 5 1
+          cat > "$RUNNER_TEMP/pf-win.c" <<'C'
+          #include <stdio.h>
+          int main(void) {
+            volatile int a=6,b=7;
+            if (a*b != 42) return 1;
+            puts(sizeof(void*) == 8 ? "PLAYFORGE_VM_PE64_ARITHMETIC_OK" : "PLAYFORGE_VM_PE32_ARITHMETIC_OK");
+            return 42;
+          }
+          C
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror "$RUNNER_TEMP/pf-win.c" -o "$RUNNER_TEMP/pf-win.exe"
+          file "$RUNNER_TEMP/pf-win.exe"
+          sudo install -m 644 "$RUNNER_TEMP/pf-win.exe" "$root/pf-win.exe"
+          i686-w64-mingw32-gcc -O2 -Wall -Wextra -Werror "$RUNNER_TEMP/pf-win.c" -o "$RUNNER_TEMP/pf-win32.exe"
+          sudo install -m 644 "$RUNNER_TEMP/pf-win32.exe" "$root/pf-win32.exe"
+          cat > "$RUNNER_TEMP/poweroff.c" <<'C'
+          #include <sys/reboot.h>
+          #include <unistd.h>
+          #include <stdio.h>
+          int main(void) {
+            sync();
+            reboot(RB_POWER_OFF);
+            perror("poweroff");
+            for (;;) pause();
+          }
+          C
+          gcc -static -O2 -Wall -Wextra -Werror "$RUNNER_TEMP/poweroff.c" -o "$RUNNER_TEMP/pf-poweroff"
+          sudo install -m 755 "$RUNNER_TEMP/pf-poweroff" "$root/pf-poweroff"
+          cat > "$RUNNER_TEMP/init" <<'SH'
+          #!/bin/sh
+          set -eu
+          trap 'echo PLAYFORGE_VM_WINE_FAILED; exec /pf-poweroff' EXIT
+          mount -t proc proc /proc
+          mount -t sysfs sysfs /sys
+          mount -t devtmpfs devtmpfs /dev
+          mount -t tmpfs -o mode=755 tmpfs /run
+          test "$(uname -m)" = x86_64
+          echo "Guest kernel: $(uname -srmo)"
+          echo "Guest rootfs type: $(stat -f -c %T /)"
+          grep -E "^(MemTotal|MemAvailable):" /proc/meminfo
+          echo PLAYFORGE_VM_LINUX_USERSPACE_OK
+          test "$(stat -f -c %T /)" = ext2/ext3
+          df -h / /home/pfprobe
+          setpriv --reuid=1000 --regid=1000 --clear-groups test -w /home/pfprobe
+          echo PLAYFORGE_VM_WINE_STORAGE_OK
+          mkdir -p /dev/shm
+          mount -t tmpfs -o mode=1777,size=128m tmpfs /dev/shm
+          mount -t tmpfs -o size=256M,mode=1777 tmpfs /tmp
+          setpriv --reuid=1000 --regid=1000 --clear-groups Xvfb :99 -screen 0 640x480x24 -nolisten tcp > /tmp/pf-xvfb.log 2>&1 &
+          tries=0
+          while ! test -S /tmp/.X11-unix/X99; do
+            tries=$((tries+1)); test "$tries" -lt 60; sleep 1
+          done
+          run_wine() {
+            timeout -k 10 900 setpriv --reuid=1000 --regid=1000 --clear-groups env -i \
+              HOME=/home/pfprobe USER=pfprobe LOGNAME=pfprobe PATH=/github/home/wine-wow64/bin:/usr/bin:/bin \
+              LC_ALL=C WINEPREFIX=/home/pfprobe/prefix \
+              WINEDEBUG=-all,err+all WINEDLLOVERRIDES=mscoree,mshtml= DISPLAY=:99 "$@"
+          }
+          version=$(run_wine /github/home/wine-wow64/bin/wine --version)
+          printf "%s\n" "$version"
+          test "$version" = wine-11.0
+          echo PLAYFORGE_VM_WINE_VERSION_OK
+          if grep -qw pf_prepare=1 /proc/cmdline; then
+            test ! -e /home/pfprobe/prefix
+            echo PLAYFORGE_VM_WINEBOOT_START
+            run_wine /github/home/wine-wow64/bin/wine wineboot.exe --init
+            run_wine /github/home/wine-wow64/bin/wineserver -w
+            echo PLAYFORGE_VM_WINEBOOT_RETURNED
+          else
+            test -s /home/pfprobe/prefix/system.reg
+            echo PLAYFORGE_VM_PREPARED_PREFIX_PRESENT
+          fi
+          test -s /home/pfprobe/prefix/system.reg
+          for dir in system32 syswow64; do
+            for dll in ntdll kernel32 kernelbase ws2_32; do
+              test -s "/home/pfprobe/prefix/drive_c/windows/$dir/$dll.dll"
+            done
+          done
+          echo PLAYFORGE_VM_WINE_PREFIX_OK
+          run_wine /github/home/wine-wow64/bin/wine cmd.exe /c echo PLAYFORGE_VM_WINDOWS_CMD_OK
+          rc=0
+          run_wine /github/home/wine-wow64/bin/wine /pf-win.exe || rc=$?
+          test "$rc" = 42
+          rc=0
+          run_wine /github/home/wine-wow64/bin/wine /pf-win32.exe || rc=$?
+          test "$rc" = 42
+          run_wine /github/home/wine-wow64/bin/wineserver -w
+          echo PLAYFORGE_VM_WINE_FIXED_TESTS_OK
+          sync
+          trap - EXIT
+          exec /pf-poweroff
+          SH
+          sudo install -m 755 "$RUNNER_TEMP/init" "$root/init"
+          sudo chroot "$root" /bin/sh -c 'test -x /init && test -x /bin/sh'
+          sudo chroot "$root" /bin/sh -n /init
+          sudo du -sx --block-size=1 "$root" | tee "$RUNNER_TEMP/report/rootfs-bytes.txt"
+          cp "$RUNNER_TEMP/init" "$RUNNER_TEMP/pf-win.c" "$RUNNER_TEMP/poweroff.c" "$RUNNER_TEMP/wine-fixture/"
+          test -z "$(sudo find "$root" -xdev -type s -print -quit)"
+          fixture="$RUNNER_TEMP/wine-fixture"
+          truncate -s 8G "$fixture/wine-root.ext4"
+          sudo mke2fs -q -t ext4 -F -m 0 -E lazy_itable_init=0,lazy_journal_init=0 -d "$root" "$fixture/wine-root.ext4"
+          sudo e2fsck -fn "$fixture/wine-root.ext4"
+          cmp "$fixture/init" "$RUNNER_TEMP/pf334a-reviewed/trusted-scripts/init-original"
+          test -x "$root/usr/bin/flock"
+          command -v debugfs
+          debugfs -R "dump /init $RUNNER_TEMP/root-init-readback" "$fixture/wine-root.ext4"
+          cmp "$fixture/init" "$RUNNER_TEMP/root-init-readback"
+          sudo rm -rf -- "$root" "$RUNNER_TEMP/wine11-stage"
+          rm -rf -- "$RUNNER_TEMP/wine11-candidate"
+          cp "$RUNNER_TEMP/report/rootfs-bytes.txt" "$fixture/"
+          echo PLAYFORGE_VM_CLEAN_DISK_OK
+      - name: Prepare prefix and validate Wine 11 PE32 and PE64
+        run: |
+          bash research/game-launch337a/prove_root.sh prepare
+      - name: Repeat native offline test with immutable snapshot and independently hash new disk
+        run: |
+          bash research/game-launch337a/prove_root.sh prepared
+      - name: Preserve diagnostic logs even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf337a-new-wine-root-diagnostics
+          path: |
+            ${{ runner.temp }}/report/
+            ${{ runner.temp }}/wine-fixture/native-prepare.log
+            ${{ runner.temp }}/wine-fixture/native-prepared.log
+            ${{ runner.temp }}/wine-fixture/packages.tsv
+            ${{ runner.temp }}/wine-fixture/WINE_SOURCE_COMMIT
+            ${{ runner.temp }}/wine-fixture/wine11-input.sha256
+          retention-days: 30
+          if-no-files-found: warn
+      - name: Retain independently verified new candidate only
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf337a-new-wine11-root-candidate
+          path: ${{ runner.temp }}/wine-fixture/
+          retention-days: 90
+          compression-level: 0
+          if-no-files-found: error
