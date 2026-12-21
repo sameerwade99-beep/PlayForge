@@ -3,7 +3,7 @@ set -euo pipefail
 repo="$GITHUB_REPOSITORY"
 ref=72e5b21b4331028f4adf4896a4cb3c1b9dcb9069
 gh api "repos/$repo/actions/runs/50772964061" | jq -e --arg ref "$ref" '.conclusion=="success" and .head_sha==$ref'
-gh api "repos/$repo/actions/jobs/156679961076" | jq -e '.conclusion=="success" and ([.steps[]|select(.number==90 or .number==91 or .number==92 or .number==120 or .number==121)]|length==5 and all(.[];.conclusion=="success"))'
+gh api "repos/$repo/actions/jobs/156679961076" | jq -e '.conclusion=="success" and ([.steps[]|select(.number==90 or .number==91 or .number==92 or .number==120 or .number==121 or .number==141 or .number==142 or .number==154 or .number==155)]|length==9 and all(.[];.conclusion=="success"))'
 gh api "repos/$repo/actions/artifacts/17430425843" | jq -e '.workflow_run.id==50772964061 and .expired==false and .name=="playforge-331-mttcg-library-build-only" and .size_in_bytes==3556024737 and .digest=="sha256:641f96c512147f3c16ee63f9ba8a7a4c25fff763627c566ccedcfda78710ff7d"'
 archive="$RUNNER_TEMP/retained-331-recovery.zip"
 recovery="$RUNNER_TEMP/retained-331-recovery"
@@ -56,7 +56,34 @@ assert m["large_disk_same_inode_required"] and m["large_disk_explicit_path_requi
 assert m["cross_thread_restore_rejected"] and not m["fixed_sync_io_default_enabled"]
 assert not m["android_policy_changed"] and not m["large_disk_device_execution_verified"]
 PY
-# Only the bootstrap, manifest and bootstrap source were packaged/retained.
+
+# 254/255 only consume these four boot inputs; recover exact bytes from both
+# previously signed diagnostic copies. This is NOT the original full fixture.
+mkdir "$fixture/firmware"
+python3 - "$apk" "$fixture" <<'PYBOOT'
+import hashlib, pathlib, sys, zipfile
+apk, fixture = map(pathlib.Path, sys.argv[1:])
+pins = {
+    "bzImage": "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd",
+    "firmware/bios-256k.bin": "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
+    "firmware/linuxboot.bin": "1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce",
+    "firmware/linuxboot_dma.bin": "9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950"
+}
+with zipfile.ZipFile(apk) as z:
+    for target, digest in pins.items():
+        member = "kernel" if target == "bzImage" else target
+        a = "assets/diagnostic/winevirgl254/" + member
+        b = "assets/diagnostic/winevirgl255/" + member
+        assert z.namelist().count(a) == z.namelist().count(b) == 1, member
+        data = z.read(a)
+        assert data == z.read(b) and hashlib.sha256(data).hexdigest() == digest, member
+        (fixture/target).write_bytes(data)
+(fixture/"PF334_RECOVERED_BOOT_SHA256SUMS").write_text("".join(f"{digest}  {name}\n" for name,digest in pins.items()))
+PYBOOT
+(cd "$fixture"; sha256sum --strict -c PF334_RECOVERED_BOOT_SHA256SUMS)
+echo PF334_WINE170_EXACT_SIGNED_254_255_BOOT_INPUTS_RECOVERED
+
+# The bootstrap, manifest, bootstrap source and four boot inputs were recovered.
 # Never simulate the missing raw root image or claim a new root-image hash check.
 unzip -p "$apk" assets/diagnostic/wine11-170-bootstrap.bin > "$fixture/root-bootstrap.cpio.gz"
 echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $fixture/root-bootstrap.cpio.gz" | sha256sum -c -
@@ -71,6 +98,6 @@ assert m["source_run"]==47805633123 and m["raw_bytes"]==8589934592
 assert m["host_raw_test_passed"] and not m["android_wine_execution_verified"]
 assert not m["network"] and not m["snapshot"] and m["prepared_prefix"]
 PY
-printf '%s\n' '166 candidate/review and 170 root fixture expired. Recovered exact previously signed 331 binary, notices, source and bootstrap from hash-pinned successful build archive; original raw root image is not bundled or freshly rehashed. No independent re-review or new root-disk proof claimed. Existing runtime root pins and all later APK/diagnostic checks remain mandatory.' >> "$GITHUB_STEP_SUMMARY"
+printf '%s\n' '166 candidate/review and 170 root fixture expired. Recovered exact previously signed 331 binary, notices, source, bootstrap and four independently pinned boot inputs from hash-pinned successful build archive; original raw root image is not bundled or freshly rehashed. No independent re-review or new root-disk proof claimed. Existing runtime root pins and all later APK/diagnostic checks remain mandatory.' >> "$GITHUB_STEP_SUMMARY"
 echo PF334_EXACT_331_LARGE_SYNC_AND_WINE_BOOTSTRAP_RECOVERED
 rm -rf "$archive" "$recovery"
