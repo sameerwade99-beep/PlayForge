@@ -4323,13 +4323,13 @@ jobs:
           echo "PF322_FIXED_SYNC_RESTORED_FROM_EXACT_REVIEWED_321"
           printf '%s\n' 'Fixed-sync: original candidate/review expired; exact payload, notices and source recovered from pinned successful 321 archive. Original binary size and SHA-256 independently rechecked; no new independent review claimed.' >> "$GITHUB_STEP_SUMMARY"
           rm -rf "$archive" "$recovery"
-      - name: Recover exact previously signed large-sync and Wine bootstrap inputs from 331
+      - name: Recover exact previously signed large-sync, Wine and GUI inputs from 334
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/restore-expired334.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/restore-expired334.sh"
-          bash "$RUNNER_TEMP/restore-expired334.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/restore-expired335.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/restore-expired335.sh"
+          bash "$RUNNER_TEMP/restore-expired335.sh"
       - name: Retrieve exact 
         uses: actions/download-artifact@v4
         with:
@@ -5138,6 +5138,7 @@ jobs:
           grep -F PLAYFORGE_VM_GUI_FIXED_TESTS_OK "$gui"
           cp "$gui" "$RUNNER_TEMP/fixed-linux-disk-source-review/wine11-176-single-gui.log"
       - name: Retrieve exact 
+        if: env.PF335_GUI174_RECOVERED != 'true'
         uses: actions/download-artifact@v4
         with:
           name: wine11-gui-174-bootstrap-host-report
@@ -5165,6 +5166,7 @@ jobs:
           install -m 644 gui174-bootstrap.cpio.gz "$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic/wine11-174-gui-bootstrap.bin"
           echo PLAYFORGE_GUI174_BOOTSTRAP_PIN_OK
       - name: Retrieve exact 
+        if: env.PF335_GUI178_RECOVERED != 'true'
         uses: actions/download-artifact@v4
         with:
           name: wine11-gui-178-sequence-host-report
@@ -5200,6 +5202,7 @@ jobs:
           install -m 644 gui178-bootstrap.cpio.gz "$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic/wine11-178-gui-bootstrap.bin"
           echo PLAYFORGE_GUI178_BOOTSTRAP_PIN_OK
       - name: Retrieve exact s
+        if: env.PF335_GUI181_RECOVERED != 'true'
         uses: actions/download-artifact@v4
         with:
           name: wine11-gui-181-sequence-host-report
@@ -5235,6 +5238,7 @@ jobs:
           install -m 644 gui181-bootstrap.cpio.gz "$GITHUB_WORKSPACE/android/app/src/main/assets/diagnostic/wine11-181-gui-bootstrap.bin"
           echo PLAYFORGE_GUI181_BOOTSTRAP_PIN_OK
       - name: Retrieve exact s
+        if: env.PF335_GUI185_RECOVERED != 'true'
         uses: actions/download-artifact@v4
         with:
           name: wine11-gui-185-input-host-report
