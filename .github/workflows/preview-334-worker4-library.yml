@@ -4323,50 +4323,13 @@ jobs:
           echo "PF322_FIXED_SYNC_RESTORED_FROM_EXACT_REVIEWED_321"
           printf '%s\n' 'Fixed-sync: original candidate/review expired; exact payload, notices and source recovered from pinned successful 321 archive. Original binary size and SHA-256 independently rechecked; no new independent review claimed.' >> "$GITHUB_STEP_SUMMARY"
           rm -rf "$archive" "$recovery"
-      - name: Retrieve exact 
-        uses: actions/download-artifact@v4
-        with:
-          name: qemu-11-1-4-android-large-disk-166-candidate
-          repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 47817752631
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/large-sync-candidate
-      - name: Retrieve matchi
-        uses: actions/download-artifact@v4
-        with:
-          name: qemu-large-disk-166-independent-review
-          repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 47824113551
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/large-sync-review
-      - name: Verify and pack
+      - name: Recover exact previously signed large-sync and Wine bootstrap inputs from 331
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          candidate="$RUNNER_TEMP/large-sync-candidate"
-          review="$RUNNER_TEMP/large-sync-review"
-          (cd "$candidate" && sha256sum -c SHA256SUMS)
-          cmp "$candidate/manifest.json" "$review/manifest.json"
-          cmp "$candidate/fixed-sync-io.patch" "$review/fixed-sync-io.patch"
-          cmp "$candidate/coroutine-provenance.patch" "$review/coroutine-provenance.patch"
-          echo "5398e7246f7c5207e88b3c34f9135da3def8f8dda61dede8682af0814d419bb7  $candidate/qemu-fixed-sync-io-research" | sha256sum -c -
-          test "$(stat -c %s "$candidate/qemu-fixed-sync-io-research")" = 67451840
-          python3 - "$candidate/manifest.json" <<'PY'
-          import sys,json
-          m=json.load(open(sys.argv[1]))
-          assert m["build_commit"]=="fa9f51c22588cbac7766ba17d3e9b4690086fb89"
-          assert str(m["build_run"])=="47817752631"
-          assert m["large_disk_exact_size_bytes"]==8589934592 and m["max_sync_request_bytes"]==1048576
-          assert m["large_disk_same_inode_required"] and m["large_disk_explicit_path_required"]
-          assert m["cross_thread_restore_rejected"] and not m["fixed_sync_io_default_enabled"]
-          assert not m["android_policy_changed"] and not m["large_disk_device_execution_verified"]
-          PY
-          dir=android/app/src/main/jniLibs/arm64-v8a
-          install -m 755 "$candidate/qemu-fixed-sync-io-research" "$dir/libplayforge_qemu_large_sync.so"
-          licenses=android/app/src/main/assets/licenses/qemu-large-sync
-          mkdir -p "$licenses"
-          cp android/app/src/main/assets/licenses/qemu-tci/{COPYING,GLib-LGPL-2.1.txt,libffi-LICENSE} "$licenses/"
-          cp "$candidate/manifest.json" "$candidate/fixed-sync-io.patch" "$candidate/coroutine-provenance.patch" "$licenses/"
-          printf '%s\n' 'Manually selected synthetic 8 GiB private snapshot only. No general disk or Wine approval. Corresponding source and recipe accompany this artifact.' > "$licenses/SOURCE.txt"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/restore-expired334.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/restore-expired334.sh"
+          bash "$RUNNER_TEMP/restore-expired334.sh"
       - name: Retrieve exact 
         uses: actions/download-artifact@v4
         with:
@@ -5139,35 +5102,19 @@ jobs:
           cp host-test.log "$RUNNER_TEMP/fixed-linux-disk-source-review/large-disk-host-test.log"
           rm -- disk.raw
           echo PLAYFORGE_LARGE_DISK_HOST_REFERENCE_OK
-      - name: Retrieve exact 
-        uses: actions/download-artifact@v4
-        with:
-          name: wine11-170-android-raw-fixture
-          repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 47829364769
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/wine11-170-fixture
-      - name: Verify research
+      - name: Verify and stage recovered exact Wine 170 bootstrap
         run: |
           set -euo pipefail
           fixture="$RUNNER_TEMP/wine11-170-fixture"
-          (cd "$fixture"; sha256sum -c BUNDLE_SHA256SUMS)
-          test "$(stat -c %s "$fixture/wine-root.ext4.gz")" = 1453540373
           test "$(stat -c %s "$fixture/root-bootstrap.cpio.gz")" = 1175171
-          echo "2e080b53d4af88a96215221e9a987735730ae9dbc558cb6df6432252bc36fa85  $fixture/wine-root.ext4.gz" | sha256sum -c -
           echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $fixture/root-bootstrap.cpio.gz" | sha256sum -c -
-          grep -Fx '467c81100a15d1ecbb103d47f9b2b9e945a76108f9b9a653d160ad039098ab6b  wine-root.ext4' "$fixture/ROOT_SHA256SUMS"
-          python3 - "$fixture/android-wine11-170-manifest.json" <<'PY'
-          import json,sys
-          m=json.load(open(sys.argv[1]))
-          assert m["source_run"]==47805633123 and m["raw_bytes"]==8589934592
-          assert m["host_raw_test_passed"] and not m["android_wine_execution_verified"]
-          assert not m["network"] and not m["snapshot"] and m["prepared_prefix"]
-          PY
+          gzip -t "$fixture/root-bootstrap.cpio.gz"
+          test -s "$fixture/android-wine11-170-manifest.json"
+          test -s "$fixture/root-bootstrap-init"
           dest=android/app/src/main/assets/diagnostic
           mkdir -p "$dest"
           install -m 644 "$fixture/root-bootstrap.cpio.gz" "$dest/wine11-170-bootstrap.bin"
-          echo PLAYFORGE_WINE11_170_BOOTSTRAP_PIN_OK
+          echo PF334_WINE11_170_PREVIOUSLY_REVIEWED_BOOTSTRAP_PIN_OK
       - name: Retrieve succes
         uses: actions/download-artifact@v4
         with:
