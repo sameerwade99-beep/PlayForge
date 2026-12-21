@@ -5452,6 +5452,19 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-virgl-254.sh?ref=66ea9b7cc98abf91a2be4eadf1c2bf0d96e3113f" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-wine-virgl-254.sh"
+          # The full historical root fixture expired; only the four boot inputs are consumed here.
+          # Keep the original script and all portable guest and runtime disk checks.
+          python3 - "$RUNNER_TEMP/integrate-wine-virgl-254.sh" <<'PYRECOVERY'
+          import pathlib, sys
+          p=pathlib.Path(sys.argv[1])
+          s=p.read_text()
+          old='(cd "$fixture"; sha256sum -c BUNDLE_SHA256SUMS)'
+          new='(cd "$fixture"; sha256sum --strict -c PF334_RECOVERED_BOOT_SHA256SUMS)'
+          assert s.count(old)==1
+          p.with_suffix(".original.sh").write_text(s)
+          p.write_text(s.replace(old,new))
+          PYRECOVERY
+          bash -n "$RUNNER_TEMP/integrate-wine-virgl-254.sh"
           bash "$RUNNER_TEMP/integrate-wine-virgl-254.sh"
       - name: Integrate independent verified 255C FL10_1 guest
         env:
@@ -5459,6 +5472,19 @@ jobs:
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-virgl-255.sh?ref=4b39472417d698d2af4d950401311db9eca034b8" --jq .content | base64 -d > "$RUNNER_TEMP/integrate-wine-virgl-255.sh"
+          # The full historical root fixture expired; only the four boot inputs are consumed here.
+          # Keep the original script and all portable guest and runtime disk checks.
+          python3 - "$RUNNER_TEMP/integrate-wine-virgl-255.sh" <<'PYRECOVERY'
+          import pathlib, sys
+          p=pathlib.Path(sys.argv[1])
+          s=p.read_text()
+          old='(cd "$fixture"; sha256sum -c BUNDLE_SHA256SUMS)'
+          new='(cd "$fixture"; sha256sum --strict -c PF334_RECOVERED_BOOT_SHA256SUMS)'
+          assert s.count(old)==1
+          p.with_suffix(".original.sh").write_text(s)
+          p.write_text(s.replace(old,new))
+          PYRECOVERY
+          bash -n "$RUNNER_TEMP/integrate-wine-virgl-255.sh"
           bash "$RUNNER_TEMP/integrate-wine-virgl-255.sh"
       - name: Integrate independent verified 256B
         env:
