@@ -1,0 +1,235 @@
+name: PF331B - multi-thread TCG exact 330 guest and serial regression
+on:
+  push:
+    branches: [research-331b-mttcg-regression]
+    paths:
+      - 'research/game-launch331b/**'
+      - '.github/workflows/research-331b-mttcg-regression.yml'
+  workflow_dispatch:
+concurrency:
+  group: pf331b-mttcg-regression
+  cancel-in-progress: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  android-payload-proof:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up pinned Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+      - name: Pin exact successful 313A trusted boot and evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50155450455" | jq -e '.conclusion == "success" and .head_sha == "ae2db16c10173ae548ae10394d718b25d634bfdb"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17163603703" | jq -e '.name == "playforge-313a-variable-session-evidence" and .size_in_bytes == 45061 and .digest == "sha256:9aa4369383f4065caa1a39170e99c024f28a851e0a0a351ed46e1b1cf5ac8909" and .expired == false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17163603703/zip" > "$RUNNER_TEMP/pf313a-reviewed.zip"
+          echo "9aa4369383f4065caa1a39170e99c024f28a851e0a0a351ed46e1b1cf5ac8909  $RUNNER_TEMP/pf313a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf313a-reviewed.zip" -d "$RUNNER_TEMP/pf313a-reviewed"
+          python3 research/game-launch313a/verify.py "$RUNNER_TEMP/pf313a-reviewed"
+      - name: Pin successful 314A production writer proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50177370806" | jq -e '.conclusion == "success" and .head_sha == "bc307fbeb23121a0bd0754f0dd6353747fd7a1c6"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17175205124/zip" > "$RUNNER_TEMP/pf314a-reviewed.zip"
+          echo "45a430401ea347be8c17576c18607c55da7ac66458e1fdf1871c5475c04e2454  $RUNNER_TEMP/pf314a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf314a-reviewed.zip" -d "$RUNNER_TEMP/pf314a-reviewed"
+          python3 research/game-launch313a/verify.py "$RUNNER_TEMP/pf314a-reviewed"
+          grep -Fx PF314A_PRODUCTION_DISK_AND_JAVA_SESSION_WINE_HOST_OK "$RUNNER_TEMP/pf314a-reviewed/result.txt"
+      - name: Pin successful 315A generic session proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50189290946" | jq -e '.conclusion == "success" and .head_sha == "5af1dadbfb1e79f6da0cb3a1eb97a3d381b5774c"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17180350062" | jq -e '.workflow_run.id==50189290946 and .name=="playforge-315a-generic-process-evidence" and .size_in_bytes==46176 and .digest=="sha256:067fb83bf4b06851b18ecfedc317455c30de486c276eaccc9801a80a87f56c1f" and .expired==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17180350062/zip" > "$RUNNER_TEMP/pf315a-reviewed.zip"
+          echo "067fb83bf4b06851b18ecfedc317455c30de486c276eaccc9801a80a87f56c1f  $RUNNER_TEMP/pf315a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf315a-reviewed.zip" -d "$RUNNER_TEMP/pf315a-reviewed"
+          python3 research/game-launch315a/verify.py "$RUNNER_TEMP/pf315a-reviewed"
+          grep -Fx PF315A_GENERIC_PROCESS_EXIT_AND_DISPOSABLE_WRITES_HOST_OK "$RUNNER_TEMP/pf315a-reviewed/result.txt"
+      - name: Pin exact independently successful 319A graphics baseline
+        env:
+          GH_TOKEN: "${{ github.token }}"
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50288700739" | jq -e '.conclusion=="success" and .head_sha=="7979a704b04118ffd98970820fcc40be781c394d"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17223747126" | jq -e '.workflow_run.id==50288700739 and .expired==false and .size_in_bytes==50145 and .digest=="sha256:de5561971ee5b7bde7a21a1190e15af8715f04f6f8c05416eab44def5ca22258"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17223747126/zip" > "$RUNNER_TEMP/pf319a-reviewed.zip"
+          echo "de5561971ee5b7bde7a21a1190e15af8715f04f6f8c05416eab44def5ca22258  $RUNNER_TEMP/pf319a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf319a-reviewed.zip" -d "$RUNNER_TEMP/pf319a-reviewed"
+          for label in root nested; do python3 research/game-launch319a/verify.py "$RUNNER_TEMP/pf319a-reviewed/$label.log"; done
+      - name: Require exact successful 320A guest payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50525505192" | jq -e '.conclusion=="success" and .head_sha=="818afd504986fd353ec9a23ca01d8744d2cf2d64"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17324982599" | jq -e '.workflow_run.id==50525505192 and .expired==false and .size_in_bytes==43953825 and .digest=="sha256:e6e47e6e039faeb11ef7e47f03d29e21cb60db3463070139c3a7f7b3ab6a888e"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17324982599/zip" > "$RUNNER_TEMP/pf320a-reviewed.zip"
+          echo "e6e47e6e039faeb11ef7e47f03d29e21cb60db3463070139c3a7f7b3ab6a888e  $RUNNER_TEMP/pf320a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf320a-reviewed.zip" -d "$RUNNER_TEMP/pf320a-reviewed"
+          python3 research/graphics-payload-validation/verify_320_bundle.py "$RUNNER_TEMP/pf320a-reviewed"
+          for label in root nested; do python3 research/game-launch320a/verify.py "$RUNNER_TEMP/pf320a-reviewed/$label.log"; done
+      - name: Pin successful 321A shader proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50592646277" | jq -e '.conclusion=="success" and .head_sha=="8668538a9eb14931646507cdd2dcc1df40a694b5"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17352239814" | jq -e '.workflow_run.id==50592646277 and .expired==false and .size_in_bytes==43952928 and .digest=="sha256:666cf8f0311d00197867999c8d8d3e55a2c028d16bec6388ae1f1da886e99898"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17352239814/zip" > "$RUNNER_TEMP/pf321a-reviewed.zip"
+          echo "666cf8f0311d00197867999c8d8d3e55a2c028d16bec6388ae1f1da886e99898  $RUNNER_TEMP/pf321a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf321a-reviewed.zip" -d "$RUNNER_TEMP/pf321a-reviewed"
+          cmp "$RUNNER_TEMP/pf321a-reviewed/trusted.cpio.gz" "$RUNNER_TEMP/pf320a-reviewed/trusted.cpio.gz"
+          for label in root nested; do python3 research/game-launch321a/verify.py "$RUNNER_TEMP/pf321a-reviewed/$label.log"; done
+          grep -Fx PF321A_HOST_NEHALEM_SHADER_BOTH_SESSIONS_OK "$RUNNER_TEMP/pf321a-reviewed/result.txt"
+      - name: Pin exact successful PF322A guest and signed preview 322
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50634655986" | jq -e '.conclusion=="success" and .head_sha=="872659f449a67130517124dccbc6825af3b33bee"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50631900027" | jq -e '.conclusion=="success" and .head_sha=="1bdc0d5b13d380ef42eb90dbeead435109e24a7a"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17369011740" | jq -e '.workflow_run.id==50631900027 and .expired==false and .name=="playforge-322a-godot-compat-evidence" and .size_in_bytes==43968525 and .digest=="sha256:b2f05083e332f7f9bca49e14c21c128545e13f44665611f0dbce677f052f1b2f"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17369011740/zip" > "$RUNNER_TEMP/pf322a-reviewed.zip"
+          echo "b2f05083e332f7f9bca49e14c21c128545e13f44665611f0dbce677f052f1b2f  $RUNNER_TEMP/pf322a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf322a-reviewed.zip" -d "$RUNNER_TEMP/pf322a-reviewed"
+          python3 research/graphics-payload-validation/verify_320_bundle.py "$RUNNER_TEMP/pf322a-reviewed"
+          python3 research/game-launch322a/verify.py "$RUNNER_TEMP/pf322a-reviewed"
+      - name: Pin exact successful 323A and signed 323 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50644019102" | jq -e '.conclusion=="success" and .head_sha=="54f71bbe5ed1c075d62350153557c68fdbfd46dd"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50641349144" | jq -e '.conclusion=="success" and .head_sha=="dff49ceb24895a113afaebc38f014a925902d6fe"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17372582862" | jq -e '.workflow_run.id==50641349144 and .expired==false and .name=="playforge-323a-llvmpipe-observation-evidence" and .size_in_bytes==43970219 and .digest=="sha256:443fb7399ded5dcb9107b794014b1d4e6f9348195bd7653fc4fb8be2d1a9d6b0"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17372582862/zip" > "$RUNNER_TEMP/pf323a-reviewed.zip"
+          echo "443fb7399ded5dcb9107b794014b1d4e6f9348195bd7653fc4fb8be2d1a9d6b0  $RUNNER_TEMP/pf323a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf323a-reviewed.zip" -d "$RUNNER_TEMP/pf323a-reviewed"
+          python3 research/graphics-payload-validation/verify_320_bundle.py "$RUNNER_TEMP/pf323a-reviewed"
+          python3 research/game-launch323a/verify.py "$RUNNER_TEMP/pf323a-reviewed"
+      - name: Pin exact successful 324A and signed 324 build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50656092993" | jq -e '.conclusion=="success" and .head_sha=="9438e85c5e6ed0b4e5622b2e1889b30e014a6d35"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50653109953" | jq -e '.conclusion=="success" and .head_sha=="956b1d6b2a1cc879b58cad093f1fe38020521df3"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17377622667" | jq -e '.workflow_run.id==50653109953 and .expired==false and .size_in_bytes==43982445 and .digest=="sha256:99f23d447b569c337edf8d136fa248506f5046bdbe009f4aba5b42628604acd2"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17377622667/zip" > "$RUNNER_TEMP/pf324a-reviewed.zip"
+          echo "99f23d447b569c337edf8d136fa248506f5046bdbe009f4aba5b42628604acd2  $RUNNER_TEMP/pf324a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf324a-reviewed.zip" -d "$RUNNER_TEMP/pf324a-reviewed"
+          python3 research/game-launch324a/verify-bundle.py "$RUNNER_TEMP/pf324a-reviewed"
+          python3 research/game-launch324a/verify.py "$RUNNER_TEMP/pf324a-reviewed"
+      - name: Pin exact successful PF325A and signed preview 325
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50669087954" | jq -e '.conclusion=="success" and .head_sha=="e2ab634f39a416905dbf732a68e8578f5eaac58a"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50665218749" | jq -e '.conclusion=="success" and .head_sha=="a52772b2d5f3ed86a60e9fd77b1ba62d79493b96"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17382433352" | jq -e '.workflow_run.id==50665218749 and .expired==false and .size_in_bytes==43993236 and .digest=="sha256:6dfb9dfa8240cebb106b3071db97289a43003e8d47b35ce68087ea7fb8715017"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17382433352/zip" > "$RUNNER_TEMP/pf325a-reviewed.zip"
+          echo "6dfb9dfa8240cebb106b3071db97289a43003e8d47b35ce68087ea7fb8715017  $RUNNER_TEMP/pf325a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf325a-reviewed.zip" -d "$RUNNER_TEMP/pf325a-reviewed"
+          python3 research/game-launch325a/verify-bundle.py "$RUNNER_TEMP/pf325a-reviewed"
+          python3 research/game-launch325a/verify.py "$RUNNER_TEMP/pf325a-reviewed"
+      - name: Pin successful PF327A controlled benchmark and winning baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50678681713" | jq -e '.conclusion=="success" and .head_sha=="b4dbbac503d3d3614f268a777b93e69458cfde10"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17389127173" | jq -e '.workflow_run.id==50678681713 and .expired==false and .size_in_bytes==44064709 and .digest=="sha256:25015489e243e0c375bdec6b4ed591a2f35d8d63ae7aaf0057aaa293c19b7716"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17389127173/zip" > "$RUNNER_TEMP/pf327a-reviewed.zip"
+          echo "25015489e243e0c375bdec6b4ed591a2f35d8d63ae7aaf0057aaa293c19b7716  $RUNNER_TEMP/pf327a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf327a-reviewed.zip" -d "$RUNNER_TEMP/pf327a-reviewed"
+          jq -e 'all(.[]; .status=="PASS") and .["nehalem-t2"].benchmark_us==50821091 and ([.[].benchmark_us]|min)==.["nehalem-t2"].benchmark_us' "$RUNNER_TEMP/pf327a-reviewed/performance.json"
+      - name: Pin successful PF326B guest and signed preview 329
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50704898986" | jq -e '.conclusion=="success" and .head_sha=="5a93c74945f02e77c48dd0538fbdf4a00717acb4"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50685448238" | jq -e '.conclusion=="success" and .head_sha=="87d7a329343de4cbcee88e6cfd9ddd2c0b5538ae"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17391021700" | jq -e '.workflow_run.id==50685448238 and .expired==false and .size_in_bytes==44033278 and .digest=="sha256:b8336fcc99a6c2a6b7a014d5f319afb4791855ea9119b5815dba5114b1d3d0d0"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17391021700/zip" > "$RUNNER_TEMP/pf326b-reviewed.zip"
+          echo "b8336fcc99a6c2a6b7a014d5f319afb4791855ea9119b5815dba5114b1d3d0d0  $RUNNER_TEMP/pf326b-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf326b-reviewed.zip" -d "$RUNNER_TEMP/pf326b-reviewed"
+          python3 research/game-launch326b/verify-bundle.py "$RUNNER_TEMP/pf326b-reviewed"
+          grep -Fx PF326B_ACTUAL_GODOT_LIVE_X11_CLICK_AND_PIXEL_CHANGE_OK "$RUNNER_TEMP/pf326b-reviewed/result.txt"
+          python3 research/game-launch330a/verify.py --selftest
+      - name: Pin exact successful PF331A matrix and signed 330 with reviewed 4096-command guest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50744890075" | jq -e '.conclusion=="success" and .head_sha=="83372fcab863c77b2e14d0bba8064c67aebbee2f"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17415523467" | jq -e '.workflow_run.id==50744890075 and .expired==false and .digest=="sha256:1070eb2fcbfaf6816a9b487eb05bf3eb8f12d94de108f7172423c42f5f705a0e"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50761831704" | jq -e '.conclusion=="success" and .head_sha=="24a237bd5b7fb3e7cfa0e652c0c1618057d37a98"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17423246861" | jq -e '.workflow_run.id==50761831704 and .expired==false and .size_in_bytes==44062941 and .digest=="sha256:f514b5213eeeef4e4824d24c0cf51eecc630f5add6493721d32176afcc361942"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17423246861/zip" > "$RUNNER_TEMP/pf331a-reviewed.zip"
+          echo "f514b5213eeeef4e4824d24c0cf51eecc630f5add6493721d32176afcc361942  $RUNNER_TEMP/pf331a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf331a-reviewed.zip" -d "$RUNNER_TEMP/pf331a-reviewed"
+          jq -e 'length==4 and all(.[]; .status=="PASS" and .frames==120)' "$RUNNER_TEMP/pf331a-reviewed/performance.json"
+          jq -e '.recommendation=="REVIEW_MULTI" and .benchmark_us.speedup==1.822 and .wall_us.speedup==1.513 and .host_launch_to_sampled_green_us.speedup==1.532' "$RUNNER_TEMP/pf331a-reviewed/comparison.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50711060568" | jq -e '.conclusion=="success" and .head_sha=="5d9df404f4ee8231cf3d3430076be9f6ebdbd07b"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17401395432" | jq -e '.workflow_run.id==50711060568 and .expired==false and .size_in_bytes==44036698 and .digest=="sha256:9566cf26b096ac2997a0ee36c53f4ae4d53adf775d584b464a0da5c2409f357a"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17401395432/zip" > "$RUNNER_TEMP/pf330a-reviewed.zip"
+          echo "9566cf26b096ac2997a0ee36c53f4ae4d53adf775d584b464a0da5c2409f357a  $RUNNER_TEMP/pf330a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf330a-reviewed.zip" -d "$RUNNER_TEMP/pf330a-reviewed"
+          python3 research/game-launch326b/verify-bundle.py "$RUNNER_TEMP/pf330a-reviewed"
+          python3 research/game-launch330a/verify.py "$RUNNER_TEMP/pf330a-reviewed"
+      - name: Fetch exact official Godot 4.6.1 Windows binary for host test only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/godotengine/godot-builds/releases/tags/4.6.1-stable | jq -e '.assets[] | select(.name=="Godot_v4.6.1-stable_win64.exe.zip") | .size==79805408 and .digest=="sha256:088da0457e2d1f7f8a45e6d4605a42b756ea33b9ccd75059bdbc01bb31c2b40d"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 300 --max-filesize 79805408 https://github.com/godotengine/godot-builds/releases/download/4.6.1-stable/Godot_v4.6.1-stable_win64.exe.zip -o "$RUNNER_TEMP/godot461-win64.zip"
+          echo "088da0457e2d1f7f8a45e6d4605a42b756ea33b9ccd75059bdbc01bb31c2b40d  $RUNNER_TEMP/godot461-win64.zip" | sha256sum -c -
+      - name: Confirm native ARM64 host
+        run: test "$(uname -m)" = aarch64
+      - name: Repeat transfer writer tests
+        run: python3 -m unittest discover -s research/game-transfer307 -p 'test_*.py' -v
+      - name: Retrieve exact reviewed Wine 11 guest
+        uses: actions/download-artifact@v4
+        with:
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 47829364769
+          name: wine11-170-android-raw-fixture
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/wine-fixture
+      - name: Install proof dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 cpio e2fsprogs build-essential ninja-build pkg-config python3-venv libglib2.0-dev libpixman-1-dev zlib1g-dev libfdt-dev libffi-dev nasm binutils curl xz-utils debian-archive-keyring gcc-x86-64-linux-gnu libc6-dev-amd64-cross libvulkan-dev glslang-tools libx11-dev
+      - name: Build pinned QEMU 11.1.4 TCG baseline
+        run: bash research/wine-transfer307b/build-qemu.sh
+      - name: Exercise exact 330 guest with MTTCG, generic, tamper and 4096-attempt Godot serial proof
+        run: |
+          bash -n research/game-launch331b/proof.sh
+          bash research/game-launch331b/proof.sh
+      - name: Retain proof evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playforge-331b-mttcg-regression-evidence
+          path: ${{ runner.temp }}/pf331b/evidence/
+          if-no-files-found: error
+          retention-days: 14
+
