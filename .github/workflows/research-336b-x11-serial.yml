@@ -1,0 +1,66 @@
+name: PF336B - focused native X11 and serial lock proof
+on:
+  push:
+    branches: [research-336b-x11-serial]
+    paths:
+      - 'research/game-launch336b/**'
+      - '.github/workflows/research-336b-x11-serial.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native-x11-only:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pin exact reviewed four-worker payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/50806825342" | jq -e '.conclusion=="success" and .head_sha=="c6db3ec3602fe9c7fd4542aab1abdb376a4d31fb"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17439624638" | jq -e '.workflow_run.id==50806825342 and .expired==false and .size_in_bytes==44035708 and .digest=="sha256:8953ac3d824fd1d08ead9e19814e9eb757d773aebe2e0e5335e068ccb9598dea"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17439624638/zip" > "$RUNNER_TEMP/pf334a-reviewed.zip"
+          echo "8953ac3d824fd1d08ead9e19814e9eb757d773aebe2e0e5335e068ccb9598dea  $RUNNER_TEMP/pf334a-reviewed.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/pf334a-reviewed.zip" -d "$RUNNER_TEMP/pf334a-reviewed"
+          python3 research/game-launch326b/verify-bundle.py "$RUNNER_TEMP/pf334a-reviewed"
+          grep -Fx PF334A_MTTCG_WORKER4_GENERIC_NEGATIVE_AND_SERIAL_OK "$RUNNER_TEMP/pf334a-reviewed/result.txt"
+      - name: Repeat exact 865-record PTY stress
+        run: python3 research/game-launch336a/test_serial.py
+      - name: Compile transformed helper and prepare reviewed X11 probe
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb libx11-dev libxtst6 x11-utils
+          work="$RUNNER_TEMP/native336"
+          review="$RUNNER_TEMP/pf334a-reviewed"
+          mkdir -p "$work" "$RUNNER_TEMP/pf336b-evidence"
+          python3 research/game-launch336a/adapt.py guest "$review/trusted-scripts/init-guest" "$work/init-guest"
+          sh -n "$work/init-guest"
+          python3 research/game-launch336a/adapt.py live research/game-launch330a/live.c "$work/live.c"
+          gcc -std=gnu17 -O2 -Wall -Wextra -Werror "$work/live.c" -ldl -o "$work/live"
+          gcc -std=gnu17 -O2 -Wall -Wextra -Werror research/game-launch336b/fixture.c -lX11 -o "$work/fixture"
+          install -m755 "$review/trusted-supplement/pf324-x11-probe" "$work/pf324-x11-probe"
+          sudo install -m644 "$review/trusted-supplement/pf326-libXtst.so.6" /pf326-libXtst.so.6
+          cp "$work/init-guest" "$work/live.c" "$RUNNER_TEMP/pf336b-evidence/"
+          sha256sum "$work/live" "$work/pf324-x11-probe" /pf326-libXtst.so.6 | tee "$RUNNER_TEMP/pf336b-evidence/payload.sha256"
+      - name: Exercise actual Xvfb pixels, XTEST tap, concurrent records and all 4096 attempts
+        run: |
+          set -euo pipefail
+          Xvfb :99 -screen 0 1280x720x24 -nolisten tcp > "$RUNNER_TEMP/pf336b-evidence/xvfb.log" 2>&1 &
+          xp=$!
+          trap 'kill "$xp" || true' EXIT
+          for i in $(seq 1 50); do xdpyinfo -display :99 >/dev/null 2>&1 && break; sleep .1; done
+          xdpyinfo -display :99 >/dev/null
+          timeout 120 python3 research/game-launch336b/test_native.py "$RUNNER_TEMP/native336" "$RUNNER_TEMP/pf336b-evidence" | tee "$RUNNER_TEMP/pf336b-evidence/result.txt"
+          grep -Fx PF336B_FOCUSED_NATIVE_SERIAL_ONLY_OK "$RUNNER_TEMP/pf336b-evidence/result.txt"
+          echo 'Native x86_64 Linux Xvfb proof only; not the full PF336A Wine regression or Android APK.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf336b-native-x11-evidence
+          path: ${{ runner.temp }}/pf336b-evidence/
+          if-no-files-found: warn
+          retention-days: 14
