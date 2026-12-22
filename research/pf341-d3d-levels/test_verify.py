@@ -24,3 +24,36 @@ class ClassificationTests(unittest.TestCase):
         self.assertEqual(classify("9300", 0, LOG+LOG, EXPECTED)["result"], "INCOMPLETE_DEVICE_EVIDENCE")
     def test_nonzero_exit(self):
         self.assertEqual(classify("9300", 2, LOG, EXPECTED)["result"], "DRAW_FAILED")
+
+class RunnerTests(unittest.TestCase):
+    def test_run_can_terminate_timed_out_process(self):
+        import os, sys, tempfile
+        from pathlib import Path
+        from verify import run
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            code = run([sys.executable, "-c", "import time; time.sleep(30)"],
+                       dict(os.environ), work, work / "timeout.log", timeout=0.1)
+            self.assertEqual(code, 124)
+
+    def test_progress_report_survives_failure(self):
+        import json, tempfile
+        from pathlib import Path
+        from verify import save_report
+        with tempfile.TemporaryDirectory() as directory:
+            out = Path(directory)
+            save_report(out, "software-default", "XVFB_START_FAILED", [], "not ready")
+            value = json.loads((out / "report.json").read_text())
+            self.assertEqual(value["stage"], "XVFB_START_FAILED")
+            self.assertFalse(value["android_gpu_verified"])
+            self.assertEqual(value["cases"], [])
+
+    def test_xvfb_early_exit_fails_instead_of_waiting(self):
+        from pathlib import Path
+        from unittest.mock import Mock
+        from verify import wait_for_x
+        server = Mock()
+        server.poll.return_value = 1
+        server.returncode = 1
+        with self.assertRaisesRegex(RuntimeError, "exited before readiness"):
+            wait_for_x(server, {"DISPLAY": ":341"}, Path("/tmp"), Path("/tmp"))

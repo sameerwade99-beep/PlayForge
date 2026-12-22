@@ -1,4 +1,5 @@
 """Fixed offline host fixture. No Android, VirGL, game or GPU certification."""
+import argparse
 import hashlib
 import json
 import os
@@ -9,6 +10,7 @@ import signal
 import shutil
 import subprocess
 import tempfile
+import time
 
 LEVELS = ("b000", "a100", "a000", "9300", "9200", "9100")
 SUFFIX = dict(zip(LEVELS, ("5_0", "4_1", "4_0", "4_0_level_9_3", "4_0_level_9_1", "4_0_level_9_1")))
@@ -53,74 +55,169 @@ def capped():
     resource.setrlimit(resource.RLIMIT_FSIZE, (8*1024*1024, 8*1024*1024))
 
 def run(args, env, cwd, logfile, timeout=90, limit=True):
+    print(f"PF341_COMMAND_START {logfile.name} deadline={timeout}s", flush=True)
     with logfile.open("wb") as log:
-        p = subprocess.Popen(args, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT,
+        p = subprocess.Popen(args, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                             stdout=log, stderr=subprocess.STDOUT,
                              start_new_session=True, preexec_fn=capped if limit else None)
         try:
-            return p.wait(timeout=timeout)
+            code = p.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
-            os.killpg(p.pid, signal.SIGKILL)
-            p.wait()
-            return 124
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait(timeout=5)
+            code = 124
+    print(f"PF341_COMMAND_END {logfile.name} exit={code}", flush=True)
+    return code
 
-def main():
+def wait_for_x(server, env, work, folder, deadline_seconds=15):
+    deadline = time.monotonic() + deadline_seconds
+    while time.monotonic() < deadline:
+        if server.poll() is not None:
+            raise RuntimeError(f"Xvfb exited before readiness: {server.returncode}")
+        if run(["xdpyinfo", "-display", env["DISPLAY"]], env, work,
+               folder / "xdpyinfo.log", timeout=3) == 0:
+            return
+        time.sleep(0.25)
+    raise RuntimeError("Xvfb did not become ready within deadline")
+
+
+def save_report(out, profile, stage, reports, error=None):
+    report = {
+        "scope": "offline Linux x86_64 Mesa software only; restricted profile is synthetic, not Android",
+        "android_gpu_verified": False, "profile": profile, "stage": stage, "cases": reports,
+    }
+    if error is not None:
+        report["error"] = error
+    temp = out / "report.tmp"
+    temp.write_text(json.dumps(report, indent=2) + "\n")
+    temp.replace(out / "report.json")
+    print("PF341_STAGE", profile, stage, flush=True)
+
+
+def main(profile):
     out = Path("/results")
     out.mkdir(exist_ok=True)
-    base = dict(os.environ, LIBGL_ALWAYS_SOFTWARE="1", GALLIUM_DRIVER="llvmpipe", WINEDEBUG="-all,+d3d")
-    # An inherited override would contaminate the unrestricted baseline.
-    for key in ("MESA_GL_VERSION_OVERRIDE", "MESA_GLSL_VERSION_OVERRIDE", "WINEDLLOVERRIDES"):
-        base.pop(key, None)
+    reports = []
+    stage = "START"
+    save_report(out, profile, stage, reports)
+    if os.environ.get("PF341_ISOLATED") != "1":
+        raise RuntimeError("Run only in the isolated test container")
+    routes = Path("/proc/net/route").read_text().splitlines()[1:]
+    if any(len(line.split()) > 1 and line.split()[1] == "00000000" for line in routes):
+        raise RuntimeError("Default network route present in test container")
     with tempfile.TemporaryDirectory(prefix="pf341-") as directory:
         work = Path(directory)
-        exe = work / "probe.exe"
-        compile_log = out / "compile.log"
-        code = run(["x86_64-w64-mingw32-gcc", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "/tests/probe.c", "-o", str(exe), "-ld3d11", "-ld3dcompiler", "-ldxgi", "-ldxguid", "-luuid"],
-                   base, work, compile_log)
-        if code != 0:
-            raise RuntimeError(f"Win64 fixture compile failed: {code}")
-        reports = []
-        for profile, overrides in PROFILES.items():
-            folder = out / profile
-            folder.mkdir()
-            prefix = work / profile
-            env = dict(base, WINEPREFIX=str(prefix), WINEARCH="win64")
-            boot = run(["wineboot", "-u"], dict(env, WINEDEBUG="-all"), work, folder / "wineboot.log", 120, limit=False)
+        home, tmp, prefix = (work / n for n in ("home", "tmp", "prefix"))
+        for d in (home, tmp, prefix):
+            d.mkdir(mode=0o700)
+        env = {
+            "PATH": "/usr/bin:/bin", "HOME": str(home), "TMPDIR": str(tmp),
+            "WINEPREFIX": str(prefix), "WINEARCH": "win64", "WINEDEBUG": "-all",
+            "WINEDLLOVERRIDES": "mscoree,mshtml=", "DISPLAY": ":341", "LC_ALL": "C",
+            "LIBGL_ALWAYS_SOFTWARE": "1", "GALLIUM_DRIVER": "llvmpipe",
+        }
+        server = None
+        try:
+            stage = "COMPILE"
+            save_report(out, profile, stage, reports)
+            exe = work / "probe.exe"
+            code = run(["x86_64-w64-mingw32-gcc", "-O2", "-Wall", "-Wextra", "-Werror",
+                        "/tests/probe.c", "-o", str(exe), "-ld3d11", "-ld3dcompiler", "-ldxgi", "-ldxguid", "-luuid"],
+                       env, work, out / "compile.log", timeout=60)
+            if code != 0:
+                raise RuntimeError(f"Win64 fixture compile failed: {code}")
+            # Preserve the exact tested PE for later review; never use it automatically on Android.
+            shutil.copyfile(exe, out / "probe.exe")
+            (out / "probe.sha256").write_text(hashlib.sha256(exe.read_bytes()).hexdigest() + "\n")
+            stage = "XVFB_START"
+            save_report(out, profile, stage, reports)
+            socket_directory = Path("/tmp/.X11-unix")
+            socket_directory.mkdir(mode=0o1777, exist_ok=True)
+            socket_directory.chmod(0o1777)
+            with (out / "xvfb.log").open("wb") as log:
+                # Same direct startup approach as verified PF339, without xvfb-run/xauth.
+                server = subprocess.Popen(["Xvfb", env["DISPLAY"], "-screen", "0", "640x480x24",
+                                           "-nolisten", "tcp", "-ac"],
+                                          stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                          cwd=work, env=env, start_new_session=True)
+                wait_for_x(server, env, work, out)
+            stage = "WINEBOOT"
+            save_report(out, profile, stage, reports)
+            boot = run(["wineboot", "-u"], env, work, out / "wineboot.log", 100, limit=False)
             if boot != 0:
-                raise RuntimeError(f"Wine prefix initialization failed: {profile}: {boot}")
+                raise RuntimeError(f"Wine prefix initialization failed: {boot}")
+            if run(["wineserver", "-w"], env, work, out / "wineboot-wait.log", 30) != 0:
+                raise RuntimeError("Wine prefix stabilization timed out")
+            stage = "GL_INVENTORY"
+            save_report(out, profile, stage, reports)
+            overrides = PROFILES[profile]
             env.update(overrides)
-            gl_exit = run(["glxinfo", "-B"], env, work, folder / "glxinfo.log")
-            caps = (folder / "glxinfo.log").read_text(errors="replace")
+            gl_exit = run(["glxinfo", "-B"], env, work, out / "glxinfo.log", 15)
+            caps = (out / "glxinfo.log").read_text(errors="replace")
             if gl_exit != 0 or "llvmpipe" not in caps.lower():
                 raise RuntimeError("Expected explicit Mesa software baseline; no GPU claim permitted")
             if overrides and not re.search(r"^OpenGL version string:\s+3\.0(?:\s|$)", caps, re.M):
                 raise RuntimeError("Synthetic GL 3.0 override did not take effect")
+            env["WINEDEBUG"] = "-all,+d3d"
             for level in LEVELS:
-                case = work / (profile + "-" + level)
+                stage = "DRAW_" + level
+                save_report(out, profile, stage, reports)
+                case = work / level
                 case.mkdir()
-                log = folder / (level + ".log")
+                log = out / (level + ".log")
                 try:
-                    code = run(["wine", str(exe), level], env, case, log)
+                    code = run(["wine", str(exe), level], env, case, log, 65)
                     pixels_path = case / "rgba.bin"
                     raw = pixels_path.read_bytes() if pixels_path.exists() else b""
                     output = log.read_text(errors="replace")
                     result = classify(level, code, output, raw)
+                    if code == 124:
+                        result["result"] = "TIMEOUT"
                     if raw:
-                        (folder / (level + ".rgba")).write_bytes(raw)
+                        (out / (level + ".rgba")).write_bytes(raw)
                     reports.append(dict(profile=profile, **result))
+                    save_report(out, profile, stage + "_DONE", reports)
+                    print(profile, level, result["result"], flush=True)
                 finally:
-                    run(["wineserver", "-k"], env, work, folder / (level + "-cleanup.log"), 15)
-                (out / "report.json").write_text(json.dumps({
-                    "scope": "offline Linux x86_64 Mesa software only; restricted profile is synthetic, not Android",
-                    "android_gpu_verified": False, "cases": reports}, indent=2) + "\n")
-                print(profile, level, result["result"], flush=True)
-            shutil.rmtree(prefix)
-        default = {r["requested"]: r["result"] for r in reports if r["profile"] == "software-default"}
-        # Require real pixels on both the high and lower shader paths. Never promote a
-        # successful device creation or a software control to an Android hardware pass.
-        if default.get("b000") != "DRAW_MATCH" or default.get("9300") != "DRAW_MATCH":
-            raise RuntimeError("Software fixture control not established")
-        print("PF341_SOFTWARE_CONTROLS_OK; ANDROID_NOT_TESTED")
+                    cleanup = run(["wineserver", "-k"], dict(env, WINEDEBUG="-all"), work,
+                                  out / (level + "-cleanup.log"), 10)
+                    if cleanup != 0:
+                        raise RuntimeError(f"Wine cleanup failed for {level}: {cleanup}")
+            if any(r["result"] in ("TIMEOUT", "INCOMPLETE_DEVICE_EVIDENCE",
+                                    "INCONSISTENT_DEVICE_EVIDENCE", "INCOMPLETE_DRAW_EVIDENCE")
+                   for r in reports):
+                raise RuntimeError("One or more cases lack complete evidence")
+            if len(reports) != len(LEVELS):
+                raise RuntimeError("Feature-level matrix incomplete")
+            if profile == "software-default":
+                results = {r["requested"]: r["result"] for r in reports}
+                if results.get("b000") != "DRAW_MATCH" or results.get("9300") != "DRAW_MATCH":
+                    raise RuntimeError("Software fixture control not established")
+                print("PF341_SOFTWARE_CONTROLS_OK; ANDROID_NOT_TESTED", flush=True)
+            else:
+                print("PF341_RESTRICTED_PROFILE_RECORDED; ANDROID_NOT_TESTED", flush=True)
+            stage = "COMPLETE"
+            save_report(out, profile, stage, reports)
+        except Exception as exc:
+            save_report(out, profile, stage + "_FAILED", reports, f"{type(exc).__name__}: {exc}")
+            raise
+        finally:
+            try:
+                run(["wineserver", "-k"], dict(env, WINEDEBUG="-all"), work, out / "final-cleanup.log", 10)
+            finally:
+                if server is not None and server.poll() is None:
+                    server.terminate()
+                    try:
+                        server.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        server.kill()
+                        server.wait(timeout=5)
+
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--profile", required=True, choices=PROFILES)
+    main(parser.parse_args().profile)

@@ -23,3 +23,16 @@ If host controls pass, the next step is an isolated Android fixture
 using a reviewed guest bootstrap with real GL inventory and the same
 per-level readback. It must preserve the existing PF255 FL10_1 proof
 and cannot mark it successful based on a FL9.x result.
+
+## PF341 CI startup correction
+
+The first run (51165281480) was cancelled at its 25-minute job limit.
+Its log confirmed Wine 11.0 and eight passing classification tests, but
+only the Wine version file was uploaded; no compile log or draw evidence
+was produced. This is consistent with a hang before Python's main
+fixture runner (the xvfb-run wrapper), not a proven D3D failure.
+Use PF339's direct Xvfb startup, bounded readiness checks and stage
+reports written before each external command. Split the normal and
+restricted profiles into independent non-fail-fast jobs with isolated
+prefixes and per-command deadlines. The job retains failure evidence and
+never treats a missing device or a timed-out process as a pass.
