@@ -73,7 +73,7 @@
     return Card(child: Padding(
       padding: const EdgeInsets.all(16),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(t('الاختبارات الموحدة PF340', 'PF340 unified diagnostics'),
+        Text(t('الاختبارات الموحدة PF341', 'PF341 unified diagnostics'),
             style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
         Text(t('تنفيذ آمن ومتسلسل في نسخة واحدة. لا يعد نجاح المحرك إثباتا لتوافق الألعاب.',
             'Safe sequential engine probes in one build. Engine success is not game compatibility.')),
@@ -94,6 +94,14 @@
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
                 Text(t('تم نسخ تقرير الاختبارات', 'Diagnostic report copied'))));
           }, child: Text(t('نسخ التقرير الموحد', 'Copy unified report'))),
+          TextButton(onPressed: _unified340Running || ordered.isEmpty ? null : () async {
+            await Clipboard.setData(ClipboardData(text: diagnosticReport340(ordered, problemsOnly: true)));
+            if (!mounted) {
+              return;
+            }
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
+                Text(t('تم نسخ ملخص المشاكل', 'Failure and blocked report copied'))));
+          }, child: Text(t('نسخ ملخص الأعطال', 'Copy failures and blocks'))),
         ]),
         if (_unified340Current != null)
           Text('${t('قيد التشغيل', 'Running')}: $_unified340Current'),
