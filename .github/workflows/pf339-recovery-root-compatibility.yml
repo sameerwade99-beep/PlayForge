@@ -1,0 +1,135 @@
+name: PF339 recovered Wine root compatibility (host-only A/B)
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview-339-live-gaming]
+    paths: ['.github/workflows/pf339-recovery-root-compatibility.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-recovered-root:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - name: Recover exact historical PF334 bootstrap using signed APK identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/pf339-root-compat"
+          mkdir -p "$dir/evidence"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17447266986" | jq -e '.workflow_run.id==50817259770 and .expired==false and .name=="playforge-334-worker4-library-build-only" and .size_in_bytes==3623316717 and .digest=="sha256:a9b5f9a8e239e831434cca801d2a6c977ca53b9cfceb4ade5b40801b00084fc1"' > "$dir/evidence/334-artifact-metadata-check.txt"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 --max-time 600 --max-filesize 3623316717 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17447266986/zip" -o "$dir/334.zip"
+          test "$(stat -c %s "$dir/334.zip")" = 3623316717
+          echo "a9b5f9a8e239e831434cca801d2a6c977ca53b9cfceb4ade5b40801b00084fc1  $dir/334.zip" | sha256sum -c -
+          unzip -p "$dir/334.zip" PlayForge-preview-334.apk > "$dir/334.apk"
+          echo "ce1f8d908d0af38c3bee5e267ab07fe9f0ee31e6134963ea1d1f50c472a1750e  $dir/334.apk" | sha256sum -c -
+          test "$(stat -c %s "$dir/334.apk")" = 1170159173
+          unzip -p "$dir/334.apk" assets/diagnostic/wine11-170-bootstrap.bin > "$dir/historical-bootstrap.cpio.gz"
+          echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $dir/historical-bootstrap.cpio.gz" | sha256sum -c -
+          test "$(stat -c %s "$dir/historical-bootstrap.cpio.gz")" = 1175171
+          gzip -t "$dir/historical-bootstrap.cpio.gz"
+          rm -f "$dir/334.zip" "$dir/334.apk"
+      - name: Verify recovered raw fixture artifact provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/sameerwade99-beep/PlayForge-Runtimes/actions/artifacts/17549097136 | jq -e '.workflow_run.id==51062814650 and .name=="wine11-170-android-raw-fixture" and .expired==false and .size_in_bytes==1470508222 and .digest=="sha256:63ca1444c88e037dec69e22620486d136c8e3459a47b8a49042e47bc92056a2b"' > "$RUNNER_TEMP/pf339-root-compat/evidence/recovered-artifact-metadata-check.txt"
+      - name: Retrieve exact host-tested recovery candidate (Android unverified)
+        uses: actions/download-artifact@v4
+        with:
+          name: wine11-170-android-raw-fixture
+          repository: sameerwade99-beep/PlayForge-Runtimes
+          run-id: 51062814650
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pf339-root-compat/fixture
+      - name: Verify independent compressed root, raw manifest and boot input pins
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/pf339-root-compat/fixture"
+          python3 - <<'PY'
+          import json, pathlib, hashlib
+          p=pathlib.Path('.')
+          m=json.loads((p/'android-wine11-170-manifest.json').read_text())
+          assert m['raw_bytes']==8589934592 and m['raw_sha256']=='0d27534a5533586b7c2569f4b194ec95452a45ff01714d061c50bd20a5fc42e3'
+          assert m['prepared_prefix'] and m['host_raw_test_passed'] and not m['android_wine_execution_verified']
+          assert not m['network'] and not m['snapshot']
+          pins={
+            'wine-root.ext4.gz':(1453577263,'858a0ffa91d6a3058a9a8196023cb6db5b9a962d66aeb2ef5ec4f9c05ccf20cd'),
+            'root-bootstrap.cpio.gz':(1175163,'bf1116b6a247bcd2821007e9ced64a0099dd7728f21957bf37a0908e123c67f9'),
+            'bzImage':(15124872,'83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd'),
+            'firmware/bios-256k.bin':(262144,'ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650'),
+            'firmware/linuxboot.bin':(1024,'1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce'),
+            'firmware/linuxboot_dma.bin':(1536,'9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950')
+          }
+          assert set(m['entries'])==set(pins)
+          for n,(size,digest) in pins.items():
+              f=p/n
+              assert f.is_file() and not f.is_symlink() and f.stat().st_size==size
+              with f.open('rb') as stream: assert hashlib.file_digest(stream,'sha256').hexdigest()==digest,n
+              assert m['entries'][n]=={'bytes':size,'sha256':digest},n
+          print('PF339_RECOVERED_ROOT_INDEPENDENT_PINS_OK')
+          PY
+          cp android-wine11-170-manifest.json ../evidence/
+      - name: Install independent distro QEMU and record scope
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends qemu-system-x86
+          qemu-system-x86_64 --version | tee "$RUNNER_TEMP/pf339-root-compat/evidence/qemu-version.txt"
+          printf '%s\n' 'Independent ARM64 Linux host only, distro QEMU TCG, offline fixed Wine tests; not Android QEMU or game compatibility. Exact original PF334 bootstrap and rebuilt candidate bootstrap are each tested against separately decompressed identical candidate raw disk.' > "$RUNNER_TEMP/pf339-root-compat/evidence/SCOPE.txt"
+      - name: Execute fixed Wine test with both exact historical and rebuilt bootstraps
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/pf339-root-compat"
+          fixture="$dir/fixture"
+          export TMPDIR="$dir/tmp"
+          mkdir "$TMPDIR"
+          for mode in candidate historical; do
+            raw="$dir/disposable.raw"
+            test ! -e "$raw"
+            gzip -dc "$fixture/wine-root.ext4.gz" | dd of="$raw" bs=4M conv=sparse status=none
+            test "$(stat -c %s "$raw")" = 8589934592
+            echo "0d27534a5533586b7c2569f4b194ec95452a45ff01714d061c50bd20a5fc42e3  $raw" | sha256sum -c -
+            chmod 0600 "$raw"
+            bootstrap="$fixture/root-bootstrap.cpio.gz"
+            if [ "$mode" = historical ]; then bootstrap="$dir/historical-bootstrap.cpio.gz"; fi
+            log="$dir/evidence/$mode-guest.log"
+            set +e
+            timeout -k 10 900 qemu-system-x86_64 -no-user-config -L "$fixture/firmware" -bios "$fixture/firmware/bios-256k.bin" -machine pc,accel=tcg -cpu max -smp 1 -m 6144 -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$fixture/bzImage" -initrd "$bootstrap" -drive "file=$raw,format=raw,if=ide" -append "console=ttyS0 rdinit=/init panic=1" > "$log" 2>&1
+            rc=$?
+            set -e
+            echo "$mode QEMU exit=$rc" | tee "$dir/evidence/$mode-exit.txt"
+            test "$rc" = 0
+            test "$(stat -c %s "$raw")" = 8589934592
+            echo "858a0ffa91d6a3058a9a8196023cb6db5b9a962d66aeb2ef5ec4f9c05ccf20cd  $fixture/wine-root.ext4.gz" | sha256sum -c -
+            python3 - "$log" <<'PY'
+          import pathlib,re,sys
+          raw=pathlib.Path(sys.argv[1]).read_bytes()
+          clean=re.sub(rb'\x1b\[\?25[lh]',b'',raw).replace(b'\r',b'')
+          lines=clean.splitlines()
+          markers='ROOT_DISK_MOUNT_OK LINUX_USERSPACE_OK WINE_STORAGE_OK WINE_VERSION_OK PREPARED_PREFIX_PRESENT WINE_PREFIX_OK WINDOWS_CMD_OK PE64_ARITHMETIC_OK PE32_ARITHMETIC_OK WINE_FIXED_TESTS_OK'.split()
+          positions=[]
+          for m in markers:
+              marker=('PLAYFORGE_VM_'+m).encode()
+              assert lines.count(marker)==1,m
+              positions.append(lines.index(marker))
+              print(marker.decode())
+          assert positions==sorted(positions)
+          assert b'reboot: Power down' in clean
+          assert not re.search(rb'Kernel panic|Oops:|BUG: unable to handle page fault|PLAYFORGE_VM_WINE_FAILED|boot event wait timed out|No space left on device',clean,re.I)
+          PY
+            rm "$raw"
+            echo "PF339_HOST_ROOT_BOOTSTRAP_OK mode=$mode"
+          done
+          echo PF339_RECOVERED_ROOT_HISTORICAL_BOOTSTRAP_HOST_AB_OK | tee "$dir/evidence/result.txt"
+      - name: Retain host verification evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf339-recovered-root-host-ab-evidence
+          path: ${{ runner.temp }}/pf339-root-compat/evidence/
+          if-no-files-found: error
+          retention-days: 90
