@@ -1,0 +1,46 @@
+name: PF341 - isolated D3D feature-level draw matrix
+on:
+  push:
+    branches: [preview-340-unified-tests]
+    paths:
+      - '.github/workflows/research-341-d3d-levels.yml'
+      - 'research/pf341-d3d-levels/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  software-control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build existing Wine 11 isolated test image plus GL inventory tool
+        run: |
+          docker build --pull -t playforge-pf339-execution research/pf339-execution
+          docker build -t playforge-pf341 - <<'DOCKER'
+          FROM playforge-pf339-execution
+          RUN apt-get update && apt-get install -y --no-install-recommends mesa-utils && rm -rf /var/lib/apt/lists/*
+          DOCKER
+      - name: Run offline D3D draw controls and independent pixel verification
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pf341"
+          chmod 0777 "$RUNNER_TEMP/pf341"
+          docker run --rm --network none --read-only --cap-drop=ALL \
+            --security-opt=no-new-privileges --pids-limit=128 --memory=4g --cpus=2 \
+            --shm-size=256m --tmpfs /tmp:rw,nosuid,nodev,exec,size=2g \
+            --user 1000:1000 --env HOME=/tmp --env PYTHONDONTWRITEBYTECODE=1 \
+            --volume "$GITHUB_WORKSPACE/research/pf341-d3d-levels:/tests:ro" \
+            --volume "$RUNNER_TEMP/pf341:/results:rw" \
+            --entrypoint /bin/bash playforge-pf341 \
+            -euo pipefail -c 'wine --version | tee /results/wine-version.txt; grep -Fx wine-11.0 /results/wine-version.txt; python3 -m unittest discover -s /tests -v; xvfb-run -a -s "-screen 0 640x480x24 -nolisten tcp" python3 /tests/verify.py'
+      - name: Preserve actual logs and independent RGBA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf341-d3d-level-evidence
+          path: ${{ runner.temp }}/pf341/
+          if-no-files-found: warn
+          retention-days: 14
