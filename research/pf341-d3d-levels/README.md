@@ -36,3 +36,27 @@ reports written before each external command. Split the normal and
 restricted profiles into independent non-fail-fast jobs with isolated
 prefixes and per-command deadlines. The job retains failure evidence and
 never treats a missing device or a timed-out process as a pass.
+
+## PF341 attempt 2 evidence and investigation correction
+
+Run 51171200760 (51858e8): both profile jobs completed enough to upload
+actual evidence but failed the matrix. Normal llvmpipe GL 4.5 produced
+three exact independent triangle hashes at FL11_0/10_1/10_0. Synthetic
+GL 3.0/GLSL 130 rejected those three at device creation (E_FAIL), similar
+to the user's Android symptom but not proof of its cause. Both profiles
+created an FL9_3 device then rejected CreateVertexShader (E_INVALIDARG).
+FL9_2 failed to create the Wine command stream thread, and FL9_1 had no
+device marker. Those are not reliable feature-capability conclusions.
+
+Keep the 128-PID container limit and restrict llvmpipe to two threads.
+Wait for the Wine server to stop after every case and record readable
+cgroup PID counters to discriminate resource failures. Record command
+stream thread errors as infrastructure failures, not device rejection.
+Before shader creation, copy and independently verify a 64x64 blue render
+target; report that result separately from the triangle. Retain the exact
+compiled vertex and pixel shader DXBC blobs and structurally inventory the
+chunk names, including whether any Aon9 chunk was emitted. This is only
+diagnostic evidence and does not replace a shader, force capabilities,
+or change the original strict triangle control. The normal profile now
+requires all three proven high-level draws as well as FL9_3. No Android
+execution or Android security review change; no signed APK rebuild.

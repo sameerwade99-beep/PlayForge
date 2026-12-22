@@ -11,6 +11,43 @@
     printf("PF341_STAGE_FAILED %s HRESULT=0x%08lx\n", #call, (unsigned long)hr_); \
     return 2; } } while (0)
 
+static int save_blob(const char *filename, ID3DBlob *blob)
+{
+    size_t length = blob->lpVtbl->GetBufferSize(blob);
+    if (!length || length > 1024*1024) return 5;
+    FILE *f = fopen(filename, "wb");
+    if (!f) return 5;
+    size_t written = fwrite(blob->lpVtbl->GetBufferPointer(blob), 1, length, f);
+    int close_status = fclose(f);
+    return written == length && close_status == 0 ? 0 : 5;
+}
+
+static int readback(ID3D11Device *device, ID3D11DeviceContext *ctx, ID3D11Texture2D *target,
+                    const char *filename, const char *marker)
+{
+    D3D11_TEXTURE2D_DESC td;
+    ID3D11Texture2D *staging = NULL;
+    ID3D11Texture2D_GetDesc(target, &td);
+    td.Usage = D3D11_USAGE_STAGING; td.BindFlags = 0; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    CHECK(ID3D11Device_CreateTexture2D(device, &td, NULL, &staging));
+    ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)staging, (ID3D11Resource *)target);
+    D3D11_MAPPED_SUBRESOURCE map = {0};
+    CHECK(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0, &map));
+    if (map.RowPitch < 64*4) return 4;
+    unsigned char pixels[64*64*4];
+    for (unsigned y=0; y<64; ++y)
+        memcpy(pixels+y*64*4, (const unsigned char *)map.pData+y*map.RowPitch, 64*4);
+    ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)staging, 0);
+    FILE *f = fopen(filename, "wb");
+    if (!f) return 5;
+    size_t written = fwrite(pixels, 1, sizeof(pixels), f);
+    int close_status = fclose(f);
+    if (written != sizeof(pixels) || close_status != 0) return 5;
+    printf("%s bytes=%u\n", marker, (unsigned)written);
+    ID3D11Texture2D_Release(staging);
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) return 64;
@@ -43,6 +80,19 @@ int main(int argc, char **argv)
     printf("PF341_ADAPTER vendor=%04x device=%04x name=%s\n",
         (unsigned)desc.VendorId, (unsigned)desc.DeviceId, name);
 
+    D3D11_TEXTURE2D_DESC td = {0};
+    td.Width = 64; td.Height = 64; td.MipLevels = 1; td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM; td.SampleDesc.Count = 1;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET;
+    ID3D11Texture2D *target = NULL;
+    ID3D11RenderTargetView *view = NULL;
+    CHECK(ID3D11Device_CreateTexture2D(device, &td, NULL, &target));
+    CHECK(ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource *)target, NULL, &view));
+    const FLOAT blue[4] = {0, 0, 1, 1};
+    ID3D11DeviceContext_ClearRenderTargetView(ctx, view, blue);
+    int clear_status = readback(device, ctx, target, "clear.bin", "PF341_CLEAR_READBACK");
+    if (clear_status) return clear_status;
+
     /* Explicit vertex buffer avoids SV_VertexID, which is not a FL9.x shader input. */
     static const float vertices[6] = { -0.8f, -0.8f, 0.0f, 0.8f, 0.8f, -0.8f };
     static const char shader[] =
@@ -51,6 +101,7 @@ int main(int argc, char **argv)
     ID3DBlob *vs_blob = NULL, *ps_blob = NULL;
     CHECK(D3DCompile(shader, sizeof(shader)-1, NULL,NULL,NULL,"vs",vs_model,0,0,&vs_blob,NULL));
     CHECK(D3DCompile(shader, sizeof(shader)-1, NULL,NULL,NULL,"ps",ps_model,0,0,&ps_blob,NULL));
+    if (save_blob("vs.dxbc", vs_blob) || save_blob("ps.dxbc", ps_blob)) return 5;
     printf("PF341_SHADER_MODELS %s %s\n", vs_model, ps_model);
     ID3D11VertexShader *vs = NULL;
     ID3D11PixelShader *ps = NULL;
@@ -72,16 +123,6 @@ int main(int argc, char **argv)
     initial.pSysMem = vertices;
     ID3D11Buffer *vb = NULL;
     CHECK(ID3D11Device_CreateBuffer(device, &bd, &initial, &vb));
-    D3D11_TEXTURE2D_DESC td = {0};
-    td.Width = 64; td.Height = 64; td.MipLevels = 1; td.ArraySize = 1;
-    td.Format = DXGI_FORMAT_R8G8B8A8_UNORM; td.SampleDesc.Count = 1;
-    td.BindFlags = D3D11_BIND_RENDER_TARGET;
-    ID3D11Texture2D *target = NULL, *staging = NULL;
-    ID3D11RenderTargetView *view = NULL;
-    CHECK(ID3D11Device_CreateTexture2D(device, &td, NULL, &target));
-    CHECK(ID3D11Device_CreateRenderTargetView(device, (ID3D11Resource *)target, NULL, &view));
-    const FLOAT blue[4] = {0, 0, 1, 1};
-    ID3D11DeviceContext_ClearRenderTargetView(ctx, view, blue);
     ID3D11DeviceContext_OMSetRenderTargets(ctx, 1, &view, NULL);
     D3D11_VIEWPORT viewport = {0,0,64,64,0,1};
     ID3D11DeviceContext_RSSetViewports(ctx, 1, &viewport);
@@ -98,25 +139,11 @@ int main(int argc, char **argv)
     ID3D11DeviceContext_PSSetShader(ctx, ps, NULL, 0);
     ID3D11DeviceContext_Draw(ctx, 3, 0);
     ID3D11DeviceContext_OMSetRenderTargets(ctx, 0, NULL, NULL);
-    td.Usage = D3D11_USAGE_STAGING; td.BindFlags = 0; td.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    CHECK(ID3D11Device_CreateTexture2D(device, &td, NULL, &staging));
-    ID3D11DeviceContext_CopyResource(ctx, (ID3D11Resource *)staging, (ID3D11Resource *)target);
-    D3D11_MAPPED_SUBRESOURCE map = {0};
-    CHECK(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)staging, 0, D3D11_MAP_READ, 0, &map));
-    if (map.RowPitch < 64*4) return 4;
-    unsigned char pixels[64*64*4];
-    for (unsigned y=0; y<64; ++y)
-        memcpy(pixels+y*64*4, (const unsigned char *)map.pData+y*map.RowPitch, 64*4);
-    ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)staging, 0);
-    FILE *f = fopen("rgba.bin", "wb");
-    if (!f) return 5;
-    size_t written = fwrite(pixels, 1, sizeof(pixels), f);
-    int close_status = fclose(f);
-    if (written != sizeof(pixels) || close_status != 0) return 5;
-    printf("PF341_READBACK bytes=%u\n", (unsigned)written);
+    int read_status = readback(device, ctx, target, "rgba.bin", "PF341_READBACK");
+    if (read_status) return read_status;
     ID3D11DeviceContext_ClearState(ctx);
     ID3D11RasterizerState_Release(rs); ID3D11RenderTargetView_Release(view);
-    ID3D11Texture2D_Release(staging); ID3D11Texture2D_Release(target);
+    ID3D11Texture2D_Release(target);
     ID3D11Buffer_Release(vb); ID3D11InputLayout_Release(layout);
     ID3D11VertexShader_Release(vs); ID3D11PixelShader_Release(ps);
     vs_blob->lpVtbl->Release(vs_blob); ps_blob->lpVtbl->Release(ps_blob);

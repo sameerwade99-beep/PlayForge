@@ -57,3 +57,32 @@ class RunnerTests(unittest.TestCase):
         server.returncode = 1
         with self.assertRaisesRegex(RuntimeError, "exited before readiness"):
             wait_for_x(server, {"DISPLAY": ":341"}, Path("/tmp"), Path("/tmp"))
+
+class DiagnosticEvidenceTests(unittest.TestCase):
+    def test_clear_is_independent_from_draw(self):
+        from verify import clear_evidence, BLUE
+        self.assertEqual(clear_evidence("PF341_CLEAR_READBACK bytes=16384", BLUE * 4096)["result"], "CLEAR_MATCH")
+        self.assertEqual(clear_evidence("PF341_CLEAR_READBACK bytes=16384", EXPECTED)["result"], "MISMATCH")
+        self.assertEqual(clear_evidence("", BLUE * 4096)["result"], "INCOMPLETE")
+        self.assertEqual(clear_evidence("", b"")["result"], "NOT_REACHED")
+        self.assertEqual(classify("9300", 2, LOG, b"")["result"], "DRAW_FAILED")
+
+    def test_dxbc_inventory(self):
+        import struct
+        from verify import dxbc_inventory
+        blob = b"DXBC" + b"\x00" * 16 + struct.pack("<IIII", 1, 44, 1, 36) + b"Aon9" + struct.pack("<I", 0)
+        self.assertEqual(dxbc_inventory(blob)["chunks"], ["Aon9"])
+        self.assertTrue(dxbc_inventory(blob)["valid_structure"])
+        self.assertFalse(dxbc_inventory(blob[:-1])["valid_structure"])
+        self.assertFalse(dxbc_inventory(b"")["valid_structure"])
+
+    def test_dxbc_invalid_offset(self):
+        import struct
+        from verify import dxbc_inventory
+        blob = b"DXBC" + b"\x00" * 16 + struct.pack("<IIII", 1, 44, 1, 32) + b"SHDR" + struct.pack("<I", 0)
+        self.assertFalse(dxbc_inventory(blob)["valid_structure"])
+
+    def test_thread_failure_is_not_capability_rejection(self):
+        log = ("PF341_DEVICE requested=9200 returned=0000 HRESULT=0x80004005\n"
+               "err:d3d:wined3d_cs_create Failed to create wined3d command stream thread.\n")
+        self.assertEqual(classify("9200", 1, log, b"")["result"], "INFRASTRUCTURE_THREAD_FAILURE")
