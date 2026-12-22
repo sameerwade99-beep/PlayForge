@@ -4,7 +4,9 @@
   final Map<String, DiagnosticResult340> _unified340Results = {};
 
   Future<void> _runUnified340(List<DiagnosticCase340> cases) async {
-    if (_busy || cases.isEmpty) return;
+    if (_busy || cases.isEmpty) {
+      return;
+    }
     setState(() {
       _unified340Running = true;
       _unified340Cancel = false;
@@ -27,7 +29,9 @@
             ],
           ),
         );
-        if (accepted != true || !mounted) return;
+        if (accepted != true || !mounted) {
+          return;
+        }
       }
       setState(() {
         for (final spec in cases) {
@@ -41,17 +45,23 @@
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
           (ModalRoute.of(context)?.isCurrent ?? true),
         onStart: (spec) {
-          if (mounted) setState(() => _unified340Current = spec.operation);
+          if (mounted) {
+            setState(() => _unified340Current = spec.operation);
+          }
         },
         onResult: (result) {
-          if (mounted) setState(() => _unified340Results[result.operation] = result);
+          if (mounted) {
+            setState(() => _unified340Results[result.operation] = result);
+          }
         },
       );
     } finally {
-      if (mounted) setState(() {
-        _unified340Running = false;
-        _unified340Current = null;
-      });
+      if (mounted) {
+        setState(() {
+          _unified340Running = false;
+          _unified340Current = null;
+        });
+      }
     }
   }
 
@@ -78,7 +88,9 @@
               child: Text(t('أوقف بعد الاختبار الحالي', 'Stop after current test'))),
           TextButton(onPressed: _unified340Running || ordered.isEmpty ? null : () async {
             await Clipboard.setData(ClipboardData(text: diagnosticReport340(ordered)));
-            if (!mounted) return;
+            if (!mounted) {
+              return;
+            }
             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
                 Text(t('تم نسخ تقرير الاختبارات', 'Diagnostic report copied'))));
           }, child: Text(t('نسخ التقرير الموحد', 'Copy unified report'))),
