@@ -48,6 +48,16 @@ static int readback(ID3D11Device *device, ID3D11DeviceContext *ctx, ID3D11Textur
     return 0;
 }
 
+static size_t load_fixed(const char *filename, unsigned char *data, size_t capacity)
+{
+    FILE *file = fopen(filename, "rb");
+    if (!file) return 0;
+    size_t size = fread(data, 1, capacity, file);
+    int valid = size && feof(file) && !ferror(file);
+    fclose(file);
+    return valid ? size : 0;
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 2) return 64;
@@ -95,26 +105,43 @@ int main(int argc, char **argv)
 
     /* Explicit vertex buffer avoids SV_VertexID, which is not a FL9.x shader input. */
     static const float vertices[6] = { -0.8f, -0.8f, 0.0f, 0.8f, 0.8f, -0.8f };
-    static const char shader[] =
-        "float4 vs(float2 p:POSITION):SV_POSITION{return float4(p,0,1);}"
-        "float4 ps():SV_TARGET{return float4(0,1,0,1);}";
+    static unsigned char shader[4096], vs_fixed[65536], ps_fixed[65536];
+    size_t source_size = load_fixed("triangle.hlsl", shader, sizeof(shader));
+    if (!source_size) return 5;
     ID3DBlob *vs_blob = NULL, *ps_blob = NULL;
-    CHECK(D3DCompile(shader, sizeof(shader)-1, NULL,NULL,NULL,"vs",vs_model,0,0,&vs_blob,NULL));
-    CHECK(D3DCompile(shader, sizeof(shader)-1, NULL,NULL,NULL,"ps",ps_model,0,0,&ps_blob,NULL));
+    CHECK(D3DCompile(shader, source_size, NULL,NULL,NULL,"vs",vs_model,0,0,&vs_blob,NULL));
+    CHECK(D3DCompile(shader, source_size, NULL,NULL,NULL,"ps",ps_model,0,0,&ps_blob,NULL));
     if (save_blob("vs.dxbc", vs_blob) || save_blob("ps.dxbc", ps_blob)) return 5;
     printf("PF341_SHADER_MODELS %s %s\n", vs_model, ps_model);
     ID3D11VertexShader *vs = NULL;
     ID3D11PixelShader *ps = NULL;
-    CHECK(ID3D11Device_CreateVertexShader(device, vs_blob->lpVtbl->GetBufferPointer(vs_blob),
-        vs_blob->lpVtbl->GetBufferSize(vs_blob), NULL, &vs));
-    CHECK(ID3D11Device_CreatePixelShader(device, ps_blob->lpVtbl->GetBufferPointer(ps_blob),
-        ps_blob->lpVtbl->GetBufferSize(ps_blob), NULL, &ps));
+    const void *vs_data = vs_blob->lpVtbl->GetBufferPointer(vs_blob);
+    const void *ps_data = ps_blob->lpVtbl->GetBufferPointer(ps_blob);
+    size_t vs_size = vs_blob->lpVtbl->GetBufferSize(vs_blob);
+    size_t ps_size = ps_blob->lpVtbl->GetBufferSize(ps_blob);
+    if (wanted <= D3D_FEATURE_LEVEL_9_3) {
+        HRESULT vhr = ID3D11Device_CreateVertexShader(device, vs_data, vs_size, NULL, &vs);
+        HRESULT phr = ID3D11Device_CreatePixelShader(device, ps_data, ps_size, NULL, &ps);
+        printf("PF341_WINE_SHADER_CREATE vs=0x%08lx ps=0x%08lx\n", (unsigned long)vhr, (unsigned long)phr);
+        if (vs) { ID3D11VertexShader_Release(vs); vs = NULL; }
+        if (ps) { ID3D11PixelShader_Release(ps); ps = NULL; }
+        vs_size = load_fixed("fxc-vs.dxbc", vs_fixed, sizeof(vs_fixed));
+        ps_size = load_fixed("fxc-ps.dxbc", ps_fixed, sizeof(ps_fixed));
+        if (!vs_size || !ps_size) return 5;
+        vs_data = vs_fixed;
+        ps_data = ps_fixed;
+        puts("PF341_DRAW_COMPILER FXC");
+    } else {
+        puts("PF341_DRAW_COMPILER WINE");
+    }
+    CHECK(ID3D11Device_CreateVertexShader(device, vs_data, vs_size, NULL, &vs));
+    CHECK(ID3D11Device_CreatePixelShader(device, ps_data, ps_size, NULL, &ps));
     D3D11_INPUT_ELEMENT_DESC element = {
         "POSITION", 0, DXGI_FORMAT_R32G32_FLOAT, 0, 0, D3D11_INPUT_PER_VERTEX_DATA, 0
     };
     ID3D11InputLayout *layout = NULL;
     CHECK(ID3D11Device_CreateInputLayout(device, &element, 1,
-        vs_blob->lpVtbl->GetBufferPointer(vs_blob), vs_blob->lpVtbl->GetBufferSize(vs_blob), &layout));
+        vs_data, vs_size, &layout));
     D3D11_BUFFER_DESC bd = {0};
     bd.ByteWidth = sizeof(vertices);
     bd.Usage = D3D11_USAGE_IMMUTABLE;

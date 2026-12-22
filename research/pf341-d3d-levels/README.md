@@ -60,3 +60,16 @@ diagnostic evidence and does not replace a shader, force capabilities,
 or change the original strict triangle control. The normal profile now
 requires all three proven high-level draws as well as FL9_3. No Android
 execution or Android security review change; no signed APK rebuild.
+
+## Attempt 3 and FL9 comparison
+
+Run 51172627557 preserved a matching clear at FL9_3 on both profiles.
+Wine-generated DXBC lacked Aon9 and CreateVertexShader returned 0x80070057.
+PID limit events increased at FL9_2 and FL9_1 on both jobs. Use Docker
+--init for orphan reaping, retaining the same limits and counters.
+Compile the same fixed HLSL on Windows SDK FXC in a separate job. Only
+the four shader outputs pass to the offline test via a read-only mount.
+Record original Wine shader creation HRESULTs on FL9.x before testing FXC.
+A successful FXC draw does not imply Wine HLSL compilation is fixed.
+Require exact FL9.x draws on both profiles and all six on normal Mesa.
+Only the synthetic restricted high levels permit explicit E_FAIL rejection.

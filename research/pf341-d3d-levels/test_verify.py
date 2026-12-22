@@ -86,3 +86,41 @@ class DiagnosticEvidenceTests(unittest.TestCase):
         log = ("PF341_DEVICE requested=9200 returned=0000 HRESULT=0x80004005\n"
                "err:d3d:wined3d_cs_create Failed to create wined3d command stream thread.\n")
         self.assertEqual(classify("9200", 1, log, b"")["result"], "INFRASTRUCTURE_THREAD_FAILURE")
+
+class ProfileTests(unittest.TestCase):
+    def test_restricted_only_allows_explicit_high_rejection(self):
+        from verify import LEVELS, verify_profile
+        cases = [dict(requested=level, result="DRAW_MATCH") for level in LEVELS]
+        verify_profile("software-default", cases)
+        cases[0].update(result="DEVICE_REJECTED", hresult="80004005")
+        verify_profile("software-gl30-restricted", cases)
+        with self.assertRaises(RuntimeError):
+            verify_profile("software-default", cases)
+        cases[0]["result"] = "INFRASTRUCTURE_THREAD_FAILURE"
+        with self.assertRaises(RuntimeError):
+            verify_profile("software-gl30-restricted", cases)
+
+    def test_fl9_clear_cannot_replace_triangle(self):
+        from verify import LEVELS, PROFILES, verify_profile
+        cases = [dict(requested=level, result="DRAW_MATCH") for level in LEVELS]
+        for profile in PROFILES:
+            with self.assertRaises(RuntimeError):
+                verify_profile(profile, cases[:-1])
+            cases[-1]["result"] = "CLEAR_MATCH"
+            with self.assertRaises(RuntimeError):
+                verify_profile(profile, cases)
+
+    def test_fxc_profile_selection(self):
+        from verify import stage_shaders
+        import struct, tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            self.assertEqual(stage_shaders("b000", work, work), {})
+            for stage in ("vs", "ps"):
+                (work / f"{stage}_4_0_level_9_1.dxbc").write_bytes(
+                    b"DXBC" + bytes(16) + struct.pack("<IIII", 1, 44, 1, 36) + b"Aon9" + bytes(4))
+            self.assertEqual(set(stage_shaders("9200", work, work)), {"vs", "ps"})
+            (work / "vs_4_0_level_9_1.dxbc").write_bytes(b"invalid")
+            with self.assertRaises(RuntimeError):
+                stage_shaders("9100", work, work)

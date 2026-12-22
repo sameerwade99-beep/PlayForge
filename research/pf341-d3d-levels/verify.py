@@ -93,6 +93,31 @@ def dxbc_inventory(data):
     return dict(info, valid_structure=True, chunks=chunks)
 
 
+def stage_shaders(level, case, source):
+    inventories = {}
+    if level.startswith("9"):
+        for shader in ("vs", "ps"):
+            data = (source / f"{shader}_{SUFFIX[level]}.dxbc").read_bytes()
+            inventory = dxbc_inventory(data)
+            if len(data) >= 65536 or not inventory["valid_structure"] or "Aon9" not in inventory["chunks"]:
+                raise RuntimeError(f"Invalid or missing FL9 shader data for {level} {shader}")
+            (case / f"fxc-{shader}.dxbc").write_bytes(data)
+            inventories[shader] = inventory
+    return inventories
+
+
+def verify_profile(profile, reports):
+    if [r["requested"] for r in reports] != list(LEVELS):
+        raise RuntimeError("Feature-level matrix incomplete")
+    for r in reports:
+        level = r["requested"]
+        if profile == "software-gl30-restricted" and not level.startswith("9"):
+            if r["result"] == "DEVICE_REJECTED" and r.get("hresult") == "80004005":
+                continue
+        if r["result"] != "DRAW_MATCH":
+            raise RuntimeError(f"{profile} {level}: {r['result']}")
+
+
 def pid_snapshot():
     values = {}
     for name in ("pids.current", "pids.max", "pids.events"):
@@ -221,6 +246,8 @@ def main(profile):
                 save_report(out, profile, stage, reports)
                 case = work / level
                 case.mkdir()
+                shutil.copyfile("/tests/triangle.hlsl", case / "triangle.hlsl")
+                fxc = stage_shaders(level, case, Path("/shaders"))
                 log = out / (level + ".log")
                 before = pid_snapshot()
                 try:
@@ -229,6 +256,14 @@ def main(profile):
                     raw = pixels_path.read_bytes() if pixels_path.exists() else b""
                     output = log.read_text(errors="replace")
                     result = classify(level, code, output, raw)
+                    result["fxc_inputs"] = fxc
+                    compilers = re.findall(r"^PF341_DRAW_COMPILER (FXC|WINE)$", output, re.M)
+                    result["draw_compilers"] = compilers
+                    native = re.findall(r"^PF341_WINE_SHADER_CREATE vs=0x([0-9a-f]{8}) ps=0x([0-9a-f]{8})$", output, re.M)
+                    result["wine_shader_creation"] = native
+                    if result["result"] == "DRAW_MATCH" and (
+                            compilers != (["FXC"] if fxc else ["WINE"]) or len(native) != int(bool(fxc))):
+                        result["result"] = "INCOMPLETE_COMPILER_EVIDENCE"
                     if code == 124:
                         result["result"] = "TIMEOUT"
                     if raw:
@@ -264,17 +299,8 @@ def main(profile):
                     if reports and reports[-1]["requested"] == level:
                         reports[-1]["pids_after_cleanup"] = pid_snapshot()
                         save_report(out, profile, stage + "_CLEANED", reports)
-            if any(r["result"] in ("TIMEOUT", "INCOMPLETE_DEVICE_EVIDENCE",
-                                    "INCONSISTENT_DEVICE_EVIDENCE", "INCOMPLETE_DRAW_EVIDENCE",
-                                    "INCOMPLETE_CLEAR_EVIDENCE", "INFRASTRUCTURE_THREAD_FAILURE")
-                   for r in reports):
-                raise RuntimeError("One or more cases lack complete evidence")
-            if len(reports) != len(LEVELS):
-                raise RuntimeError("Feature-level matrix incomplete")
+            verify_profile(profile, reports)
             if profile == "software-default":
-                results = {r["requested"]: r["result"] for r in reports}
-                if any(results.get(level) != "DRAW_MATCH" for level in ("b000", "a100", "a000", "9300")):
-                    raise RuntimeError("Software fixture control not established")
                 print("PF341_SOFTWARE_CONTROLS_OK; ANDROID_NOT_TESTED", flush=True)
             else:
                 print("PF341_RESTRICTED_PROFILE_RECORDED; ANDROID_NOT_TESTED", flush=True)
