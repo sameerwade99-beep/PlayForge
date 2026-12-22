@@ -2999,8 +2999,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/verify-pf339-historical-reviews.py?ref=1d193649a5ba432142afd8bf269f670e23d3c6b2" --jq .content | base64 -d > "$RUNNER_TEMP/verify-pf339-historical-reviews.py"
-          test "$(git hash-object "$RUNNER_TEMP/verify-pf339-historical-reviews.py")" = aa342b35ba23df39f7e4015c5f72df3d73982899
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/verify-pf339-historical-reviews.py?ref=393dce8fd4fea40856aed0619ea895b9b85e6c28" --jq .content | base64 -d > "$RUNNER_TEMP/verify-pf339-historical-reviews.py"
+          test "$(git hash-object "$RUNNER_TEMP/verify-pf339-historical-reviews.py")" = 290af8cac87723c320604e037f847c3ca4735422
           python3 "$RUNNER_TEMP/verify-pf339-historical-reviews.py" 48042200253
       - name: Integrate revie
         env:
