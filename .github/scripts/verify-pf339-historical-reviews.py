@@ -399,7 +399,12 @@ REVIEWS = json.loads(r'''{
 STAMP = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z ")
 
 def api(path):
-    return subprocess.run(["gh", "api", path], check=True, stdout=subprocess.PIPE, timeout=120).stdout
+    # Job logs contain terminal control sequences. Capture bytes in a pipe only;
+    # never render raw logs. The exact timestamped marker check remains mandatory.
+    cmd = ["gh", "api"]
+    if path.endswith("/logs"):
+        cmd.append("--allow-escape-sequences")
+    return subprocess.run([*cmd, path], check=True, stdout=subprocess.PIPE, timeout=120).stdout
 
 def require(ok, detail):
     if not ok:
