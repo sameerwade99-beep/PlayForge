@@ -2156,7 +2156,7 @@ jobs:
                       check(ramdisk.createNewFile())
                       val frameCount = live?.frameCount ?: 8
                       val bootstrapBytes = if (external) 3453469L else if (pointer) 1670468L else if (frameCount == 60) 1655384L else if (sequence) 1655369L else if (gui) 1590264L else 1175171L
-                      val bootstrapSha = if (external) "50e9c4b25e487a55ebafd463f7007500a8298279493448804d780f8ca9c42a87" else if (pointer) "51091e19b9b3673dcf12875eff84984f9f29ae2f0db1db6d95f893b09e154dfb" else if (frameCount == 60) "2fdeac362771a9b8b838dd020bfe74eb1a860bbee52bae67ec7c37332f9da2e4" else if (sequence) "37bc7b8a90babc9b0aed2ad97f6074f5d67ed1407953817339ad47e66ffa8542" else if (gui) "a0fead98adc18ac9535896f7fb244f6030b1567ddb326d1476bc1bb69c9b03a9" else raw170BootstrapSha
+                      val bootstrapSha = if (external) "8e79c52e82508d36310f1d5f675982cfc1a8f3adce0601fb99d0164154d55e76" else if (pointer) "51091e19b9b3673dcf12875eff84984f9f29ae2f0db1db6d95f893b09e154dfb" else if (frameCount == 60) "2fdeac362771a9b8b838dd020bfe74eb1a860bbee52bae67ec7c37332f9da2e4" else if (sequence) "37bc7b8a90babc9b0aed2ad97f6074f5d67ed1407953817339ad47e66ffa8542" else if (gui) "a0fead98adc18ac9535896f7fb244f6030b1567ddb326d1476bc1bb69c9b03a9" else raw170BootstrapSha
                       val bootstrapAsset = if (external) "diagnostic/wine11-187-external-bootstrap.bin" else if (pointer) "diagnostic/wine11-185-input-bootstrap.bin" else if (frameCount == 60) "diagnostic/wine11-181-gui-bootstrap.bin" else if (sequence) "diagnostic/wine11-178-gui-bootstrap.bin" else if (gui) "diagnostic/wine11-174-gui-bootstrap.bin" else "diagnostic/wine11-170-bootstrap.bin"
                       ramdisk.outputStream().use { out ->
                           check(assets.open(bootstrapAsset).use { candidateComponentHash(it, bootstrapBytes, out) } == bootstrapSha)
@@ -5196,18 +5196,18 @@ jobs:
         with:
           name: wine11-external-187-host-report
           repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 47973163451
+          run-id: 51065748246
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/wine11-187-evidence
       - name: Verify exact ext
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/wine11-187-evidence"
-          test "$(stat -c %s gui187-bootstrap.cpio.gz)" = 3453469
-          echo '50e9c4b25e487a55ebafd463f7007500a8298279493448804d780f8ca9c42a87  gui187-bootstrap.cpio.gz' | sha256sum -c -
+          test "$(stat -c %s gui187-bootstrap.cpio.gz)" = 3453445
+          echo '8e79c52e82508d36310f1d5f675982cfc1a8f3adce0601fb99d0164154d55e76  gui187-bootstrap.cpio.gz' | sha256sum -c -
           sha256sum -c GUI187_BOOTSTRAP_SHA256
           gzip -t gui187-bootstrap.cpio.gz
-          echo '05179468ab9e7e11c7e17313286b332cb8c05bd3293f6b620d64a837938c8676  187-external.png' | sha256sum -c -
+          echo '7962ffb17b5a2af1756daf86b3ece6d70b8495be6e128deb9ae42c9602c8cd96  187-external.png' | sha256sum -c -
           cmp 187-original.txt 187-original.txt.extracted
           cmp 187-window-ready 187-window-closed
           python3 - <<'PY'
