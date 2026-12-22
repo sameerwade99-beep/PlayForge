@@ -1,0 +1,45 @@
+name: PF342 - assemble isolated Android Wine VirGL FL9.3 guest
+on:
+  push:
+    branches: [preview-340-unified-tests]
+    paths: ['research/pf342-guest/**', '.github/workflows/research-342-guest.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve the pinned guest, tested PE and matching FXC outputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir inputs
+          fetch() {
+            local repo="$1" id="$2" run="$3" path="$4"
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson run "$run" '.expired==false and .workflow_run.id==$run'
+            gh api "repos/$repo/actions/artifacts/$id/zip" > "inputs/$path"
+          }
+          fetch sameerwade99-beep/PlayForge-Runtimes 16678043832 49119101516 pf255.zip
+          fetch "$GITHUB_REPOSITORY" 17597301255 51174684301 pf4restricted.zip
+          fetch "$GITHUB_REPOSITORY" 17595238791 51174684301 pf4fxc.zip
+      - name: Verify inputs and guest archive and exercise negative parser cases
+        run: |
+          set -euo pipefail
+          python3 research/pf342-guest/build.py inputs out
+          PF342_INPUTS="$PWD/inputs" python3 -m unittest discover -s research/pf342-guest -v
+          gzip -t out/initramfs.bin
+          cp research/pf342-guest/{verify.py,README.md} out/
+          (cd out && sha256sum initramfs.bin init-gui init-overlay manifest.json reference.rgba verify.py README.md > SHA256SUMS && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf342-guest-fl93-build-only
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
