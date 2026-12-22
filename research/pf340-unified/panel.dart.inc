@@ -87,6 +87,15 @@
             TextButton(onPressed: _unified340Cancel ? null : () => setState(() => _unified340Cancel = true),
               child: Text(t('أوقف بعد الاختبار الحالي', 'Stop after current test'))),
           TextButton(onPressed: _unified340Running || ordered.isEmpty ? null : () async {
+            await Clipboard.setData(ClipboardData(
+                text: diagnosticReport340(ordered, compact: true)));
+            if (!mounted) {
+              return;
+            }
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:
+                Text(t('تم نسخ التقرير المختصر', 'Compact report copied'))));
+          }, child: Text(t('نسخ التقرير المختصر', 'Copy compact report'))),
+          TextButton(onPressed: _unified340Running || ordered.isEmpty ? null : () async {
             await Clipboard.setData(ClipboardData(text: diagnosticReport340(ordered)));
             if (!mounted) {
               return;

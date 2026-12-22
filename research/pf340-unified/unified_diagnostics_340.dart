@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 /// Native method results only. Never interpret a game log, screenshot, or host
 /// CI success as a device regression result.
 enum DiagnosticVerdict340 { pass, fail, blocked }
@@ -74,11 +76,52 @@ class DiagnosticResult340 {
       'reason=$reason\n$report';
 }
 
+// Keep both the native summary and the final guest errors. A long Linux boot
+// log must not hide the actual reason a Wine graphics probe failed.
+String boundedDiagnosticLog340(String message) {
+  const limit = 24000;
+  if (message.length <= limit) {
+    return message;
+  }
+  return '${message.substring(0, 8000)}\n'
+      '[middle of native log omitted]\n'
+      '${message.substring(message.length - 15960)}';
+}
+
+// Compact reports retain only the original native evidence. They do not
+// synthesize markers or change any verdict.
+String compactDiagnosticLog340(String report) {
+  final selected = <String>{};
+  const prefixes = <String>[
+    'PLAYFORGE_', 'PlatformException(', 'MissingPluginException',
+    'Process exit:', 'Output complete:', 'Stop reason:',
+    'Verified engine', 'Original disk unchanged:', 'Ordered proof:',
+    'RGBA state:', 'Missing markers:', 'Diagnostic | ', 'Wine renderer:',
+    'Independent pixels OK:', 'RGBA SHA256:', 'PF249_', 'PF250C_',
+    'PF255_FEATURE_REQUEST=', 'PF255B_', 'PF256B_', 'PF251_ANDROID_QEMU_RENDERER=',
+    'PF250_GUEST_RENDERER=', 'PF250_VIRGL_GUEST_DRAW_OK',
+    'PF257_ANDROID_VENUS_ADVERTISED_REQUIREMENTS=',
+    'GPU buffer readback:', 'Host available RAM MiB:', 'Cache free MiB:',
+  ];
+  for (final raw in report.split('\n')) {
+    final line = raw.trim();
+    if (prefixes.any((prefix) => line.startsWith(prefix)) ||
+        line.contains(':err:d3d:') ||
+        line.contains('Failed to create command stream')) {
+      selected.add(line.length > 300 ? '${line.substring(0, 300)}…' : line);
+    }
+  }
+  if (selected.isEmpty && report.isNotEmpty) {
+    return report.length > 600 ? '${report.substring(0, 600)}…' : report;
+  }
+  return selected.take(80).join('\n');
+}
+
 DiagnosticResult340 classifyDiagnostic340(DiagnosticCase340 spec,
     Map<String, dynamic> response, int elapsedMs) {
   final status = response['status']?.toString() ?? '';
   final message = response['message']?.toString() ?? '';
-  final report = message.length > 24000 ? message.substring(0, 24000) : message;
+  final report = boundedDiagnosticLog340(message);
   final lines = message.split(RegExp(r'\r?\n')).map((x) => x.trim()).toList();
   final confirmed = spec.markers.every((marker) =>
       lines.any((line) => line == marker || line.startsWith('$marker: ')));
@@ -121,13 +164,19 @@ Future<List<DiagnosticResult340>> runDiagnostics340({
         value = classifyDiagnostic340(spec, response, timer.elapsedMilliseconds);
       } catch (error) {
         final detail = error.toString();
-        final blocked = detail.contains('CANDIDATE_BUSY') ||
+        final securityReview = error is PlatformException &&
+            error.code == 'SECURITY_REVIEW';
+        final blocked = securityReview || detail.contains('CANDIDATE_BUSY') ||
             detail.contains('LINUX_GUEST_READINESS_FAILED') ||
             detail.contains('MissingPluginException');
         value = DiagnosticResult340(spec.operation,
             blocked ? DiagnosticVerdict340.blocked : DiagnosticVerdict340.fail,
-            blocked ? 'Native method or prerequisite unavailable.' : 'Native invocation failed.',
-            detail.length > 24000 ? detail.substring(0, 24000) : detail,
+            securityReview
+                ? 'Stopped by native security review; no graphics result.'
+                : blocked
+                    ? 'Native method or prerequisite unavailable.'
+                    : 'Native invocation failed.',
+            boundedDiagnosticLog340(detail),
             timer.elapsedMilliseconds);
       } finally {
         timer.stop();
@@ -139,7 +188,8 @@ Future<List<DiagnosticResult340>> runDiagnostics340({
   return results;
 }
 
-String diagnosticReport340(Iterable<DiagnosticResult340> results) {
+String diagnosticReport340(Iterable<DiagnosticResult340> results,
+    {bool compact = false}) {
   final items = results.toList();
   int count(DiagnosticVerdict340 v) => items.where((r) => r.verdict == v).length;
   final manual = manualCases340.entries.map((e) =>
@@ -147,7 +197,11 @@ String diagnosticReport340(Iterable<DiagnosticResult340> results) {
   return [
     'PlayForge PF340 — device regression report, not game certification',
     'PF340_BATCH pass=${count(DiagnosticVerdict340.pass)} fail=${count(DiagnosticVerdict340.fail)} blocked=${count(DiagnosticVerdict340.blocked)} manual_pending=${manualCases340.length}',
-    ...items.map((e) => e.format()),
+    ...items.map((e) => compact
+        ? DiagnosticResult340(e.operation, e.verdict, e.reason,
+                compactDiagnosticLog340(e.report), e.elapsedMs)
+            .format()
+        : e.format()),
     ...manual,
   ].join('\n\n');
 }
