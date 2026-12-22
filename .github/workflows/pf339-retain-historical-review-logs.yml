@@ -1,0 +1,43 @@
+name: PF339 authenticate and retain original historical test logs
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview-339-live-gaming]
+    paths: ['.github/workflows/pf339-retain-historical-review-logs.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-original-reviews:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Verify exact original successful job steps and timestamped output
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          verifier="$RUNNER_TEMP/verify-pf339-historical-reviews.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/verify-pf339-historical-reviews.py?ref=393dce8fd4fea40856aed0619ea895b9b85e6c28" --jq .content | base64 -d > "$verifier"
+          test "$(git hash-object "$verifier")" = 290af8cac87723c320604e037f847c3ca4735422
+          for run in 48042200253 48050588914 48074523629 48113260502 48122765542 48147962855 48158109330 48202778246 48204201683 48276522542 48276959468 48314457011; do
+            python3 "$verifier" "$run"
+          done
+          python3 - <<'PY'
+          import os, pathlib
+          temp=pathlib.Path(os.environ["RUNNER_TEMP"])
+          proofs=list(temp.glob("game*-review/historical-provenance.json"))+list(temp.glob("binary209-review/historical-provenance.json"))
+          assert len(proofs)==12 and all((p.parent/"original-job.log").stat().st_size>0 for p in proofs)
+          print("PF339_HISTORICAL_REVIEW_PROVENANCE_12_OK")
+          PY
+      - name: Retain actual authenticated historical job logs
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf339-authenticated-original-kotlin-review-logs
+          path: |
+            ${{ runner.temp }}/game*-review/original-job.log
+            ${{ runner.temp }}/game*-review/historical-provenance.json
+            ${{ runner.temp }}/binary209-review/original-job.log
+            ${{ runner.temp }}/binary209-review/historical-provenance.json
+          retention-days: 90
+          if-no-files-found: error
