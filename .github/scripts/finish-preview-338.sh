@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
+build_number="${PLAYFORGE_BUILD_NUMBER:-338}"
+[[ "$build_number" =~ ^[1-9][0-9]*$ ]]
+export PLAYFORGE_BUILD_NUMBER="$build_number"
 python3 - <<'PY267'
 import hashlib, os, pathlib, zipfile
 digest = pathlib.Path(os.environ['RUNNER_TEMP'],'proof267/initramfs.sha256').read_text()
@@ -230,19 +233,20 @@ AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
 "$AAPT" dump badging PlayForge-preview.apk > "$RUNNER_TEMP/new-badging.txt"
 "$AAPT" dump badging "$RUNNER_TEMP/previous-preview/PlayForge-preview-310.apk" > "$RUNNER_TEMP/old-badging.txt"
 python3 - "$RUNNER_TEMP/old-badging.txt" "$RUNNER_TEMP/new-badging.txt" <<'PY'
-import re, sys
+import os, re, sys
 def info(path):
     line = next(l for l in open(path) if l.startswith("package:"))
     return re.search(r"name='([^']+)'", line)[1], int(re.search(r"versionCode='([0-9]+)'", line)[1])
 old, new = map(info, sys.argv[1:])
 assert old[0] == new[0], "Application ID mismatch"
-assert old == ("com.playforge.playforge", 310) and new[1] == 338 and new[0] == "com.playforge.playforge", "Expected preview 338 package"
+expected = int(os.environ["PLAYFORGE_BUILD_NUMBER"])
+assert old == ("com.playforge.playforge", 310) and new == ("com.playforge.playforge", expected), f"Expected preview {expected} package"
 print("Application ID and upgrade version verified:", old, new)
 PY
 
 set -euo pipefail
-mkdir -p "$RUNNER_TEMP/preview338-diagnostic"
-dest="$RUNNER_TEMP/preview338-diagnostic"
+mkdir -p "$RUNNER_TEMP/preview${build_number}-diagnostic"
+dest="$RUNNER_TEMP/preview${build_number}-diagnostic"
 mkdir -p "$dest/library301-source"
 # Only independently reviewed scratch311 and data312 payloads may be added; all earlier protected entries remain exact.
 python3 - "$RUNNER_TEMP/pf309b-reviewed/manifest.json" "$RUNNER_TEMP/previous-preview/PlayForge-preview-310.apk" <<'PY308'
@@ -388,7 +392,7 @@ cp -r "$RUNNER_TEMP/src267" "$dest/"
 cp android/app/src/main/kotlin/com/playforge/playforge/WineVirgl267.kt "$dest/proof267/"
 cp -r "$RUNNER_TEMP/surface236" "$dest/"
 cp "$RUNNER_TEMP/integrate-surface-236.sh" android/app/src/main/kotlin/com/playforge/playforge/{Surface236Activity,GameSurface237}.kt android/app/src/main/cpp/surface237.c "$RUNNER_TEMP/surface237-elf.txt" "$dest/"
-cp PlayForge-preview.apk "$dest/PlayForge-preview-338.apk"
+cp PlayForge-preview.apk "$dest/PlayForge-preview-${build_number}.apk"
 cp "$RUNNER_TEMP/preview-190-integration.patch" "$RUNNER_TEMP/preview-191-integration.patch" "$RUNNER_TEMP/preview-192-integration.patch" "$RUNNER_TEMP/preview-193-integration.patch" "$RUNNER_TEMP/preview-194-integration.patch" "$RUNNER_TEMP/preview-195-integration.patch" "$RUNNER_TEMP/preview-196-integration.patch" "$RUNNER_TEMP/preview-197-integration.patch" "$RUNNER_TEMP/preview-198-integration.patch" "$dest/"
 cp "$RUNNER_TEMP/192-source-review/brace-fix.diff" "$dest/"
 cp "$RUNNER_TEMP/preview-187-verify-security.sh" "$RUNNER_TEMP/preview-218-verify-security.sh" "$dest/"
@@ -1188,21 +1192,22 @@ gh api "repos/$repo/contents/.github/scripts/verify-preview-338-addon.sh?ref=$GI
 bash "$RUNNER_TEMP/verify-preview-338-addon.sh"
 
 python3 - "$dest" <<'PY'
-import sys,json,hashlib,pathlib
+import sys,json,hashlib,pathlib,os
 dest=pathlib.Path(sys.argv[1])
-apk=dest/"PlayForge-preview-338.apk"
+build_number=int(os.environ["PLAYFORGE_BUILD_NUMBER"])
+apk=dest/f"PlayForge-preview-{build_number}.apk"
 with apk.open("rb") as f:
     digest=hashlib.file_digest(f,"sha256").hexdigest()
-data={"schema":1,"package":"com.playforge.playforge","versionCode":338,"bytes":apk.stat().st_size,"sha256":digest,"asset":apk.name}
+data={"schema":1,"package":"com.playforge.playforge","versionCode":build_number,"bytes":apk.stat().st_size,"sha256":digest,"asset":apk.name}
 (dest/"update.json").write_text(json.dumps(data,indent=2)+"\n")
 PY
 (
   cd "$dest"
-  test -f PlayForge-preview-338.apk
+  test -f "PlayForge-preview-${PLAYFORGE_BUILD_NUMBER}.apk"
   test -f wine11-174-gui-evidence/gui173-frame.png
   test -z "$(find . -type l -print -quit)"
   find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS
   test -s SHA256SUMS
   sha256sum --strict -c SHA256SUMS
-  echo PLAYFORGE_PREVIEW338_PACKAGE_HASHES_OK
+  echo "PLAYFORGE_PREVIEW${PLAYFORGE_BUILD_NUMBER}_PACKAGE_HASHES_OK"
 )

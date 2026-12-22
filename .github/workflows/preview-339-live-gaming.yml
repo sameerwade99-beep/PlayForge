@@ -1,22 +1,69 @@
-name: PF338 - signed serialized X11 and reconstructed Wine root library preview
+name: PF339 - isolated Wine 11 execution gate and signed preview
 on:
   workflow_dispatch:
   push:
-    branches: [preview-338-serialized-root-library]
+    branches: [preview-339-live-gaming]
     paths:
-      - '.github/workflows/preview-338-serialized-root-library.yml'
+      - '.github/workflows/preview-339-live-gaming.yml'
       - '.github/scripts/*-preview-338.sh'
       - '.github/scripts/verify-preview-338-addon.sh'
       - 'research/android-profile338/**'
+      - 'research/pf339-execution/**'
 concurrency:
-  group: playforge-preview-338-serialized-root-library
+  group: playforge-preview-339-live-gaming
   cancel-in-progress: true
 permissions:
   contents: read
   actions: read
 jobs:
+  verify-pf339-experimental-execution:
+    name: Verify isolated Wine 11 Win64, X11 and XTest path
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout PF339 execution sources
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare evidence directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/pf339-execution-evidence"
+          chmod 0777 "$RUNNER_TEMP/pf339-execution-evidence"
+      - name: Build Wine 11 test image
+        run: docker build --pull --tag playforge-pf339-execution research/pf339-execution
+      - name: Run positive and negative isolated execution tests
+        env:
+          PF339_RESULTS: ${{ runner.temp }}/pf339-execution-evidence
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            --network none \
+            --read-only \
+            --cap-drop=ALL \
+            --security-opt=no-new-privileges \
+            --pids-limit=128 \
+            --memory=4g \
+            --cpus=2 \
+            --shm-size=256m \
+            --tmpfs /tmp:rw,nosuid,nodev,size=2g \
+            --user 1000:1000 \
+            --env HOME=/tmp/pf339-home \
+            --env PF339_ISOLATED=1 \
+            --volume "$GITHUB_WORKSPACE/research/pf339-execution:/tests:ro" \
+            --volume "$PF339_RESULTS:/results:rw" \
+            --entrypoint /bin/bash \
+            playforge-pf339-execution \
+            -euo pipefail -c 'python3 -m unittest discover -s /tests -p "test_*.py" -v && python3 /tests/verify.py --output /results'
+      - name: Retain isolated execution evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf339-isolated-wine11-x11-xtest-evidence
+          path: ${{ runner.temp }}/pf339-execution-evidence/
+          if-no-files-found: warn
+          retention-days: 14
   build-and-verify-preview:
-    name: Build signed preview 338
+    name: Build signed PF339 after execution gate
+    needs: verify-pf339-experimental-execution
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout exact 
@@ -27,7 +74,7 @@ jobs:
       - name: Reject obsolete
         env:
           GH_TOKEN: ${{ github.token }}
-          BUILD_NUMBER: 338
+          BUILD_NUMBER: 339
         run: |
           set -euo pipefail
           [[ "$BUILD_NUMBER" =~ ^[1-9][0-9]*$ ]]
@@ -5469,7 +5516,7 @@ jobs:
           test "$(sha256sum "$dest/qemu-linux-disk-initramfs.bin" | cut -d' ' -f1)" = "$(cat "$dest/qemu-linux-disk-initramfs.sha256")"
           ls -l "$dest"/qemu-linux-disk-initramfs.*
           for attempt in 1 2 3; do
-            if flutter build apk --debug --build-name "0.1.0" --build-number "338" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
+            if flutter build apk --debug --build-name "0.1.0" --build-number "339" > "$RUNNER_TEMP/flutter-build.log" 2>&1; then
               cat "$RUNNER_TEMP/flutter-build.log"
               break
             fi
@@ -5798,9 +5845,10 @@ jobs:
               assert z.namelist().count("assets/diagnostic/winevirgl255/initramfs.bin")==1
           print("PLAYFORGE_256_NATIVE_CAPABILITY_APK_CONTENTS_OK")
           PY
-      - name: Verify 338 payload hashes and signing
+      - name: Verify 338 payload provenance and 339 signing
         env:
           GH_TOKEN: ${{ github.token }}
+          PLAYFORGE_BUILD_NUMBER: "339"
         run: |
           set -euo pipefail
           gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-338.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-338.sh"
@@ -5808,14 +5856,14 @@ jobs:
       - name: Retain gated signed preview and source
         uses: actions/upload-artifact@v4
         with:
-          name: playforge-338-serialized-root-build-only
-          path: ${{ runner.temp }}/preview338-diagnostic/
+          name: playforge-339-live-gaming-build-only
+          path: ${{ runner.temp }}/preview339-diagnostic/
           if-no-files-found: error
           retention-days: 14
       - name: Retain verified signed APK alone for
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/preview338-diagnostic/PlayForge-preview-338.apk
+          path: ${{ runner.temp }}/preview339-diagnostic/PlayForge-preview-339.apk
           archive: false
           if-no-files-found: error
           retention-days: 14
