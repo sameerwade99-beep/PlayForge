@@ -216,6 +216,17 @@ for path,transform in changes:
     original=(prior/path.name).read_text()
     expected=transform(original)
     if verify:
+        # PF340 deliberately adds a separable Flutter-only diagnostics surface.
+        # Verify the complete deterministic transformation, never skip this file.
+        if path == ui:
+            import os, runpy
+            overlay = os.environ.get("PF340_OVERLAY_DIR")
+            if overlay:
+                source = Path(overlay).resolve()
+                transform = runpy.run_path(str(source/"integrate.py"))["transform_ui"]
+                expected = transform(expected, source)
+                assert (ui.parent/"unified_diagnostics_340.dart").read_bytes() == (source/"unified_diagnostics_340.dart").read_bytes()
+                assert Path("test/unified_diagnostics_340_test.dart").read_bytes() == (source/"unified_diagnostics_340_test.dart").read_bytes()
         assert path.read_text()==expected,path
     else:
         assert path.read_text()==original,path
