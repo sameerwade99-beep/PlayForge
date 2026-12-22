@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart' show PlatformException;
+
 /// Native method results only. Never interpret a game log, screenshot, or host
 /// CI success as a device regression result.
 enum DiagnosticVerdict340 { pass, fail, blocked }
@@ -70,7 +72,7 @@ class DiagnosticResult340 {
   final DiagnosticVerdict340 verdict;
   final int elapsedMs;
   String get status => verdict.name.toUpperCase();
-  String format() => 'PF340_CASE operation=$operation result=$status elapsed_ms=$elapsedMs\n'
+  String format() => 'PF341_CASE operation=$operation result=$status elapsed_ms=$elapsedMs\n'
       'reason=$reason\n$report';
 }
 
@@ -121,11 +123,13 @@ Future<List<DiagnosticResult340>> runDiagnostics340({
         value = classifyDiagnostic340(spec, response, timer.elapsedMilliseconds);
       } catch (error) {
         final detail = error.toString();
-        final blocked = detail.contains('CANDIDATE_BUSY') ||
+        final securityHold = error is PlatformException && error.code == 'SECURITY_REVIEW';
+        final blocked = securityHold || detail.contains('CANDIDATE_BUSY') ||
             detail.contains('LINUX_GUEST_READINESS_FAILED') ||
             detail.contains('MissingPluginException');
         value = DiagnosticResult340(spec.operation,
             blocked ? DiagnosticVerdict340.blocked : DiagnosticVerdict340.fail,
+            securityHold ? 'Native security review hold; probe intentionally not executed.' :
             blocked ? 'Native method or prerequisite unavailable.' : 'Native invocation failed.',
             detail.length > 24000 ? detail.substring(0, 24000) : detail,
             timer.elapsedMilliseconds);
@@ -139,15 +143,27 @@ Future<List<DiagnosticResult340>> runDiagnostics340({
   return results;
 }
 
-String diagnosticReport340(Iterable<DiagnosticResult340> results) {
+String diagnosticReport340(Iterable<DiagnosticResult340> results,
+    {bool problemsOnly = false}) {
   final items = results.toList();
   int count(DiagnosticVerdict340 v) => items.where((r) => r.verdict == v).length;
+  final problems = items.where((r) => r.verdict != DiagnosticVerdict340.pass);
+  final passed = items.where((r) => r.verdict == DiagnosticVerdict340.pass);
   final manual = manualCases340.entries.map((e) =>
-      'PF340_CASE operation=${e.key} result=BLOCKED reason=${e.value}');
+      'PF341_CASE operation=${e.key} result=BLOCKED reason=${e.value}');
   return [
-    'PlayForge PF340 — device regression report, not game certification',
-    'PF340_BATCH pass=${count(DiagnosticVerdict340.pass)} fail=${count(DiagnosticVerdict340.fail)} blocked=${count(DiagnosticVerdict340.blocked)} manual_pending=${manualCases340.length}',
-    ...items.map((e) => e.format()),
+    'PlayForge PF341 — device regression report, not game certification',
+    'PF341_BATCH pass=${count(DiagnosticVerdict340.pass)} fail=${count(DiagnosticVerdict340.fail)} blocked=${count(DiagnosticVerdict340.blocked)} manual_pending=${manualCases340.length}',
+    // All case outcomes precede long native output, so chat truncation cannot
+    // hide the identity of a late failure.
+    'CASE SUMMARY',
+    ...items.map((e) => 'PF341_SUMMARY operation=${e.operation} result=${e.status} elapsed_ms=${e.elapsedMs} reason=${e.reason}'),
     ...manual,
+    'FAILED OR BLOCKED DETAILS',
+    ...problems.map((e) => e.format()),
+    if (!problemsOnly) ...[
+      'PASSED DETAILS',
+      ...passed.map((e) => e.format()),
+    ],
   ].join('\n\n');
 }
