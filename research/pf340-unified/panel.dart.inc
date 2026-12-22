@@ -4,7 +4,7 @@
   final Map<String, DiagnosticResult340> _unified340Results = {};
 
   Future<void> _runUnified340(List<DiagnosticCase340> cases) async {
-    if (_busy || cases.isEmpty) {
+    if (_busy || _unified340Running || cases.isEmpty) {
       return;
     }
     setState(() {
@@ -78,10 +78,10 @@
         Text(t('تنفيذ آمن ومتسلسل في نسخة واحدة. لا يعد نجاح المحرك إثباتا لتوافق الألعاب.',
             'Safe sequential engine probes in one build. Engine success is not game compatibility.')),
         Wrap(spacing: 8, runSpacing: 4, children: [
-          TextButton(onPressed: _busy ? null : () => _runUnified340(
+          TextButton(onPressed: (_busy || _unified340Running) ? null : () => _runUnified340(
               diagnosticCases340.where((c) => !c.deep).toList()),
               child: Text(t('الاختبارات السريعة', 'Quick diagnostics'))),
-          TextButton(onPressed: _busy ? null : () => _runUnified340(diagnosticCases340),
+          TextButton(onPressed: (_busy || _unified340Running) ? null : () => _runUnified340(diagnosticCases340),
               child: Text(t('تشغيل جميع اختبارات المحركات', 'Run all engine diagnostics'))),
           if (_unified340Running)
             TextButton(onPressed: _unified340Cancel ? null : () => setState(() => _unified340Cancel = true),
@@ -105,7 +105,7 @@
               title: Text(t(spec.labelAr, spec.labelEn)),
               subtitle: Text('${result.status} · ${result.elapsedMs} ms\n${result.reason}'),
               trailing: TextButton(
-                onPressed: _busy ? null : () => _runUnified340([spec]),
+                onPressed: (_busy || _unified340Running) ? null : () => _runUnified340([spec]),
                 child: Text(t('إعادة', 'Retry')),
               ),
             ),
