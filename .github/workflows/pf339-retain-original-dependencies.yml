@@ -1,0 +1,60 @@
+name: PF339 preserve expiring original dependency archives
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview-339-live-gaming]
+    paths: ['.github/workflows/pf339-retain-original-dependencies.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preserve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - group: expiring-dec22-24
+            records: '[{"line":3420,"run":48342187004,"name":"wine11-freedoom-212-control-grace-report","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16303294672,"bytes":30704730,"sha256":"bdff24b62abe33ce7514295abcbe3165ea7d626667c8ebc237a5be6fab79244d","expires":"2026-12-23T16:07:27Z"},{"line":3464,"run":48454940346,"name":"wine11-freedoom-216-preview-before-touch-report","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16359881252,"bytes":31915397,"sha256":"8cad82cd6c2cfcf9625a08077da23fa1d9a309d0657dfac98eb5180bab515f36","expires":"2026-12-24T02:29:04Z"},{"line":3603,"run":48649405942,"name":"wine11-freedoom-220-variable-controls-report","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16459211673,"bytes":33431979,"sha256":"6c28193fe403617bcef7ebb7a737160023cfe4577f877249f3cba3e534b52a04","expires":"2026-12-24T21:29:58Z"},{"line":3618,"run":48671792035,"name":"wine11-freedoom-222-extended-session-report","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16468973729,"bytes":36437031,"sha256":"615a5926c795dcd5ea04c427395b6cb2aa4a25833795c122344779aa03bb9f21","expires":"2026-12-24T23:39:28Z"},{"line":5015,"run":48322620773,"name":"wine11-172-arm64-memory-evidence","repo":"sameerwade99-beep/PlayForge","id":16296491840,"bytes":59414,"sha256":"d9d79e8b99938d2a2a721f50a6d52835b68896acbc4037ddbca81f1e731094e3","expires":"2026-12-23T14:28:56Z"},{"run":48113260502,"name":"game-control-194-kotlin-review","repo":"sameerwade99-beep/PlayForge","id":16192360623,"bytes":898,"sha256":"c0fd9234df1ea5f448988a09569e4fbcf1c0e2e6011c711fe274594c27c02fd8","expires":"2026-12-22T17:02:22Z"},{"run":48122765542,"name":"game-control-195-kotlin-review","repo":"sameerwade99-beep/PlayForge","id":16196745510,"bytes":1019,"sha256":"0f82ed12d6860759bd663feb4f285d49282471dc9d341b3338b7aeafc0ba994b","expires":"2026-12-22T17:49:27Z"},{"run":48147962855,"name":"game-control-197-kotlin-review","repo":"sameerwade99-beep/PlayForge","id":16209441552,"bytes":1083,"sha256":"233c8381d6eacdb9e70787d989d14a26a5433e196a6de9353627e476da442592","expires":"2026-12-22T19:56:53Z"},{"run":48158109330,"name":"game-control-198-kotlin-review","repo":"sameerwade99-beep/PlayForge","id":16214737037,"bytes":1135,"sha256":"cf76ca3edd501e5a88860d076e380d539098fa90b84bd528f1091ac9ff0eccd4","expires":"2026-12-22T20:49:39Z"},{"run":48202778246,"name":"game-frame-199-stream-review","repo":"sameerwade99-beep/PlayForge","id":16235259463,"bytes":1221,"sha256":"70e0bae660c5135aedf493494dc29a7b49ebc6b90af1f9b3f80036edfd8bf52a","expires":"2026-12-23T01:12:32Z"},{"run":48204201683,"name":"game-frame-199-session-review","repo":"sameerwade99-beep/PlayForge","id":16237720691,"bytes":436,"sha256":"9b50e67f6dcb2f97385613cb6e989d152720d2d5f8941b97f14556f881cccca3","expires":"2026-12-23T01:22:27Z"},{"run":48276522542,"name":"game-frame-202-hd720-stream-review","repo":"sameerwade99-beep/PlayForge","id":16268438516,"bytes":1239,"sha256":"692923e0fe7c1a039c046a4ea017c585fd8f728d3637a80f06a24958be48ae17","expires":"2026-12-23T10:00:22Z"},{"run":48276959468,"name":"game-frame-202-hd720-control-review","repo":"sameerwade99-beep/PlayForge","id":16269742488,"bytes":775,"sha256":"32788436c4b10a1952d86a373a19ad9e147cf29e52a95018c33c4c823ee15704","expires":"2026-12-23T10:02:55Z"},{"run":48314457011,"name":"review-209-kotlin-binary-hd","repo":"sameerwade99-beep/PlayForge","id":16290767665,"bytes":1617,"sha256":"3c16fa074e98240abaaf5c2a31d655b28c4d3264a8889e34b87b394fb070dd8f","expires":"2026-12-23T13:38:28Z"}]'
+          - group: expiring-dec25-26-a
+            records: '[{"line":3704,"run":48840144848,"name":"wine11-freedoom-228-guest-profile-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16553593916,"bytes":41449145,"sha256":"6b5ae0275b7be26079835f7eb9aa3f2e39a87ec000cdf6aa4dfe5a82bcf3de4f","expires":"2026-12-25T18:04:16Z"},{"line":4049,"run":48922009120,"name":"wine11-freedoom-241-fused-raw-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16594578819,"bytes":59089569,"sha256":"8a8c79ec643e5fd0dc12aa2f8aba5fdd96ad8630d39013c267169a27c18ea856","expires":"2026-12-26T03:12:32Z"},{"line":4082,"run":48893053058,"name":"playforge-236-native-surface-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16578616966,"bytes":14534,"sha256":"972b1b37a4346345c0d98f2edc902a6d6025eb140503f45ee72292f1c9074b9c","expires":"2026-12-25T22:53:45Z"},{"line":4103,"run":48968915834,"name":"wine11-freedoom-245-persistent-delta-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16615087743,"bytes":84224114,"sha256":"aefdd32967211f8d8818c7ef32c02d522c6c5ce10ba8039eb66cb6b6a266e501","expires":"2026-12-26T11:50:41Z"},{"line":5316,"run":48997989375,"name":"wine11-external-game-248-host-report","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16626468978,"bytes":3767805,"sha256":"e569732ff8dee9cb58087030604401049f6f163fc3bb4e760954c87c78e7ba95","expires":"2026-12-26T16:38:33Z"},{"line":5411,"run":49160759398,"name":"research-260a-isolated-runtime-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16695519125,"bytes":45579732,"sha256":"4ad00362849d68f1c4df6ea12d5553067a7d6a4f881f4f6772572606b4fc7c6e","expires":"2026-12-27T20:39:36Z"}]'
+          - group: expiring-dec25-27-b
+            records: '[{"line":4089,"run":48924410113,"name":"wine11-freedoom-242-fullhd-octa-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16595207494,"bytes":86727405,"sha256":"3a11e8342137a7fd17023297cbc500b4e8da07de82fb3c939385dee0df223720","expires":"2026-12-26T03:37:14Z"},{"line":4096,"run":48957614931,"name":"wine11-freedoom-243-continuous-fused-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16609719138,"bytes":94488897,"sha256":"c871d2a7332cf55fde8755c63e829332436fa16163822d06c81385d8ccbbaee9","expires":"2026-12-26T09:45:44Z"},{"line":4110,"run":48978420073,"name":"wine11-freedoom-246-optimized-delta-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16618628282,"bytes":86188681,"sha256":"6b837b46b00384b193357ad82bbd195e97ddcb53bc558124748e8fe84a5d8b8b","expires":"2026-12-26T13:33:53Z"},{"line":4117,"run":48986847797,"name":"wine11-freedoom-247-async-evidence-candidate","repo":"sameerwade99-beep/PlayForge-Runtimes","id":16622264951,"bytes":111863407,"sha256":"2df278dbc69abe0e4a654a4c00330e0c6880677dfcae4360e8a7516fb9e1d5e4","expires":"2026-12-26T14:59:14Z"}]'
+    steps:
+      - name: Download exact original archives and verify provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PF339_RECORDS: ${{ matrix.records }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, subprocess, zipfile
+          records = json.loads(os.environ["PF339_RECORDS"])
+          out = pathlib.Path(os.environ["RUNNER_TEMP"]) / "retained-originals"
+          out.mkdir(exist_ok=False)
+          for r in records:
+              base = f"repos/{r['repo']}/actions/artifacts/{r['id']}"
+              meta = json.loads(subprocess.check_output(["gh", "api", base], timeout=60))
+              assert meta["id"] == r["id"] and meta["name"] == r["name"], r["name"]
+              assert meta["workflow_run"]["id"] == r["run"] and not meta["expired"], r["name"]
+              assert meta["size_in_bytes"] == r["bytes"] and meta["digest"] == "sha256:" + r["sha256"], r["name"]
+              target = out / f"{r['id']}-{r['name']}.zip"
+              subprocess.run(["curl", "--fail", "--silent", "--show-error", "--location", "--proto", "=https", "--proto-redir", "=https", "--retry", "3", "--max-time", "240", "--max-filesize", str(r["bytes"]), "-H", "Authorization: Bearer " + os.environ["GH_TOKEN"], "https://api.github.com/" + base + "/zip", "-o", str(target)], check=True)
+              assert target.stat().st_size == r["bytes"], r["name"]
+              with target.open("rb") as f:
+                  assert hashlib.file_digest(f, "sha256").hexdigest() == r["sha256"], r["name"]
+              with zipfile.ZipFile(target) as z:
+                  assert z.namelist() and z.testzip() is None, r["name"]
+              (out / f"{r['id']}-provenance.json").write_text(json.dumps(r, indent=2) + "\n")
+              print(f"PF339_ORIGINAL_ARCHIVE_VERIFIED {r['id']} {r['name']} {r['sha256']}", flush=True)
+          PY
+      - name: Retain unmodified original ZIP bytes (not new test results)
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf339-original-archives-${{ matrix.group }}
+          path: ${{ runner.temp }}/retained-originals/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
