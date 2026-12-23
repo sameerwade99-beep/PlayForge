@@ -3,8 +3,7 @@ on:
   push:
     branches: [research-346-local-readback]
     paths:
-      - '.github/workflows/research-346-readback-compile.yml'
-      - 'research/pf346-local-readback/**'
+      - 'research/pf346-local-readback/prepare.py'
 permissions:
   contents: read
 jobs:
