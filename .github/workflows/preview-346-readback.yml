@@ -3420,10 +3420,10 @@ jobs:
           mkdir -p "$p"
           gh api "repos/sameerwade99-beep/PlayForge-Runtimes/actions/runs/48342187004" | jq -e '.conclusion=="success"'
           gh api "repos/sameerwade99-beep/PlayForge-Runtimes/actions/jobs/148439704248" | jq -e '.run_id==48342187004 and .conclusion=="success" and .name=="gui-host"'
-          gh api "repos/sameerwade99-beep/PlayForge-Runtimes/actions/jobs/148439704248/logs" > "$p/original212.log"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 50000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/sameerwade99-beep/PlayForge-Runtimes/actions/jobs/148439704248/logs" -o "$p/original212.log"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51334033056" | jq -e '.conclusion=="success" and .head_sha=="69925a42101442f52c45af3114f7f16065d87843"'
           gh api "repos/$GITHUB_REPOSITORY/actions/jobs/158589586946" | jq -e '.run_id==51334033056 and .conclusion=="success"'
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/158589586946/logs" > "$p/original345.log"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 50000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/158589586946/logs" -o "$p/original345.log"
           python3 - "$p" <<'PY'
           import pathlib,re,sys
           p=pathlib.Path(sys.argv[1])
@@ -5015,8 +5015,8 @@ jobs:
           evidence="$RUNNER_TEMP/wine11-172-arm64-evidence"
           mkdir -p "$evidence"
           gh api "repos/$GITHUB_REPOSITORY/actions/jobs/148368991317" | jq -e '.run_id==48322620773 and .conclusion=="success" and .name=="Verify Wine 11 at 3 GiB on pinned ARM64 QEMU 11.1.4"'
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/148368991317/logs" > "$evidence/original172-host-job.log"
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/158589586946/logs" > "$evidence/pf345-original-job.log"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 50000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/148368991317/logs" -o "$evidence/original172-host-job.log"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 50000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/158589586946/logs" -o "$evidence/pf345-original-job.log"
           python3 - "$evidence" <<'PY'
           import pathlib,re,sys
           p=pathlib.Path(sys.argv[1])
