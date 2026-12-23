@@ -1,0 +1,44 @@
+name: PF345 - diagnostic guest assembly only
+on:
+  push:
+    branches: [preview-340-unified-tests]
+    paths: ['.github/workflows/research-345-guest.yml', 'research/pf345-diagnostics/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-pf345-guest-only
+  cancel-in-progress: false
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run host regression and archive-isolation tests
+        run: python3 -m unittest discover -s research/pf345-diagnostics -v
+      - name: Retrieve exact verified PF344 guest archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17606029035" | jq -e '.expired==false and .workflow_run.id==51199835709 and .digest=="sha256:41a9ad78083687cd5cb7ccd83726f5584628a6b71e4089b52e323486ebc302d2"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17606029035/zip" > "$RUNNER_TEMP/pf344-guest.zip"
+      - name: Assemble and verify diagnostic guest without starting any guest
+        run: |
+          set -euo pipefail
+          python3 research/pf345-diagnostics/build_guest.py "$RUNNER_TEMP/pf344-guest.zip" "$RUNNER_TEMP/pf345-guest"
+          cd "$RUNNER_TEMP/pf345-guest"
+          gzip -t initramfs.bin
+          jq -e '.build_only==true and .diagnostic_only==true and .android_verified==false' manifest.json
+          sha256sum initramfs.bin init-gui reference.rgba manifest.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf345-diagnostic-guest-build-only
+          path: ${{ runner.temp }}/pf345-guest/
+          retention-days: 14
+          if-no-files-found: error

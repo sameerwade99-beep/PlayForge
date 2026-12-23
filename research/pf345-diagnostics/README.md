@@ -44,3 +44,14 @@ remaining unified/manual device results; if available, retain the raw
 PF344 diagnostic block and actual sha256sum output from the device.
 The new shell diagnostics were exercised on synthetic binary fixtures on
 a host, not on the Android guest. No renderer fix or game certification.
+
+## Guest-only continuation
+
+The research-345-guest workflow reuses the exact non-expired PF344
+guest archive (artifact 17606029035, run 51199835709), with the original
+ZIP, guest and RGBA digests verified. It changes only the embedded init-gui
+diagnostic script and verifies every other archive entry remains identical.
+The guest is never started in this workflow. Its manifest explicitly labels
+the result build-only, diagnostic-only and Android-unverified. This workflow
+does not assemble/sign/publish an APK. Keep the existing Android release
+unchanged until the remaining device report is collected.
