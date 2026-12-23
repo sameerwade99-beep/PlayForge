@@ -1,0 +1,44 @@
+name: PF346 - verified diagnostic guest assembly only
+on:
+  push:
+    branches: [research-346-local-readback]
+    paths: ['.github/workflows/research-346-readback-guest.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-pf346-guest-only
+  cancel-in-progress: false
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve pinned guest and software runtime evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51462411754" | jq -e '.conclusion=="success" and .head_sha=="92853dee75bd0430925df503b909a538fd1b400a"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17661992886" | jq -e '.expired==false and .workflow_run.id==51331422523 and .digest=="sha256:07e37dd7d84a0b3504faeebbb32f1baf4f5617f4afa63217b07537e718280814"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17717267253" | jq -e '.expired==false and .workflow_run.id==51462411754 and .digest=="sha256:3924754bfeb9c06c2cfd961d8c93e240e507eaf77aa75e96e60a2dc85e73af6e"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17661992886/zip" > "$RUNNER_TEMP/pf345-guest.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17717267253/zip" > "$RUNNER_TEMP/pf346-software.zip"
+      - name: Assemble and verify guest without executing it
+        run: |
+          set -euo pipefail
+          python3 research/pf346-local-readback/build_guest.py "$RUNNER_TEMP/pf345-guest.zip" "$RUNNER_TEMP/pf346-software.zip" "$RUNNER_TEMP/pf346-guest"
+          cd "$RUNNER_TEMP/pf346-guest"
+          gzip -t initramfs.bin
+          jq -e '.build_only==true and .diagnostic_only==true and .android_verified==false' manifest.json
+          sha256sum initramfs.bin init-gui reference.rgba manifest.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf346-diagnostic-guest-build-only
+          path: ${{ runner.temp }}/pf346-guest/
+          retention-days: 14
+          if-no-files-found: error
