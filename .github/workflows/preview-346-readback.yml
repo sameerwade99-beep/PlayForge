@@ -3411,31 +3411,32 @@ jobs:
         run: |
           set -euo pipefail
           python3 "$RUNNER_TEMP/verify-pf339-historical-reviews.py" 48314457011
-      - name: Retrieve exact 
-        uses: actions/download-artifact@v4
-        with:
-          name: wine11-freedoom-212-control-grace-report
-          repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 48342187004
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/grace212
-      - name: Verify exact 21
+      - name: Verify historical PF212 proof after artifact retention expiry
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/grace212"
-          echo '0d614baa95e6d75f6d4515d0c7eed0426cded3fcb46ce2ed3f2c111388b01ce6  gui212-control-grace-bootstrap.cpio.gz' | sha256sum -c -
-          test "$(stat -c %s gui212-control-grace-bootstrap.cpio.gz)" = 23737223
-          python3 - <<'PY'
-          import json,pathlib
-          p=pathlib.Path(".")
-          rows=json.loads((p/"191-host-control.json").read_text())
-          assert len(rows)==5 and [x["step"] for x in rows]==list(range(1,6))
-          assert rows[0]["first_grace_ms"]>=12000
-          assert all(row["first_grace_ms"]<1000 for row in rows[1:])
-          proof=json.loads((p/"208-binary-only-proof.json").read_text())
-          assert (proof["width"],proof["height"],proof["frames"])==(1280,720,20)
-          print("PLAYFORGE_213_PINNED_212_EVIDENCE_OK")
+          p="$RUNNER_TEMP/pf212-original-review"
+          mkdir -p "$p"
+          gh api "repos/sameerwade99-beep/PlayForge-Runtimes/actions/runs/48342187004" | jq -e '.conclusion=="success"'
+          gh api "repos/sameerwade99-beep/PlayForge-Runtimes/actions/jobs/148439704248" | jq -e '.run_id==48342187004 and .conclusion=="success" and .name=="gui-host"'
+          gh api "repos/sameerwade99-beep/PlayForge-Runtimes/actions/jobs/148439704248/logs" > "$p/original212.log"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51334033056" | jq -e '.conclusion=="success" and .head_sha=="69925a42101442f52c45af3114f7f16065d87843"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/158589586946" | jq -e '.run_id==51334033056 and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/158589586946/logs" > "$p/original345.log"
+          python3 - "$p" <<'PY'
+          import pathlib,re,sys
+          p=pathlib.Path(sys.argv[1])
+          def lines(name):
+              return [re.sub(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ","",l) for l in (p/name).read_text(errors="strict").splitlines()]
+          a=lines("original212.log"); b=lines("original345.log")
+          for marker in ("gui212-control-grace-bootstrap.cpio.gz: OK","GUI202_HD720_BOOTSTRAP_BYTES=23737223","0d614baa95e6d75f6d4515d0c7eed0426cded3fcb46ce2ed3f2c111388b01ce6  gui212-control-grace-bootstrap.cpio.gz","PLAYFORGE_212_FIRST_CONTROL_GRACE_OK 12000","PLAYFORGE_212_CONTROL_GRACE_BOOTSTRAP_READY"):
+              assert a.count(marker)==1,marker
+          for marker in ("gui212-control-grace-bootstrap.cpio.gz: OK","PLAYFORGE_213_PINNED_212_EVIDENCE_OK"):
+              assert b.count(marker)==1,marker
+          print("PF346_HISTORICAL_212_PROOF_REVERIFIED: original successful gate and prior signed baseline; expired archive not recreated, not a new device test")
           PY
+          sha256sum "$p/"*.log
       - name: Integrate fixed
         env:
           GH_TOKEN: ${{ github.token }}
@@ -5006,28 +5007,28 @@ jobs:
           mkdir -p "$dest"
           install -m 644 "$fixture/root-bootstrap.cpio.gz" "$dest/wine11-170-bootstrap.bin"
           echo PF334_WINE11_170_PREVIOUSLY_REVIEWED_BOOTSTRAP_PIN_OK
-      - name: Retrieve succes
-        uses: actions/download-artifact@v4
-        with:
-          name: wine11-172-arm64-memory-evidence
-          run-id: 48322620773
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/wine11-172-arm64-evidence
-      - name: Verify ARM64 me
+      - name: Reverify successful original ARM64 Wine 172 host job and prior signed baseline evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           evidence="$RUNNER_TEMP/wine11-172-arm64-evidence"
-          log=$(find "$evidence" -name wine11-3072-host.log -type f)
-          test -f "$log"
-          version=$(find "$evidence" -name version.txt -type f)
-          test -f "$version"
-          grep -E '^QEMU emulator version 11\.1\.4([[:space:]]|$)' "$version"
-          grep -F PLAYFORGE_VM_WINE_FIXED_TESTS_OK "$log"
-          cp "$log" "$RUNNER_TEMP/fixed-linux-disk-source-review/wine11-3072-host.log"
-          gui=$(find "$evidence" -name wine11-176-single-gui.log -type f)
-          test -f "$gui"
-          grep -F PLAYFORGE_VM_GUI_FIXED_TESTS_OK "$gui"
-          cp "$gui" "$RUNNER_TEMP/fixed-linux-disk-source-review/wine11-176-single-gui.log"
+          mkdir -p "$evidence"
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/148368991317" | jq -e '.run_id==48322620773 and .conclusion=="success" and .name=="Verify Wine 11 at 3 GiB on pinned ARM64 QEMU 11.1.4"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/148368991317/logs" > "$evidence/original172-host-job.log"
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/158589586946/logs" > "$evidence/pf345-original-job.log"
+          python3 - "$evidence" <<'PY'
+          import pathlib,re,sys
+          p=pathlib.Path(sys.argv[1])
+          def lines(name):
+              return [re.sub(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ","",l) for l in (p/name).read_text().splitlines()]
+          a=lines("original172-host-job.log");b=lines("pf345-original-job.log")
+          for marker in ("QEMU emulator version 11.1.4","PLAYFORGE_VM_WINE_FIXED_TESTS_OK","PLAYFORGE_VM_GUI_FIXED_TESTS_OK"):
+              assert marker in a and marker in b,marker
+          assert "PLAYFORGE_WINE11_3072_MIB_HOST_OK" in a
+          PY
+          cp "$evidence/original172-host-job.log" "$RUNNER_TEMP/fixed-linux-disk-source-review/"
+          echo PF346_HISTORICAL_172_HOST_PROOF_REVERIFIED
       - name: Retrieve exact 
         if: env.PF335_GUI174_RECOVERED != 'true'
         uses: actions/download-artifact@v4
@@ -5936,6 +5937,9 @@ jobs:
           mkdir "$dest/android340-unified-source"
           cp "$RUNNER_TEMP/pf340-unified/"* "$dest/android340-unified-source/"
           cp "$RUNNER_TEMP/apk-size-audit.json" "$dest/android340-unified-source/"
+          mkdir "$dest/historical-review"
+          cp "$RUNNER_TEMP/pf212-original-review/"*.log "$dest/historical-review/"
+          cp "$RUNNER_TEMP/wine11-172-arm64-evidence/"*.log "$dest/historical-review/"
           printf '%s\n' 'PF346_PRESERVES_PF339_PROTECTED_APK_BYTES' > "$dest/android340-unified-source/PAYLOAD_VERIFICATION.txt"
           (cd "$dest"; find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS; sha256sum --strict -c SHA256SUMS)
       - name: Retain gated signed preview and source
