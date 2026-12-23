@@ -1,0 +1,35 @@
+name: PF346 - isolated readback probe compile only
+on:
+  push:
+    branches: [research-346-local-readback]
+    paths:
+      - '.github/workflows/research-346-readback-compile.yml'
+      - 'research/pf346-local-readback/**'
+permissions:
+  contents: read
+jobs:
+  verify-compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check zero-buffer evidence and preserve original diagnostic
+        run: python3 -B research/pf346-local-readback/prepare.py
+      - name: Install cross-compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+      - name: Compile diagnostic with warnings as errors
+        run: |
+          mkdir -p probe-build
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror research/pf346-local-readback/probe.c -o probe-build/pf346-probe.exe -ld3d11 -ld3dcompiler -ldxgi -ldxguid -luuid
+          sha256sum probe-build/pf346-probe.exe
+          echo 'PF346 compile-only result; no Android runtime proof or APK.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf346-compile-only-probe
+          path: probe-build/pf346-probe.exe
+          if-no-files-found: error
+          retention-days: 14
