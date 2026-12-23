@@ -32,7 +32,7 @@ def generate(oldzip, testzip, dest):
         case,=[c for c in report["cases"] if c["requested"]=="9300"]
         require(case["result"]=="DRAW_MATCH" and case["clear"]["result"]=="CLEAR_MATCH" and case["draw_compilers"]==["FXC"],"strict draw or compiler evidence failed")
         require(t.read("9300.rgba")==ref,"tested RGBA differs from pinned reference")
-        log=t.read("9300.log").decode(errors="replace")
+        log=t.read("9300.log").decode(errors="replace").replace("\r\n","\n").replace("\r","\n")
         for name in CONTROLS:
             matches=re.findall(r"^PF346_MAP "+name+r" HRESULT=0x00000000 row_pitch=(\d+) mismatch=(\d+) zero=(\d+)$",log,re.M)
             require(len(matches)==1 and int(matches[0][0])>=256 and matches[0][1:]==("0","0"),"readback control failed: "+name)
