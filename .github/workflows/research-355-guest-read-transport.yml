@@ -1,0 +1,41 @@
+name: PF355 private guest read-only transport
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-guest-read-transport.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pf355-guest-read-transport
+  cancel-in-progress: false
+jobs:
+  transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Replay direct storage tests and exercise real private Unix socket
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-transport"; mkdir "$d"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends junit4
+          src=research/pf355-direct-storage
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameSource355Test.kt" "$src/GuestRead355.kt" "$src/GuestRead355Test.kt" -jvm-target 17 -cp /usr/share/java/junit4.jar -include-runtime -d "$d/test.jar"
+          timeout 60 java -cp "$d/test.jar:/usr/share/java/junit4.jar:/usr/share/java/hamcrest.jar" org.junit.runner.JUnitCore com.playforge.playforge.DirectGameSource355Test com.playforge.playforge.GuestRead355Test | tee "$d/tests.txt"
+          grep -F 'OK (8 tests)' "$d/tests.txt"
+          for x in PF355_PROTOCOL_UNKNOWN_WRITE_RANGE_AND_FRAMING_REJECTED PF355_PROTOCOL_CHANGED_OR_REMOVED_SOURCE_REJECTED PF355_PRIVATE_UNIX_SOCKET_DIRECT_READ_NO_COPY_OK; do grep -F "$x" "$d/tests.txt"; done
+          printf '%s\n' 'Private Unix socket fixture on Linux only; not a QEMU guest mount or Android device test; no APK or game certification.' > "$d/SCOPE.txt"
+          sha256sum "$src"/*.kt > "$d/source.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf355-private-transport-proof
+          path: ${{ runner.temp }}/pf355-transport/
+          if-no-files-found: error
+          retention-days: 14
