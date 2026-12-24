@@ -1,0 +1,43 @@
+name: PF347 - online update policy checks only
+on:
+  push:
+    branches: [research-347-online-updater]
+    paths: ['.github/workflows/pf347-online-update-policy.yml', 'research/pf347-online-updater/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Transform exact existing updater, retain all original gates
+        run: |
+          set -euo pipefail
+          python3 research/pf347-online-updater/prepare.py .github/workflows/preview-346-readback.yml "$RUNNER_TEMP/pf347-review"
+      - name: Compile and run bounded Kotlin updater policy
+        run: |
+          set -euo pipefail
+          command -v kotlinc
+          kotlinc "$RUNNER_TEMP/pf347-review/ApprovedUpdatePolicy.kt" research/pf347-online-updater/PolicyCheck.kt -include-runtime -d "$RUNNER_TEMP/policy-check.jar"
+          java -jar "$RUNNER_TEMP/policy-check.jar" | tee "$RUNNER_TEMP/pf347-review/policy-result.txt"
+          grep -Fx 'PF347_UPDATER_POLICY_PASS: 14/14' "$RUNNER_TEMP/pf347-review/policy-result.txt"
+      - name: Retain source review only, not an APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf347-updater-policy-source-review
+          path: |
+            ${{ runner.temp }}/pf347-review/ApprovedUpdatePolicy.kt
+            ${{ runner.temp }}/pf347-review/UpdateCenterActivity.kt
+            ${{ runner.temp }}/pf347-review/pf-update-startup.kt
+            ${{ runner.temp }}/pf347-review/ApprovedUpdatePolicyTest.kt
+            ${{ runner.temp }}/pf347-review/policy-result.txt
+          if-no-files-found: error
+          retention-days: 14
