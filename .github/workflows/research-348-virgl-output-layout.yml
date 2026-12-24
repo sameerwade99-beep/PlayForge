@@ -1,0 +1,50 @@
+name: PF348 - isolated raw GLES output-layout probe
+on:
+  push:
+    branches: [research-348-virgl-output-layout]
+    paths:
+      - 'research/pf348-virgl-output-layout/**'
+      - '.github/workflows/research-348-virgl-output-layout.yml'
+  workflow_dispatch:
+concurrency:
+  group: pf348-virgl-output-layout
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  host-software-control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile fixed raw EGL GLES probe
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/pf348"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc pkg-config libegl-dev libgles-dev libgl1-mesa-dri
+          dpkg-query -W libegl-dev libgles-dev libgl1-mesa-dri | tee "$RUNNER_TEMP/pf348/packages.tsv"
+          src=research/pf348-virgl-output-layout/probe.c
+          sha256sum "$src" | tee "$RUNNER_TEMP/pf348/source.sha256"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$src" -o "$RUNNER_TEMP/pf348/probe" $(pkg-config --cflags --libs egl glesv2)
+          sha256sum "$RUNNER_TEMP/pf348/probe" | tee "$RUNNER_TEMP/pf348/executable.sha256"
+      - name: Validate exact pixel bytes and legal MRT/dual-source layout on Mesa software only
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348"
+          timeout 60 env LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe EGL_PLATFORM=surfaceless "$d/probe" 2>&1 | tee "$d/software-control.log"
+          grep -E '^PF348_RENDERER .*llvmpipe' "$d/software-control.log"
+          for name in FBO_CLEAR UPLOAD GPU_COPY SINGLE MRT; do
+            test "$(grep -Fxc "PF348_CASE $name PASS" "$d/software-control.log")" = 1
+          done
+          ! grep -E '^PF348_CASE .* FAIL$' "$d/software-control.log"
+          grep -Fx 'PF348_RAW_GLES_RESULT failures=0; no Wine, Android GPU or game certification' "$d/software-control.log"
+          printf '%s\n' 'Hosted Mesa software control only. Device reproduction not yet observed. No signed APK or production release created.' > "$d/SCOPE.txt"
+      - name: Retain accurate independent evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf348-raw-gles-control
+          path: ${{ runner.temp }}/pf348/
+          if-no-files-found: error
+          retention-days: 7
