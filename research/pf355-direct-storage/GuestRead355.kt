@@ -28,9 +28,9 @@ internal object GuestRead355 {
     }
 
     fun serveManifest(input:InputStream,output:OutputStream,manifest:DirectGameManifest355,
-                      requestLimit:Int,checkSession:()->Unit={}) {
+                      requestLimit:Int,checkSession:()->Unit={}):Outcome {
         try {
-            serveReads(input,output,requestLimit,checkSession) { id,offset,count -> manifest.read(id,offset,count) }
+            return serveReads(input,output,requestLimit,checkSession) { id,offset,count -> manifest.read(id,offset,count) }
         } finally { manifest.close() }
     }
 
