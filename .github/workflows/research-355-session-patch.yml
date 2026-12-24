@@ -1,0 +1,60 @@
+name: PF355 exact Android direct-session integration source gate
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-session-patch.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  anchors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read exact generated signed-source snapshots for direct-route integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-session"
+          mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51614592915" | jq -e '.conclusion=="success" and .head_sha=="8eaedc51b5528421cc6516e2b7819f961821d5c0"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17780350673" | jq -e '.expired==false and .workflow_run.id==51614592915 and .size_in_bytes==156638 and .digest=="sha256:524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 156638 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17780350673/zip" -o "$d/source.zip"
+          echo "524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f  $d/source.zip" | sha256sum -c -
+          unzip -q "$d/source.zip" -d "$d/source"
+          (cd "$d/source"; sha256sum -c SHA256SUMS)
+          cp -a "$d/source" "$d/negative"
+          printf 'changed' >> "$d/negative/MainActivity.kt"
+          # Exact archive hashes, not a regenerated or mutated baseline.
+          if (cd "$d/negative"; sha256sum -c SHA256SUMS); then exit 1; fi
+          cp -a "$d/source" "$d/patched"
+          python3 -B research/pf355-direct-storage/patch_direct_session355.py "$d/patched"
+          for f in FixedSession315.kt MainActivity.kt GameLibrary301.kt; do
+            diff -u "$d/source/$f" "$d/patched/$f" > "$d/patched/$f.diff" || test "$?" = 1
+          done
+          grep -F 'LibraryVirgl353.requireFixture' "$d/patched/FixedSession315.kt"
+          grep -F 'FixedSessionEvidence315.requireSuccess' "$d/patched/FixedSession315.kt"
+          grep -F 'guard335.verify()' "$d/patched/FixedSession315.kt"
+          grep -F 'DirectChild355.readPid' "$d/patched/FixedSession315.kt"
+          grep -F 'direct355.serve(pid,8_000_000)' "$d/patched/FixedSession315.kt"
+          grep -F 'runPreparedGame317(preparedSelection317(row), true,false,false)' "$d/patched/GameLibrary301.kt"
+          grep -F 'runPreparedGame317(preparedSelection317(row), false,false,false)' "$d/patched/GameLibrary301.kt"
+          grep -F '"launchDirectGame355"' "$d/patched/GameLibrary301.kt"
+          grep -F 'runDirectGame355(grant,docs,entry)' "$d/patched/GameLibrary301.kt"
+          grep -F 'bridge.requireWin64Entry(entry)' "$d/patched/MainActivity.kt"
+          grep -F 'private fun runPreparedGame317(' "$d/patched/MainActivity.kt"
+          kotlinc research/pf355-direct-storage/DirectSessionEvidence355.kt -d "$d/evidence.jar"
+          (cd "$d/patched";sha256sum *.kt *.dart > PF355_SHA256SUMS;sha256sum -c PF355_SHA256SUMS)
+          echo PF355_EXACT_SOURCE_PATCH_AND_LEGACY_ROUTE_ANCHORS_OK
+          printf '%s\n' 'Exact reviewed Kotlin source transformation and anchor checks only; no full application compilation, APK or device proof.' > "$d/patched/PF355_SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf355-direct-session-source-candidate
+          path: ${{ runner.temp }}/pf355-session/patched/
+          if-no-files-found: error
+          retention-days: 14
