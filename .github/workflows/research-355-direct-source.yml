@@ -1,0 +1,52 @@
+name: PF355 direct authorized game-source random reads
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-direct-source.yml']
+permissions:
+  contents: read
+concurrency:
+  group: pf355-direct-game-source
+  cancel-in-progress: false
+jobs:
+  verified-source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run authenticated no-copy random-read regression and sparse 125 GiB large offset
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355"; mkdir "$d"
+          command -v kotlinc
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends junit4
+          src=research/pf355-direct-storage
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameSource355Test.kt" -cp /usr/share/java/junit4.jar -include-runtime -d "$d/test.jar"
+          java -cp "$d/test.jar:/usr/share/java/junit4.jar:/usr/share/java/hamcrest.jar" org.junit.runner.JUnitCore com.playforge.playforge.DirectGameSource355Test | tee "$d/tests.txt"
+          grep -F 'OK (5 tests)' "$d/tests.txt"
+          for x in PF355_IN_PLACE_FULL_DIGEST_AND_CROSS_BLOCK_READ_OK PF355_SAME_IDENTITY_TAMPER_REJECTED PF355_TRUNCATION_AND_DISCONNECT_REJECTED PF355_SPARSE_125_GIB_RANDOM_ACCESS_OK; do grep -F "$x" "$d/tests.txt"; done
+      - name: Compile actual Android scoped SAF adapter against API 34 and restrict write surface
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355"
+          sdk="$ANDROID_HOME/platforms/android-34/android.jar"
+          if ! test -s "$sdk"; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34'; fi
+          test -s "$sdk"
+          src=research/pf355-direct-storage
+          kotlinc "$src/DirectGameSource355.kt" "$src/SafGameSource355.kt" -cp "$sdk" -d "$d/saf-source.jar"
+          grep -F 'openFileDescriptor(selected,"r")' "$src/SafGameSource355.kt"
+          grep -F 'DocumentsContract.isChildDocument' "$src/SafGameSource355.kt"
+          grep -F 'Os.pread' "$src/SafGameSource355.kt"
+          ! grep -E 'openOutputStream|createDocument|Os\.pwrite|Os\.write|MANAGE_EXTERNAL_STORAGE' "$src/SafGameSource355.kt"
+          sha256sum "$src"/*.kt > "$d/source.sha256"
+          printf '%s\n' 'Host tests plus Android SDK compile only. No game launch, no Android device claim, no guest mount yet. Existing APK untouched.' > "$d/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf355-direct-source-proof
+          path: ${{ runner.temp }}/pf355/
+          if-no-files-found: error
+          retention-days: 14
