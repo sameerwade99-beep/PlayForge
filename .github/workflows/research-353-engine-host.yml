@@ -56,7 +56,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends libglib2.0-dev libpixman-1-dev libfdt-dev zlib1g-dev libffi-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev pkg-config meson ninja-build python3-mako python3-venv libsdl2-dev xvfb xauth mesa-utils libgl1-mesa-dri bison flex
           renderer="$RUNNER_TEMP/src256/graphics250d/src/virglrenderer-1.0.0"
           python3 -B research/pf348-linktrace256/instrument.py "$renderer/src/vrend_renderer.c"
-          python3 -B research/pf351-renderer/patch.py "$renderer"
+          python3 -B research/pf351-renderer/patch.py "$renderer/src"
           meson setup "$RUNNER_TEMP/pf353-renderer-build" "$renderer" --prefix "$RUNNER_TEMP/pf353-renderer" --libdir lib --buildtype debug -Dplatforms=egl -Ddrm=disabled -Dvenus=false -Dvideo=false -Dtests=false > "$d/renderer-configure.log" 2>&1 || { cat "$d/renderer-configure.log"; exit 1; }
           ninja -C "$RUNNER_TEMP/pf353-renderer-build" -j2 install > "$d/renderer-build.log" 2>&1 || { tail -100 "$d/renderer-build.log"; exit 1; }
           test -e "$RUNNER_TEMP/pf353-renderer/lib/libvirglrenderer.so.1"
