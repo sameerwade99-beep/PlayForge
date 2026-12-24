@@ -5746,6 +5746,41 @@ jobs:
           git diff --check
           flutter analyze --no-pub
           flutter test --no-pub
+      - name: Retain exact generated application sources for compiler diagnosis, no signing material
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf355-generated-android-compile-source
+          path: |
+            android/app/src/main/kotlin/
+            android/app/src/main/java/
+            android/app/src/test/java/
+            android/app/src/main/AndroidManifest.xml
+            android/app/build.gradle.kts
+            android/settings.gradle.kts
+            android/gradle/wrapper/gradle-wrapper.properties
+            lib/features/library/presentation/game_library_screen.dart
+          if-no-files-found: error
+          retention-days: 7
+      - name: Provision exact missing Gradle wrapper from verified Flutter SDK before compile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-wrapper"; mkdir -p "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51678200775" | jq -e '.conclusion=="success" and .head_sha=="c05fc6f2aa3884b2deab621495847590cc857a70"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17805243145" | jq -e '.workflow_run.id==51678200775 and .expired==false and .size_in_bytes==1079 and .digest=="sha256:afb71e84ca5a6658329fea0cecfc3e5f5ee0626f293d23933afee7ff048e33a4"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize 1079 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17805243145/zip" -o "$d/preflight.zip"
+          echo "afb71e84ca5a6658329fea0cecfc3e5f5ee0626f293d23933afee7ff048e33a4  $d/preflight.zip" | sha256sum -c -
+          unzip -p "$d/preflight.zip" wrapper.sha256 > "$d/wrapper.sha256"
+          test "$(git hash-object android/gradle/wrapper/gradle-wrapper.properties)" = 76d4386de74b096e1a86b9d0090b0f8c118f0e49
+          flutter create --no-pub --platforms=android --org=com.playforge --project-name=pf355_wrapper_probe "$d/scaffold"
+          test -s "$d/scaffold/android/gradlew" && test -s "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar"
+          test ! -e android/gradlew && test ! -e android/gradle/wrapper/gradle-wrapper.jar
+          install -m 755 "$d/scaffold/android/gradlew" android/gradlew
+          install -m 644 "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/gradle-wrapper.jar
+          sha256sum -c "$d/wrapper.sha256"
+          test "$(git hash-object android/gradle/wrapper/gradle-wrapper.properties)" = 76d4386de74b096e1a86b9d0090b0f8c118f0e49
+          echo PF355_EXACT_PREFLIGHT_WRAPPER_AND_ORIGINAL_PROPERTIES_OK
       - name: Compile complete Android Kotlin source before the signed APK
         working-directory: android
         env:
