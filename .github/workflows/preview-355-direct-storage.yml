@@ -5688,14 +5688,15 @@ jobs:
           # Add the independently verified direct path only after all prior source gates.
           d355="$RUNNER_TEMP/pf355-production"
           mkdir -p "$d355/source" "$d355/replay" "$d355/guest" "$d355/protection" "$d355/hostproof" "$d355/flutterproof" "$d/stage/research/pf355-direct-storage"
-          fetch353 51671182749 b2a68e59ec96405b01f4fe4e4a5106b08890e5eb 17802607384 159678 77f38d2b966024c033ed9eac02e532b43f8cb4a3adee74acfb240e4396b1dc47 "$d355/source.zip"
+          fetch353 51682247557 0e1cf470e03fd9a1a0e94ed5f02993fa88c3f392 17807486115 159678 2b09a78ffedf94365206b5e6715a3e1fa73940f1764ec32aab1924483635635f "$d355/source.zip"
           fetch353 51665233057 8633b6263c3c97aed4a1a75628918f12a71636ba 17799777832 37553982 a183e8d967020a8b46b30741add87bc5b8566bcd42de5fa35d544107ad94b5c2 "$d355/guest.zip"
           fetch353 51670169999 2f9fc90b0055e76a7e4dd74a8c029ac0b074408b 17803435289 42182 98ed304ff8b4cd317520a9ad82a908b330f5edcf565f1b047ad05b67496ecb35 "$d355/hostproof.zip"
           fetch353 51670515038 d0b9a64d43a0bc0b76e729c85bbc373fa201cb9b 17803335197 26020 8647efa51a56bb2634a67a25d97e953138bb9d1643b9187332906a3cd5eb375e "$d355/protection.zip"
           fetch353 51669571244 a275339c237884dc013820d0b22aa262d659aec4 17800879290 5163580 185aa909c2c2f70dcd5b0510cba9e522d83cf92a352bca6dde691d3915f69896 "$d355/lifecycle.zip"
           fetch353 51669337385 be8068c149ba544c3ecc14770c40b8e90dc2d736 17801347993 321 c993cfd32031e9be58830f101bec5bb16a65cf13250c399e8772d97b42363c7d "$d355/childproof.zip"
+          fetch353 51683303715 785a9717c59b01218ea92158eb78ea31bfa7c88d 17806989637 3534 a3e6d35beb43860be02ee5d5b4fd657fd560224fd2cc6461e6f7a25ccb96d497 "$d355/kotlinproof.zip"
           fetch353 51671300098 e5d0bf225f79cac41e1960a498d02b27078c5d12 17803246952 8150 8fa56d0d2bd5420b55610291e41ca03dd4686d672bdec5b3e9e4c1f6d169c8d1 "$d355/flutterproof.zip"
-          for part in source guest hostproof protection flutterproof lifecycle childproof; do unzip -q "$d355/$part.zip" -d "$d355/$part"; done
+          for part in source guest hostproof protection flutterproof lifecycle childproof kotlinproof; do unzip -q "$d355/$part.zip" -d "$d355/$part"; done
           (cd "$d355/source"; sha256sum -c PF355_SHA256SUMS)
           grep -Fx PF355_DIRECT_SOURCE_MOUNT_READY "$d355/hostproof/guest.log"
           grep -Fx PF355_DIRECT_SOURCE_UNMOUNTED "$d355/hostproof/guest.log"
@@ -5736,6 +5737,8 @@ jobs:
           cp "$p/DirectSessionEvidence355Test.kt" android/app/src/test/java/com/playforge/playforge/
           cp "$p/game_library355_direct_test.dart" test/
           sha256sum -c "$d355/flutterproof/direct-dart.sha256"
+          (cd android;sha256sum -c "$d355/kotlinproof/compiled-sources.sha256")
+          grep -F "BUILD SUCCESSFUL" "$d355/kotlinproof/compile.log"
           test ! -e android/app/src/main/assets/library355
           mkdir android/app/src/main/assets/library355
           install -m 644 "$d355/guest/trusted-direct.bin" android/app/src/main/assets/library355/
@@ -5754,6 +5757,8 @@ jobs:
             android/app/src/main/kotlin/
             android/app/src/main/java/
             android/app/src/test/java/
+            android/app/src/test/kotlin/
+            android/app/src/main/res/
             android/app/src/main/AndroidManifest.xml
             android/app/build.gradle.kts
             android/settings.gradle.kts
@@ -6274,7 +6279,7 @@ jobs:
           (cd "$out"; sha256sum --strict -c EVIDENCE_SHA256SUMS)
           mkdir "$dest/pf355-direct-evidence"
           target="$dest/pf355-direct-evidence"
-          cp "$d355/"{protected-delta.json,protection-final.sha256,source.zip,guest.zip,hostproof.zip,protection.zip,flutterproof.zip,lifecycle.zip,childproof.zip} "$target/"
+          cp "$d355/"{protected-delta.json,protection-final.sha256,source.zip,guest.zip,hostproof.zip,protection.zip,flutterproof.zip,lifecycle.zip,childproof.zip,kotlinproof.zip} "$target/"
           cp "$d/stage/research/pf355-direct-storage/"* "$target/"
           cp "$d355/replay/"* "$target/"
           (cd "$target";find . -maxdepth 1 -type f ! -name PF355_EVIDENCE_SHA256SUMS -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > PF355_EVIDENCE_SHA256SUMS;sha256sum -c PF355_EVIDENCE_SHA256SUMS)
