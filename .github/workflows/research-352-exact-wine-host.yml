@@ -1,0 +1,220 @@
+name: PF352 - exact original Wine11 + Debian12 Mesa guest with corrected VirGL renderer
+on:
+  push:
+    branches: [research-352-virgl-wine-integration]
+    paths:
+      - 'research/pf352-winehost/**'
+      - '.github/workflows/research-352-exact-wine-host.yml'
+  workflow_dispatch:
+concurrency:
+  group: pf352-exact-wine-host
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-traced-virgl-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin existing standalone guest and exact Android renderer source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-winehost"
+          mkdir -p "$d"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          fetch() {
+            local run="$1" commit="$2" id="$3" bytes="$4" hash="$5" out="$6"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.head_sha==$c and .conclusion=="success"'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson i "$id" --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$hash" '.id==$i and .workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$bytes"
+            echo "$hash  $out" | sha256sum -c -
+          }
+          fetch 49085208471 0568f9f0bc039b0214e2e91aa6bb015b0bb769ed 16664341314 98678025 7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787 "$RUNNER_TEMP/251b.zip"
+          fetch 49126700390 a9e4da5ef49cf1d1e073b1e576315d60d8d769e2 16682121058 179905297 a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918 "$RUNNER_TEMP/252a.zip"
+          unzip -q "$RUNNER_TEMP/252a.zip" -d "$RUNNER_TEMP/252a"
+          (cd "$RUNNER_TEMP/252a"; sha256sum --strict -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/renderer-src"
+          tar -xJf "$RUNNER_TEMP/252a/corresponding-source.tar.xz" -C "$RUNNER_TEMP/renderer-src" graphics250d/src/virglrenderer-1.0.0
+          src="$RUNNER_TEMP/renderer-src/graphics250d/src/virglrenderer-1.0.0"
+          cp "$RUNNER_TEMP/252a/256b-capability-policy.txt" "$d/android-upstream-policy.txt"
+          sha256sum "$src/src/vrend_renderer.c" "$src/src/vrend_shader.c" "$src/src/vrend_debug.c" | tee "$d/renderer-source.sha256"
+          grep -nE 'fsout_c[01]|fs_output_layout|feat_dual_src_blend|MAX_DUAL_SOURCE_DRAW_BUFFERS|glBindFragDataLocationIndexed|PF252A_DUAL_SRC_BLEND_DISABLED' "$src/src/vrend_renderer.c" > "$d/renderer-binding-audit.txt"
+          grep -nE 'fs_output_layout|fsout_c|layout\(location|dual_src|blend_func_extended' "$src/src/vrend_shader.c" > "$d/shader-layout-audit.txt"
+          grep -nE 'shader|VIRGL_DEBUG|getenv' "$src/src/vrend_debug.c" > "$d/debug-flag-audit.txt"
+          # Source audit is not a diagnosis of the Adreno generated shader.
+          cat "$d/renderer-binding-audit.txt"
+      - name: Compile standalone GLES GBM executable and verified additive guest
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-winehost"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev pkg-config meson ninja-build python3-mako libvirglrenderer-dev qemu-system-x86 qemu-system-gui xvfb xauth mesa-utils libgl1-mesa-dri
+          dpkg-query -W qemu-system-x86 libvirglrenderer-dev libgl1-mesa-dri | tee "$d/host-packages.tsv"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror research/pf351-renderer/probe.c -o "$d/software-probe" $(pkg-config --cflags --libs egl glesv2)
+          LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe EGL_PLATFORM=surfaceless timeout 45 "$d/software-probe" > "$d/software.log" 2>&1
+          cat "$d/software.log"
+          grep -F 'PF349_RAW_GLES_RESULT failures=0;' "$d/software.log"
+          grep -Fx 'PF351_CASE DUAL_STATE_TRANSITION PASS' "$d/software.log"
+          for c in IMPLICIT_INDEX0 LOCATION1_ONLY EXPLICIT_INDEX0 API_INDEX0 DISABLED_TARGET1; do grep -Fx "PF349_CASE $c PASS" "$d/software.log"; done
+          python3 -B research/pf351-renderer/prepare_gbm.py source "$d/gbm-probe.c"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$d/gbm-probe.c" -o "$d/gbm-probe" $(pkg-config --cflags --libs egl glesv2 gbm)
+          readelf -W -h -d -V "$d/gbm-probe" > "$d/gbm-elf.txt"
+          python3 -B research/pf351-renderer/prepare_gbm.py stage "$RUNNER_TEMP/251b.zip" "$d/gbm-probe" "$RUNNER_TEMP/standalone-guest"
+          sha256sum "$d/gbm-probe" "$RUNNER_TEMP/standalone-guest/kernel" "$RUNNER_TEMP/standalone-guest/initramfs.gz" | tee "$d/standalone-inputs.sha256"
+      - name: Build exact renderer semantics with PF256B upstream capability behavior without masking
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-winehost"
+          src="$RUNNER_TEMP/renderer-src/graphics250d/src/virglrenderer-1.0.0"
+          cp "$src/src/vrend_renderer.c" "$d/vrend_renderer.original.c"
+          ! grep -F PF252A_DUAL_SRC_BLEND_DISABLED "$src/src/vrend_renderer.c"
+          cp "$src/src/vrend_renderer.c" "$d/vrend_renderer.pre-trace.c"
+          python3 -B research/pf348-linktrace256/instrument.py "$src/src/vrend_renderer.c"
+          diff -u "$d/vrend_renderer.pre-trace.c" "$src/src/vrend_renderer.c" > "$d/linktrace.patch" || test "$?" = 1
+          meson setup "$RUNNER_TEMP/renderer-build" "$src" --prefix "$RUNNER_TEMP/renderer" --libdir lib --buildtype debug -Dplatforms=egl -Ddrm=disabled -Dvenus=false -Dvideo=false -Dtests=false > "$d/renderer-configure.log" 2>&1 || { cat "$d/renderer-configure.log"; exit 1; }
+          ninja -C "$RUNNER_TEMP/renderer-build" -j2 install > "$d/renderer-build.log" 2>&1 || { tail -100 "$d/renderer-build.log"; exit 1; }
+          lib="$RUNNER_TEMP/renderer/lib/libvirglrenderer.so.1"
+          test -e "$lib"
+          sha256sum "$lib" > "$d/host-renderer.sha256"
+          ! strings "$lib" | grep -F PF252A_DUAL_SRC_BLEND_DISABLED
+          cp "$src/src/vrend_renderer.c" "$d/vrend_renderer.pf348.c"
+          cp "$src/src/vrend_shader.c" "$d/vrend_shader.pf348.c"
+          cp "$src/src/vrend_shader.h" "$d/vrend_shader.pf348.h"
+          python3 -B research/pf351-renderer/patch.py "$src/src"
+          diff -u "$d/vrend_shader.pf348.c" "$src/src/vrend_shader.c" > "$d/pf351-shader.patch" || test "$?" = 1
+          diff -u "$d/vrend_shader.pf348.h" "$src/src/vrend_shader.h" > "$d/pf351-key.patch" || test "$?" = 1
+          cat "$d/pf351-shader.patch" "$d/pf351-key.patch"
+          diff -u "$d/vrend_renderer.pf348.c" "$src/src/vrend_renderer.c" > "$d/pf349-policy.patch" || test "$?" = 1
+          cat "$d/pf349-policy.patch"
+          meson setup "$RUNNER_TEMP/renderer-build-pf349" "$src" --prefix "$RUNNER_TEMP/renderer-pf349" --libdir lib --buildtype debug -Dplatforms=egl -Ddrm=disabled -Dvenus=false -Dvideo=false -Dtests=false > "$d/pf349-renderer-configure.log" 2>&1 || { cat "$d/pf349-renderer-configure.log"; exit 1; }
+          ninja -C "$RUNNER_TEMP/renderer-build-pf349" -j2 install > "$d/pf349-renderer-build.log" 2>&1 || { tail -100 "$d/pf349-renderer-build.log"; exit 1; }
+          test -e "$RUNNER_TEMP/renderer-pf349/lib/libvirglrenderer.so.1"
+
+      - name: Retrieve exact original Wine disk only from independently verified recovery artifact
+        timeout-minutes: 12
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-winehost"
+          w="$RUNNER_TEMP/wine-fixture"
+          mkdir -p "$w"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/runs/51062814650" | jq -e '.head_sha=="7e862f26e6c8432fb46365713a07a24490041264"'
+          gh api "repos/$repo/actions/jobs/157663229025" | jq -e '.run_id==51062814650 and .conclusion=="success" and .name=="native-tcg"'
+          gh api "repos/$repo/actions/artifacts/17549097136" | jq -e '.workflow_run.id==51062814650 and .name=="wine11-170-android-raw-fixture" and .size_in_bytes==1470508222 and .digest=="sha256:63ca1444c88e037dec69e22620486d136c8e3459a47b8a49042e47bc92056a2b" and .expired==false'
+          zip="$RUNNER_TEMP/wine170-recovery.zip"
+          curl -fL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 480 --max-filesize 1470508222 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/17549097136/zip" -o "$zip"
+          test "$(stat -c %s "$zip")" = 1470508222
+          echo "63ca1444c88e037dec69e22620486d136c8e3459a47b8a49042e47bc92056a2b  $zip" | sha256sum -c -
+          unzip -q "$zip" -d "$w"
+          (cd "$w"; sha256sum -c BUNDLE_SHA256SUMS)
+          test "$(stat -c %s "$w/wine-root.ext4.gz")" = 1453540373
+          echo "2e080b53d4af88a96215221e9a987735730ae9dbc558cb6df6432252bc36fa85  $w/wine-root.ext4.gz" | sha256sum -c -
+          echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $w/bzImage" | sha256sum -c -
+          echo "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  $w/firmware/bios-256k.bin" | sha256sum -c -
+          grep -E '^libc6:amd64[[:space:]]+2\.36-' "$w/packages.tsv"
+          grep -E '^libgl1-mesa-dri:amd64[[:space:]]+22\.3\.6-1\+deb12u2' "$w/packages.tsv"
+          cp "$w/packages.tsv" "$d/exact-wine-packages.tsv"
+          gzip -dc "$w/wine-root.ext4.gz" | dd of="$w/original.ext4" bs=4M conv=sparse status=none
+          test "$(stat -c %s "$w/original.ext4")" = 8589934592
+          echo "467c81100a15d1ecbb103d47f9b2b9e945a76108f9b9a653d160ad039098ab6b  $w/original.ext4" | sha256sum -c -
+          chmod a-w "$w/original.ext4"
+          cp --reflink=auto --sparse=always "$w/original.ext4" "$w/disposable.ext4"
+          chmod u+w "$w/disposable.ext4"
+          cmp "$w/original.ext4" "$w/disposable.ext4"
+          echo PF352_EXACT_ORIGINAL_WINE_DISK_VERIFIED | tee "$d/exact-fixture-status.txt"
+          rm -- "$zip"
+      - name: Pin exact PF352 additive guest and unchanged PE, FXC, RGBA, GUI overlay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-winehost"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51575294747" | jq -e '.head_sha=="0941525fa905c8d826e84ea4618461c5cff56196" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762429915" | jq -e '.workflow_run.id==51575294747 and .size_in_bytes==17259052 and .digest=="sha256:c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8" and .expired==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762429915/zip" > "$d/pf352-guest.zip"
+          echo "c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8  $d/pf352-guest.zip" | sha256sum -c -
+          mkdir "$d/guest"
+          unzip -q "$d/pf352-guest.zip" -d "$d/guest"
+          (cd "$d/guest"; sha256sum -c SHA256SUMS)
+          echo "9ea318e140274511706a9cf97145e57be2f4624a07a8adfae8c9055dd956abb0  $d/guest/initramfs.bin" | sha256sum -c -
+          echo "cd3b8cdfeaa9584a902c64c61a6c69cb9485c79b239adcfd622b2af36c75d157  $d/guest/init-gui" | sha256sum -c -
+          echo "1098d6c1ffe5069f7869f1b825ee662fd75895e60d5c28863985a46dc4e1a634  $d/guest/reference.rgba" | sha256sum -c -
+          jq -e '.files["pf342.exe"]=="029ffb11ac4ad39fcec312b60f748f8531defac5e8f711fe6e2a0fbb3e66dba3" and .files["pf348-gles"]=="ebe90613e414b1051d22a27d912a3a612cce9dc3ea4b5bc44c33d1928fd279f8" and .only_guest_payload_changed=="pf-overlay/pf-7zip/pf348-gles" and .pf352_dual_state_transition==true' "$d/guest/manifest.json"
+          cp "$d/guest/init-gui" "$d/exact-init-gui.txt"
+      - name: Execute exact Wine11 Debian12 disk and PF352 guest with corrected actual VirGL host
+        timeout-minutes: 16
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-winehost"
+          w="$RUNNER_TEMP/wine-fixture"
+          g="$RUNNER_TEMP/standalone-guest"
+          q="$(command -v qemu-system-x86_64)"
+          "$q" --version | tee "$d/qemu-version.txt"
+          rc=0
+          timeout -k 10 900 xvfb-run -a -s '-screen 0 1024x768x24 +extension GLX' env LD_LIBRARY_PATH="$RUNNER_TEMP/renderer-pf349/lib" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 PLAYFORGE_PF348_TRACE=1 "$q" \
+            -no-user-config -L "$g/firmware" -bios "$w/firmware/bios-256k.bin" \
+            -machine pc -accel tcg,thread=single -cpu max,vendor=GenuineIntel,family=6,model=60,stepping=3 -smp 1 -m 4096 \
+            -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot \
+            -global apic.vapic=off -kernel "$w/bzImage" -initrd "$d/guest/initramfs.bin" \
+            -drive "file=$w/disposable.ext4,format=raw,if=ide" -append "console=ttyS0 rdinit=/init panic=1" \
+            > "$d/wine-guest.log" 2>&1 || rc=$?
+          echo "$rc" > "$d/wine-process-exit.txt"
+          echo "467c81100a15d1ecbb103d47f9b2b9e945a76108f9b9a653d160ad039098ab6b  $w/original.ext4" | sha256sum -c -
+          echo "2e080b53d4af88a96215221e9a987735730ae9dbc558cb6df6432252bc36fa85  $w/wine-root.ext4.gz" | sha256sum -c -
+          echo PF352_ORIGINAL_DISK_UNCHANGED | tee "$d/original-disk-status.txt"
+          tr -d '\r' < "$d/wine-guest.log" > "$d/wine-normalized.log"
+          grep -E 'PF(249|250C|341|342|344|345|346|347|348|349|351)_|PLAYFORGE_VM_|GL_VERSION|GL_RENDERER|Error linking|Illegal shader' "$d/wine-normalized.log" | tail -250 || true
+          python3 - "$d" <<'PY'
+          import pathlib,re,sys,base64,hashlib,json
+          d=pathlib.Path(sys.argv[1]); s=(d/"wine-normalized.log").read_text(errors="replace"); lines=s.splitlines()
+          required=("PLAYFORGE_VM_ROOT_DISK_MOUNT_OK","PLAYFORGE_VM_WINE_VERSION_OK","PLAYFORGE_VM_WINE_PREFIX_OK","PLAYFORGE_VM_WINDOWS_CMD_OK","PLAYFORGE_VM_PE64_ARITHMETIC_OK","PF249_D3D11_GUEST_READBACK_OK","PF250C_DRM_READY","PF250C_GLX_VIRGL_OK")
+          missing=[m for m in required if m not in lines]
+          software,virgl={},{}
+          for mode,result in (("software",software),("virgl",virgl)):
+            begin=f"PF348_MODE_BEGIN {mode}"; end=f"PF348_MODE_END {mode}"
+            if begin in lines and end in lines and lines.index(begin)<lines.index(end):
+              section=lines[lines.index(begin)+1:lines.index(end)]
+              result["cases"]=[l for l in section if re.match(r"PF(348|349|351)_CASE ",l)]
+              result["raw"]=[l for l in section if l.startswith("PF349_RAW_GLES_RESULT")]
+              result["renderer"]=[l for l in section if l.startswith("PF348_RENDERER")]
+          gates=("PF342_FL93_FXC_READBACK_OK","PF342_WINE_VIRGL_DRAW_OK","PF342_RGBA_BEGIN","PF342_RGBA_END","PF342_GUEST_COMPLETE","PLAYFORGE_VM_WINE_FIXED_TESTS_OK")
+          absent=[m for m in gates if lines.count(m)!=1]
+          rgba_ok=False
+          if not absent:
+            a,b=lines.index("PF342_RGBA_BEGIN"),lines.index("PF342_RGBA_END")
+            if a<b:
+              try:
+                raw=base64.b64decode("".join(lines[a+1:b]),validate=True)
+                rgba_ok=len(raw)==16384 and hashlib.sha256(raw).hexdigest()=="1098d6c1ffe5069f7869f1b825ee662fd75895e60d5c28863985a46dc4e1a634"
+              except ValueError: pass
+          report={"exact_original_disk":True,"source_unchanged":True,"process_exit":int((d/"wine-process-exit.txt").read_text()),"base_missing":missing,"software":software,"virgl":virgl,"wine_missing":absent,"rgba_independent_exact":rgba_ok,"wine_draw_pass":not missing and not absent and rgba_ok,"wine_diagnostics":[l for l in lines if l.startswith(("PF341_WINE_SHADER_CREATE","PF344_STAGE_FAILED","PF346_MAP","PF347_MAP_","PF345_PIXELS"))],"scope":"Actual original Wine11 Debian12 disk and corrected renderer in host QEMU/llvmpipe; not Android Adreno Wine."}
+          (d/"combined-result.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("PF352_COMBINED_RESULT",json.dumps(report,sort_keys=True))
+          assert not missing,missing
+          assert software.get("renderer") and virgl.get("renderer"),"Actual raw sections incomplete"
+          assert any("virgl" in line.lower() for line in virgl["renderer"])
+          assert "22.3.6" in s
+          # Record genuine Wine failure, if any, without calling it successful.
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf352-exact-wine-guest-combined-evidence
+          path: |
+            ${{ runner.temp }}/pf352-winehost/*.log
+            ${{ runner.temp }}/pf352-winehost/*.tsv
+            ${{ runner.temp }}/pf352-winehost/*.txt
+            ${{ runner.temp }}/pf352-winehost/*.sha256
+            ${{ runner.temp }}/pf352-winehost/*.patch
+            ${{ runner.temp }}/pf352-winehost/combined-result.json
+          if-no-files-found: warn
+          retention-days: 14
