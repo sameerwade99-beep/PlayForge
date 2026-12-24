@@ -1,0 +1,115 @@
+package com.playforge.playforge
+
+/** Explicit per-session VirGL route. No change to legacy software or fixed Wine probes.
+ * Route evidence is not a game or FPS certification. */
+internal object LibraryVirgl353 {
+    const val engineName = "libplayforge_qemu_game353.so"
+    val enginePin = FixedProfile309.Pin(@ENGINE_BYTES@L, "@ENGINE_SHA@")
+    val trustedPin = FixedProfile309.Pin(@TRUSTED_BYTES@L, "@TRUSTED_SHA@")
+    val rendererPin = FixedProfile309.Pin(576752L, "d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9")
+    val epoxyPin = FixedProfile309.Pin(1850272L, "a22b25765401febaca5b8020bfa36cf0921d2d259439fb148bfd1978bcadc28e")
+    val fixturePin = FixedProfile309.Pin(486518L, "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915")
+    const val fixtureDiskBytes = 67604480L
+    const val fixtureDiskSha = "a1bd2d7a0351eae295b6cbc246f1514cf92c3badb110cf181ba079817bdbd975"
+    const val fixtureSumsSha = "@SUMS_SHA@"
+    const val zeroBytes = 67108864L
+    const val zeroSha = "@ZERO_SHA@"
+    val originalFirmware = mapOf(
+        "bios-256k.bin" to "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
+        "linuxboot.bin" to "1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce",
+        "linuxboot_dma.bin" to "9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950"
+    )
+    val extraFirmware = mapOf(
+        "vgabios-virtio.bin" to FixedProfile309.Pin(39424L, "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee"),
+        "kvmvapic.bin" to FixedProfile309.Pin(9216L, "cdf057a71b07e3b52b19cbe210bdefa59250d01a9810b960f7fe1f98eed95a27")
+    )
+    fun requireProfile(imported: Boolean, worker4: Boolean, accelerated: Boolean, fixture: Boolean) {
+        require(!accelerated || (imported && worker4)) { "VirGL requires reviewed prepared 8-vCPU library profile" }
+        require(!fixture || accelerated) { "PF353 fixed fixture requires explicit VirGL route" }
+    }
+    fun displayArgs(accelerated: Boolean): List<String> =
+        if (accelerated) listOf("-device", "virtio-vga-gl", "-display", "egl-headless,gl=es")
+        else listOf("-display", "none")
+
+    private fun single(lines: List<String>, prefix: String): String =
+        lines.filter { it.startsWith(prefix) }.singleOrNull() ?: error("Missing or duplicate GPU evidence: $prefix")
+    private val guestStages = listOf(
+        "PF353_SOFTWARE_XVFB_STOPPED_AFTER_ORIGINAL_PREFLIGHT",
+        "PF250C_GLX_VIRGL_OK", "PF353_NATIVE_X11_REFERENCE_PASS",
+        "PF353_GAME_ACCELERATED_READY", "PF315_GUEST_EXEC_BEGIN"
+    )
+    fun requireRoute(serial: String) {
+        val lines = serial.replace("\r", "").lines()
+        val native = single(lines, "PF251_ANDROID_QEMU_RENDERER=").substringAfter('=')
+        check(native.isNotBlank() && native.length <= 256 &&
+            listOf("llvmpipe", "softpipe", "swiftshader", "software").none { native.contains(it, ignoreCase = true) }) {
+            "Native hardware renderer not verified"
+        }
+        check(single(lines, "PF251_ANDROID_QEMU_GL_VERSION=").substringAfter('=').startsWith("OpenGL ES"))
+        for (marker in listOf("PF251_ANDROID_QEMU_EGL_PIXEL_OK", "PF251C_VIRGL_CALLBACK_INIT_RESULT=0"))
+            check(lines.count { it == marker } == 1) { "Missing native GPU proof: $marker" }
+        check(guestStages.all { m -> lines.count { it == m } == 1 }) { "Incomplete single-display guest proof" }
+        val indices = guestStages.map { lines.indexOf(it) }
+        check(indices == indices.sorted()) { "Guest GPU proof is out of order" }
+        check(single(lines, "OpenGL renderer string: ").substringAfter(": ").startsWith("virgl", ignoreCase = true)) {
+            "Guest VirGL renderer not verified"
+        }
+        check(lines.count { it == "PF353_NATIVE_X11_WINDOW mapped=1 child=1 root_blue=1" } == 1)
+    }
+
+    private val x11Colors = Regex("""^PF324_GUEST_X11_OBSERVATION=\d+ x11=ok root=\d+x\d+ children=\d+ scanned=\d+ mapped=([1-9]\d*) samples=\d+ fnv64=[0-9a-f]{16} green=(\d+) red=(\d+) .*$""")
+    fun requireFixture(serial: String, exitCode: Int) {
+        check(exitCode == 0) { "Fixed fixture did not complete successfully" }
+        val lines = serial.replace("\r", "").lines()
+        val begin = "PF353_FIXTURE_REPORT_BEGIN"
+        val end = "PF353_FIXTURE_REPORT_END"
+        check(lines.count { it == begin } == 1 && lines.count { it == end } == 1)
+        val a = lines.indexOf(begin)
+        val b = lines.indexOf(end)
+        check(a in 0 until b)
+        val region = lines.subList(a + 1, b)
+        val required = listOf(
+            "PF353_PHASE D3D_CREATE_DEVICE a=0 b=37632",
+            "PF353_PHASE D3D_STAGING_READBACK a=0 b=16",
+            "PF353_PHASE D3D_PRESENT a=0 b=0",
+            "PF353_PHASE D3D_STAGING_READBACK a=1 b=16",
+            "PF353_PHASE D3D_PRESENT a=1 b=0",
+            "PF353_PHASE D3D_EXIT a=0 b=1",
+            "PF353_D3D11_GREEN_READBACK_16_16",
+            "PF353_D3D11_RED_READBACK_16_16",
+            "PF353_WIN32_LEFT_CLICK_RECEIVED"
+        )
+        check(required.all { m -> region.count { it == "PF353_FIXTURE_REPORT: $m" } == 1 }) {
+            "Fixed Win64 D3D11 GPU pixel, present or click proof missing"
+        }
+        check(region.none { it.startsWith("PF353_FIXTURE_REPORT_MISSING=") })
+        val observed = lines.mapNotNull { x11Colors.matchEntire(it) }
+        check(observed.any { it.groupValues[2].toInt() > 100 && it.groupValues[3].toInt() < 100 }) {
+            "Visible green root pixels not verified"
+        }
+        check(observed.any { it.groupValues[3].toInt() > 100 && it.groupValues[2].toInt() < 100 }) {
+            "Visible red root pixels not verified"
+        }
+    }
+    fun report(raw: String, fixture: Boolean): String {
+        val lines = raw.replace("\r", "").lines().filterNot {
+            it.startsWith("PF318_APP_LOG: ") || it.startsWith("PF325_APP_TRACE: ")
+        }
+        val gpu = lines.filter {
+            it.startsWith("PF251_ANDROID_QEMU_RENDERER=") || it.startsWith("PF251_ANDROID_QEMU_GL_VERSION=") ||
+            it.startsWith("PF252A_ANDROID_GL_LIMITS ") || it.startsWith("OpenGL renderer string: ") ||
+            it.startsWith("OpenGL version string: ") || it.startsWith("OpenGL core profile version string: ") ||
+            it.startsWith("PF353_WINE_TRACE: ") || it.startsWith("PF353_NATIVE_X11_") ||
+            it in guestStages
+        }.take(24).map { it.take(320) }
+        val observations = lines.mapNotNull { x11Colors.matchEntire(it)?.value }
+        val firstGreen = observations.firstOrNull { x11Colors.matchEntire(it)!!.groupValues[2].toInt() > 100 }
+        val firstRed = observations.firstOrNull { x11Colors.matchEntire(it)!!.groupValues[3].toInt() > 100 }
+        val fixed = if (!fixture) emptyList() else lines.filter {
+            it == "PF353_FIXTURE_REPORT_BEGIN" || it == "PF353_FIXTURE_REPORT_END" ||
+            it.startsWith("PF353_FIXTURE_REPORT: ") || it.startsWith("PF353_FIXTURE_REPORT_MISSING=")
+        }.take(80).map { it.take(320) }
+        return (listOf("PF353 experimental VirGL route (no game or FPS certification)") +
+            gpu + listOfNotNull(firstGreen, firstRed) + fixed).joinToString("\n")
+    }
+}
