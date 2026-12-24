@@ -31,7 +31,7 @@ def fixed(s):
         '''            val actual = if (direct355 == null) staged.config.readBytes() else {
                 val sums = File(preparedDir,"expected.sha256")
                 check(sums.isFile && sums.canonicalFile == sums.absoluteFile && sums.length() in 1L..(17L*1024*1024))
-                verifyFile(sums,FixedProfile309.Pin(sums.length(),checkNotNull(imported).second.checksumsSha256),deadline)
+                verifyFile(sums,FixedProfile309.Pin(sums.length(),checkNotNull(imported).second.sumsSha256),deadline)
                 DirectConfig355.write(dataPin.bytes,dataPin.sha256,sums.readText(Charsets.UTF_8))
             }''')
     s=once(s,'            checkDeadline(deadline, 5368709120L)','            checkDeadline(deadline, bootMemory355)')
@@ -72,7 +72,7 @@ def fixed(s):
             }''')
     s=once(s,'            reader?.join(1000)\n            LibraryLive328.detach(live)',
         '''            if (direct355 != null) {
-                runCatching { direct355.close() }
+                runCatching { direct355?.close() }
                 directReader355?.join(1000)
             }
             reader?.join(1000)
