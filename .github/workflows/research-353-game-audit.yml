@@ -1,0 +1,119 @@
+name: PF353 exact accelerated imported-game route audit
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-game-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned native engine sources and exact trusted game and diagnostic guest scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-audit"
+          mkdir "$d"
+          fetch() {
+            repo="$1" run="$2" commit="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 600 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          runtime=sameerwade99-beep/PlayForge-Runtimes
+          fetch "$runtime" 50131059898 f254b6d99dac102673aecb60667cbaa08db6e0f3 17150759807 174899076 f6315be0c91f5ac4c5cb0ce9471f20432096e56ebdd53e365dfcf3e2528287e6 "$d/data312.zip"
+          fetch "$runtime" 49126700390 a9e4da5ef49cf1d1e073b1e576315d60d8d769e2 16682121058 179905297 a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918 "$d/virgl256.zip"
+          fetch "$GITHUB_REPOSITORY" 50880652918 f198501c9d449f71811dcba4925d34f8536a65d9 17473097557 44050709 08c743e1f6cb1a2524b0e74cc1b37760ff8e5fc62d45fb34dedf5675cee6c7d4 "$d/game337.zip"
+          fetch "$GITHUB_REPOSITORY" 51575294747 0941525fa905c8d826e84ea4618461c5cff56196 17762429915 17259052 c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8 "$d/wine352.zip"
+          mkdir "$d/report"
+          for n in data312 virgl256; do
+            unzip -p "$d/$n.zip" corresponding-source.tar.xz > "$d/$n.tar.xz"
+            unzip -p "$d/$n.zip" manifest.json > "$d/report/$n-manifest.json"
+            unzip -p "$d/$n.zip" build-recipe.yml > "$d/report/$n-recipe.yml"
+            tar -tJf "$d/$n.tar.xz" | head -15 || true
+          done
+          python3 - "$d" <<'PY'
+          import hashlib,tarfile,pathlib,sys,zipfile,json
+          d=pathlib.Path(sys.argv[1]);out=d/"report"; trees={}
+          for name in ("data312","virgl256"):
+              files={}
+              with tarfile.open(d/(name+".tar.xz"),"r:xz") as t:
+                  for x in t:
+                      if x.isfile() and "qemu-11.1.4/" in x.name:
+                          rel=x.name.split("qemu-11.1.4/",1)[1]
+                          stream=t.extractfile(x); h=hashlib.file_digest(stream,"sha256").hexdigest()
+                          files[rel]=h
+              trees[name]=files
+          a,b=trees["data312"],trees["virgl256"]
+          changes=[k for k in sorted(a.keys()&b.keys()) if a[k]!=b[k]]
+          print("PF353_QEMU_SOURCE_FILES",len(a),len(b),"changed",len(changes))
+          print("PF353_QEMU_CHANGED",changes)
+          print("PF353_QEMU_ONLY_DATA",sorted(a.keys()-b.keys())[:100])
+          print("PF353_QEMU_ONLY_VIRGL",sorted(b.keys()-a.keys())[:100])
+          (out/"qemu-source-diff.json").write_text(json.dumps({"changed":changes,"only_data":sorted(a.keys()-b.keys()),"only_virgl":sorted(b.keys()-a.keys())},indent=2))
+          for name in ("data312","virgl256"):
+              with tarfile.open(d/(name+".tar.xz"),"r:xz") as t:
+                  for x in t:
+                      if x.isfile() and any(x.name.endswith("/"+n) for n in ("ui/egl-headless.c","hw/display/virtio-gpu-virgl.c","block/file-posix.c","util/coroutine-sigaltstack.c")) and "qemu-11.1.4/" in x.name:
+                          (out/(name+"-"+x.name.rsplit("/",1)[1])).write_bytes(t.extractfile(x).read())
+          with zipfile.ZipFile(d/"game337.zip") as z:
+              for n in ("trusted-scripts/init","trusted-scripts/init-original","trusted-scripts/init-guest","pf337a-manifest.json","packages.tsv","plan.tsv","result.txt"):
+                  (out/("game337-"+n.rsplit("/",1)[1])).write_bytes(z.read(n))
+              print("PF353_GAME_ARTIFACT_CONTENTS",[n for n in z.namelist() if "trusted-supplement" in n][:40])
+          with zipfile.ZipFile(d/"wine352.zip") as z:
+              for n in ("init-gui","init-overlay","manifest.json"):
+                  (out/("wine352-"+n)).write_bytes(z.read(n))
+              sys.path.insert(0,"research/pf342-guest")
+              import gzip
+              from build import parse
+              entries=parse(gzip.decompress(z.read("initramfs.bin")))
+              names=[n for n,h,b in entries]
+              print("PF353_WINE_GRAPHICS_ASSETS",[n for n in names if "pf250c" in n or "pf249-egl" in n or "pf348-gles" in n])
+              (out/"wine352-guest-inventory.txt").write_text("\n".join(names)+"\n")
+          PY
+          for f in "$d/report/game337-init" "$d/report/game337-init-guest" "$d/report/wine352-init-gui"; do
+            echo "=== $f ==="
+            grep -nE 'Xvfb|Xorg|DISPLAY|GALLIUM_DRIVER|LIBGL_ALWAYS_SOFTWARE|MESA_GL_VERSION|WINE|pf326|pf250c|mount.*dev|switch_root|rendering|pf320' "$f" || true
+          done
+      - name: Retrieve exact signed PF352 source artifact and extract only reviewed library source files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-audit"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51584743848" | jq -e '.conclusion=="success" and .head_sha=="71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17769374180" | jq -e '.workflow_run.id==51584743848 and .size_in_bytes==3709871556 and .digest=="sha256:2c023c00019406b946d9169fecc9fa6a75bb5a9b91034c2c8ddd4bdb0d37a950" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 600 --max-filesize 3709871556 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17769374180/zip" -o "$d/pf352-source.zip"
+          echo "2c023c00019406b946d9169fecc9fa6a75bb5a9b91034c2c8ddd4bdb0d37a950  $d/pf352-source.zip" | sha256sum -c -
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile,hashlib
+          d=pathlib.Path(sys.argv[1]);out=d/"report"
+          with zipfile.ZipFile(d/"pf352-source.zip") as z:
+              required=["android317-source/FixedSession315.kt","android317-source/MainActivity.kt","android317-source/GameLibrary301.kt","android317-source/game_library_screen.dart","android330-source/LibraryLive328.kt"]
+              sums=z.read("SHA256SUMS").decode()
+              for n in required:
+                  assert z.namelist().count(n)==1,n
+                  data=z.read(n);h=hashlib.sha256(data).hexdigest()
+                  assert h+"  ./"+n in sums,(n,h)
+                  (out/("pf352-"+n.rsplit("/",1)[1])).write_bytes(data)
+                  print(n,h)
+          PY
+          grep -nE 'libplayforge_qemu|ProcessBuilder|"-display"|"-nic"|PLAYFORGE_.*DISK|verifyFile|foreground|worker4|Live328|readOnly' "$d/report/pf352-FixedSession315.kt"
+          grep -nE 'Experimental launch|Experimental offline Wine|4 workers|2 workers|launchPreparedGame317|prepare' "$d/report/pf352-GameLibrary301.kt" "$d/report/pf352-game_library_screen.dart" | tail -40
+          echo PF353_AUDIT_ONLY_NO_GAME_EXECUTION_OR_APK
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf353-actual-game-route-source-audit
+          path: ${{ runner.temp }}/pf353-audit/report/
+          if-no-files-found: error
+          retention-days: 14
