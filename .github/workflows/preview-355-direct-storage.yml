@@ -3619,13 +3619,19 @@ jobs:
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf355-history220"; mkdir -p "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51674439858" | jq -e '.conclusion=="success" and .head_sha=="4da1d453ed0ac6a265c1d0143201d86b007c0a18"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804465701" | jq -e '.workflow_run.id==51674439858 and .expired==false and .size_in_bytes==428517 and .digest=="sha256:4473ed5039771319d0a5a510780796bc7d99d1ecb51e4fbac6c9b77a30cd7ae5"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize 428517 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17804465701/zip" -o "$d/standalone.zip"
+          echo "4473ed5039771319d0a5a510780796bc7d99d1ecb51e4fbac6c9b77a30cd7ae5  $d/standalone.zip" | sha256sum -c -
           oldrepo=sameerwade99-beep/PlayForge-Runtimes
-          gh api "repos/$oldrepo/actions/runs/48649405942" | jq -e '.conclusion=="success" and .head_sha=="b8a594ea514ff44cadb5342986c68b1eac6e22ed"'
+          gh api "repos/$oldrepo/actions/runs/48649405942" | jq -e '.conclusion=="success" and .head_sha=="7a0617e6fb79daaf26722010be3e571cdbf5a526"'
           gh api "repos/$oldrepo/actions/jobs/149521165929" | jq -e '.run_id==48649405942 and .conclusion=="success"'
+          gh api "repos/$oldrepo/actions/jobs/149520370780" | jq -e '.run_id==48649405942 and .conclusion=="success"'
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51624827453" | jq -e '.conclusion=="success" and .head_sha=="ff9ec6e1074fc851c462e40256c8e8bdf34388e8"'
           gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159570560807" | jq -e '.run_id==51624827453 and .conclusion=="success"'
           curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 120 --max-filesize 33554432 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$oldrepo/actions/jobs/149521165929/logs" -o "$d/original220.log"
           curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 120 --max-filesize 33554432 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/159570560807/logs" -o "$d/signed353.log"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 120 --max-filesize 33554432 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$oldrepo/actions/jobs/149520370780/logs" -o "$d/original220-review.log"
           python3 - "$d" <<'PY220'
           import hashlib,json,pathlib,re,sys
           d=pathlib.Path(sys.argv[1])
@@ -3634,9 +3640,9 @@ jobs:
               assert 0<p.stat().st_size<=33554432
               # Commands echoed by Actions contain ANSI colors. Only actual uncolored output counts.
               return [line.split("Z ",1)[1].rstrip("\r") for line in p.read_text(errors="strict").splitlines() if "Z " in line and not "\x1b" in line]
-          a=actual("original220.log"); b=actual("signed353.log")
+          a=actual("original220.log"); b=actual("signed353.log"); review=actual("original220-review.log")
+          assert review.count("7a0617e6fb79daaf26722010be3e571cdbf5a526")==1
           for marker in (
-              "Commit: b8a594ea514ff44cadb5342986c68b1eac6e22ed",
               "GUI202_HD720_BOOTSTRAP_BYTES=23738511",
               "27be03190f43b063c52be1dbe118e6eb7bfed6e500c4c03f018bc0faeec489d3  gui220-variable-controls-bootstrap.cpio.gz",
               "PLAYFORGE_220_VARIABLE_CONTROLS_BOOTSTRAP_READY",
@@ -3655,11 +3661,13 @@ jobs:
           assert any(x.startswith("package: name='com.playforge.playforge' versionCode='353'") for x in b)
           assert any("6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" in x for x in b)
           evidence={"original_run":48649405942,"original_job":149521165929,"original_bootstrap_bytes":23738511,"original_bootstrap_sha256":"27be03190f43b063c52be1dbe118e6eb7bfed6e500c4c03f018bc0faeec489d3","original_artifact":16459211673,"original_artifact_zip_sha256":"6c28193fe403617bcef7ebb7a737160023cfe4577f877249f3cba3e534b52a04","prior_signed_run":51624827453,"prior_signed_job":159570560807,"scope":"Historical verification only. Expired report was not recreated; no PF220 binary is embedded or used in PF355. Existing actual payload checks remain mandatory."}
-          for n in ("original220.log","signed353.log"):
+          for n in ("original220.log","original220-review.log","signed353.log"):
               evidence[n+"_sha256"]=hashlib.file_digest((d/n).open("rb"),"sha256").hexdigest()
           (d/"manifest.json").write_text(json.dumps(evidence,indent=2)+"\n")
           print("PF355_HISTORICAL_220_ORIGINAL_AND_SIGNED_PF353_REVERIFIED")
           PY220
+          unzip -p "$d/standalone.zip" manifest.json > "$d/standalone-manifest.json"
+          cmp "$d/standalone-manifest.json" "$d/manifest.json"
       - name: Retrieve succes
         uses: actions/download-artifact@v4
         with:
@@ -6252,7 +6260,7 @@ jobs:
           cp "$RUNNER_TEMP/pf348-history216/verify.py" "$dest/historical-review/pf348-history216-verify.py"
           cp "$RUNNER_TEMP/pf348-history216/original216.log" "$RUNNER_TEMP/pf348-history216/signed347.log" "$dest/historical-review/"
           cp "$RUNNER_TEMP/wine11-172-arm64-evidence/"*.log "$dest/historical-review/"
-          cp "$RUNNER_TEMP/pf355-history220/"{original220.log,signed353.log,manifest.json} "$dest/historical-review/"
+          cp "$RUNNER_TEMP/pf355-history220/"{original220.log,original220-review.log,signed353.log,manifest.json,standalone.zip,standalone-manifest.json} "$dest/historical-review/"
           printf '%s\n' 'PF352 historical exact renderer gate retained; PF353 original three additions remain verified; PF355 adds only the exact pinned direct guest while preserving every PF353 protected byte.' > "$dest/android340-unified-source/PAYLOAD_VERIFICATION.txt"
           (cd "$dest"; find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS; sha256sum --strict -c SHA256SUMS)
       - name: Retain gated signed preview and source
