@@ -42,10 +42,9 @@ comment='''/* On GLES without dual source blending we emit the layout directly i
           * so there is no need to define the binding here */'''
 one(comment,'''/* Without dual-source support, GLES emits locations directly in GLSL.
           * With dual-source support, the ordinary output semantics need index-zero bindings. */''',2)
-one('''glBindFragDataLocationIndexed(shader->program_id,
-                                              shader->sel->sinfo.fs_output_layout[i],
-                                              0, buf);''','''pf349_bind_ordinary(shader->program_id,
-                                   shader->sel->sinfo.fs_output_layout[i], buf);''')
+pat=r'glBindFragDataLocationIndexed\(shader->program_id,\s*shader->sel->sinfo.fs_output_layout\[i\],\s*0, buf\);'
+s,n=re.subn(pat,'pf349_bind_ordinary(shader->program_id,\n                                   shader->sel->sinfo.fs_output_layout[i], buf);',s)
+assert n==1,n
 one('glBindFragDataLocationIndexed(fs_id, fs->sel->sinfo.fs_output_layout[i], 0, buf);','pf349_bind_ordinary(fs_id, fs->sel->sinfo.fs_output_layout[i], buf);')
 # Dual src calls remain exactly the same; log only, do not change binding.
 for prog in ("shader->program_id","fs_id"):
