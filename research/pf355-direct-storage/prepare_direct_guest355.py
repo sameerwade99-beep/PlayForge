@@ -44,7 +44,7 @@ echo PF355_CONTROL_METADATA_ONLY
   test -s /pf355-entry.txt
   /pf355-fuse --validate-manifest /pf355-manifest.tsv
   entry=$(cat /pf355-entry.txt)
-  case "$entry" in *.exe|*.EXE) ;; *) exit 74 ;; esac
+  case "$entry" in *.[eE][xX][eE]) ;; *) exit 74 ;; esac
   awk -F '\t' -v expected="$entry" '$3==expected { count++ } END { exit(count==1?0:1) }' /pf355-manifest.tsv
   test ! -e /mnt/game355
   mkdir -m 0755 /mnt/game355
@@ -86,7 +86,7 @@ echo PF355_CONTROL_METADATA_ONLY
   umount /mnt/game355
   wait "$pf355_pid" || :
   test ! -e /proc/"$pf355_pid"
-  ! grep -q ' /mnt/game355 fuse' /proc/mounts
+  if grep -q ' /mnt/game355 fuse' /proc/mounts; then exit 74; fi
   echo PF355_DIRECT_SOURCE_UNMOUNTED
 )''')
     for text in (init,guest):subprocess.run(["sh","-n"],input=text,text=True,check=True)
