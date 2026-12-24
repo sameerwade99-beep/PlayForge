@@ -11,11 +11,11 @@ import java.nio.file.attribute.BasicFileAttributes
 
 /** Hosted proof server for synthetic fixtures only. Actual Android adapter remains separate. */
 fun main(args:Array<String>){
-    require(args.size==3)
+    require(args.size==3 || (args.size==4 && args[3]=="wine"))
     val root=Paths.get(args[0]).toRealPath()
     val socket=Paths.get(args[1])
     val manifest=Paths.get(args[2])
-    val paths=listOf("data/large.rpf","data/empty.rpf","GTA5.exe","failure.rpf")
+    val paths=listOf("data/large.rpf","data/empty.rpf",if(args.size==4) "DirectRead355.exe" else "GTA5.exe","failure.rpf")
     val candidates=paths.map{rel->
         val path=root.resolve(rel)
         require(path.toRealPath().startsWith(root))
