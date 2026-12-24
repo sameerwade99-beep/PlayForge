@@ -1,0 +1,75 @@
+name: PF355 exact historical and direct predecessor protection
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-protection.yml','research/pf355-direct-storage/protected_delta355.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  protected:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Replay reviewed historical protection and verify single exact additive delta
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-protect"; mkdir "$d" "$d/old"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51609364788" | jq -e '.conclusion=="success" and .head_sha=="b2a47c17aca1949ba783b0cd28f1ee16e698ac34"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17776819317" | jq -e '.workflow_run.id==51609364788 and .expired==false and .size_in_bytes==25458 and .digest=="sha256:c7fc04771010d3a53543cac526f4ef7165862685e826c035709290b3cff1e2de"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 25458 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17776819317/zip" -o "$d/old.zip"
+          echo 'c7fc04771010d3a53543cac526f4ef7165862685e826c035709290b3cff1e2de  '"$d/old.zip" | sha256sum -c -
+          unzip -q "$d/old.zip" -d "$d/old"
+          (cd "$d/old";sha256sum -c SHA256SUMS)
+          cp -a "$d/old" "$d/new"
+          python3 -B research/pf355-direct-storage/protected_delta355.py augment "$d/new/finish-preview-338.sh" "$d/new/verify-preview-338-addon.sh" "$d/new/verify-pf349.py"
+          bash -n "$d/new/finish-preview-338.sh"
+          bash -n "$d/new/verify-preview-338-addon.sh"
+          python3 - "$d" <<'PY'
+          import hashlib,io,sys,zipfile,pathlib,warnings
+          sys.path.insert(0,"research/pf355-direct-storage")
+          import protected_delta355 as p
+          d=pathlib.Path(sys.argv[1])
+          for n in ("finish-preview-338.sh","verify-preview-338-addon.sh","verify-pf349.py"):
+              a=(d/"old"/n).read_text(); b=(d/"new"/n).read_text()
+              assert b.replace(repr(p.COMBINED),repr(p.prior.PINS))==a,n
+          def archive(rows,dupe=None):
+              buf=io.BytesIO()
+              with zipfile.ZipFile(buf,"w") as z:
+                  for n,v in rows.items():z.writestr(n,v)
+                  if dupe:
+                      with warnings.catch_warnings():
+                          warnings.simplefilter("ignore");z.writestr(dupe,rows[dupe])
+              buf.seek(0);return zipfile.ZipFile(buf)
+          old={"assets/library353/trusted.bin":b"old guest","assets/library353/fixture.exe":b"old fixture","lib/arm64-v8a/libplayforge_qemu_game353.so":b"old engine","assets/diagnostic/old.bin":b"old proof"}
+          asset=next(iter(p.NEW));new=b"direct fixture"
+          pins={asset:(len(new),hashlib.sha256(new).hexdigest())}
+          candidate=dict(old,**{asset:new})
+          with archive(old) as a,archive(candidate) as b:assert p.direct(a,b,pins)["unchanged_protected_count"]==4
+          def reject(a,b,dupe=None):
+              with archive(a) as x,archive(b,dupe) as y:
+                  try:p.direct(x,y,pins)
+                  except (AssertionError,KeyError):return
+              raise AssertionError("unexpected acceptance")
+          reject(old,old)
+          reject(old,dict(candidate,**{asset:b"changed"}))
+          reject(old,dict(candidate,**{"assets/library355/extra.bin":b"unreviewed"}))
+          reject(old,candidate,asset)
+          for n in old:
+              reject(old,dict(candidate,**{n:b"changed"}))
+              reject(old,{k:v for k,v in candidate.items() if k!=n})
+          reject(candidate,candidate)
+          print("PF355_DIRECT_PROTECTED_DELTA_AND_REVERSIBLE_HISTORICAL_CONTROL_PASS")
+          PY
+          sha256sum "$d/new/finish-preview-338.sh" "$d/new/verify-preview-338-addon.sh" "$d/new/verify-pf349.py" > "$d/new/PF355_SHA256SUMS"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf355-protected-addition-proof
+          path: ${{ runner.temp }}/pf355-protect/new/
+          if-no-files-found: error
+          retention-days: 14
