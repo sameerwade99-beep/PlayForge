@@ -30,6 +30,20 @@ internal class AndroidDirectBridge355 private constructor(
     private val served=AtomicBoolean(false)
     @Volatile private var active:LocalSocket?=null
 
+    /** Verify the chosen executable against the same pinned bytes served to the guest. */
+    fun requireWin64Entry(path:String){
+        check(!closed.get() && !served.get())
+        val e=manifest.files().singleOrNull{it.path==path}?:error("Selected executable absent from pinned tree")
+        require(e.bytes>=90 && path.endsWith(".exe",ignoreCase=true))
+        val dos=manifest.read(e.id,0,64)
+        fun u8(b:ByteArray,i:Int)=b[i].toInt() and 255
+        fun u16(b:ByteArray,i:Int)=u8(b,i) or (u8(b,i+1) shl 8)
+        require(u16(dos,0)==0x5a4d)
+        val offset=(0..3).fold(0L){v,i->v or (u8(dos,60+i).toLong() shl (8*i))}
+        require(offset in 64L..1048576L && offset<=e.bytes-26)
+        val pe=manifest.read(e.id,offset,26)
+        require(u16(pe,0)==0x4550&&u16(pe,2)==0&&u16(pe,4)==0x8664&&u16(pe,24)==0x20b){"Direct path requires a verified Windows x86-64 executable"}
+    }
     fun qemuArgs():List<String>{
         check(!closed.get())
         val path=socketFile.absolutePath
@@ -50,10 +64,11 @@ internal class AndroidDirectBridge355 private constructor(
                 if(credentials.uid!=Process.myUid()||credentials.pid!=expectedQemuPid)
                     throw IOException("Unexpected direct source peer")
                 peer.soTimeout=30000
-                GuestRead355.serveManifest(peer.inputStream,peer.outputStream,manifest,requestLimit){
+                val outcome=GuestRead355.serveManifest(peer.inputStream,peer.outputStream,manifest,requestLimit){
                     if(closed.get())throw IOException("Direct game source session closed")
                     checkSession()
                 }
+                if(outcome!=GuestRead355.Outcome.CLEAN_EOF)throw IOException("Direct source transport did not finish cleanly: $outcome")
             }
         }finally{close()}
     }
