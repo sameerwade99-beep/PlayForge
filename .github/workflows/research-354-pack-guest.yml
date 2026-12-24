@@ -1,0 +1,56 @@
+name: PF354 exact diagnostic guest candidate and protected source replay
+on:
+  push:
+    branches: [research-354-game-error-evidence]
+    paths: ['.github/workflows/research-354-pack-guest.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf354-pack-guest
+  cancel-in-progress: false
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact old signed guest and reviewed PF354 source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf354-pack"; mkdir "$d"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51608436831 1ba3fccd20fcc1b5a430076d4e357470672b10e8 17777233582 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/guest.zip"
+          fetch 51614592915 8eaedc51b5528421cc6516e2b7819f961821d5c0 17780350673 156638 524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f "$d/source.zip"
+          fetch 51648800906 0bd10f359c03fa3595ba5559cba0e403f832101d 17794495630 15749 551dc689cfcd805db97af96855276b64c139f5f86244c348199f0db83bfb1daf "$d/reviewed.zip"
+          for n in guest source reviewed; do mkdir "$d/$n"; unzip -q "$d/$n.zip" -d "$d/$n"; (cd "$d/$n"; sha256sum -c SHA256SUMS); done
+      - name: Pack protected guest delta and reject altered prior inputs
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf354-pack"
+          python3 -B research/pf354-game-error/pack_candidate.py "$d/guest" "$d/source" "$d/reviewed" "$d/result"
+          command -v kotlinc
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends junit4
+          printf '%s\n' 'package com.playforge.playforge' 'internal object FixedProfile309 { data class Pin(val bytes:Long,val sha256:String) }' > "$d/Stub.kt"
+          kotlinc "$d/Stub.kt" "$d/result/LibraryVirgl353.kt" research/pf353-android/LibraryVirgl353Test.kt -cp /usr/share/java/junit4.jar -include-runtime -d "$d/test.jar"
+          java -cp "$d/test.jar:/usr/share/java/junit4.jar:/usr/share/java/hamcrest.jar" org.junit.runner.JUnitCore com.playforge.playforge.LibraryVirgl353Test | tee "$d/result/tests.txt"
+          grep -F 'OK (4 tests)' "$d/result/tests.txt"
+          (cd "$d/result"; sha256sum trusted.bin init-guest LibraryVirgl353.kt manifest.json tests.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf354-protected-guest-candidate
+          path: ${{ runner.temp }}/pf354-pack/result/
+          if-no-files-found: error
+          retention-days: 14
