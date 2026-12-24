@@ -1,0 +1,42 @@
+name: PF355 exact generated Kotlin field audit
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-kotlin-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read exact compiler source snapshot and inspect type declarations
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-kotlin-audit";mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17806953909" | jq -e '.workflow_run.id==51678325458 and .expired==false and .size_in_bytes==607927 and .digest=="sha256:5c2a26cd0f105472fa87e5390162a558b6262bdc83d4b5520a1985816bce442d"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 607927 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17806953909/zip" -o "$d/source.zip"
+          echo '5c2a26cd0f105472fa87e5390162a558b6262bdc83d4b5520a1985816bce442d  '"$d/source.zip" | sha256sum -c -
+          unzip -q "$d/source.zip" -d "$d/source"
+          find "$d/source" -type f -printf '%P\n' | head -20 || true
+          python3 - "$d/source" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          for f in p.rglob("*.kt"):
+              lines=f.read_text().splitlines()
+              if any("object PreparedSession316" in s for s in lines):
+                  for i,s in enumerate(lines):
+                      if "data class Meta(" in s:
+                          print("PF355_META_DECLARATION")
+                          print("\n".join(lines[i:i+20]))
+                      if "expected.sha256" in s or "meta." in s:
+                          print(f"{i+1}: {s}")
+          f=next(p.rglob("FixedSession315.kt"))
+          lines=f.read_text().splitlines()
+          print("PF355_EXACT_ERROR_CONTEXT")
+          for i in (199,406):
+              print("\n".join(f"{j+1}: {lines[j]}" for j in range(i-4,i+3)))
+          PY
