@@ -106,7 +106,9 @@ cpu=8; ram=3072; res=1280x720; scratch=3221225472
 dir="$work/d3d"
 place="$dir/snapshot/files"
 mkdir -p "$place"
-x86_64-w64-mingw32-gcc -std=gnu17 -O2 -Wall -Wextra -Werror -mwindows research/pf353-game/windows_d3d_wgl.c -o "$place/Direct3D.exe" -ld3d11 -ldxgi -ldxguid -luuid -lopengl32 -lgdi32
+cp "$RUNNER_TEMP/pf353-preflight/Direct3D.exe" "$place/Direct3D.exe"
+(cd "$RUNNER_TEMP/pf353-preflight"; sha256sum -c Direct3D.sha256)
+cmp "$RUNNER_TEMP/pf353-preflight/Direct3D.exe" "$place/Direct3D.exe"
 truncate -s 67108864 "$place/fixture.dat"
 sha256sum "$place/Direct3D.exe" | tee "$work/evidence/d3d-exe.sha256"
 cp "$work/init-original" "$dir/"
