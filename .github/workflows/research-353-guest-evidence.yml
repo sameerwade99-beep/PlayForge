@@ -1,0 +1,54 @@
+name: PF353 focused guest overlay evidence
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-guest-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Print exact verified additive guest assets without fetching large signed source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-guest-evidence"
+          mkdir "$d"
+          fetch() {
+            repo="$1" run="$2" commit="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 600 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch "$GITHUB_REPOSITORY" 50880652918 f198501c9d449f71811dcba4925d34f8536a65d9 17473097557 44050709 08c743e1f6cb1a2524b0e74cc1b37760ff8e5fc62d45fb34dedf5675cee6c7d4 "$d/game337.zip"
+          fetch "$GITHUB_REPOSITORY" 51575294747 0941525fa905c8d826e84ea4618461c5cff56196 17762429915 17259052 c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8 "$d/wine352.zip"
+          mkdir "$d/report"
+          unzip -l "$d/game337.zip"
+          unzip -l "$d/wine352.zip"
+          for f in trusted-scripts/init trusted-scripts/init-guest; do
+            echo "=== GAME $f ==="
+            unzip -p "$d/game337.zip" "$f"
+          done
+          for f in init-gui init-overlay; do
+            echo "=== VIRGL $f ==="
+            unzip -p "$d/wine352.zip" "$f"
+          done
+          python3 - "$d" <<'PY'
+          import gzip,sys,zipfile,pathlib,hashlib
+          sys.path.insert(0,"research/pf342-guest")
+          from build import parse
+          d=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(d/"wine352.zip") as z:
+            for n,h,b in parse(gzip.decompress(z.read("initramfs.bin"))):
+              if "pf250c" in n or "pf249-egl" in n or n.startswith("pf-overlay/modules"):
+                print(n,hex(h[1]),len(b),hashlib.sha256(b).hexdigest())
+          PY
