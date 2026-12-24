@@ -67,7 +67,7 @@ jobs:
                           (out/(name+"-"+x.name.rsplit("/",1)[1])).write_bytes(t.extractfile(x).read())
           with zipfile.ZipFile(d/"game337.zip") as z:
               for n in ("trusted-scripts/init","trusted-scripts/init-original","trusted-scripts/init-guest","pf337a-manifest.json","packages.tsv","plan.tsv","result.txt"):
-                  (out/("game337-"+n.rsplit("/",1)[1])).write_bytes(z.read(n))
+                  (out/("game337-"+n.rsplit("/",1)[-1])).write_bytes(z.read(n))
               print("PF353_GAME_ARTIFACT_CONTENTS",[n for n in z.namelist() if "trusted-supplement" in n][:40])
           with zipfile.ZipFile(d/"wine352.zip") as z:
               for n in ("init-gui","init-overlay","manifest.json"):
@@ -75,6 +75,7 @@ jobs:
               sys.path.insert(0,"research/pf342-guest")
               import gzip
               from build import parse
+              print("PF353_WINE_ARTIFACT_CONTENTS",z.namelist())
               entries=parse(gzip.decompress(z.read("initramfs.bin")))
               names=[n for n,h,b in entries]
               print("PF353_WINE_GRAPHICS_ASSETS",[n for n in names if "pf250c" in n or "pf249-egl" in n or "pf348-gles" in n])
