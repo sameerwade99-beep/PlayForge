@@ -24,9 +24,12 @@ anchor="  echo PF315_GUEST_EXEC_BEGIN\n"
 script=once(script,anchor,helper+"\n  pf353_fixture_check \"$executable\"\n"+anchor)
 script=once(script,"  wait \"$collector\"\n", "  wait \"$collector\"\n  pf353_fixture_report\n")
 subprocess.run(["sh","-n"],input=script,text=True,check=True)
-for m in ("PF309_GUEST_PROFILE_OK","PF353_NATIVE_X11_REFERENCE_PASS","PF353_SOFTWARE_XVFB_STOPPED_AFTER_ORIGINAL_PREFLIGHT","PF326_GUEST_LIVE_STOPPED","PF335", "PF315_GUEST_SESSION_COMPLETE"):
+for m in ("PF309_GUEST_PROFILE_OK","PF353_SOFTWARE_XVFB_STOPPED_AFTER_ORIGINAL_PREFLIGHT","PF326_GUEST_LIVE_STOPPED","PF335", "PF315_GUEST_SESSION_COMPLETE"):
     if m=="PF335":continue
     assert m in script,m
+reference=[b for n,h,b in entries if n=="pf353-x11-reference"]
+assert len(reference)==1 and sha(reference[0])==pin["reference"] and b"PF353_NATIVE_X11_REFERENCE_PASS" in reference[0]
+assert 'DISPLAY=:99 /pf353-x11-reference' in script
 new=[(n,h,script.encode() if n=="init-guest" else b) for n,h,b in entries]
 payload=gzip.compress(pack(new),compresslevel=6,mtime=0)
 decoded=parse(gzip.decompress(payload))
