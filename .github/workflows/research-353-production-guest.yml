@@ -1,0 +1,145 @@
+name: PF353 exact production guest and fixed internal diagnostic fixture stage
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-production-guest.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact small prior guest sources and successful live proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-stage"
+          mkdir "$d"
+          fetch() {
+            repo="$1" run="$2" commit="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch "$GITHUB_REPOSITORY" 50880652918 f198501c9d449f71811dcba4925d34f8536a65d9 17473097557 44050709 08c743e1f6cb1a2524b0e74cc1b37760ff8e5fc62d45fb34dedf5675cee6c7d4 "$d/game337.zip"
+          fetch "$GITHUB_REPOSITORY" 51575294747 0941525fa905c8d826e84ea4618461c5cff56196 17762429915 17259052 c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8 "$d/wine352.zip"
+          fetch "$GITHUB_REPOSITORY" 51603669922 296ce5dc09ec0df37751bcae23dbe2e136b2d19d 17775838731 100404 29699240ba7aa2725d599cfe7de2f37a6a7b3a591d881ffa41a369f2a9a4636a "$d/host-proof.zip"
+          unzip -q "$d/game337.zip" -d "$d/game"
+          unzip -q "$d/wine352.zip" -d "$d/wine"
+          unzip -q "$d/host-proof.zip" -d "$d/host-proof"
+          grep -Fx PF353_HOST_WINDOWS_D3D11_VIRGL_PRESENT_CLICK_4096_OK "$d/host-proof/result.txt"
+          grep -Fx PF353_D3D11_GREEN_READBACK_16_16 "$d/host-proof/pf353-green.txt"
+          grep -Fx PF353_D3D11_RED_READBACK_16_16 "$d/host-proof/pf353-red.txt"
+          grep -Fx PF353_WIN32_LEFT_CLICK_RECEIVED "$d/host-proof/pf353-click.txt"
+          grep -Fx PF353_TAMPERED_IMPORT_REJECTED_WITHOUT_EXECUTION "$d/host-proof/negative.txt"
+      - name: Recreate byte-identical hosted fixture and single-display guest
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-stage"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 libx11-dev gcc binutils
+          x86_64-w64-mingw32-gcc -std=gnu17 -O2 -Wall -Wextra -Werror -mwindows -Wl,--no-insert-timestamp research/pf353-game/windows_d3d_wgl.c -o "$d/Direct3D.exe" -ld3d11 -ldxgi -ldxguid -luuid -lopengl32 -lgdi32
+          echo "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  $d/Direct3D.exe" | sha256sum -c -
+          gcc -std=gnu17 -O2 -Wall -Wextra -Werror research/pf353-game/x11_reference.c -o "$d/x11-reference" -lX11
+          python3 research/pf353-game/prepare_guest.py "$d/game" "$d/wine" "$d/single"
+          python3 research/pf353-game/prepare_single_display.py "$d/single" "$d/x11-reference"
+          cmp "$d/single/evidence/single-display-pin.json" "$d/host-proof/single-display-pin.json"
+          python3 research/pf353-android/prepare_guest.py "$d/single/trusted.cpio.gz" "$d/Direct3D.exe" "$d/host-proof/single-display-pin.json" "$d/candidate"
+      - name: Exercise exact bounded fixture report positive and adversarial controls without Windows
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-stage"
+          helper="$GITHUB_WORKSPACE/research/pf353-android/fixture_report.sh"
+          sh -n "$helper"
+          mkdir "$d/report-test"
+          cd "$d/report-test"
+          cp "$d/Direct3D.exe" Direct3D.exe
+          . "$helper"
+          pf353_fixture_check "$PWD/Direct3D.exe"
+          test "$pf353_fixture" = 1
+          printf '%s\n' 'PF353_PHASE WGL_VERSION 4.3 Mesa 22.3.6' 'PF353_PHASE D3D_PRESENT a=0 b=0' 'UNRELATED_PRIVATE_TEST_DATA' > pf353-wgl.txt
+          printf '%s\n' PF353_D3D11_GREEN_READBACK_16_16 > pf353-green.txt
+          printf '%s\n' PF353_D3D11_RED_READBACK_16_16 > pf353-red.txt
+          printf '%s\n' PF353_WIN32_LEFT_CLICK_RECEIVED > pf353-click.txt
+          pf353_fixture_report > positive.txt
+          grep -Fx 'PF353_FIXTURE_REPORT: PF353_PHASE WGL_VERSION 4.3 Mesa 22.3.6' positive.txt
+          for m in PF353_D3D11_GREEN_READBACK_16_16 PF353_D3D11_RED_READBACK_16_16 PF353_WIN32_LEFT_CLICK_RECEIVED; do grep -Fx "PF353_FIXTURE_REPORT: $m" positive.txt; done
+          ! grep -F UNRELATED_PRIVATE_TEST_DATA positive.txt
+          if pf353_fixture_check "$PWD/Direct3D.exe"; then echo 'stale output accepted'; exit 1; fi
+          cp Direct3D.exe modified.exe
+          printf X | dd of=modified.exe bs=1 seek=0 conv=notrunc status=none
+          mv Direct3D.exe original.exe
+          mv modified.exe Direct3D.exe
+          pf353_fixture_check "$PWD/Direct3D.exe"
+          test "$pf353_fixture" = 0
+          pf353_fixture_report > wrong-exe.txt
+          test ! -s wrong-exe.txt
+          mv original.exe Direct3D.exe
+          rm pf353-wgl.txt pf353-green.txt pf353-red.txt pf353-click.txt
+          pf353_fixture_check "$PWD/Direct3D.exe"
+          printf '%s\n' 'UNRELATED_PRIVATE_TEST_DATA' > private-test.txt
+          ln -s private-test.txt pf353-wgl.txt
+          ln -s private-test.txt pf353-green.txt
+          printf '%s\n' WRONG_MARKER > pf353-red.txt
+          pf353_fixture_report > negative.txt
+          ! grep -F UNRELATED_PRIVATE_TEST_DATA negative.txt
+          grep -Fx PF353_FIXTURE_REPORT_MISSING=phases negative.txt
+          grep -Fx PF353_FIXTURE_REPORT_MISSING=pf353-green.txt negative.txt
+          grep -Fx PF353_FIXTURE_REPORT_MISSING=pf353-red.txt negative.txt
+          rm pf353-wgl.txt
+          truncate -s 8193 pf353-wgl.txt
+          pf353_fixture_report > oversize.txt
+          grep -Fx PF353_FIXTURE_REPORT_MISSING=phases oversize.txt
+          cp positive.txt negative.txt wrong-exe.txt oversize.txt "$d/candidate/"
+          echo PF353_FIXTURE_REPORT_POSITIVE_NEGATIVE_CONTROLS_OK
+      - name: Retrieve exact approved bootstrap only and assemble new protected asset without altering prior root
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-stage"
+          fetch() {
+            repo="$1" run="$2" commit="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch "$GITHUB_REPOSITORY" 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          unzip -p "$d/root.zip" root-bootstrap.cpio.gz > "$d/bootstrap"
+          echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $d/bootstrap" | sha256sum -c -
+          python3 - "$d" <<'PY'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]); c=d/"candidate";m=json.loads((c/"manifest.json").read_text())
+          prefix=(d/"bootstrap").read_bytes();suffix=(c/"trusted-suffix.bin").read_bytes()
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          assert sha(prefix)=="eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26" and sha(suffix)==m["suffix_sha256"]
+          payload=prefix+suffix
+          (c/"trusted.bin").write_bytes(payload)
+          sums=(d/"host-proof/d3d/expected.sha256").read_bytes()
+          rows={line[66:]:line[:64] for line in sums.decode().splitlines()}
+          assert set(rows)=={"Direct3D.exe","fixture.dat"} and rows["Direct3D.exe"]==m["fixture_sha256"]
+          assert rows["fixture.dat"]==sha(bytes(67108864))
+          m.update(bootstrap_sha256=sha(prefix),bootstrap_bytes=len(prefix),trusted_bytes=len(payload),trusted_sha256=sha(payload),zero_padding_bytes=67108864,zero_padding_sha256=rows["fixture.dat"],fixture_checksums_sha256=sha(sums))
+          (c/"manifest.json").write_text(json.dumps(m,indent=2)+"\n")
+          (c/"trusted-suffix.bin").unlink()
+          print(json.dumps(m,indent=2))
+          PY
+          (cd "$d/candidate"; sha256sum trusted.bin fixture.exe manifest.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+          echo PF353_EXACT_PRODUCTION_GUEST_AND_INTERNAL_FIXTURE_STAGE_OK
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf353-production-guest-and-fixture
+          path: ${{ runner.temp }}/pf353-stage/candidate/
+          if-no-files-found: error
+          retention-days: 14
