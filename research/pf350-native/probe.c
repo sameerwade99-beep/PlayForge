@@ -45,7 +45,7 @@ const char *body=hole?"fsout_c1=vec4(1,0,0,1);":isdual?"fsout_c0=vec4(1);fsout_c
 char vs[512],fs[1024];snprintf(vs,sizeof(vs),"#version %d es\nvoid main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0,1);}",t->ver);snprintf(fs,sizeof(fs),"#version %d es\n%sprecision highp float;\n%s\nvoid main(){%s}",t->ver,extension,decls,body);
 logline("PF350_SOURCE %s\n",fs);
 GLuint v=shader(GL_VERTEX_SHADER,vs),f=shader(GL_FRAGMENT_SHADER,fs);
-if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);if(invalid&&v&&!f)outcome=1;goto done;}
+if(!v||!f){if(v)glDeleteShader(v);if(f)glDeleteShader(f);if(invalid&&v&&!f){logline("PF350_NEGATIVE rejected_at_compile=1\n");outcome=1;}goto done;}
 GLuint p=glCreateProgram();glAttachShader(p,v);glAttachShader(p,f);int bind_err=0;
 if(t->b==NONINDEXED){if(!hole)b0(p,0,"fsout_c0");b0(p,1,"fsout_c1");}
 if(t->b==INDEXED){if(!hole)bi(p,0,0,"fsout_c0");bi(p,1,0,"fsout_c1");}
@@ -55,9 +55,9 @@ if(invalid){outcome=!linked&&!bind_err&&!link_err;goto clean_program;}
 if(!linked||bind_err||link_err)goto clean_program;
 GLint l0=glGetFragDataLocation(p,"fsout_c0"),l1=glGetFragDataLocation(p,"fsout_c1"),i0=-2,i1=-2;if(dual&&ix){if(!hole)i0=ix(p,"fsout_c0");i1=ix(p,"fsout_c1");}int location_ok=(hole?l0==-1:l0==0)&&l1==(isdual?0:1)&&(!(dual&&ix)||((hole||i0==0)&&i1==(isdual?1:0)));logline("PF350_LOCATION loc0=%d loc1=%d idx0=%d idx1=%d exact=%d\n",l0,l1,i0,i1,location_ok);
 GLuint fb=0,tex[2]={0},vao=0;glGenFramebuffers(1,&fb);glBindFramebuffer(GL_FRAMEBUFFER,fb);glGenTextures(2,tex);for(unsigned j=0;j<2;j++){glBindTexture(GL_TEXTURE_2D,tex[j]);glTexStorage2D(GL_TEXTURE_2D,1,GL_RGBA8,N,N);glFramebufferTexture2D(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0+j,GL_TEXTURE_2D,tex[j],0);}
-const GLenum both[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1},holes[]={GL_NONE,GL_COLOR_ATTACHMENT1},one[]={GL_COLOR_ATTACHMENT0};const GLfloat cb[]={0,0,1,1};glDrawBuffers(2,both);
+const GLenum both[]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1},holes[]={GL_NONE,GL_COLOR_ATTACHMENT1},one[]={GL_COLOR_ATTACHMENT0};const GLfloat cb[]={0,0,1,1}, cr[]={1,0,0,1};glDrawBuffers(2,both);
 if(glCheckFramebufferStatus(GL_FRAMEBUFFER)!=GL_FRAMEBUFFER_COMPLETE||glerr("fbo"))goto clean_fb;
-glClearBufferfv(GL_COLOR,0,cb);glClearBufferfv(GL_COLOR,1,cb);int clear0=pixels(GL_COLOR_ATTACHMENT0,blue,"PRE0"),clear1=pixels(GL_COLOR_ATTACHMENT1,blue,"PRE1");
+glClearBufferfv(GL_COLOR,0,isdual?cr:cb);glClearBufferfv(GL_COLOR,1,cb);int clear0=pixels(GL_COLOR_ATTACHMENT0,isdual?red:blue,"PRE0"),clear1=pixels(GL_COLOR_ATTACHMENT1,blue,"PRE1");
 glDrawBuffers(isdual?1:2,isdual?one:hole?holes:both);glGenVertexArrays(1,&vao);glBindVertexArray(vao);glViewport(0,0,N,N);if(isdual){glEnable(GL_BLEND);glBlendFunc(SRC1_COLOR,GL_ZERO);}glUseProgram(p);glDrawArrays(GL_TRIANGLES,0,3);glFinish();int drawerr=glerr("draw");if(isdual)glDisable(GL_BLEND);
 int a0=pixels(GL_COLOR_ATTACHMENT0,hole||isdual?blue:green,"A0"),a1=pixels(GL_COLOR_ATTACHMENT1,isdual?blue:red,"A1");outcome=location_ok&&clear0&&clear1&&a0&&a1&&!drawerr&&!glerr("final");
 clean_fb:if(vao)glDeleteVertexArrays(1,&vao);glDeleteTextures(2,tex);glDeleteFramebuffers(1,&fb);
