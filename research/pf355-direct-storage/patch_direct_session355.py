@@ -195,9 +195,21 @@ def library(s):
 '''
     return once(s,anchor,route+anchor)
 
+def flutter(s):
+    anchor="""                      TextButton.icon(
+                        onPressed:
+                            _busy ? null : () => _run(() => _discard(game)),"""
+    return once(s,anchor,"""                      OutlinedButton.icon(
+                        key: ValueKey('pf355-direct-' + game['id'].toString()),
+                        onPressed: _busy ? null : () => _run(() => _launchPreparedGame317(game, method: 'launchDirectGame355')),
+                        icon: const Icon(Icons.folder_open),
+                        label: Text(t('تشغيل مباشر من مجلد اللعبة (تجريبي)', 'Direct folder launch (experimental)')),
+                      ),
+"""+anchor)
+
 def main():
     root=pathlib.Path(sys.argv[1])
-    for name,transform in (("FixedSession315.kt",fixed),("MainActivity.kt",activity),("GameLibrary301.kt",library)):
+    for name,transform in (("FixedSession315.kt",fixed),("MainActivity.kt",activity),("GameLibrary301.kt",library),("game_library_screen.dart",flutter)):
         p=root/name;s=p.read_text();new=transform(s);assert s!=new;p.write_text(new)
     print("PF355_EXACT_SESSION_ADDITIVE_PATCH_OK")
 
