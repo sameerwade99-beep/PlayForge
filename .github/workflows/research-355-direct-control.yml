@@ -1,0 +1,87 @@
+name: PF355 protected metadata-only control volume
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-direct-control.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact existing approved fixture and extract unchanged production disk writer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-control"; mkdir "$d" "$d/out"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51608436831" | jq -e '.conclusion=="success" and .head_sha=="1ba3fccd20fcc1b5a430076d4e357470672b10e8"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17777233582" | jq -e '.workflow_run.id==51608436831 and .size_in_bytes==36645568 and .expired==false and .digest=="sha256:6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize 36645568 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17777233582/zip" -o "$d/old.zip"
+          test "$(stat -c %s "$d/old.zip")" = 36645568
+          echo "6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224  $d/old.zip" | sha256sum -c -
+          unzip -p "$d/old.zip" fixture.exe > "$d/fixture.exe"
+          echo "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  $d/fixture.exe" | sha256sum -c -
+          git show ff9ec6e1074fc851c462e40256c8e8bdf34388e8:android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt > "$d/library.kt" || {
+            gh api "repos/$GITHUB_REPOSITORY/contents/android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt?ref=ff9ec6e1074fc851c462e40256c8e8bdf34388e8" --jq .content | base64 -d > "$d/library.kt"
+          }
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"library.kt").read_text()
+          a=s.index("internal object GameStage306 {")
+          (d/"Writer.kt").write_text("package com.playforge.playforge\nimport java.io.File\nimport java.io.InputStream\nimport java.security.MessageDigest\nimport java.util.Locale\n"+s[a:])
+          PY
+      - name: Pack only control metadata for synthetic 125 GiB game selection and verify tar contents
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-control"; src=research/pf355-direct-storage
+          cat > "$d/TestControl.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          fun main(args:Array<String>){
+              val dir=File(args[0]).canonicalFile
+              val fixture=File(args[1])
+              val table=File(dir,"manifest.tsv")
+              val total=125L*1024*1024*1024
+              val good="1\t49735612\tGTA5.exe\n2\t${total-49735612}\tdata/virtual-large.rpf\n"
+              table.writeText(good)
+              for(bad in listOf("1\t1\t../GTA5.exe\n","1\t64\tGTA5.exe\n1\t1\tother\n","1\t64\tGTA5.exe\n2\t1\tgta5.exe\n","1\t64\tOther.exe\n")){
+                  table.writeText(bad)
+                  check(runCatching{DirectControl355.validate(table,"GTA5.exe")}.isFailure)
+              }
+              table.writeText(good)
+              val work=File(dir,"control");check(work.mkdir())
+              val proof=DirectControl355.pack(work,table,"GTA5.exe",{fixture.inputStream()}){ check(work.usableSpace>1024*1024*1024L) }
+              check(proof.bytes<(68L shl 20))
+              check(work.listFiles()!!.map{it.name}.toSet()==setOf("game.raw","expected.sha256"))
+              println("PF355_METADATA_CONTROL_VOLUME_OK logicalGameBytes=$total controlBytes=${proof.bytes} sha256=${proof.sha256}")
+          }
+          KT
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectControl355.kt" "$d/Writer.kt" "$d/TestControl.kt" -include-runtime -d "$d/test.jar"
+          java -jar "$d/test.jar" "$d" "$d/fixture.exe" | tee "$d/out/results.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,tarfile,hashlib
+          p=pathlib.Path(sys.argv[1])/"control"
+          with tarfile.open(p/"game.raw","r:") as t:
+              assert set(t.getnames())=={"Direct3D.exe","fixture.dat","pf355-manifest.tsv","pf355-entry.txt"},t.getnames()
+              assert all(x.isfile() for x in t.getmembers())
+              assert t.extractfile("pf355-entry.txt").read()==b"GTA5.exe\n"
+              assert b"virtual-large.rpf" in t.extractfile("pf355-manifest.tsv").read()
+              assert hashlib.sha256(t.extractfile("Direct3D.exe").read()).hexdigest()=="a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915"
+              assert t.getmember("fixture.dat").size==67108864
+          print("PF355_NO_GAME_FILE_IN_CONTROL_VOLUME_OK")
+          PY
+          cp "$d/control/expected.sha256" "$d/out/"
+          sha256sum "$d/control/game.raw" > "$d/out/control.sha256"
+          printf '%s\n' 'Synthetic metadata expected logical game size 125GiB; control volume contains no source game bytes. No Android/device/game launch.' > "$d/out/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf355-metadata-control-proof
+          path: ${{ runner.temp }}/pf355-control/out/
+          if-no-files-found: error
+          retention-days: 14
