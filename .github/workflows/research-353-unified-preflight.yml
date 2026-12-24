@@ -1,0 +1,67 @@
+name: PF353 unified candidate syntax and source surface preflight
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-unified-preflight.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preflight:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate all shell steps in exact proposed signed workflow without executing them
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,re,yaml,subprocess
+          f=pathlib.Path("research/pf353-android/preview-353-reviewed.yml")
+          w=yaml.safe_load(f.read_text());count=0
+          for job,v in w['jobs'].items():
+              for i,step in enumerate(v.get('steps',[])):
+                  if 'run' not in step: continue
+                  assert step.get('shell','bash').startswith('bash'),step
+                  script=re.sub(r'\$\{\{.*?\}\}','PF353_EXPRESSION',step['run'])
+                  subprocess.run(['bash','-n'],input=script,text=True,check=True)
+                  count+=1
+          print("PF353_SIGNED_WORKFLOW_SHELL_STEPS_SYNTAX_OK", count)
+          text=f.read_text()
+          assert text.count('--build-number "353"')==1 and text.count('PLAYFORGE_BUILD_NUMBER: "353"')==1
+          assert 'branches: [research-353-accelerated-library-path]' in text
+          assert text.count('PF353_ACTUAL_PRODUCTION_SOURCE_AND_OLD_TRANSFORMS_REPLAY_OK')==1
+          assert text.count('protected_delta.py" direct "$prev" PlayForge-preview.apk')==1
+          assert text.count('PlayForge-preview-353.apk')==1
+          PY
+      - name: Inspect exact PF352 source and candidate fixture call surface
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-surface"; mkdir "$d"
+          fetch() {
+            id="$1" bytes="$2" sha="$3" output="$4"
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"; echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 17770128593 302994 8fd53de21933e96ebac44d6549021da6394f4ccef195a7143400e83563ca6782 "$d/old.zip"
+          fetch 17776778878 156584 4e81ab8247be0e88cb28873e9244e0b3635db8542cd918b9ca37c6906aecf050 "$d/new.zip"
+          unzip -q "$d/old.zip" -d "$d/old"; unzip -q "$d/new.zip" -d "$d/new"
+          (cd "$d/new";sha256sum -c SHA256SUMS)
+          grep -n 'private fun candidateComponentHash' "$d/old/pf352-MainActivity.kt"
+          grep -nE 'GameDisk307\.(write|Entry|Proof)|data class Entry|data class Proof|internal object GameDisk307|fun write\(' "$d/old/pf352-GameLibrary301.kt"
+          grep -nF 'runPreparedGame317(prepared to meta,true,true,true)' "$d/new/MainActivity.kt"
+          grep -nF 'GameDisk307.write(root,entries,File(prepared,"game.raw"),File(prepared,"expected.sha256"))' "$d/new/MainActivity.kt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/'old/pf352-GameLibrary301.kt').read_text();n=(d/'new/GameLibrary301.kt').read_text()
+          i=s.index('internal object GameDisk307')
+          assert 'internal object GameDisk307' in n and s[i:]==n[n.index('internal object GameDisk307'):]
+          print(s[i:i+2300])
+          a=(d/'old/pf352-MainActivity.kt').read_text()
+          assert a.count('private fun runPreparedGame317(')==1
+          print("PF353_UNCHANGED_ACTUAL_DISK_WRITER_SOURCE_OK")
+          PY
