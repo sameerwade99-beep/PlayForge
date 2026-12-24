@@ -1,0 +1,184 @@
+name: PF351 - ordinary plain GLES output translation and dual-state variants
+on:
+  push:
+    branches: [research-351-gles-plain-location]
+    paths:
+      - 'research/pf351-renderer/**'
+      - '.github/workflows/research-351-plain-gles.yml'
+  workflow_dispatch:
+concurrency:
+  group: pf351-plain-gles
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-traced-virgl-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin existing standalone guest and exact Android renderer source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-host"
+          mkdir -p "$d"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          fetch() {
+            local run="$1" commit="$2" id="$3" bytes="$4" hash="$5" out="$6"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.head_sha==$c and .conclusion=="success"'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson i "$id" --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$hash" '.id==$i and .workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$bytes"
+            echo "$hash  $out" | sha256sum -c -
+          }
+          fetch 49085208471 0568f9f0bc039b0214e2e91aa6bb015b0bb769ed 16664341314 98678025 7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787 "$RUNNER_TEMP/251b.zip"
+          fetch 49126700390 a9e4da5ef49cf1d1e073b1e576315d60d8d769e2 16682121058 179905297 a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918 "$RUNNER_TEMP/252a.zip"
+          unzip -q "$RUNNER_TEMP/252a.zip" -d "$RUNNER_TEMP/252a"
+          (cd "$RUNNER_TEMP/252a"; sha256sum --strict -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/renderer-src"
+          tar -xJf "$RUNNER_TEMP/252a/corresponding-source.tar.xz" -C "$RUNNER_TEMP/renderer-src" graphics250d/src/virglrenderer-1.0.0
+          src="$RUNNER_TEMP/renderer-src/graphics250d/src/virglrenderer-1.0.0"
+          cp "$RUNNER_TEMP/252a/256b-capability-policy.txt" "$d/android-upstream-policy.txt"
+          sha256sum "$src/src/vrend_renderer.c" "$src/src/vrend_shader.c" "$src/src/vrend_debug.c" | tee "$d/renderer-source.sha256"
+          grep -nE 'fsout_c[01]|fs_output_layout|feat_dual_src_blend|MAX_DUAL_SOURCE_DRAW_BUFFERS|glBindFragDataLocationIndexed|PF252A_DUAL_SRC_BLEND_DISABLED' "$src/src/vrend_renderer.c" > "$d/renderer-binding-audit.txt"
+          grep -nE 'fs_output_layout|fsout_c|layout\(location|dual_src|blend_func_extended' "$src/src/vrend_shader.c" > "$d/shader-layout-audit.txt"
+          grep -nE 'shader|VIRGL_DEBUG|getenv' "$src/src/vrend_debug.c" > "$d/debug-flag-audit.txt"
+          # Source audit is not a diagnosis of the Adreno generated shader.
+          cat "$d/renderer-binding-audit.txt"
+      - name: Compile standalone GLES GBM executable and verified additive guest
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-host"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev pkg-config meson ninja-build python3-mako libvirglrenderer-dev qemu-system-x86 qemu-system-gui xvfb xauth mesa-utils libgl1-mesa-dri
+          dpkg-query -W qemu-system-x86 libvirglrenderer-dev libgl1-mesa-dri | tee "$d/host-packages.tsv"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror research/pf351-renderer/probe.c -o "$d/software-probe" $(pkg-config --cflags --libs egl glesv2)
+          LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe EGL_PLATFORM=surfaceless timeout 45 "$d/software-probe" > "$d/software.log" 2>&1
+          cat "$d/software.log"
+          grep -F 'PF349_RAW_GLES_RESULT failures=0;' "$d/software.log"
+          grep -Fx 'PF351_CASE DUAL_STATE_TRANSITION PASS' "$d/software.log"
+          for c in IMPLICIT_INDEX0 LOCATION1_ONLY EXPLICIT_INDEX0 API_INDEX0 DISABLED_TARGET1; do grep -Fx "PF349_CASE $c PASS" "$d/software.log"; done
+          python3 -B research/pf351-renderer/prepare_gbm.py source "$d/gbm-probe.c"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$d/gbm-probe.c" -o "$d/gbm-probe" $(pkg-config --cflags --libs egl glesv2 gbm)
+          readelf -W -h -d -V "$d/gbm-probe" > "$d/gbm-elf.txt"
+          python3 -B research/pf351-renderer/prepare_gbm.py stage "$RUNNER_TEMP/251b.zip" "$d/gbm-probe" "$RUNNER_TEMP/standalone-guest"
+          sha256sum "$d/gbm-probe" "$RUNNER_TEMP/standalone-guest/kernel" "$RUNNER_TEMP/standalone-guest/initramfs.gz" | tee "$d/standalone-inputs.sha256"
+      - name: Build exact renderer semantics with PF256B upstream capability behavior without masking
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-host"
+          src="$RUNNER_TEMP/renderer-src/graphics250d/src/virglrenderer-1.0.0"
+          cp "$src/src/vrend_renderer.c" "$d/vrend_renderer.original.c"
+          ! grep -F PF252A_DUAL_SRC_BLEND_DISABLED "$src/src/vrend_renderer.c"
+          cp "$src/src/vrend_renderer.c" "$d/vrend_renderer.pre-trace.c"
+          python3 -B research/pf348-linktrace256/instrument.py "$src/src/vrend_renderer.c"
+          diff -u "$d/vrend_renderer.pre-trace.c" "$src/src/vrend_renderer.c" > "$d/linktrace.patch" || test "$?" = 1
+          meson setup "$RUNNER_TEMP/renderer-build" "$src" --prefix "$RUNNER_TEMP/renderer" --libdir lib --buildtype debug -Dplatforms=egl -Ddrm=disabled -Dvenus=false -Dvideo=false -Dtests=false > "$d/renderer-configure.log" 2>&1 || { cat "$d/renderer-configure.log"; exit 1; }
+          ninja -C "$RUNNER_TEMP/renderer-build" -j2 install > "$d/renderer-build.log" 2>&1 || { tail -100 "$d/renderer-build.log"; exit 1; }
+          lib="$RUNNER_TEMP/renderer/lib/libvirglrenderer.so.1"
+          test -e "$lib"
+          sha256sum "$lib" > "$d/host-renderer.sha256"
+          ! strings "$lib" | grep -F PF252A_DUAL_SRC_BLEND_DISABLED
+          cp "$src/src/vrend_renderer.c" "$d/vrend_renderer.pf348.c"
+          cp "$src/src/vrend_shader.c" "$d/vrend_shader.pf348.c"
+          cp "$src/src/vrend_shader.h" "$d/vrend_shader.pf348.h"
+          python3 -B research/pf351-renderer/patch.py "$src/src"
+          diff -u "$d/vrend_shader.pf348.c" "$src/src/vrend_shader.c" > "$d/pf351-shader.patch" || test "$?" = 1
+          diff -u "$d/vrend_shader.pf348.h" "$src/src/vrend_shader.h" > "$d/pf351-key.patch" || test "$?" = 1
+          cat "$d/pf351-shader.patch" "$d/pf351-key.patch"
+          diff -u "$d/vrend_renderer.pf348.c" "$src/src/vrend_renderer.c" > "$d/pf349-policy.patch" || test "$?" = 1
+          cat "$d/pf349-policy.patch"
+          meson setup "$RUNNER_TEMP/renderer-build-pf349" "$src" --prefix "$RUNNER_TEMP/renderer-pf349" --libdir lib --buildtype debug -Dplatforms=egl -Ddrm=disabled -Dvenus=false -Dvideo=false -Dtests=false > "$d/pf349-renderer-configure.log" 2>&1 || { cat "$d/pf349-renderer-configure.log"; exit 1; }
+          ninja -C "$RUNNER_TEMP/renderer-build-pf349" -j2 install > "$d/pf349-renderer-build.log" 2>&1 || { tail -100 "$d/pf349-renderer-build.log"; exit 1; }
+          test -e "$RUNNER_TEMP/renderer-pf349/lib/libvirglrenderer.so.1"
+
+      - name: Execute actual QEMU VirtIO GPU negative control and positive GLES VirGL path
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-host"
+          g="$RUNNER_TEMP/standalone-guest"
+          q="$(command -v qemu-system-x86_64)"
+          "$q" --version | tee "$d/qemu-version.txt"
+          "$q" -device help | grep -F virtio-vga-gl
+          common=(-no-user-config -L "$g/firmware" -bios bios-256k.bin -machine pc -accel tcg,thread=single -cpu max,vendor=GenuineIntel,family=6,model=60,stepping=3 -smp 1 -m 1536 -nodefaults -monitor none -serial stdio -nic none -no-reboot -kernel "$g/kernel" -initrd "$g/initramfs.gz")
+          timeout -k 10 120 "$q" "${common[@]}" -device virtio-vga -display none -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=0' > "$d/negative.log" 2>&1 || { tail -100 "$d/negative.log"; exit 1; }
+          tr -d '\r' < "$d/negative.log" > "$d/negative-normalized.log"
+          grep -Fx 'PF250_DRM_DRIVER=virtio_gpu 3D_FEATURE=0' "$d/negative-normalized.log"
+          grep -Fx PF250_2D_NEGATIVE_CONTROL_OK "$d/negative-normalized.log"
+          ! grep -q PF349_GBM_BEGIN "$d/negative-normalized.log"
+          rc=0
+          timeout -k 10 180 xvfb-run -a -s '-screen 0 1024x768x24 +extension GLX' env LD_LIBRARY_PATH="$RUNNER_TEMP/renderer/lib" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 VIRGL_DEBUG=shader PLAYFORGE_PF348_TRACE=1 "$q" "${common[@]}" -device virtio-vga-gl -display sdl,gl=es -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=1' > "$d/virgl.log" 2>&1 || rc=$?
+          echo "$rc" > "$d/virgl-exit.txt"
+          tr -d '\r' < "$d/virgl.log" > "$d/virgl-normalized.log"
+          grep -E 'PF349_|PF348_|PF250_.*(COMPLETE|RENDERER|CAPSET)|fsout_c[01]|Error linking|PF252A_DUAL' "$d/virgl-normalized.log" | tail -100 || true
+          test "$rc" = 0
+          grep -Fx 'PF250_DRM_DRIVER=virtio_gpu 3D_FEATURE=1' "$d/virgl-normalized.log"
+          grep -E '^PF250_VIRGL_CAPSET_OK nonzero_words=[1-9][0-9]*$' "$d/virgl-normalized.log"
+          ! grep -F PF252A_DUAL_SRC_BLEND_DISABLED "$d/virgl-normalized.log"
+          grep -Ei '^PF348_RENDERER virgl' "$d/virgl-normalized.log"
+          for n in FBO_CLEAR UPLOAD GPU_COPY SINGLE MRT; do grep -Fx "PF348_CASE $n PASS" "$d/virgl-normalized.log"; done
+          grep -E '^PF348_LINK .*status=1 .*draw=[1-9][0-9]* attach=[1-9][0-9]*' "$d/virgl-normalized.log"
+          grep -E '^PF348_FRAGMENT_DECL .*fsout_c1' "$d/virgl-normalized.log"
+          # Actual baseline is known to fail one new target1-only case,
+          # while keeping every original PF348 case. Do not mark it passed.
+          grep -Fx 'PF349_GBM_FAILED rc=1' "$d/virgl-normalized.log"
+          grep -E '^PF349_RAW_GLES_RESULT failures=[1-9][0-9]*;' "$d/virgl-normalized.log"
+          grep -Fx 'PF349_CASE LOCATION1_ONLY FAIL' "$d/virgl-normalized.log"
+          grep -Fx 'PF348_PIXELS PF349_LOCATION1_ONLY_A1 bytes=16384 mismatch=4096 zero=0 first=0000ffff' "$d/virgl-normalized.log"
+          grep -Fx 'PF348_PIXELS PF349_LOCATION1_ONLY_ALIAS_A1 bytes=16384 mismatch=4096 zero=0 first=0000ffff' "$d/virgl-normalized.log"
+          for c in IMPLICIT_INDEX0 EXPLICIT_INDEX0 API_INDEX0 DISABLED_TARGET1; do grep -Fx "PF349_CASE $c PASS" "$d/virgl-normalized.log"; done
+          grep -Fx 'PF348_CASE DUAL_SOURCE PASS' "$d/virgl-normalized.log"
+          grep -Fx 'PF348_CASE DUAL_OUT_OF_RANGE_REJECTED PASS' "$d/virgl-normalized.log"
+          rc=0
+          timeout -k 10 180 xvfb-run -a -s '-screen 0 1024x768x24 +extension GLX' env LD_LIBRARY_PATH="$RUNNER_TEMP/renderer-pf349/lib" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 VIRGL_DEBUG=shader PLAYFORGE_PF348_TRACE=1 "$q" "${common[@]}" -device virtio-vga-gl -display sdl,gl=es -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=1' > "$d/virgl-pf349.log" 2>&1 || rc=$?
+          tr -d '\r' < "$d/virgl-pf349.log" > "$d/virgl-pf349-normalized.log"
+          grep -E 'PF349_|PF348_CASE|Error linking' "$d/virgl-pf349-normalized.log" | tail -150 || true
+          test "$rc" = 0
+          grep -Fx 'PF250_DRM_DRIVER=virtio_gpu 3D_FEATURE=1' "$d/virgl-pf349-normalized.log"
+          grep -Ei '^PF348_RENDERER virgl' "$d/virgl-pf349-normalized.log"
+          for c in FBO_CLEAR UPLOAD GPU_COPY SINGLE MRT DUAL_SOURCE DUAL_OUT_OF_RANGE_REJECTED; do grep -Fx "PF348_CASE $c PASS" "$d/virgl-pf349-normalized.log"; done
+          for c in IMPLICIT_INDEX0 LOCATION1_ONLY EXPLICIT_INDEX0 API_INDEX0 DISABLED_TARGET1; do grep -Fx "PF349_CASE $c PASS" "$d/virgl-pf349-normalized.log"; done
+          grep -E '^PF351_VARIANT .*mode=ordinary key_dual=0' "$d/virgl-pf349-normalized.log"
+          grep -E '^PF351_VARIANT .*mode=dual key_dual=1' "$d/virgl-pf349-normalized.log"
+          grep -E '^PF348_FRAGMENT_DECL .*layout *\(location *= *1\).*out .*fsout_c1;' "$d/virgl-pf349-normalized.log"
+          grep -F 'PF351_EXTENSION #extension GL_EXT_blend_func_extended : require' "$d/virgl-pf349-normalized.log"
+          grep -Fx 'PF351_CASE DUAL_STATE_TRANSITION PASS' "$d/virgl-pf349-normalized.log"
+          ! grep -F 'PF349_BIND' "$d/virgl-pf349-normalized.log"
+          grep -Fx 'PF348_PIXELS PF349_LOCATION1_ONLY_A1 bytes=16384 mismatch=0 zero=0 first=ff0000ff' "$d/virgl-pf349-normalized.log"
+          grep -Fx 'PF348_PIXELS PF349_LOCATION1_ONLY_ALIAS_A1 bytes=16384 mismatch=0 zero=0 first=ff0000ff' "$d/virgl-pf349-normalized.log"
+          grep -Fx 'PF349_RAW_GLES_RESULT failures=0; no Wine, Android GPU or game certification' "$d/virgl-pf349-normalized.log"
+          grep -Fx 'PF250_GUEST_PROBE_COMPLETE' "$d/virgl-pf349-normalized.log"
+          ! grep -q PF250_GUEST_FAILED "$d/virgl-pf349-normalized.log"
+          printf '%s\n' 'Hosted actual QEMU/VirGL with software host; plain GLES candidate. Tablet Adreno and Wine not verified.' > "$d/SCOPE.txt"
+      - name: Desktop GL differential (preserve existing semantics)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-host"
+          g="$RUNNER_TEMP/standalone-guest"
+          q="$(command -v qemu-system-x86_64)"
+          common=(-no-user-config -L "$g/firmware" -bios bios-256k.bin -machine pc -accel tcg,thread=single -cpu max,vendor=GenuineIntel,family=6,model=60,stepping=3 -smp 1 -m 1536 -nodefaults -monitor none -serial stdio -nic none -no-reboot -kernel "$g/kernel" -initrd "$g/initramfs.gz")
+          for renderer in renderer renderer-pf349; do
+            rc=0
+            timeout -k 10 180 xvfb-run -a -s '-screen 0 1024x768x24 +extension GLX' env LD_LIBRARY_PATH="$RUNNER_TEMP/$renderer/lib" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 VIRGL_DEBUG=shader PLAYFORGE_PF348_TRACE=1 "$q" "${common[@]}" -device virtio-vga-gl -display sdl,gl=on -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=1' > "$d/desktop-$renderer.log" 2>&1 || rc=$?
+            echo "$rc" > "$d/desktop-$renderer.exit"
+            tr -d '\r' < "$d/desktop-$renderer.log" > "$d/desktop-$renderer.normal"
+            grep -E '^PF348_LINK .*desktop=1' "$d/desktop-$renderer.normal"
+            grep -E '^PF(348|349|351)_CASE |^PF349_RAW_GLES_RESULT' "$d/desktop-$renderer.normal" > "$d/desktop-$renderer.cases"
+            cat "$d/desktop-$renderer.cases"
+          done
+          diff -u "$d/desktop-renderer.exit" "$d/desktop-renderer-pf349.exit"
+          diff -u "$d/desktop-renderer.cases" "$d/desktop-renderer-pf349.cases"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf351-plain-gles-before-after-evidence
+          path: ${{ runner.temp }}/pf351-host/
+          if-no-files-found: warn
+          retention-days: 14
+
