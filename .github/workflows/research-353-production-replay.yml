@@ -39,7 +39,7 @@ jobs:
           (cd "$d/guest";sha256sum -c SHA256SUMS)
           echo "812dfb56efbd876f5ca95b971557013a7bc0209c60805369ec7a57b7d737520f  $d/native/libplayforge_qemu_game353.so" | sha256sum -c -
           find "$d/old" -maxdepth 2 -type f -printf '%P\n'
-      - name: Exercise exact production source anchors and fail-closed original-source mutation
+      - name: Exercise exact production source anchors after viewport-only fix and fail-closed original-source mutation
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf353-replay"
