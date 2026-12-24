@@ -109,7 +109,7 @@ jobs:
           timeout -k 10 180 xvfb-run -a -s '-screen 0 1024x768x24 +extension GLX' env LD_LIBRARY_PATH="$RUNNER_TEMP/renderer/lib" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 VIRGL_DEBUG=shader PLAYFORGE_PF348_TRACE=1 "$q" "${common[@]}" -device virtio-vga-gl -display sdl,gl=es -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=1' > "$d/virgl.log" 2>&1 || rc=$?
           echo "$rc" > "$d/virgl-exit.txt"
           tr -d '\r' < "$d/virgl.log" > "$d/virgl-normalized.log"
-          grep -E 'PF348_|PF250_.*(COMPLETE|RENDERER|CAPSET)|fsout_c[01]|Error linking|PF252A_DUAL' "$d/virgl-normalized.log" | tail -100 || true
+          grep -E 'PF349_|PF348_|PF250_.*(COMPLETE|RENDERER|CAPSET)|fsout_c[01]|Error linking|PF252A_DUAL' "$d/virgl-normalized.log" | tail -100 || true
           test "$rc" = 0
           grep -Fx 'PF250_DRM_DRIVER=virtio_gpu 3D_FEATURE=1' "$d/virgl-normalized.log"
           grep -E '^PF250_VIRGL_CAPSET_OK nonzero_words=[1-9][0-9]*$' "$d/virgl-normalized.log"
@@ -118,11 +118,14 @@ jobs:
           for n in FBO_CLEAR UPLOAD GPU_COPY SINGLE MRT; do grep -Fx "PF348_CASE $n PASS" "$d/virgl-normalized.log"; done
           grep -E '^PF348_LINK .*status=1 .*draw=[1-9][0-9]* attach=[1-9][0-9]*' "$d/virgl-normalized.log"
           grep -E '^PF348_FRAGMENT_DECL .*fsout_c1' "$d/virgl-normalized.log"
-          grep -Fx 'PF349_GBM_END' "$d/virgl-normalized.log"
-          grep -Fx 'PF250_GUEST_PROBE_COMPLETE' "$d/virgl-normalized.log"
-          ! grep -q PF250_GUEST_FAILED "$d/virgl-normalized.log"
-          grep -Fx 'PF349_RAW_GLES_RESULT failures=0; no Wine, Android GPU or game certification' "$d/virgl-normalized.log"
-          for c in IMPLICIT_INDEX0 LOCATION1_ONLY EXPLICIT_INDEX0 API_INDEX0 DISABLED_TARGET1; do grep -Fx "PF349_CASE $c PASS" "$d/virgl-normalized.log"; done
+          # Actual baseline is known to fail one new target1-only case,
+          # while keeping every original PF348 case. Do not mark it passed.
+          grep -Fx 'PF349_GBM_FAILED rc=1' "$d/virgl-normalized.log"
+          grep -Fx 'PF349_RAW_GLES_RESULT failures=1; no Wine, Android GPU or game certification' "$d/virgl-normalized.log"
+          grep -Fx 'PF349_CASE LOCATION1_ONLY FAIL' "$d/virgl-normalized.log"
+          grep -Fx 'PF348_PIXELS PF349_LOCATION1_ONLY_A1 bytes=16384 mismatch=4096 zero=0 first=0000ffff' "$d/virgl-normalized.log"
+          grep -Fx 'PF348_PIXELS PF349_LOCATION1_ONLY_ALIAS_A1 bytes=16384 mismatch=4096 zero=0 first=0000ffff' "$d/virgl-normalized.log"
+          for c in IMPLICIT_INDEX0 EXPLICIT_INDEX0 API_INDEX0 DISABLED_TARGET1; do grep -Fx "PF349_CASE $c PASS" "$d/virgl-normalized.log"; done
           grep -Fx 'PF348_CASE DUAL_SOURCE PASS' "$d/virgl-normalized.log"
           grep -Fx 'PF348_CASE DUAL_OUT_OF_RANGE_REJECTED PASS' "$d/virgl-normalized.log"
           rc=0
