@@ -1,0 +1,185 @@
+name: PF348 - pinned additive guest and actual VirGL host proof
+on:
+  push:
+    branches: [research-348-virgl-output-layout]
+    paths:
+      - 'research/pf348-guest/**'
+      - '.github/workflows/research-348-guest-virgl.yml'
+  workflow_dispatch:
+concurrency:
+  group: pf348-guest-virgl
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble-exact-pf347-delta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build portable Debian 12 GLES executable and verify exact software controls
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348-portable"
+          mkdir -p "$d"
+          chmod 0777 "$d"
+          src=research/pf348-virgl-output-layout/probe.c
+          echo "ae52d41e6716638b6ad5d046d1a55ae7a2ce954c224c13c429b7a766cbad27dd  $src" | sha256sum -c -
+          docker pull debian:12
+          docker image inspect debian:12 --format '{{json .RepoDigests}}' | tee "$d/base-image-digests.json"
+          docker build -t pf348-bookworm-control - <<'DOCKER'
+          FROM debian:12
+          RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev binutils pkg-config libegl-dev libgles-dev libgl1-mesa-dri && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=128 --memory=2g --cpus=2 --tmpfs /tmp:rw,nosuid,nodev,exec,size=256m --user 1000:1000 -v "$PWD/$src:/probe.c:ro" -v "$d:/out:rw" -e HOME=/tmp pf348-bookworm-control /bin/sh -ec '
+            gcc -std=c11 -O2 -Wall -Wextra -Werror /probe.c -o /out/pf348-gles $(pkg-config --cflags --libs egl glesv2)
+            cp -L /usr/lib/x86_64-linux-gnu/libGLESv2.so.2 /out/libGLESv2.so.2
+            dpkg-query -W libc6 libgles2 libegl1 libgl1-mesa-dri > /out/packages.tsv
+            readelf -W -h -d -V /out/pf348-gles > /out/elf.txt
+            LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe EGL_PLATFORM=surfaceless timeout 45 /out/pf348-gles > /out/control.log 2>&1
+          '
+          cat "$d/control.log"
+          grep -E '^PF348_RENDERER .*llvmpipe' "$d/control.log"
+          for name in FBO_CLEAR UPLOAD GPU_COPY SINGLE MRT; do grep -Fx "PF348_CASE $name PASS" "$d/control.log"; done
+          grep -Fx 'PF348_RAW_GLES_RESULT failures=0; no Wine, Android GPU or game certification' "$d/control.log"
+          (cd "$d"; sha256sum pf348-gles libGLESv2.so.2 control.log > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - name: Pin and assemble the exact PF347 Wine guest without executing or changing it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51480613639" | jq -e '.conclusion=="success" and .head_sha=="038b114dc3bae7f5e65cbc4882c173cd939a813c"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17724398433" | jq -e '.expired==false and .workflow_run.id==51480613639 and .size_in_bytes==17232531 and .digest=="sha256:ccf0141986dd868883d4302a5a15088df3a9acb1ce8637ce624f3344932b8d70"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17724398433/zip" > "$RUNNER_TEMP/pf347.zip"
+          python3 -B research/pf348-guest/build_guest.py "$RUNNER_TEMP/pf347.zip" "$RUNNER_TEMP/pf348-portable" "$RUNNER_TEMP/pf348-guest"
+          cd "$RUNNER_TEMP/pf348-guest"
+          gzip -t initramfs.bin
+          jq -e '.build_only==true and .diagnostic_only==true and .android_verified==false and .raw_gles_only_addition==true' manifest.json
+          sha256sum initramfs.bin init-gui init-overlay reference.rgba manifest.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf348-portable-software-control
+          path: ${{ runner.temp }}/pf348-portable/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf348-additive-guest-build-only
+          path: ${{ runner.temp }}/pf348-guest/
+          if-no-files-found: error
+          retention-days: 14
+
+  actual-virgl-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin existing standalone guest and exact Android renderer source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348-host"
+          mkdir -p "$d"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          fetch() {
+            local run="$1" commit="$2" id="$3" bytes="$4" hash="$5" out="$6"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.head_sha==$c and .conclusion=="success"'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson i "$id" --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$hash" '.id==$i and .workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$bytes"
+            echo "$hash  $out" | sha256sum -c -
+          }
+          fetch 49085208471 0568f9f0bc039b0214e2e91aa6bb015b0bb769ed 16664341314 98678025 7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787 "$RUNNER_TEMP/251b.zip"
+          fetch 49096694077 2c57ca2fa842c3ef2cf4dbe01b116bb6abf51466 16668708322 179866870 2ffb387cc8c82f391252c9e38a39e5a152142dffaf8b9c07fbe78f9f18481dd2 "$RUNNER_TEMP/252a.zip"
+          unzip -q "$RUNNER_TEMP/252a.zip" -d "$RUNNER_TEMP/252a"
+          (cd "$RUNNER_TEMP/252a"; sha256sum --strict -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/renderer-src"
+          tar -xJf "$RUNNER_TEMP/252a/corresponding-source.tar.xz" -C "$RUNNER_TEMP/renderer-src" graphics250d/src/virglrenderer-1.0.0
+          src="$RUNNER_TEMP/renderer-src/graphics250d/src/virglrenderer-1.0.0"
+          cp "$RUNNER_TEMP/252a/252a-dual-source.patch" "$d/android-original-mask.patch"
+          sha256sum "$src/src/vrend_renderer.c" "$src/src/vrend_shader.c" "$src/src/vrend_debug.c" | tee "$d/renderer-source.sha256"
+          grep -nE 'fsout_c[01]|fs_output_layout|feat_dual_src_blend|MAX_DUAL_SOURCE_DRAW_BUFFERS|glBindFragDataLocationIndexed|PF252A_DUAL_SRC_BLEND_DISABLED' "$src/src/vrend_renderer.c" > "$d/renderer-binding-audit.txt"
+          grep -nE 'fs_output_layout|fsout_c|layout\(location|dual_src|blend_func_extended' "$src/src/vrend_shader.c" > "$d/shader-layout-audit.txt"
+          grep -nE 'shader|VIRGL_DEBUG|getenv' "$src/src/vrend_debug.c" > "$d/debug-flag-audit.txt"
+          # Source audit is not a diagnosis of the Adreno generated shader.
+          cat "$d/renderer-binding-audit.txt"
+      - name: Compile standalone GLES GBM executable and verified additive guest
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348-host"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev pkg-config meson ninja-build python3-mako libvirglrenderer-dev qemu-system-x86 qemu-system-gui xvfb xauth mesa-utils libgl1-mesa-dri
+          dpkg-query -W qemu-system-x86 libvirglrenderer-dev libgl1-mesa-dri | tee "$d/host-packages.tsv"
+          python3 -B research/pf348-guest/prepare_gbm.py source "$d/gbm-probe.c"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$d/gbm-probe.c" -o "$d/gbm-probe" $(pkg-config --cflags --libs egl glesv2 gbm)
+          readelf -W -h -d -V "$d/gbm-probe" > "$d/gbm-elf.txt"
+          python3 -B research/pf348-guest/prepare_gbm.py stage "$RUNNER_TEMP/251b.zip" "$d/gbm-probe" "$RUNNER_TEMP/standalone-guest"
+          sha256sum "$d/gbm-probe" "$RUNNER_TEMP/standalone-guest/kernel" "$RUNNER_TEMP/standalone-guest/initramfs.gz" | tee "$d/standalone-inputs.sha256"
+      - name: Build exact renderer semantics with PF252A Android mask reproduced in hosted Linux only
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348-host"
+          src="$RUNNER_TEMP/renderer-src/graphics250d/src/virglrenderer-1.0.0"
+          cp "$src/src/vrend_renderer.c" "$d/vrend_renderer.original.c"
+          python3 - "$src/src/vrend_renderer.c" <<'PY'
+          import pathlib,re,sys
+          p=pathlib.Path(sys.argv[1]);s=p.read_text()
+          # Exact PF252A Android masking already present in the user's PF347 renderer.
+          # This only selects that same branch on Linux, not a new device capability policy.
+          s,n=re.subn(r'#ifdef __ANDROID__(?=\s+if \(feature_id == feat_dual_src_blend\))','#if 1',s)
+          assert n==2,n
+          p.write_text(s)
+          PY
+          diff -u "$d/vrend_renderer.original.c" "$src/src/vrend_renderer.c" > "$d/host-only-selection.patch" || test "$?" = 1
+          cat "$d/host-only-selection.patch"
+          meson setup "$RUNNER_TEMP/renderer-build" "$src" --prefix "$RUNNER_TEMP/renderer" --libdir lib --buildtype debug -Dplatforms=egl -Ddrm=disabled -Dvenus=false -Dvideo=false -Dtests=false > "$d/renderer-configure.log" 2>&1 || { cat "$d/renderer-configure.log"; exit 1; }
+          ninja -C "$RUNNER_TEMP/renderer-build" -j2 install > "$d/renderer-build.log" 2>&1 || { tail -100 "$d/renderer-build.log"; exit 1; }
+          lib="$RUNNER_TEMP/renderer/lib/libvirglrenderer.so.1"
+          test -e "$lib"
+          sha256sum "$lib" > "$d/host-renderer.sha256"
+          strings "$lib" | grep -F PF252A_DUAL_SRC_BLEND_DISABLED > "$d/host-renderer-mask-marker.txt"
+      - name: Execute actual QEMU VirtIO GPU negative control and positive GLES VirGL path
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348-host"
+          g="$RUNNER_TEMP/standalone-guest"
+          q="$(command -v qemu-system-x86_64)"
+          "$q" --version | tee "$d/qemu-version.txt"
+          "$q" -device help | grep -F virtio-vga-gl
+          common=(-no-user-config -L "$g/firmware" -bios bios-256k.bin -machine pc -accel tcg,thread=single -cpu max,vendor=GenuineIntel,family=6,model=60,stepping=3 -smp 1 -m 1536 -nodefaults -monitor none -serial stdio -nic none -no-reboot -kernel "$g/kernel" -initrd "$g/initramfs.gz")
+          timeout -k 10 120 "$q" "${common[@]}" -device virtio-vga -display none -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=0' > "$d/negative.log" 2>&1 || { tail -100 "$d/negative.log"; exit 1; }
+          tr -d '\r' < "$d/negative.log" > "$d/negative-normalized.log"
+          grep -Fx 'PF250_DRM_DRIVER=virtio_gpu 3D_FEATURE=0' "$d/negative-normalized.log"
+          grep -Fx PF250_2D_NEGATIVE_CONTROL_OK "$d/negative-normalized.log"
+          ! grep -q PF348_GBM_BEGIN "$d/negative-normalized.log"
+          rc=0
+          timeout -k 10 180 xvfb-run -a -s '-screen 0 1024x768x24 +extension GLX' env LD_LIBRARY_PATH="$RUNNER_TEMP/renderer/lib" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 VIRGL_DEBUG=shader "$q" "${common[@]}" -device virtio-vga-gl -display sdl,gl=es -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=1' > "$d/virgl.log" 2>&1 || rc=$?
+          echo "$rc" > "$d/virgl-exit.txt"
+          tr -d '\r' < "$d/virgl.log" > "$d/virgl-normalized.log"
+          grep -E 'PF348_|PF250_.*(COMPLETE|RENDERER|CAPSET)|fsout_c[01]|Error linking|PF252A_DUAL' "$d/virgl-normalized.log" | tail -100 || true
+          test "$rc" = 0
+          grep -Fx 'PF250_DRM_DRIVER=virtio_gpu 3D_FEATURE=1' "$d/virgl-normalized.log"
+          grep -E '^PF250_VIRGL_CAPSET_OK nonzero_words=[1-9][0-9]*$' "$d/virgl-normalized.log"
+          grep -F PF252A_DUAL_SRC_BLEND_DISABLED "$d/virgl-normalized.log"
+          grep -Ei '^PF348_RENDERER virgl' "$d/virgl-normalized.log"
+          for n in FBO_CLEAR UPLOAD GPU_COPY SINGLE MRT; do grep -Fx "PF348_CASE $n PASS" "$d/virgl-normalized.log"; done
+          grep -Fx 'PF348_GBM_END' "$d/virgl-normalized.log"
+          grep -Fx 'PF250_GUEST_PROBE_COMPLETE' "$d/virgl-normalized.log"
+          ! grep -q PF250_GUEST_FAILED "$d/virgl-normalized.log"
+          grep -Fx 'PF348_RAW_GLES_RESULT failures=0; no Wine, Android GPU or game certification' "$d/virgl-normalized.log"
+          printf '%s\n' 'Actual hosted VirtIO+VirGL software-host GLES path only. The renderer uses existing PF252A masked semantics; Adreno, Wine and game compatibility remain unverified.' > "$d/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf348-actual-virgl-evidence
+          path: ${{ runner.temp }}/pf348-host/
+          if-no-files-found: warn
+          retention-days: 14
