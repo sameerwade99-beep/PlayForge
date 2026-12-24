@@ -1,0 +1,56 @@
+name: PF355 separate protected direct-source guest candidate
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-direct-guest-candidate.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin exact PF354 candidate and actual PF355 FUSE evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-candidate"; mkdir "$d"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51656903290 9ab9ed3cfb8576a1fa9cc214693af23c4977303c 17795814865 36477719 cb77e50160a02d4a0f35b05044eb8c663bebb590569c1797e94ac1ef4c68d426 "$d/old.zip"
+          fetch 51663007649 1701bb2d7d0b044c008b5d49d1fdc84e9e8eb02e 17799902313 4449 13011c6910bc001c37c27cc171f8a35279c8e6b68ce3633e3c65f905529aea31 "$d/proof.zip"
+          mkdir "$d/old" "$d/proof"
+          unzip -q "$d/old.zip" -d "$d/old"
+          unzip -q "$d/proof.zip" -d "$d/proof"
+          (cd "$d/old";sha256sum -c SHA256SUMS)
+          grep -Fx PF355_ACTUAL_GUEST_FUSE_SOURCE_MOUNT_COMPLETE "$d/proof/guest.log"
+          grep -Fx PF355_FUSE_GUEST_NO_STALE_READ_AFTER_DISCONNECT_OK "$d/proof/guest.log"
+      - name: Rebuild exact tested FUSE helper and package separate direct-source guest
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-candidate"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc pkg-config libfuse3-dev binutils
+          gcc -O2 -Wall -Wextra -Werror -static research/pf355-direct-storage/guest_fuse355.c -o "$d/pf355-fuse" $(pkg-config --cflags --static --libs fuse3)
+          readelf -W -h -l -d "$d/pf355-fuse" > "$d/helper.elf.txt"
+          if grep -Eq 'INTERP|NEEDED' "$d/helper.elf.txt"; then exit 1; fi
+          python3 -B research/pf355-direct-storage/prepare_direct_guest355.py "$d/old" "$d/pf355-fuse" "$d/proof/helpers.sha256" "$d/result"
+          cp "$d/helper.elf.txt" "$d/result/"
+          (cd "$d/result"; sha256sum trusted-direct.bin init init-guest pf355-fuse manifest.json helper.elf.txt > SHA256SUMS;sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf355-separate-direct-guest-candidate
+          path: ${{ runner.temp }}/pf355-candidate/result/
+          if-no-files-found: error
+          retention-days: 14
