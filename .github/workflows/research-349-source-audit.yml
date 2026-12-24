@@ -1,0 +1,57 @@
+name: PF349 - exact PF256B renderer source and MRT routing audit
+on:
+  push:
+    branches: [research-349-virgl-mrt-routing]
+    paths: ['.github/workflows/research-349-source-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify exact actual renderer source and inspect link and framebuffer paths
+        env:
+          GH_${{ github.token }}: TOKEN
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf349-audit"
+          mkdir "$d"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/runs/49126700390" | jq -e '.head_sha=="a9e4da5ef49cf1d1e073b1e576315d60d8d769e2" and .conclusion=="success"'
+          gh api "repos/$repo/actions/artifacts/16682121058" | jq -e '.workflow_run.id==49126700390 and .size_in_bytes==179905297 and .digest=="sha256:a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918" and .expired==false'
+          gh api "repos/$repo/actions/artifacts/16682121058/zip" > "$d/original.zip"
+          echo "a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918  $d/original.zip" | sha256sum -c -
+          unzip -q "$d/original.zip" -d "$d/original"
+          (cd "$d/original"; sha256sum --strict -c SHA256SUMS)
+          tar -xJf "$d/original/corresponding-source.tar.xz" -C "$d" graphics250d/src/virglrenderer-1.0.0
+          src="$d/graphics250d/src/virglrenderer-1.0.0/src"
+          ! grep -F PF252A_DUAL_SRC_BLEND_DISABLED "$src/vrend_renderer.c"
+          mkdir "$d/report"
+          sha256sum "$src/vrend_renderer.c" "$src/vrend_shader.c" "$src/vrend_decode.c" > "$d/report/source.sha256"
+          for f in vrend_renderer.c vrend_shader.c vrend_decode.c vrend_blitter.c; do
+            cp "$src/$f" "$d/report/"
+            grep -nE 'glBindFragDataLocation|glLinkProgram|fs_output_layout|dual_src_linked|glDrawBuffers|glReadBuffer|glFramebufferTexture|glReadPixels|glGetTexImage|glFramebufferRenderbuffer|glBlitFramebuffer|set_framebuffer_state|transfer.*read' "$src/$f" > "$d/report/$f.audit" || true
+            cat "$d/report/$f.audit"
+          done
+          python3 - "$src" "$d/report" <<'PY'
+          import pathlib,sys,re
+          src,out=map(pathlib.Path,sys.argv[1:])
+          for fn,pattern,radius in [
+            ('vrend_renderer.c',r'glBindFragDataLocation|glLinkProgram|glDrawBuffers|glReadBuffer|glReadPixels|glGetTexImage|dual_src_linked',22),
+            ('vrend_shader.c',r'fs_output_layout|layout\(location|dual_src',13),
+            ('vrend_blitter.c',r'glDrawBuffers|glReadBuffer|glBlitFramebuffer|glFramebuffer',14)]:
+            a=(src/fn).read_text().splitlines()
+            indexes=sorted({i for j,x in enumerate(a) if re.search(pattern,x) for i in range(max(0,j-radius),min(len(a),j+radius+1))})
+            report="\n".join(f"{i+1:06}: {a[i]}" for i in indexes)
+            (out/f"{fn}.context").write_text(report+"\n")
+            print("=== "+fn+" ===\n"+report)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf349-actual-source-audit
+          path: ${{ runner.temp }}/pf349-audit/report/
+          if-no-files-found: error
+          retention-days: 14
