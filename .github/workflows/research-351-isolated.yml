@@ -1,0 +1,196 @@
+name: PF351 - isolated Android QEMU VirGL diagnostic (not PlayForge update)
+on:
+  push:
+    branches: [research-351-gles-plain-location]
+    paths: ['.github/workflows/research-351-isolated.yml','research/pf351-isolated/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf351-isolated
+  cancel-in-progress: false
+jobs:
+  android-renderer-candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact PF256B Android artifact + verified PF349 patch and extract pinned source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-android"
+          mkdir -p "$d"/{report,original,source,prefix,empty-pc}
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51573202161" | jq -e '.conclusion=="success" and .head_sha=="724f3024897de21f470091d1cb0b80f285921fbf"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762778158" | jq -e '.workflow_run.id==51573202161 and .expired==false and .size_in_bytes==430980 and .digest=="sha256:e9e3ecef7cd8218e8d5bd1be2f8e101f8cc147b4311d73336dcdb6ee00ef2fc0"'
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/runs/49126700390" | jq -e '.head_sha=="a9e4da5ef49cf1d1e073b1e576315d60d8d769e2" and .conclusion=="success"'
+          gh api "repos/$repo/actions/artifacts/16682121058" | jq -e '.workflow_run.id==49126700390 and .size_in_bytes==179905297 and .digest=="sha256:a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918" and .expired==false'
+          gh api "repos/$repo/actions/artifacts/16682121058/zip" > "$d/original.zip"
+          echo "a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918  $d/original.zip" | sha256sum -c -
+          unzip -q "$d/original.zip" -d "$d/original"
+          (cd "$d/original"; sha256sum --strict -c SHA256SUMS)
+          tar -xJf "$d/original/corresponding-source.tar.xz" -C "$d/source" graphics250d/src
+          src="$d/source/graphics250d/src/virglrenderer-1.0.0"
+          cp "$src/src/vrend_renderer.c" "$d/report/vrend_renderer.pf252a.c"
+          python3 -B research/pf348-linktrace256/instrument.py "$src/src/vrend_renderer.c"
+          cp "$src/src/vrend_shader.c" "$d/report/vrend_shader.original.c"
+          cp "$src/src/vrend_shader.h" "$d/report/vrend_shader.original.h"
+          python3 -B research/pf351-renderer/patch.py "$src/src"
+          diff -u "$d/report/vrend_shader.original.c" "$src/src/vrend_shader.c" > "$d/report/shader.patch" || test "$?" = 1
+          diff -u "$d/report/vrend_shader.original.h" "$src/src/vrend_shader.h" > "$d/report/shader-key.patch" || test "$?" = 1
+          diff -u "$d/report/vrend_renderer.pf252a.c" "$src/src/vrend_renderer.c" > "$d/report/linktrace.patch" || test "$?" = 1
+          sha256sum "$d/original/libepoxy.so" "$d/original/libvirglrenderer.so" "$d/original/qemu-android-virgl-251a" | tee "$d/report/original-native.sha256"
+      - name: Reproduce exact Android 34 NDK cross-build with unchanged settings
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-android"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends meson ninja-build pkg-config binutils python3-mako python3-packaging libdrm-dev
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if [ ! -d "$ndk" ]; then yes | sdkmanager --install "ndk;30.0.16248370" > "$d/report/sdkmanager.log" 2>&1 || test -d "$ndk"; fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$bin/aarch64-linux-android34-clang"
+          grep -Fx 'Pkg.Revision = 30.0.16248370' "$ndk/source.properties"
+          cp "$ndk/source.properties" "$d/report/ndk.txt"
+          cat > "$d/cross.ini" <<CROSS
+          [binaries]
+          c = '$bin/aarch64-linux-android34-clang'
+          cpp = '$bin/aarch64-linux-android34-clang++'
+          ar = '$bin/llvm-ar'
+          strip = '$bin/llvm-strip'
+          pkg-config = '/usr/bin/pkg-config'
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'armv8-a'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          pkg_config_libdir = ['$d/prefix/lib/pkgconfig', '$d/empty-pc']
+          [built-in options]
+          c_link_args = ['-Wl,-z,max-page-size=16384']
+          cpp_link_args = ['-Wl,-z,max-page-size=16384']
+          CROSS
+          cp "$d/cross.ini" "$d/report/"
+          export PKG_CONFIG_PATH=
+          export PKG_CONFIG_LIBDIR="$d/prefix/lib/pkgconfig:$d/empty-pc"
+          src="$d/source/graphics250d/src"
+          epoxy=$(find "$src" -mindepth 1 -maxdepth 1 -type d -name 'libepoxy-*' -print -quit)
+          test -n "$epoxy"
+          meson setup "$d/epoxy-build" "$epoxy" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release -Dglx=no -Degl=yes -Dx11=false -Dtests=false > "$d/report/epoxy-configure.log" 2>&1 || { cat "$d/report/epoxy-configure.log"; exit 1; }
+          ninja -C "$d/epoxy-build" -j2 install > "$d/report/epoxy-build.log" 2>&1 || { tail -100 "$d/report/epoxy-build.log"; exit 1; }
+          test "$(pkg-config --variable=epoxy_has_egl epoxy)" = 1
+          test "$(pkg-config --variable=epoxy_has_glx epoxy)" = 0
+          meson setup "$d/virgl-build" "$src/virglrenderer-1.0.0" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release -Dplatforms=egl -Ddrm=disabled -Dvenus=false -Dvideo=false -Dtests=false > "$d/report/virgl-configure.log" 2>&1 || { cat "$d/report/virgl-configure.log"; exit 1; }
+          ninja -C "$d/virgl-build" -j2 install > "$d/report/virgl-build.log" 2>&1 || { tail -100 "$d/report/virgl-build.log"; exit 1; }
+          test -e "$d/prefix/lib/libvirglrenderer.so"
+          python3 -B research/pf351-isolated/stage_renderer.py "$d/original" "$d/prefix/lib/libvirglrenderer.so" "$d/report"
+          find "$src/virglrenderer-1.0.0" -maxdepth 1 \( -iname 'copying*' -o -iname 'license*' \) -type f -exec cp {} "$d/report/" \;
+          sha256sum "$d/report/libvirglrende256.so" "$d/report/manifest.json" | tee "$d/report/candidate.sha256"
+      - name: Verify exact hosted guest executable and immutable standalone guest, stage only required APK files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-android"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762778158/zip" > "$d/host.zip"
+          test "$(stat -c %s "$d/host.zip")" = 430980
+          echo "e9e3ecef7cd8218e8d5bd1be2f8e101f8cc147b4311d73336dcdb6ee00ef2fc0  $d/host.zip" | sha256sum -c -
+          unzip -p "$d/host.zip" gbm-probe > "$d/gbm-probe"
+          echo "ec1c7024752bf3ae57eaf11229c55f5271561fdce80e5ed6a0663b3ce6a90fc1  $d/gbm-probe" | sha256sum -c -
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/runs/49085208471" | jq -e '.head_sha=="0568f9f0bc039b0214e2e91aa6bb015b0bb769ed" and .conclusion=="success"'
+          gh api "repos/$repo/actions/artifacts/16664341314" | jq -e '.workflow_run.id==49085208471 and .size_in_bytes==98678025 and .digest=="sha256:7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787" and .expired==false'
+          gh api "repos/$repo/actions/artifacts/16664341314/zip" > "$d/251b.zip"
+          echo "7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787  $d/251b.zip" | sha256sum -c -
+          python3 -B research/pf351-renderer/prepare_gbm.py stage "$d/251b.zip" "$d/gbm-probe" "$d/guest"
+          echo "d0d31ea2e92c58b1d613077e52cf4fad6c0fb3daf08d1009437a6269671ceabb  $d/guest/initramfs.gz" | sha256sum -c -
+          echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $d/guest/kernel" | sha256sum -c -
+          mkdir -p "$d/apk/assets" "$d/apk/lib/arm64-v8a"
+          cp "$d/guest/kernel" "$d/guest/initramfs.gz" "$d/apk/assets/"
+          cp -a "$d/guest/firmware" "$d/apk/assets/"
+          cp "$d/original/qemu-android-virgl-251a" "$d/apk/lib/arm64-v8a/libpf351qemu.so"
+          cp "$d/original/libepoxy.so" "$d/apk/lib/arm64-v8a/"
+          cp "$d/report/libvirglrenderer.so" "$d/apk/lib/arm64-v8a/"
+          echo "06e8d812e3a346ae407695a2291d0ea7ef84bfcb4839c84f2ca33f1759edd547  $d/apk/lib/arm64-v8a/libpf351qemu.so" | sha256sum -c -
+          echo "a22b25765401febaca5b8020bfa36cf0921d2d259439fb148bfd1978bcadc28e  $d/apk/lib/arm64-v8a/libepoxy.so" | sha256sum -c -
+          readelf -W -h -l -d "$d/apk/lib/arm64-v8a/libpf351qemu.so" > "$d/report/engine-elf.txt"
+          grep -F '/system/bin/linker64' "$d/report/engine-elf.txt"
+          grep -F 'Shared library: [libvirglrenderer.so]' "$d/report/engine-elf.txt"
+          grep -F 'Shared library: [libepoxy.so]' "$d/report/engine-elf.txt"
+          python3 - "$d/apk" <<'PY'
+          import pathlib,hashlib,sys,re,subprocess,struct
+          p=pathlib.Path(sys.argv[1]); rows=[]
+          files=sorted(x for x in (p/"assets").rglob("*") if x.is_file())+sorted((p/"lib/arm64-v8a").iterdir())
+          assert len(files)==9
+          for f in files:
+            raw=f.read_bytes(); name=f.relative_to(p).as_posix().replace("lib/arm64-v8a/","native/")
+            rows.append(f"{hashlib.sha256(raw).hexdigest()}\t{len(raw)}\t{name}")
+            if name.startswith("native/"):
+              assert raw[:6]==b"\x7fELF\x02\x01" and struct.unpack_from("<H",raw,18)[0]==183
+              phoff=struct.unpack_from("<Q",raw,32)[0]; entsize,count=struct.unpack_from("<HH",raw,54)
+              assert entsize==56 and phoff+entsize*count<=len(raw)
+              for i in range(count):
+                x=struct.unpack_from("<IIQQQQQQ",raw,phoff+i*entsize)
+                if x[0]==1: assert x[7]>=16384 and (x[2]-x[3])%16384==0 and not (x[1]&1 and x[1]&2)
+              assert "TEXTREL" not in subprocess.check_output(["readelf","-Wd",str(f)],text=True)
+          (p/"assets/pins.tsv").write_text("\n".join(rows)+"\n")
+          print("\n".join(rows))
+          PY
+          cp "$d/apk/assets/pins.tsv" "$d/report/apk-pins.tsv"
+      - name: Build permissionless isolated APK; verify signature and exact inventory
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-android"
+          src=research/pf351-isolated
+          jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [ ! -f "$jar" ]; then yes | sdkmanager --install "platforms;android-35" >> "$d/report/sdkmanager.log" 2>&1 || test -f "$jar"; fi
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -d "$bt" ]; then yes | sdkmanager --install "build-tools;35.0.0" >> "$d/report/sdkmanager.log" 2>&1 || test -d "$bt"; fi
+          mkdir -p "$d/classes" "$d/dex"
+          javac --release 8 -classpath "$jar" -d "$d/classes" "$src/MainActivity.java"
+          "$bt/d8" --min-api 34 --lib "$jar" --output "$d/dex" $(find "$d/classes" -name '*.class')
+          "$bt/aapt2" link -I "$jar" --manifest "$src/AndroidManifest.xml" -o "$d/unsigned.apk"
+          cp "$d/dex/classes.dex" "$d/apk/"
+          (cd "$d/apk"; zip -q -r "$d/unsigned.apk" classes.dex lib assets)
+          "$bt/zipalign" -P 16 -f 4 "$d/unsigned.apk" "$d/aligned.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/pf351-diagnostic.jks" -storepass diagnostic-only -keypass diagnostic-only -alias pf351-diagnostic -dname 'CN=PF351 Isolated VirGL Diagnostic, O=PlayForge Research' -keyalg RSA -keysize 2048 -validity 365
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/pf351-diagnostic.jks" --ks-pass pass:diagnostic-only --key-pass pass:diagnostic-only --out "$d/PF351-isolated-VirGL-diagnostic.apk" "$d/aligned.apk"
+          apk="$d/PF351-isolated-VirGL-diagnostic.apk"
+          "$bt/apksigner" verify --verbose --print-certs "$apk" | tee "$d/report/signature.txt"
+          "$bt/aapt" dump badging "$apk" | tee "$d/report/package.txt"
+          grep -F "package: name='com.playforge.virgldiag' versionCode='351'" "$d/report/package.txt"
+          "$bt/aapt" dump permissions "$apk" | tee "$d/report/permissions.txt"
+          ! grep -q 'uses-permission' "$d/report/permissions.txt"
+          "$bt/zipalign" -c -P 16 4 "$apk"
+          test "$(stat -c %s "$apk")" -lt 200000000
+          python3 - "$apk" "$d/apk" <<'PY'
+          import pathlib,zipfile,sys,hashlib
+          apk,p=pathlib.Path(sys.argv[1]),pathlib.Path(sys.argv[2])
+          with zipfile.ZipFile(apk) as z:
+            expected={x.relative_to(p).as_posix():hashlib.sha256(x.read_bytes()).hexdigest() for x in p.rglob("*") if x.is_file()}
+            found={n for n in z.namelist() if n.startswith(("assets/","lib/")) and not n.endswith("/")}
+            assert found=={n for n in expected if n.startswith(("assets/","lib/"))}
+            for name,h in expected.items(): assert z.namelist().count(name)==1 and hashlib.sha256(z.read(name)).hexdigest()==h,name
+            assert not any("wine" in n.lower() or "playforge/playforge" in n.lower() for n in z.namelist())
+          print("PF351_EXACT_ISOLATED_APK_INVENTORY_OK")
+          PY
+          sha256sum "$apk" | tee "$d/report/apk.sha256"
+          stat -c '%n %s' "$apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf351-android-renderer-and-isolated-evidence
+          path: ${{ runner.temp }}/pf351-android/report/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PF351-isolated-VirGL-diagnostic-apk-only
+          path: ${{ runner.temp }}/pf351-android/PF351-isolated-VirGL-diagnostic.apk
+          if-no-files-found: error
