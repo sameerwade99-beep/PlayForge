@@ -1,0 +1,64 @@
+name: PF353 replay exact final evidence copy and whole archive gate
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-final-evidence-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact staged evidence, prior archived source and actual failed PF353 direct-gate log
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/pf353-final-replay"
+          d="$root/pf353-production"
+          mkdir -p "$d/native" "$d/guest" "$d/protection" "$d/stage/research/pf353-android"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"; echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51606258154 6975b9dff0b974ce7c74f74b45a9dbeb3fb490e2 17776377904 179266461 f767678deccc594eeda065137c64d9169326fd7ed1732e67fcd0a982532484d5 "$d/native.zip"
+          fetch 51608436831 1ba3fccd20fcc1b5a430076d4e357470672b10e8 17777233582 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/guest.zip"
+          fetch 51614592915 8eaedc51b5528421cc6516e2b7819f961821d5c0 17780350673 156638 524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f "$d/source.zip"
+          fetch 51609364788 b2a47c17aca1949ba783b0cd28f1ee16e698ac34 17776819317 25458 c7fc04771010d3a53543cac526f4ef7165862685e826c035709290b3cff1e2de "$d/protection.zip"
+          fetch 51616761849 a13749a2883da0f15acd2f582108ed122e806486 17780003888 4543 2bf0aefa8c1647bad57f5c40631859baa3d4b6e3675c86899caeb6c0fc3950e3 "$d/flutterproof.zip"
+          fetch 51584743848 71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55 17769374180 3709871556 2c023c00019406b946d9169fecc9fa6a75bb5a9b91034c2c8ddd4bdb0d37a950 "$root/signed352-source.zip"
+          for part in native guest protection; do unzip -q "$d/$part.zip" -d "$d/$part"; (cd "$d/$part";sha256sum -c SHA256SUMS); done
+          for f in patch_production.py LibraryVirgl353.kt.in LibraryVirgl353Test.kt protected_delta.py test_protected_delta.py pack_evidence.py; do cp "research/pf353-android/$f" "$d/stage/research/pf353-android/$f"; done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51617159963" | jq -e '.conclusion=="failure" and .head_sha=="135376cad041ed43b45cb3d744dc73d93509dd16"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159544893386" | jq -e '.run_id==51617159963 and .conclusion=="failure"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize 100000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/159544893386/logs" -o "$root/actual-failed-job.log"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/preview-353-game-virgl.yml?ref=135376cad041ed43b45cb3d744dc73d93509dd16" --jq .content | base64 -d > "$root/failed-workflow.yml"
+          test "$(git hash-object "$root/failed-workflow.yml")" = 57ec764436df4b17fad0e7cb7244da859893e169
+      - name: Run exact final tail with real reviewed evidence and deliberately present cache; assert no other workflow gate change
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/pf353-final-replay"
+          python3 -B research/pf353-android/test_evidence_replay.py "$root" "$root/failed-workflow.yml" | tee "$root/replay.log"
+          grep -Fx PF353_ALL_ORIGINAL_BUILD_SIGNING_PROTECTED_AND_OUTER_ARCHIVE_GATES_UNCHANGED "$root/replay.log"
+          grep -Fx PF353_EVIDENCE_COPY_REJECTS_MISSING_SYMLINK_BAD_ARCHIVE_AND_BAD_GATE_JSON "$root/replay.log"
+          grep -Fx PF353_ACTUAL_FINAL_POST_GATE_COPY_AND_ARCHIVE_CHECK_REPLAY_OK "$root/replay.log"
+          mkdir "$root/result"
+          cp "$root/replay.log" "$root/actual-post-gate-tail.sh" "$root/result/"
+          cp "$root/preview353-diagnostic/pf353-game-virgl-evidence/EVIDENCE_SHA256SUMS" "$root/result/"
+          cp "$root/preview353-diagnostic/SHA256SUMS" "$root/result/REPLAY_ONLY_ARCHIVE_SHA256SUMS"
+          printf '%s\n' 'Copy-only replay, historical exact proof; no new APK or signing claim.' > "$root/result/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf353-final-evidence-replay-proof
+          path: ${{ runner.temp }}/pf353-final-replay/result/
+          if-no-files-found: error
+          retention-days: 14
