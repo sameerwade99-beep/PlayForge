@@ -40,9 +40,9 @@ jobs:
           fetch 17780451622 101542 8d2c3a344acb55ae103f1211c6d87c46679a521f3d42c8190cea40dadfb59d24 "$d/signed.zip"
           fetch 17776778878 156584 4e81ab8247be0e88cb28873e9244e0b3635db8542cd918b9ca37c6906aecf050 "$d/old.zip"
           fetch 17780350673 156638 524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f "$d/new.zip"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51670576198" | jq -e '.conclusion=="success" and .head_sha=="c5a7d16cb1d812efd82f455307ecb3855fa65a13"'
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17802811311" | jq -e '.workflow_run.id==51670576198 and .size_in_bytes==159689 and .digest=="sha256:7c0cbee214faa36a24953e4e32437db70d596eafd4ea5c4213a3ce340a48865b" and .expired==false'
-          fetch 17802811311 159689 7c0cbee214faa36a24953e4e32437db70d596eafd4ea5c4213a3ce340a48865b "$d/direct.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51671182749" | jq -e '.conclusion=="success" and .head_sha=="b2a68e59ec96405b01f4fe4e4a5106b08890e5eb"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17802607384" | jq -e '.workflow_run.id==51671182749 and .size_in_bytes==159678 and .digest=="sha256:77f38d2b966024c033ed9eac02e532b43f8cb4a3adee74acfb240e4396b1dc47" and .expired==false'
+          fetch 17802607384 159678 77f38d2b966024c033ed9eac02e532b43f8cb4a3adee74acfb240e4396b1dc47 "$d/direct.zip"
           for part in signed old new direct; do unzip -q "$d/$part.zip" -d "$d/$part"; done
           (cd "$d/direct";sha256sum -c PF355_SHA256SUMS)
           for part in old new; do (cd "$d/$part";sha256sum -c SHA256SUMS); done
