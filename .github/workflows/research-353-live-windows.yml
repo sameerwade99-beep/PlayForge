@@ -1,0 +1,74 @@
+name: PF353 real imported Windows D3D11 live window
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-live-windows.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf353-live-windows
+  cancel-in-progress: false
+jobs:
+  accelerated-window:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+      - name: Acquire verified merged host engine, approved library root and exact guest inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-input"
+          mkdir "$d"
+          fetch() {
+            repo="$1" run="$2" commit="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch "$GITHUB_REPOSITORY" 50880652918 f198501c9d449f71811dcba4925d34f8536a65d9 17473097557 44050709 08c743e1f6cb1a2524b0e74cc1b37760ff8e5fc62d45fb34dedf5675cee6c7d4 "$d/game337.zip"
+          fetch "$GITHUB_REPOSITORY" 51575294747 0941525fa905c8d826e84ea4618461c5cff56196 17762429915 17259052 c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8 "$d/wine352.zip"
+          fetch "$GITHUB_REPOSITORY" 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          fetch "$GITHUB_REPOSITORY" 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          mkdir "$RUNNER_TEMP/pf353-host"
+          unzip -j "$d/host.zip" 'host/*' -d "$RUNNER_TEMP/pf353-host"
+          cd "$RUNNER_TEMP/pf353-host"
+          sha256sum -c SHA256SUMS
+          chmod 0755 qemu-system-x86_64
+          unzip -q "$d/root.zip" -d "$RUNNER_TEMP/wine-fixture"
+          unzip -q "$d/game337.zip" -d "$RUNNER_TEMP/pf353-game337"
+          unzip -q "$d/wine352.zip" -d "$RUNNER_TEMP/pf353-wine352"
+      - name: Install local CI tools and verify actual merged graphics engine
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 cpio e2fsprogs build-essential libglib2.0-dev libpixman-1-dev libfdt-dev zlib1g-dev libffi-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev libsdl2-dev xvfb xauth mesa-utils libgl1-mesa-dri
+          export LD_LIBRARY_PATH="$RUNNER_TEMP/pf353-host"
+          ldd "$RUNNER_TEMP/pf353-host/qemu-system-x86_64"
+          "$RUNNER_TEMP/pf353-host/qemu-system-x86_64" --version
+          "$RUNNER_TEMP/pf353-host/qemu-system-x86_64" -device help | grep -F virtio-vga-gl
+          bash -n research/pf353-game/proof.sh
+      - name: Execute actual imported Win64 D3D11 hardware-type window and verify pixels, XTEST click, 4096 bound, negative input
+        run: |
+          set -euo pipefail
+          bash research/pf353-game/proof.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf353-windows-d3d11-live-window-evidence
+          path: ${{ runner.temp }}/pf353-game/evidence/
+          if-no-files-found: warn
+          retention-days: 14
