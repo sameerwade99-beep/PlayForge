@@ -27,7 +27,7 @@ internal object GuestRead355 {
         repeat(requestLimit) {
             checkSession()
             val magic=try{i.readInt()}catch(e:EOFException){return}
-            try {
+            val bytes=try {
                 if(magic!=MAGIC) throw IOException("Invalid protocol magic")
                 val operation=i.readInt()
                 if(operation!=READ) throw IOException("Unsupported guest operation")
@@ -36,15 +36,17 @@ internal object GuestRead355 {
                 val count=i.readInt()
                 val handle=allowed[id]?:throw IOException("Unknown game handle")
                 if(count !in 1..DirectGameSource355.CHUNK) throw IOException("Invalid request length")
-                val bytes=DirectGameSource355.read(handle.source,handle.pin,offset,count)
+                val verified=DirectGameSource355.read(handle.source,handle.pin,offset,count)
                 checkSession()
-                reply(OK,bytes)
+                verified
             }catch(e:Exception){
                 // A malformed request, changed source, cancellation or permission failure
                 // ends the session. No host path, exception string, or partial data is exposed.
                 try{reply(REJECTED,ByteArray(0))}catch(_:IOException){}
                 return
             }
+            // A transport write failure propagates; never send a second header after a partial response.
+            reply(OK,bytes)
         }
     }
 }
