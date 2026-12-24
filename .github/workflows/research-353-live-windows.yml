@@ -78,13 +78,18 @@ jobs:
           fetch "$GITHUB_REPOSITORY" 50880652918 f198501c9d449f71811dcba4925d34f8536a65d9 17473097557 44050709 08c743e1f6cb1a2524b0e74cc1b37760ff8e5fc62d45fb34dedf5675cee6c7d4 "$d/game337.zip"
           fetch "$GITHUB_REPOSITORY" 51575294747 0941525fa905c8d826e84ea4618461c5cff56196 17762429915 17259052 c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8 "$d/wine352.zip"
           fetch "$GITHUB_REPOSITORY" 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
-          fetch "$GITHUB_REPOSITORY" 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          fetch sameerwade99-beep/PlayForge-Runtimes 49085208471 0568f9f0bc039b0214e2e91aa6bb015b0bb769ed 16664341314 98678025 7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787 "$d/graphics-fw.zip"
+          mkdir "$RUNNER_TEMP/pf353-graphics-fw"
+          unzip -j "$d/graphics-fw.zip" 'firmware/*' -d "$RUNNER_TEMP/pf353-graphics-fw"
+          test -s "$RUNNER_TEMP/pf353-graphics-fw/vgabios-virtio.bin"
+          test -s "$RUNNER_TEMP/pf353-graphics-fw/kvmvapic.bin"
+          (cd "$RUNNER_TEMP/pf353-graphics-fw"; sha256sum *.bin > SHA256SUMS)
+          cat "$RUNNER_TEMP/pf353-graphics-fw/SHA256SUMS"
           mkdir "$RUNNER_TEMP/pf353-host"
           unzip -j "$d/host.zip" 'host/*' -d "$RUNNER_TEMP/pf353-host"
           cd "$RUNNER_TEMP/pf353-host"
           sha256sum -c SHA256SUMS
           chmod 0755 qemu-system-x86_64
-          unzip -q "$d/root.zip" -d "$RUNNER_TEMP/wine-fixture"
           unzip -q "$d/game337.zip" -d "$RUNNER_TEMP/pf353-game337"
           unzip -q "$d/wine352.zip" -d "$RUNNER_TEMP/pf353-wine352"
       - name: Install local CI tools and verify actual merged graphics engine
@@ -97,6 +102,56 @@ jobs:
           "$RUNNER_TEMP/pf353-host/qemu-system-x86_64" --version
           "$RUNNER_TEMP/pf353-host/qemu-system-x86_64" -device help | grep -F virtio-vga-gl
           bash -n research/pf353-game/proof.sh
+      - name: Actual paused VirGL startup preflight with pinned firmware before large root transfer
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-graphics-fw"
+          (cd "$d"; sha256sum -c SHA256SUMS)
+          rc=0
+          timeout -k 5 8 xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' env LD_LIBRARY_PATH="$RUNNER_TEMP/pf353-host" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 "$RUNNER_TEMP/pf353-host/qemu-system-x86_64" -no-user-config -L "$d" -bios "$d/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 3072 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial none -nic none -no-reboot -global apic.vapic=off -S > "$d/startup.log" 2>&1 || rc=$?
+          cat "$d/startup.log"
+          test "$rc" = 124
+          ! grep -Ei 'failed to find romfile|could not load|failed to initialize|cannot initialize' "$d/startup.log"
+          echo PF353_PINNED_GRAPHICS_ROM_AND_ACTUAL_QEMU_STARTUP_OK
+      - name: Acquire exact approved library root and add only reviewed graphics ROMs to separate firmware directory
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-input"
+          fetch() {
+            repo="$1" run="$2" commit="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch "$GITHUB_REPOSITORY" 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          unzip -q "$d/root.zip" -d "$RUNNER_TEMP/wine-fixture"
+          fixture="$RUNNER_TEMP/wine-fixture/firmware"
+          output="$RUNNER_TEMP/pf353-firmware"
+          mkdir "$output"
+          cp -a "$fixture/." "$output/"
+          for n in vgabios-virtio.bin kvmvapic.bin; do
+            candidate="$RUNNER_TEMP/pf353-graphics-fw/$n"
+            if test -e "$output/$n"; then cmp "$candidate" "$output/$n"; else cp "$candidate" "$output/$n"; fi
+          done
+          python3 - "$fixture" "$output" "$RUNNER_TEMP/pf353-graphics-fw" <<'PY'
+          import pathlib,sys,hashlib
+          a,b,c=map(pathlib.Path,sys.argv[1:])
+          def inv(d):return {x.name:hashlib.sha256(x.read_bytes()).hexdigest() for x in d.iterdir() if x.is_file()}
+          original,merged,graphics=inv(a),inv(b),inv(c)
+          assert set(merged)==set(original)|{"vgabios-virtio.bin","kvmvapic.bin"}
+          assert all(merged[k]==v for k,v in original.items())
+          assert all(merged[k]==graphics[k] for k in {"vgabios-virtio.bin","kvmvapic.bin"})
+          assert merged["bios-256k.bin"]=="ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650"
+          assert merged["linuxboot.bin"]=="1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce"
+          assert merged["linuxboot_dma.bin"]=="9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950"
+          (b/"SHA256SUMS").write_text("".join(f"{v}  {k}\n" for k,v in sorted(merged.items())))
+          print("PF353_ORIGINAL_FIRMWARE_PRESERVED_ADDITIONS_EXACT")
+          PY
+          (cd "$output"; sha256sum -c SHA256SUMS)
       - name: Execute actual imported Win64 D3D11 hardware-type window and verify pixels, XTEST click, 4096 bound, negative input
         run: |
           set -euo pipefail
