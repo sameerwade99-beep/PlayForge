@@ -29,6 +29,30 @@ jobs:
           for p in research/game-launch337b/prepare_proof.py research/game-launch336a/prepare_proof.py research/game-launch334a/proof.sh research/game-launch330a/drive.py research/game-launch330a/verify.py research/game-launch313a/pack.py research/game-launch313a/overlay.py research/game-transfer307/transfer307.py research/game-launch313b/SessionConfig313.java research/game-launch313b/SessionConfig313Test.java; do test -s "pf337-history/$p"; done
           cmp research/game-launch313b/SessionConfig313.java pf337-history/research/game-launch313b/SessionConfig313.java
           (cd pf337-history; python3 research/game-launch337b/prepare_proof.py --selftest)
+          python3 - <<'PY'
+          import hashlib,pathlib,re,subprocess,tempfile,os
+          p=pathlib.Path("research/pf353-game/proof.sh").read_text()
+          m=re.search(r"^cpu=(\d+); ram=(\d+); res=([0-9x]+); scratch=(\d+)$",p,re.M)
+          assert m, "explicit profile required"
+          cpu,ram,res,scratch=m.groups()
+          root=pathlib.Path("pf337-history").resolve()
+          overlay=root/"research/game-launch313a/overlay.py"
+          env=dict(os.environ,PYTHONPATH=str(root/"research/game-transfer307"))
+          with tempfile.TemporaryDirectory() as td:
+              base=pathlib.Path(td);fixture=base/"fixture";fixture.mkdir()
+              (fixture/"root-bootstrap-init").write_text("#!/bin/busybox sh\necho PLAYFORGE_VM_ROOT_DISK_MOUNT_OK\nexec /bin/busybox switch_root /newroot /init\n")
+              for name,profile in (("positive",(cpu,ram,res,scratch)),("negative",("4","3072","1280x720","3221225472"))):
+                  d=base/name;d.mkdir()
+                  (d/"init-original").write_text("#!/bin/sh\nXvfb :99 -screen 0 640x480x24\necho PLAYFORGE_VM_WINE_FIXED_TESTS_OK\n")
+                  (d/"expected.sha256").write_text(hashlib.sha256(b"fixture").hexdigest()+"  Direct3D.exe\n")
+                  (d/"game.raw").write_bytes(b"fixture")
+                  result=subprocess.run(["python3",str(overlay),str(fixture),str(d),"Direct3D.exe",*profile],env=env)
+                  if name=="positive":
+                      assert result.returncode==0
+                      for n,v in (("cpu",cpu),("ram",ram),("scratch.bytes",scratch)):assert (d/"config"/n).read_text().strip()==v
+                  else:assert result.returncode!=0 and not (d/"config").exists()
+          print("PF353_EXACT_PROFILE_POSITIVE_NEGATIVE_PREFLIGHT_OK")
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
