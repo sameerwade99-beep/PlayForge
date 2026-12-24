@@ -1,0 +1,69 @@
+name: PF355 exact PF220 historical gate standalone replay
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-history220.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - name: Verify retired PF220 review-only bootstrap evidence from exact original and latest signed predecessor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-history220"; mkdir -p "$d"
+          oldrepo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$oldrepo/actions/runs/48649405942" | jq -e '.conclusion=="success" and .head_sha=="7a0617e6fb79daaf26722010be3e571cdbf5a526"'
+          gh api "repos/$oldrepo/actions/jobs/149521165929" | jq -e '.run_id==48649405942 and .conclusion=="success"'
+          gh api "repos/$oldrepo/actions/jobs/149520370780" | jq -e '.run_id==48649405942 and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51624827453" | jq -e '.conclusion=="success" and .head_sha=="ff9ec6e1074fc851c462e40256c8e8bdf34388e8"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159570560807" | jq -e '.run_id==51624827453 and .conclusion=="success"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 120 --max-filesize 33554432 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$oldrepo/actions/jobs/149521165929/logs" -o "$d/original220.log"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 120 --max-filesize 33554432 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/159570560807/logs" -o "$d/signed353.log"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 120 --max-filesize 33554432 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$oldrepo/actions/jobs/149520370780/logs" -o "$d/original220-review.log"
+          python3 - "$d" <<'PY220'
+          import hashlib,json,pathlib,re,sys
+          d=pathlib.Path(sys.argv[1])
+          def actual(name):
+              p=d/name
+              assert 0<p.stat().st_size<=33554432
+              # Commands echoed by Actions contain ANSI colors. Only actual uncolored output counts.
+              return [line.split("Z ",1)[1].rstrip("\r") for line in p.read_text(errors="strict").splitlines() if "Z " in line and not "\x1b" in line]
+          a=actual("original220.log"); b=actual("signed353.log"); review=actual("original220-review.log")
+          assert review.count("7a0617e6fb79daaf26722010be3e571cdbf5a526")==1
+          for marker in (
+              "GUI202_HD720_BOOTSTRAP_BYTES=23738511",
+              "27be03190f43b063c52be1dbe118e6eb7bfed6e500c4c03f018bc0faeec489d3  gui220-variable-controls-bootstrap.cpio.gz",
+              "PLAYFORGE_220_VARIABLE_CONTROLS_BOOTSTRAP_READY",
+              "SHA256 digest of uploaded artifact zip is 6c28193fe403617bcef7ebb7a737160023cfe4577f877249f3cba3e534b52a04",
+              "Artifact wine11-freedoom-220-variable-controls-report.zip successfully finalized. Artifact ID 16459211673"
+          ): assert a.count(marker)==1,marker
+          progress=[json.loads(x.split(" ",1)[1]) for x in a if x.startswith("PLAYFORGE_214_INTERACTIVE_STREAM_MATCH_OK ")]
+          assert len(progress)==1,progress
+          p=progress[0]
+          assert (p["width"],p["height"],p["control_count"],p["interactive_frames"],p["stop_index"])==(1280,720,8,16,35)
+          assert p["explicit_stop"] and p["unique_rgb"]==15
+          for marker in ("gui220-variable-controls-bootstrap.cpio.gz: OK","PLAYFORGE_221_BOOTSTRAP_PIN_OK"):
+              assert b.count(marker)==1,marker
+          delta=[json.loads(x.split(" ",1)[1]) for x in b if x.startswith("PF353_EXACT_DIRECT_SIGNED_PF352_ADDITIVE_PROTECTED_DELTA_OK ")]
+          assert len(delta)==1 and delta[0]["unchanged_protected_count"]==292
+          assert any(x.startswith("package: name='com.playforge.playforge' versionCode='353'") for x in b)
+          assert any("6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477" in x for x in b)
+          evidence={"original_run":48649405942,"original_job":149521165929,"original_bootstrap_bytes":23738511,"original_bootstrap_sha256":"27be03190f43b063c52be1dbe118e6eb7bfed6e500c4c03f018bc0faeec489d3","original_artifact":16459211673,"original_artifact_zip_sha256":"6c28193fe403617bcef7ebb7a737160023cfe4577f877249f3cba3e534b52a04","prior_signed_run":51624827453,"prior_signed_job":159570560807,"scope":"Historical verification only. Expired report was not recreated; no PF220 binary is embedded or used in PF355. Existing actual payload checks remain mandatory."}
+          for n in ("original220.log","original220-review.log","signed353.log"):
+              evidence[n+"_sha256"]=hashlib.file_digest((d/n).open("rb"),"sha256").hexdigest()
+          (d/"manifest.json").write_text(json.dumps(evidence,indent=2)+"\n")
+          print("PF355_HISTORICAL_220_ORIGINAL_AND_SIGNED_PF353_REVERIFIED")
+          PY220
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf355-history220-exact-proof
+          path: ${{ runner.temp }}/pf355-history220/
+          if-no-files-found: error
+          retention-days: 14
