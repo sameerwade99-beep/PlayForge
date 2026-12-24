@@ -1,0 +1,44 @@
+name: PF347 - verified diagnostic guest assembly only
+on:
+  push:
+    branches: [research-347-online-updater]
+    paths: ['.github/workflows/research-347-readback-guest.yml', 'research/pf347-readback/build_guest.py']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-pf347-guest-only
+  cancel-in-progress: false
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve pinned guest and software runtime evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51479615962" | jq -e '.conclusion=="success" and .head_sha=="b40725d00a8c90ad1c33882dccb3a3fa22e6c5fe"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17717063957" | jq -e '.expired==false and .workflow_run.id==51464519197 and .digest=="sha256:ae7b9b33ef94484b074e862c0f1e64f790b1a272f0f2ddad6d4ac7480c1bed31"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17723544692" | jq -e '.expired==false and .workflow_run.id==51479615962 and .digest=="sha256:4baad04cfcaf81de92d25c02a06e2f174cd2fc61d70e0ebfd23af34bc8843ff2"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17717063957/zip" > "$RUNNER_TEMP/pf346-guest.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17723544692/zip" > "$RUNNER_TEMP/pf347-software.zip"
+      - name: Assemble and verify guest without executing it
+        run: |
+          set -euo pipefail
+          python3 research/pf347-readback/build_guest.py "$RUNNER_TEMP/pf346-guest.zip" "$RUNNER_TEMP/pf347-software.zip" "$RUNNER_TEMP/pf347-guest"
+          cd "$RUNNER_TEMP/pf347-guest"
+          gzip -t initramfs.bin
+          jq -e '.build_only==true and .diagnostic_only==true and .android_verified==false' manifest.json
+          sha256sum initramfs.bin init-gui reference.rgba manifest.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf347-diagnostic-guest-build-only
+          path: ${{ runner.temp }}/pf347-guest/
+          retention-days: 14
+          if-no-files-found: error
