@@ -1,0 +1,52 @@
+name: PF353 recover exact signed Flutter source paths for isolated viewport replay
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-flutter-source.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  recover:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Recover only authenticated Dart and Flutter-source files from signed PF352 source artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-flutter-source"; mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51584743848" | jq -e '.conclusion=="success" and .head_sha=="71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17769374180" | jq -e '.workflow_run.id==51584743848 and .expired==false and .size_in_bytes==3709871556 and .digest=="sha256:2c023c00019406b946d9169fecc9fa6a75bb5a9b91034c2c8ddd4bdb0d37a950"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 600 --max-filesize 3709871556 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17769374180/zip" -o "$d/pf352.zip"
+          test "$(stat -c %s "$d/pf352.zip")" = 3709871556
+          echo "2c023c00019406b946d9169fecc9fa6a75bb5a9b91034c2c8ddd4bdb0d37a950  $d/pf352.zip" | sha256sum -c -
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile,hashlib,json
+          d=pathlib.Path(sys.argv[1]);out=d/'source';out.mkdir()
+          with zipfile.ZipFile(d/'pf352.zip') as z:
+              ns=[n for n in z.namelist() if n.endswith(('.dart','pubspec.yaml','pubspec.lock')) and not n.endswith('/')]
+              assert len(ns)==len(set(ns)) and len(ns)<1000
+              rows={}
+              for n in ns:
+                  p=pathlib.PurePosixPath(n)
+                  assert not p.is_absolute() and '..' not in p.parts
+                  assert z.getinfo(n).file_size<2000000
+                  data=z.read(n);t=out/p;t.parent.mkdir(parents=True,exist_ok=True);t.write_bytes(data)
+                  rows[n]=hashlib.sha256(data).hexdigest()
+                  print(n,len(data),rows[n])
+          (out/'inventory.json').write_text(json.dumps(rows,indent=2))
+          assert any(n.endswith('game_library_screen.dart') and h=='d8a464e48b46534d991a90e2b8103a5a1a516eadcfecf2ac0940758990e00b66' for n,h in rows.items())
+          print("PF353_EXACT_SIGNED_FLUTTER_SOURCE_EXTRACTED",len(rows))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf353-exact-signed-flutter-source
+          path: ${{ runner.temp }}/pf353-flutter-source/source/
+          if-no-files-found: error
+          retention-days: 14
