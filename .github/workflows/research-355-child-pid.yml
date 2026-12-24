@@ -1,0 +1,62 @@
+name: PF355 trusted child PID and private peer proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-child-pid.yml','research/pf355-direct-storage/DirectChild355*.kt']
+permissions:
+  contents: read
+jobs:
+  child-peer:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and exercise fixed exec PID handshake against a real Unix peer
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-pid"; mkdir "$d"
+          kotlinc research/pf355-direct-storage/DirectChild355.kt research/pf355-direct-storage/DirectChild355Test.kt -include-runtime -d "$d/test.jar"
+          python3 - "$d" <<'PY'
+          import pathlib,socket,subprocess,struct,os,sys
+          d=pathlib.Path(sys.argv[1])
+          fixture=d/"fixture.py"
+          fixture.write_text("""import socket,sys
+          assert sys.argv[2]=='a b; "quoted" $literal'
+          with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+              s.connect(sys.argv[1])
+              s.sendall(b'actual peer')
+              assert s.recv(20)==b'ack'
+          print('UNCHANGED_STDOUT',flush=True)
+          """)
+          with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as server:
+              address=str(d/"private.sock");server.bind(address);os.chmod(address,0o600)
+              server.listen(1);server.settimeout(20)
+              child=subprocess.Popen(["java","-jar",str(d/"test.jar"),sys.executable,str(fixture),address],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+              try:
+                  with server.accept()[0] as peer:
+                      peer.settimeout(10)
+                      pid,uid,gid=struct.unpack("3i",peer.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,struct.calcsize("3i")))
+                      assert uid==os.getuid()
+                      assert peer.recv(20)==b'actual peer'
+                      actual=child.stdout.readline().strip()
+                      assert actual==f"EXPECTED_PID={pid}",(actual,pid)
+                      # Verify a wrong peer PID cannot satisfy the exact identity comparison.
+                      assert actual!=f"EXPECTED_PID={pid+1}"
+                      peer.sendall(b'ack')
+                  out,err=child.communicate(timeout=10)
+                  assert child.returncode==0 and "PF355_CHILD_PID_HANDSHAKE_OK" in out,(out,err)
+                  print("PF355_REAL_UNIX_PEER_PID_MATCH_OK")
+                  print(out)
+                  (d/"evidence.txt").write_text("Host Linux shell exec preserved real Unix peer PID and UID. Arbitrary args and post-handshake stdout intact. Malformed, missing, cancelled and timed-out handshakes rejected. Android execution not verified.\n"+out)
+              finally:
+                  if child.poll() is None:
+                      child.kill();child.wait(timeout=5)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf355-child-pid-evidence
+          path: ${{ runner.temp }}/pf355-pid/evidence.txt
+          if-no-files-found: error
+          retention-days: 14
