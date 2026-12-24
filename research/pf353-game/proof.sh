@@ -86,7 +86,7 @@ run_test() {
     -append "console=ttyS0 rdinit=/init panic=1")
   printf '%q ' "${cmd[@]}" > "$work/evidence/$log.command.txt"
   printf '\n' >> "$work/evidence/$log.command.txt"
-  if [ "$log" = godot.log ]; then
+  if [ "$log" = d3d.log ]; then
     python3 research/game-launch330a/drive.py "$work/evidence/$log" "${cmd[@]}" || { tail -100 "$work/evidence/$log"; return 1; }
   else
     timeout -k 10 900 "${cmd[@]}" > "$work/evidence/$log" 2>&1 || { tail -100 "$work/evidence/$log"; return 1; }
@@ -94,54 +94,40 @@ run_test() {
   tail -60 "$work/evidence/$log"
 }
 cpu=4; ram=3072; res=1280x720; scratch=3221225472
-# Actual public Godot engine (not the user's game and not distributed in the APK).
-dir="$work/godot"
+# Actual Win64 Direct3D11 interactive import, with separately staged content.
+dir="$work/d3d"
 place="$dir/snapshot/files"
 mkdir -p "$place"
-zip="$RUNNER_TEMP/godot461-win64.zip"
-test "$(stat -c %s "$zip")" = 79805408
-echo "088da0457e2d1f7f8a45e6d4605a42b756ea33b9ccd75059bdbc01bb31c2b40d  $zip" | sha256sum -c -
-python3 - "$zip" "$place/Godot.exe" <<'PY'
-from pathlib import Path
-import zipfile,sys
-with zipfile.ZipFile(sys.argv[1]) as z:
-    items=[i for i in z.infolist() if Path(i.filename).name=="Godot_v4.6.1-stable_win64.exe" and not i.is_dir()]
-    assert len(items)==1, [i.filename for i in z.infolist()]
-    assert 64*1024*1024 < items[0].file_size < 256*1024*1024
-    data=z.read(items[0])
-    assert data[:2]==b"MZ"
-    for marker in (b"Godot Engine",b"--rendering-method",b"--rendering-driver"):
-        assert marker in data,marker
-    Path(sys.argv[2]).write_bytes(data)
-PY
-sha256sum "$place/Godot.exe" | tee "$work/evidence/godot-exe.sha256"
-cp research/game-launch322a/{project.godot,probe.tscn} "$place/"
-cp research/game-launch330a/probe.gd "$place/"
+x86_64-w64-mingw32-gcc -std=gnu17 -O2 -Wall -Wextra -Werror -mwindows research/pf353-game/windows_d3d.c -o "$place/Direct3D.exe" -ld3d11 -ldxgi -ldxguid -luuid
+truncate -s 67108864 "$place/fixture.dat"
+sha256sum "$place/Direct3D.exe" | tee "$work/evidence/d3d-exe.sha256"
 cp "$work/init-original" "$dir/"
-entry=Godot.exe
+entry=Direct3D.exe
 PYTHONPATH=research/game-transfer307 python3 "$p/pack.py" "$dir" "$entry" "$cpu" "$ram" "$res"
 mv "$dir/game.raw" "$dir/reference.raw"
 mv "$dir/expected.sha256" "$dir/reference.sha256"
-"$writer" "$place" "$dir/reference.sha256" "$dir/game.raw" "$dir/expected.sha256" | tee "$work/evidence/godot-writer.txt"
+"$writer" "$place" "$dir/reference.sha256" "$dir/game.raw" "$dir/expected.sha256" | tee "$work/evidence/d3d-writer.txt"
 cmp "$dir/reference.sha256" "$dir/expected.sha256"
 rm "$dir/reference.raw"
 PYTHONPATH=research/game-transfer307 python3 "$p/overlay.py" "$fixture" "$dir" "$entry" "$cpu" "$ram" "$res" "$scratch"
 java -cp "$work/classes" com.playforge.playforge.SessionConfig313 "$dir/config" "$dir/config.cpio.gz"
 cat "$fixture/root-bootstrap.cpio.gz" "$work/trusted.cpio.gz" "$dir/config.cpio.gz" > "$dir/boot.cpio.gz"
 gzip -t "$dir/boot.cpio.gz"
-(cd "$dir"; sha256sum game.raw expected.sha256 boot.cpio.gz config.cpio.gz) > "$work/evidence/godot.sha256"
+(cd "$dir"; sha256sum game.raw expected.sha256 boot.cpio.gz config.cpio.gz) > "$work/evidence/d3d.sha256"
 truncate -s "$scratch" "$dir/scratch.raw"
-run_test "$dir" game.raw godot.log "$cpu" "$ram" "$dir/scratch.raw"
-debugfs -R "cat /pf322-result.txt" "$dir/scratch.raw" 2>/dev/null | tee "$work/evidence/godot-readback.txt"
-grep -Fx PF322_GODOT_4_6_1_GL_SHADER_PIXELS_OK=16/16 "$work/evidence/godot-readback.txt"
-test ! -e "$place/pf322-result.txt"
-debugfs -R "cat /pf326-click.txt" "$dir/scratch.raw" 2>/dev/null | tee "$work/evidence/godot-click-readback.txt"
-grep -Fx PF326_GODOT_LEFT_CLICK_RECEIVED "$work/evidence/godot-click-readback.txt"
-test ! -e "$place/pf326-click.txt"
-(cd "$dir"; sha256sum -c "$work/evidence/godot.sha256")
-mkdir "$work/evidence/godot"
-cp -a "$dir/config/." "$work/evidence/godot/"
-cp "$dir/config.cpio.gz" "$work/evidence/godot/"
+run_test "$dir" game.raw d3d.log "$cpu" "$ram" "$dir/scratch.raw"
+for row in 'pf353-green.txt PF353_D3D11_GREEN_READBACK_16_16' 'pf353-red.txt PF353_D3D11_RED_READBACK_16_16' 'pf353-click.txt PF353_WIN32_LEFT_CLICK_RECEIVED'; do
+  name=${row%% *}
+  marker=${row#* }
+  debugfs -R "cat /$name" "$dir/scratch.raw" 2>/dev/null | tee "$work/evidence/$name"
+  grep -Fx "$marker" "$work/evidence/$name"
+  test ! -e "$place/$name"
+done
+grep -Fx PF315_GUEST_PROCESS_EXIT=0 "$work/evidence/d3d.log"
+(cd "$dir"; sha256sum -c "$work/evidence/d3d.sha256")
+mkdir "$work/evidence/d3d"
+cp -a "$dir/config/." "$work/evidence/d3d/"
+cp "$dir/config.cpio.gz" "$work/evidence/d3d/"
 
 # Negative: isolate and corrupt the game archive; guest must not execute or touch scratch.
 cp --reflink=auto "$dir/game.raw" "$dir/tampered.raw"
@@ -156,12 +142,12 @@ run_test "$dir" tampered.raw tampered.log "$cpu" "$ram" "$dir/negative-scratch.r
 ! grep -q 'PF315_GUEST_EXEC_BEGIN' "$work/evidence/tampered.log"
 test "$(sha256sum "$dir/negative-scratch.raw" | cut -d ' ' -f1)" = "$blank"
 echo PF353_TAMPERED_IMPORT_REJECTED_WITHOUT_EXECUTION | tee "$work/evidence/negative.txt"
-(cd "$dir"; sha256sum -c "$work/evidence/godot.sha256")
+(cd "$dir"; sha256sum -c "$work/evidence/d3d.sha256")
 
 
 (cd "$work"; sha256sum -c "$work/evidence/base.sha256")
-grep -Fx PF353_GAME_ACCELERATED_READY "$work/evidence/godot.log"
-grep -Ei 'OpenGL renderer string: virgl' "$work/evidence/godot.log"
-grep -E '^PF315_GUEST_EXEC_BEGIN' "$work/evidence/godot.log"
-grep -E 'OpenGL API.*(virgl|VirtIO)' "$work/evidence/godot.log" || grep -Ei 'GL_RENDERER.*virgl' "$work/evidence/godot.log"
-echo PF353_HOST_WINDOWS_GODOT_VIRGL_SHADER_CLICK_4096_OK | tee "$work/evidence/result.txt"
+grep -Fx PF353_GAME_ACCELERATED_READY "$work/evidence/d3d.log"
+grep -Ei 'OpenGL renderer string: virgl' "$work/evidence/d3d.log"
+grep -E '^PF315_GUEST_EXEC_BEGIN' "$work/evidence/d3d.log"
+grep -Ei 'wined3d_adapter_init_gl_caps GL_RENDERER:.*virgl' "$work/evidence/d3d.log"
+echo PF353_HOST_WINDOWS_D3D11_VIRGL_PRESENT_CLICK_4096_OK | tee "$work/evidence/result.txt"
