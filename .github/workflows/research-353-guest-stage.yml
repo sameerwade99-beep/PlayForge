@@ -1,0 +1,45 @@
+name: PF353 separate trusted accelerated library guest
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-guest-stage.yml','research/pf353-game/prepare_guest.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and derive exact new accelerated guest with original software payload unchanged
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-stage"
+          mkdir "$d"
+          fetch() {
+            repo="$1" run="$2" commit="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 600 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch "$GITHUB_REPOSITORY" 50880652918 f198501c9d449f71811dcba4925d34f8536a65d9 17473097557 44050709 08c743e1f6cb1a2524b0e74cc1b37760ff8e5fc62d45fb34dedf5675cee6c7d4 "$d/game337.zip"
+          fetch "$GITHUB_REPOSITORY" 51575294747 0941525fa905c8d826e84ea4618461c5cff56196 17762429915 17259052 c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8 "$d/wine352.zip"
+          unzip -q "$d/game337.zip" -d "$d/game"
+          unzip -q "$d/wine352.zip" -d "$d/wine"
+          python3 research/pf353-game/prepare_guest.py "$d/game" "$d/wine" "$d/candidate"
+          sha256sum "$d/candidate/trusted.cpio.gz"
+          cat "$d/candidate/evidence/overlay-pin.json"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf353-verified-accelerated-guest
+          path: ${{ runner.temp }}/pf353-stage/candidate/
+          if-no-files-found: error
+          retention-days: 14
