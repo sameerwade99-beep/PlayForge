@@ -45,7 +45,7 @@ static void pf348_trace_link(GLuint program)
    EGLContext context = eglGetCurrentContext();
    if (display != EGL_NO_DISPLAY && context != EGL_NO_CONTEXT)
       eglQueryContext(display, context, EGL_CONTEXT_CLIENT_VERSION, &client);
-   if ((desktop && ver >= 20) || (!desktop && ver >= 30)) {
+   if (ver >= 30) {
       glGetIntegerv(GL_MAX_DRAW_BUFFERS, &draw);
       glGetIntegerv(GL_MAX_COLOR_ATTACHMENTS, &attach);
    }
@@ -74,6 +74,7 @@ static void pf348_trace_link(GLuint program)
       /* Only lines mentioning the fixed generated fragment output symbols,
        * and only declarations (not shader code, values or guest data). */
       unsigned lines = 0;
+      if (actual < 0 || actual >= bytes) { free(source); continue; }
       char *pos = source, *end = source + actual;
       while (pos < end && lines < 8) {
          char *next = memchr(pos, '\n', (size_t)(end - pos));
