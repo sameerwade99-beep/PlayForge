@@ -54,7 +54,7 @@ def transform(s):
     s=edit(s,gate,newgate+gate)
     anchor='include(16) { it.startsWith("PF347_") }'
     # Summarize every raw mode and link declarations before truncated serial tail.
-    s=edit(s,anchor,'include(48) { it.startsWith("PF348_MODE_") || it.startsWith("PF348_RENDERER ") || it.startsWith("PF348_CAPS ") || it.startsWith("PF348_CASE ") || it.startsWith("PF348_RAW_GLES_RESULT") }\\n                include(64) { it.startsWith("PF348_LINK ") || it.startsWith("PF348_FRAGMENT_DECL ") || it.startsWith("PF348_LINK_OUTPUT ") }\\n                '+anchor)
+    s=edit(s,anchor,'include(64) { it.startsWith("PF348_MODE_") || it.startsWith("PF348_RENDERER ") || it.startsWith("PF348_CAPS ") || it.startsWith("PF348_CASE ") || it.startsWith("PF348_PIXELS ") || it.startsWith("PF348_GL_VERSION ") || it.startsWith("PF348_GLSL ") || it.startsWith("PF348_RAW_GLES_RESULT") }\\n                include(64) { it.startsWith("PF348_LINK ") || it.startsWith("PF348_FRAGMENT_DECL ") || it.startsWith("PF348_LINK_OUTPUT ") }\\n                '+anchor)
     for keep in ("SECURITY_REVIEW","wineCandidateBusy","PF344_STAGE_FAILED","PF342_FL93_FXC_READBACK_OK","PF342_RGBA_BEGIN","PF347_CONTROL_COUNT","PF346_CONTROL_COUNT","sha(source)==sourceDigest","unchanged && lines.any","PF256B_NATIVE_CAPABILITY_POLICY=upstream_no_forced_bits"):
         if keep not in s: raise ValueError("missing original safeguard: "+keep)
     compile(s,"integrate.py","exec")
