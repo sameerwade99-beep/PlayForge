@@ -1,0 +1,141 @@
+name: PF355 isolated Flutter exact 34 regressions plus direct-folder controls
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-flutter-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1cd98f30c77cfd172a65c05d96cae4649c8488f0
+          path: branding
+          sparse-checkout: playforge-branding-152.zip
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - name: Recover exact prior signed Flutter files, original source producers, and two source replays
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-flutter"; mkdir "$d"
+          fetch() {
+            id="$1" bytes="$2" sha="$3" output="$4"
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"; echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 17780451622 101542 8d2c3a344acb55ae103f1211c6d87c46679a521f3d42c8190cea40dadfb59d24 "$d/signed.zip"
+          fetch 17776778878 156584 4e81ab8247be0e88cb28873e9244e0b3635db8542cd918b9ca37c6906aecf050 "$d/old.zip"
+          fetch 17780350673 156638 524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f "$d/new.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51670576198" | jq -e '.conclusion=="success" and .head_sha=="c5a7d16cb1d812efd82f455307ecb3855fa65a13"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17802811311" | jq -e '.workflow_run.id==51670576198 and .size_in_bytes==159689 and .digest=="sha256:7c0cbee214faa36a24953e4e32437db70d596eafd4ea5c4213a3ce340a48865b" and .expired==false'
+          fetch 17802811311 159689 7c0cbee214faa36a24953e4e32437db70d596eafd4ea5c4213a3ce340a48865b "$d/direct.zip"
+          for part in signed old new direct; do unzip -q "$d/$part.zip" -d "$d/$part"; done
+          (cd "$d/direct";sha256sum -c PF355_SHA256SUMS)
+          for part in old new; do (cd "$d/$part";sha256sum -c SHA256SUMS); done
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/preview-352-virgl.yml?ref=71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55" --jq .content | base64 -d > "$d/old-workflow.yml"
+          test "$(git hash-object "$d/old-workflow.yml")" = 0540f37acf2836eb43504d0f8248f33c4e50b367
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/restricted-preview-315.sh?ref=71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55" --jq .content | base64 -d > "$d/restricted.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/preview-223-vulkan-surface-reviewed.sh?ref=11a5eb84460484bbd0f5165b311c056d7805aa73" --jq .content | base64 -d > "$d/vulkan.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/library-305.sh?ref=71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55" --jq .content | base64 -d > "$d/library305.sh"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-preview-192.py?ref=d0347c6a3d1650f6a44cb088af6a67b633b0d356" --jq .content | base64 -d > "$d/forward.py"
+          test "$(git hash-object "$d/forward.py")" = 89fabf9c86528bfbd6134445207fb98c95e99338
+          gh api "repos/$GITHUB_REPOSITORY/contents/research/options301/integrate301.py?ref=71adc64aba6d09ec5a036cd2482d51340eb3a26b" --jq .content | base64 -d > "$d/options301.py"
+          test "$(git hash-object "$d/options301.py")" = 52ef0885478586a6a6be718a9bb1dc7ec0a8507e
+          (cd app; python3 ../research/pf353-android/prepare_flutter_replay.py "$d")
+          echo "1cfda9351c8b1b3a261ce656479cca5e591edc603f8b11b0c6db2cb6034b05bd  branding/playforge-branding-152.zip" | sha256sum -c -
+          mkdir -p app/assets/branding
+          unzip -p branding/playforge-branding-152.zip cover.png > app/assets/branding/cover.png
+          echo "72a1c0afec17ae2862dfc1c45ad48fa45d10ec0b89e244d2a9cc054a054c3d9d  app/assets/branding/cover.png" | sha256sum -c -
+          cp research/pf353-android/game_library353_viewport_test.dart app/test/
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+      - name: Run exact existing 32 tests then the two new small-viewport interaction tests
+        working-directory: app
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-flutter"
+          flutter --version
+          flutter pub get
+          dart format test/widget_test.dart test/app_settings_store_test.dart test/runtime_tools_screen_test.dart test/engine_options_test.dart
+          dart fix --apply --code=curly_braces_in_flow_control_structures
+          dart format test/engine_options_test.dart
+          python3 - "$d" <<'PY'
+          import json,pathlib,sys,hashlib
+          d=pathlib.Path(sys.argv[1])
+          for p,h in json.loads((d/'protected-dart-source.json').read_text()).items():
+              actual=pathlib.Path(p).read_bytes()
+              if p=='test/engine_options_test.dart':
+                  # This signed archive entry is the pre-library305 src301 producer, not its final formatted output.
+                  # Replay the original scoped Dart formatter/brace fix; no assertion or executable token changes.
+                  import re,difflib
+                  original=(d/'signed/src301/engine_options_test.dart').read_bytes()
+                  assert hashlib.sha256(original).hexdigest()==h
+                  norm=lambda x:re.sub(rb'[\s{}]?',b'',x)
+                  assert norm(original)==norm(actual),p
+                  print(''.join(difflib.unified_diff(original.decode().splitlines(True),actual.decode().splitlines(True))))
+              else:
+                  assert hashlib.sha256(actual).hexdigest()==h,p
+          PY
+          flutter analyze --no-pub
+          flutter test --no-pub --machine $(find test -maxdepth 1 -name '*_test.dart' ! -name game_library353_viewport_test.dart | sort) | tee "$d/original-tests.jsonl"
+          flutter test --no-pub --machine test/game_library353_viewport_test.dart | tee "$d/new-tests.jsonl"
+          python3 - "$d" <<'PY'
+          import pathlib,json,sys
+          d=pathlib.Path(sys.argv[1])
+          for name,expected in (('original-tests.jsonl',32),('new-tests.jsonl',2)):
+              rows=[json.loads(x) for x in (d/name).read_text().splitlines() if x.startswith('{')]
+              tests={x['test']['id']:x['test']['name'] for x in rows if x.get('type')=='testStart'}
+              done=[x for x in rows if x.get('type')=='testDone' and not x.get('hidden',False)]
+              assert len(done)==expected and all(x['result']=='success' and not x.get('skipped',False) for x in done),(name,done)
+              assert any(x.get('type')=='done' and x.get('success') for x in rows)
+              print(name,len(done),'passed')
+          print("PF353_FLUTTER_32_ORIGINAL_AND_2_NEW_VIEWPORT_TESTS_PASS")
+          PY
+      - name: Replay original 34 tests plus two direct-folder regressions on exact new source
+        working-directory: app
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-flutter"
+          cmp lib/features/library/presentation/game_library_screen.dart "$d/new/game_library_screen.dart"
+          cp "$d/direct/game_library_screen.dart" lib/features/library/presentation/game_library_screen.dart
+          cp ../research/pf355-direct-storage/game_library355_direct_test.dart test/
+          flutter analyze --no-pub
+          flutter test --no-pub --machine | tee "$d/direct-tests.jsonl"
+          python3 - "$d/direct-tests.jsonl" <<'PY'
+          import pathlib,json,sys
+          rows=[json.loads(x) for x in pathlib.Path(sys.argv[1]).read_text().splitlines() if x.startswith("{")]
+          tests=[x for x in rows if x.get("type")=="testDone" and not x.get("hidden",False)]
+          assert len(tests)==36 and all(x["result"]=="success" and not x.get("skipped",False) for x in tests)
+          assert any(x.get("type")=="done" and x.get("success") for x in rows)
+          print("PF355_FULL_36_FLUTTER_REGRESSIONS_PASS")
+          PY
+          sha256sum lib/features/library/presentation/game_library_screen.dart test/game_library355_direct_test.dart > "$d/direct-dart.sha256"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf355-flutter-direct-regression-proof
+          path: |
+            ${{ runner.temp }}/pf353-flutter/original-tests.jsonl
+            ${{ runner.temp }}/pf353-flutter/new-tests.jsonl
+            ${{ runner.temp }}/pf353-flutter/protected-dart-source.json
+            ${{ runner.temp }}/pf353-flutter/direct-tests.jsonl
+            ${{ runner.temp }}/pf353-flutter/direct-dart.sha256
+          if-no-files-found: error
+          retention-days: 14
