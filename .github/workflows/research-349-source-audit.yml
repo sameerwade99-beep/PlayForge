@@ -13,7 +13,7 @@ jobs:
     steps:
       - name: Verify exact actual renderer source and inspect link and framebuffer paths
         env:
-          GH_${{ github.token }}: TOKEN
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf349-audit"
