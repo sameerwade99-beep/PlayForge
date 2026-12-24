@@ -50,17 +50,28 @@ def main(game, wine, out):
     # a generic D3D app receives no Godot arguments.
     old='    set -- /usr/bin/env GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS=4 WINEDEBUG=+timestamp,+loaddll /github/home/wine-wow64/bin/wine "$executable" "$@" --resolution 640x360 --audio-driver Dummy --verbose'
     new='''    if test "$#" -gt 0; then
-      set -- /usr/bin/env DISPLAY=:98 GALLIUM_DRIVER=virgl LIBGL_ALWAYS_SOFTWARE=0 WINEDEBUG=+timestamp,+loaddll,+d3d /github/home/wine-wow64/bin/wine "$executable" "$@" --resolution 640x360 --audio-driver Dummy --verbose
+      set -- /usr/bin/env DISPLAY=:98 GALLIUM_DRIVER=virgl LIBGL_ALWAYS_SOFTWARE=0 WINEDEBUG=+timestamp,+loaddll,+d3d,+wgl /github/home/wine-wow64/bin/wine "$executable" "$@" --resolution 640x360 --audio-driver Dummy --verbose
     else
-      set -- /usr/bin/env DISPLAY=:98 GALLIUM_DRIVER=virgl LIBGL_ALWAYS_SOFTWARE=0 WINEDEBUG=+timestamp,+loaddll,+d3d /github/home/wine-wow64/bin/wine "$executable"
+      set -- /usr/bin/env DISPLAY=:98 GALLIUM_DRIVER=virgl LIBGL_ALWAYS_SOFTWARE=0 WINEDEBUG=+timestamp,+loaddll,+d3d,+wgl /github/home/wine-wow64/bin/wine "$executable"
     fi'''
     after=once(after,old,new)
+    # Compare both X servers: establish whether the known window ever maps on the wrong display.
+    after=once(after,'        pf336_emit printf \'PF323_GUEST_OBSERVATION=', '''        for display in :98 :99; do
+          count=$(timeout -k 1 4 env DISPLAY="$display" LC_ALL=C xwininfo -root -tree 2>/dev/null |
+            awk '/^[[:space:]]*[0-9]+ child(ren)?:/ {print $1; exit}') || count=
+          case "$count" in ''|*[!0-9]*) count=unknown;; esac
+          pf336_emit printf 'PF353_X11_COMPARE=%s display=%s children=%s\\n' "$n" "$display" "$count" || exit 74
+        done
+        pf336_emit printf 'PF323_GUEST_OBSERVATION=''')
+    after=once(after,"          sleep 5\n        done\n      done","          sleep 1\n        done\n      done")
+
     # Retain a separate bounded exact Wine renderer trace in addition to existing
     # bounded application output. A controlled fixture can be independently pinned.
     after=once(after,"LC_ALL=C awk -v app=\"$capture/output\" -v trace=\"$capture/trace\" '","LC_ALL=C awk -v app=\"$capture/output\" -v trace=\"$capture/trace\" -v renderer=\"$capture/renderer\" '")
     after=once(after,'{ line=substr($0,1,1023) "\\n"','{ line=substr($0,1,1023) "\\n"\n        if(index(line,"wined3d_adapter_init_gl_caps GL_RENDERER:") && render_count++<4) printf "%s",line > renderer')
     after=once(after,'  rm -rf "$capture"','  if test -f "$capture/renderer"; then\n    (LC_ALL=C tr -cd \'\\11\\12\\40-\\176\' < "$capture/renderer") | sed \'s/^/PF353_WINE_TRACE: /\'\n  fi\n  rm -rf "$capture"')
-    guest=before+"  echo PF315_GUEST_EXEC_BEGIN\\n"+after
+    guest=before+"  echo PF315_GUEST_EXEC_BEGIN\n"+after
+    assert "\n  echo PF315_GUEST_EXEC_BEGIN\n" in guest
     for val in (init,guest): subprocess.run(["sh","-n"],input=val,text=True,check=True)
     assert "PF309_TAMPER_REJECTED_BEFORE_EXTRACT" in init
     assert "PF309_DATA_DISK_READ_ONLY_OK" in init
