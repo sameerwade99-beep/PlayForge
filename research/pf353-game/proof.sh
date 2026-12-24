@@ -98,7 +98,7 @@ run_test() {
   fi
   tail -60 "$work/evidence/$log"
 }
-cpu=4; ram=3072; res=1280x720; scratch=3221225472
+cpu=8; ram=3072; res=1280x720; scratch=3221225472
 # Actual Win64 Direct3D11 interactive import, with separately staged content.
 dir="$work/d3d"
 place="$dir/snapshot/files"
@@ -144,6 +144,7 @@ PY
 truncate -s "$scratch" "$dir/negative-scratch.raw"
 blank=$(sha256sum "$dir/negative-scratch.raw" | cut -d ' ' -f1)
 run_test "$dir" tampered.raw tampered.log "$cpu" "$ram" "$dir/negative-scratch.raw"
+grep -Fx PF309_TAMPER_REJECTED_BEFORE_EXTRACT "$work/evidence/tampered.log"
 ! grep -q 'PF315_GUEST_EXEC_BEGIN' "$work/evidence/tampered.log"
 test "$(sha256sum "$dir/negative-scratch.raw" | cut -d ' ' -f1)" = "$blank"
 echo PF353_TAMPERED_IMPORT_REJECTED_WITHOUT_EXECUTION | tee "$work/evidence/negative.txt"
@@ -151,7 +152,7 @@ echo PF353_TAMPERED_IMPORT_REJECTED_WITHOUT_EXECUTION | tee "$work/evidence/nega
 
 
 (cd "$work"; sha256sum -c "$work/evidence/base.sha256")
-grep -Fx PF353_GAME_ACCELERATED_READY "$work/evidence/d3d.log"
+for marker in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF309_DISPOSABLE_GAME_STORAGE_OK PF309_GAME_FILES_VERIFIED PF309_GUEST_PROFILE_OK PF353_GAME_ACCELERATED_READY PF315_GUEST_WINESERVER_DRAINED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$marker" "$work/evidence/d3d.log"; done
 grep -Ei 'OpenGL renderer string: virgl' "$work/evidence/d3d.log"
 grep -E '^PF315_GUEST_EXEC_BEGIN' "$work/evidence/d3d.log"
 grep -Ei 'wined3d_adapter_init_gl_caps GL_RENDERER:.*virgl' "$work/evidence/d3d.log"
