@@ -1,0 +1,45 @@
+name: PF355 exact production session integration anchors
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-session-anchors.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  anchors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read exact generated signed-source snapshots for direct-route integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-session"
+          mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51614592915" | jq -e '.conclusion=="success" and .head_sha=="8eaedc51b5528421cc6516e2b7819f961821d5c0"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17780350673" | jq -e '.expired==false and .workflow_run.id==51614592915 and .size_in_bytes==156638 and .digest=="sha256:524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 156638 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17780350673/zip" -o "$d/source.zip"
+          echo "524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f  $d/source.zip" | sha256sum -c -
+          unzip -q "$d/source.zip" -d "$d/source"
+          (cd "$d/source"; sha256sum -c SHA256SUMS)
+          python3 - "$d/source" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1])
+          def section(name,lo,hi):
+              p=d/name;ss=p.read_text().splitlines()
+              print("PF355_FULL_SECTION_START",name)
+              for i in range(lo-1,min(hi,len(ss))): print(f"{i+1:05d}: {ss[i]}")
+              print("PF355_FULL_SECTION_END",name)
+          section("FixedSession315.kt",1,480)
+          lines=(d/"MainActivity.kt").read_text().splitlines()
+          for i,l in enumerate(lines):
+              if "fun runPreparedGame317(" in l or "GameLibrary301(this" in l or "fun testAccelerated353(" in l:
+                  section("MainActivity.kt",max(1,i-5),min(len(lines),i+100))
+          section("GameLibrary301.kt",190,275)
+          section("GameLibrary301.kt",511,565)
+          PY
