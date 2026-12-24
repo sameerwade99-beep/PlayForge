@@ -40,7 +40,7 @@ jobs:
           grep -Fx PF353_D3D11_RED_READBACK_16_16 "$d/host-proof/pf353-red.txt"
           grep -Fx PF353_WIN32_LEFT_CLICK_RECEIVED "$d/host-proof/pf353-click.txt"
           grep -Fx PF353_TAMPERED_IMPORT_REJECTED_WITHOUT_EXECUTION "$d/host-proof/negative.txt"
-      - name: Recreate byte-identical hosted fixture and single-display guest
+      - name: Recreate exact host fixture and verify native X11 marker in compiled reference
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf353-stage"
