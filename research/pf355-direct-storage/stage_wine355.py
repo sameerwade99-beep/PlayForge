@@ -32,8 +32,9 @@ wrc=$?
 $B cat /tmp/pf355-wine.log
 echo "PF355_WIN64_SOURCE_PROCESS_EXIT=$wrc"
 test "$wrc" = 0 || fail direct_wine
+$B tr -d '\\015' < /tmp/pf355-wine.log > /tmp/pf355-wine-normalized.log
 for marker in PF355_WIN64_SOURCE_RANDOM_READ_OK PF355_WIN64_SOURCE_MAPPING_READ_OK PF355_WIN64_SOURCE_WRITE_REJECTED PF355_WIN64_DIRECT_SOURCE_EXEC_OK; do
-  $B grep -Fx "$marker" /tmp/pf355-wine.log || fail wine_marker
+  $B grep -Fx "$marker" /tmp/pf355-wine-normalized.log || fail wine_marker
 done
 wine_cmd /github/home/wine-wow64/bin/wineserver -w || fail wineserver
 echo PF355_WINE11_FROM_FUSE_DIRECT_OK
