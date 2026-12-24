@@ -17,6 +17,18 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: f198501c9d449f71811dcba4925d34f8536a65d9
+          path: pf337-history
+          persist-credentials: false
+      - name: Check pinned historical proof sources before downloading the root image
+        run: |
+          set -euo pipefail
+          test "$(git -C pf337-history rev-parse HEAD)" = f198501c9d449f71811dcba4925d34f8536a65d9
+          for p in research/game-launch337b/prepare_proof.py research/game-launch336a/prepare_proof.py research/game-launch334a/proof.sh research/game-launch330a/drive.py research/game-launch330a/verify.py research/game-launch313a/pack.py research/game-launch313a/overlay.py research/game-transfer307/transfer307.py research/game-launch313b/SessionConfig313.java research/game-launch313b/SessionConfig313Test.java; do test -s "pf337-history/$p"; done
+          cmp research/game-launch313b/SessionConfig313.java pf337-history/research/game-launch313b/SessionConfig313.java
+          (cd pf337-history; python3 research/game-launch337b/prepare_proof.py --selftest)
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
