@@ -169,20 +169,20 @@ s=once(s,'''                      TextButton.icon(
                       TextButton.icon(
                         onPressed:
                             _busy ? null : () => _run(() => _discard(game)),''')
-s=once(s,'''          Card(
-            child: ListTile(
-              title: Text(
-                  t('اختبار ربط قرص Wine 11', 'Test Wine 11 disk connection')),''','''          Card(
+s=once(s,'''              onTap: _busy ? null : () => _run(() => _testFixedProfile(cpu)),
+            )),
+        ],''','''              onTap: _busy ? null : () => _run(() => _testFixedProfile(cpu)),
+            )),
+          Card(
+            key: const ValueKey('pf353-fixed-gpu-test'),
             child: ListTile(
               title: Text(t('PF353 اختبار نافذة Windows وتسريع GPU', 'PF353 Windows GPU window test')),
               subtitle: Text(t('اختبار ثابت دون لعبة. انتظر ظهور النافذة الخضراء، ثم اضغط داخلها لتتحول إلى الأحمر وأرسل التقرير.', 'Fixed test, not a game. Wait for the green window, tap inside to turn it red, then copy the report.')),
+              onTap: _busy ? null : () => _run(() => _launchPreparedGame317(null, method: 'testAccelerated353')),
               trailing: TextButton(onPressed: _busy ? null : () => _run(() => _launchPreparedGame317(null, method: 'testAccelerated353')), child: Text(t('اختبار', 'Test'))),
             ),
           ),
-          Card(
-            child: ListTile(
-              title: Text(
-                  t('اختبار ربط قرص Wine 11', 'Test Wine 11 disk connection')),''')
+        ],''')
 write("game_library_screen.dart",s)
 template=P("research/pf353-android/LibraryVirgl353.kt.in").read_text()
 for key,value in {"ENGINE_BYTES":n["bytes"],"ENGINE_SHA":n["sha256"],"TRUSTED_BYTES":g["trusted_bytes"],"TRUSTED_SHA":g["trusted_sha256"],"SUMS_SHA":g["fixture_checksums_sha256"],"ZERO_SHA":g["zero_padding_sha256"]}.items():
