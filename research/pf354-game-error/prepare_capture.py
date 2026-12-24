@@ -75,6 +75,12 @@ def tests():
         assert len(dialogs)==2 and "feature level 11_0" in dialogs[0] and len(dialogs[1])==384
         assert len(graphics)==24 and all(":err:d3d:" in v for v in graphics)
         assert not any("spoofed" in v or "private" in v or "getaddrinfo" in v for v in dialogs+graphics)
+        # A graphics-only engine message without Wine debug prefix is retained.
+        (d/"dialog").unlink()
+        (d/"graphics").unlink()
+        subprocess.run(["awk","-v",f"dialog={d/'dialog'}","-v",f"graphics={d/'graphics'}","-v","game_diag=0",program],input="FATAL: renderer unavailable\nERROR: unrelated private text\n",text=True,check=True)
+        assert (d/"graphics").read_text()=="FATAL: renderer unavailable\n"
+        assert not (d/"dialog").exists()
         execute(1)
         assert not (d/"dialog").exists() and not (d/"graphics").exists()
         print("PF354_BOUNDED_MIDDLE_DIALOG_ERROR_AND_FIXTURE_NEGATIVE_OK")
