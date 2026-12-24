@@ -23,7 +23,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/$script?ref=24727a5b66eaac4f9c78f7a12dc1401768ce58d4" --jq .content | base64 -d > "$d/$script"
           done
           gh api "repos/$GITHUB_REPOSITORY/contents/research/pf352-integration/patch_finish.py?ref=438228a5d382923482589fc7c16da444ef8337a1" --jq .content | base64 -d > "$d/pf352-finish.py"
-          gh api "repos/$GITHUB_REPOSITORY/contents/research/pf352-integration/verify_predecessor.py?ref=a02c2e5b511fbee2384f2a76e181a1bf3a843" --jq .content | base64 -d > "$d/verify-pf349.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/research/pf352-integration/verify_predecessor.py?ref=71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55" --jq .content | base64 -d > "$d/verify-pf349.py"
           python3 -B "$d/pf352-finish.py" "$d/finish-preview-338.sh" "$d/verify-preview-338-addon.sh"
           printf '%s  %s\n' "fd65615d57da7798d389116176eeb99787cdb7054163324f3e07ba383849b5aa" "$d/finish-preview-338.sh" "71d5799bd9eeafa7305f54be324062695b31fabad53645e073446ecdd87726a8" "$d/verify-preview-338-addon.sh" | sha256sum -c -
           python3 -B research/pf353-android/test_protected_delta.py "$d/finish-preview-338.sh" "$d/verify-preview-338-addon.sh" "$d/verify-pf349.py" | tee "$d/test.log"
