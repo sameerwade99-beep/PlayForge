@@ -68,6 +68,7 @@ echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $work/ro
 debugfs -R "dump /init $work/init-original" "$work/root.ext4"
 cmp "$work/init-original" "$RUNNER_TEMP/pf353-game337/trusted-scripts/init-original"
 python3 research/pf353-game/prepare_guest.py "$RUNNER_TEMP/pf353-game337" "$RUNNER_TEMP/pf353-wine352" "$work"
+python3 research/pf353-game/prepare_single_display.py "$work" "$RUNNER_TEMP/pf353-preflight/x11-reference"
 (cd "$RUNNER_TEMP/pf353-firmware"; sha256sum -c SHA256SUMS)
 cp "$RUNNER_TEMP/pf353-firmware/SHA256SUMS" "$work/evidence/firmware.sha256"
 p="$historical/research/game-launch313a"
@@ -94,12 +95,20 @@ run_test() {
     -append "console=ttyS0 rdinit=/init panic=1")
   printf '%q ' "${cmd[@]}" > "$work/evidence/$log.command.txt"
   printf '\n' >> "$work/evidence/$log.command.txt"
+  local status=0
   if [ "$log" = d3d.log ]; then
-    PYTHONPATH="$historical/research/game-launch330a" python3 "$work/drive-diagnostic.py" "$work/evidence/$log" "${cmd[@]}" || { tail -100 "$work/evidence/$log"; return 1; }
+    PYTHONPATH="$historical/research/game-launch330a" python3 "$work/drive-diagnostic.py" "$work/evidence/$log" "${cmd[@]}" || status=$?
   else
-    timeout -k 10 900 "${cmd[@]}" > "$work/evidence/$log" 2>&1 || { tail -100 "$work/evidence/$log"; return 1; }
+    timeout -k 10 900 "${cmd[@]}" > "$work/evidence/$log" 2>&1 || status=$?
   fi
-  tail -60 "$work/evidence/$log"
+  # The original raw serial is retained separately. Only remove transport CR for
+  # exact marker comparison, preserving every other byte.
+  if test -f "$work/evidence/$log"; then
+    cp "$work/evidence/$log" "$work/evidence/$log.raw"
+    tr -d '\r' < "$work/evidence/$log.raw" > "$work/evidence/$log"
+    tail -60 "$work/evidence/$log"
+  fi
+  return "$status"
 }
 cpu=8; ram=3072; res=1280x720; scratch=3221225472
 # Actual Win64 Direct3D11 interactive import, with separately staged content.
@@ -157,12 +166,13 @@ echo PF353_TAMPERED_IMPORT_REJECTED_WITHOUT_EXECUTION | tee "$work/evidence/nega
 
 
 (cd "$work"; sha256sum -c "$work/evidence/base.sha256")
+grep -Fx PF353_NATIVE_X11_REFERENCE_PASS "$work/evidence/d3d.log"
 test "$live_rc" = 0
 grep -Fx PF353_D3D11_GREEN_READBACK_16_16 "$work/evidence/pf353-green.txt"
 grep -Fx PF353_D3D11_RED_READBACK_16_16 "$work/evidence/pf353-red.txt"
 grep -Fx PF353_WIN32_LEFT_CLICK_RECEIVED "$work/evidence/pf353-click.txt"
 grep -Fx PF315_GUEST_PROCESS_EXIT=0 "$work/evidence/d3d.log"
-for marker in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF309_DISPOSABLE_GAME_STORAGE_OK PF309_GAME_FILES_VERIFIED PF309_GUEST_PROFILE_OK PF353_GAME_ACCELERATED_READY PF315_GUEST_WINESERVER_DRAINED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$marker" "$work/evidence/d3d.log"; done
+for marker in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF309_DISPOSABLE_GAME_STORAGE_OK PF309_GAME_FILES_VERIFIED PF309_GUEST_PROFILE_OK PF353_SOFTWARE_XVFB_STOPPED_AFTER_ORIGINAL_PREFLIGHT PF353_NATIVE_X11_REFERENCE_PASS PF353_GAME_ACCELERATED_READY PF315_GUEST_WINESERVER_DRAINED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$marker" "$work/evidence/d3d.log"; done
 grep -Ei 'OpenGL renderer string: virgl' "$work/evidence/d3d.log"
 grep -E '^PF315_GUEST_EXEC_BEGIN' "$work/evidence/d3d.log"
 grep -Ei 'wined3d_adapter_init_gl_caps GL_RENDERER:.*virgl' "$work/evidence/d3d.log"
