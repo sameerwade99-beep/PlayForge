@@ -29,7 +29,7 @@ jobs:
           echo '=== PF352 PRODUCTION FixedSession315.kt ==='
           sha256sum "$d/pf352-FixedSession315.kt"
           test "$(sha256sum "$d/pf352-FixedSession315.kt" | cut -d ' ' -f1)" = 8496e20dcc5473317f1a6ae885bf028563bff3c01c81888941adc2e971d3b26b
-          cat "$d/pf352-FixedSession315.kt"
+          sed -n '1,340p' "$d/pf352-FixedSession315.kt"
           echo '=== PF352 PRODUCTION GameLibrary301.kt entry and launch ==='
           grep -nE 'FixedSession315|launchPreparedGame|Prepared|newRoot|worker4|imported|executionAuthorized|LibraryRoot338' "$d/pf352-GameLibrary301.kt"
           sed -n '130,310p' "$d/pf352-GameLibrary301.kt"
@@ -38,6 +38,10 @@ jobs:
           sed -n '535,680p' "$d/pf352-game_library_screen.dart"
           echo '=== PF352 PRODUCTION method channel wiring ==='
           grep -nE 'GameLibrary301|FixedSession315|launchPreparedGame|LibraryLive328' "$d/pf352-MainActivity.kt"
+          sed -n '2195,2255p' "$d/pf352-MainActivity.kt"
+          sed -n '1,110p' "$d/pf352-GameLibrary301.kt"
+          sed -n '430,490p' "$d/pf352-GameLibrary301.kt"
+          grep -nE 'class GameLibrary|fun build\(|children:|class LibraryLive328Dialog|Clipboard' "$d/pf352-game_library_screen.dart" | tail -25
           echo '=== EXISTING WORKFLOW SOURCE PATHS ==='
           git ls-files '.github/workflows/*' | grep -E 'preview-35[02]|preview-34[7-9]|preview-340|research-35[02]' || true
           git ls-files 'research/*' | grep -E 'pf352|android.*338|game-launch.*338' | head -100
