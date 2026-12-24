@@ -200,7 +200,7 @@ def flutter(s):
                         onPressed:
                             _busy ? null : () => _run(() => _discard(game)),"""
     return once(s,anchor,"""                      if (game['folder'] == true) OutlinedButton.icon(
-                        key: ValueKey('pf355-direct-' + game['id'].toString()),
+                        key: ValueKey('pf355-direct-${game['id']}'),
                         onPressed: _busy ? null : () => _run(() => _launchPreparedGame317(game, method: 'launchDirectGame355')),
                         icon: const Icon(Icons.folder_open),
                         label: Text(t('تشغيل مباشر من مجلد اللعبة (تجريبي)', 'Direct folder launch (experimental)')),
