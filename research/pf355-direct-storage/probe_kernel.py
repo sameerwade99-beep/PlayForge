@@ -39,8 +39,9 @@ while test "$n" -lt 15; do
 done
 if test -n "$port" && test -c "$port"; then
   echo PF355_VIRTIO_PORT_PRESENT
-  if printf 'PF355_GUEST_HELLO\n' > "$port"; then
-    response=$($B timeout 10 $B head -n 1 "$port") || response=
+  if exec 3<> "$port"; then
+    printf 'PF355_GUEST_HELLO\n' >&3
+    response=$($B timeout 10 $B head -n 1 <&3) || response=
     if test "$response" = PF355_HOST_ACK; then echo PF355_VIRTIO_PRIVATE_ROUNDTRIP_OK; else echo PF355_VIRTIO_PRIVATE_ROUNDTRIP_UNVERIFIED; fi
   fi
 else
