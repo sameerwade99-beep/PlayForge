@@ -1,0 +1,39 @@
+name: PF353 inspect actual failed D3D live-window evidence
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-window-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify and read exact failed run artifact, not rerun Windows or rebuild APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-window-evidence"
+          mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51596449551" | jq -e '.conclusion=="failure" and .head_sha=="5893571d1c78c78319a396e5d37b2f4a59f0a126"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17774720156" | jq -e '.workflow_run.id==51596449551 and .size_in_bytes==27283 and .digest=="sha256:fe6a1f7cd14b064e4b4a7d61efd992e5b22f99823e4c41730d993970cbe76eb7" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 60 --max-filesize 27283 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17774720156/zip" -o "$d/evidence.zip"
+          echo "fe6a1f7cd14b064e4b4a7d61efd992e5b22f99823e4c41730d993970cbe76eb7  $d/evidence.zip" | sha256sum -c -
+          unzip -l "$d/evidence.zip"
+          unzip -p "$d/evidence.zip" d3d.log | tr -d '\r' > "$d/d3d.log"
+          echo '=== trusted stage/readback markers ==='
+          grep -E 'PF309_|PF315_|PF320_|PF319_|PF250C_|PF353_|PF323_GUEST_OBSERVATION|PF324_GUEST_X11_OBSERVATION|PF326_GUEST_LIVE_' "$d/d3d.log" | cut -c 1-1024 | head -180 || true
+          echo '=== GLX renderer and profile ==='
+          grep -E 'direct rendering|Accelerated:|OpenGL |GLX|PF348_LINK|PF351_LINK_ERROR' "$d/d3d.log" | cut -c 1-256 | head -100 || true
+          echo '=== Wine window errors and first application logs ==='
+          grep -E 'PF318_APP_LOG|Failed to set pixel format|Failed to make GL context|Trying fallback|PF325_APP_TRACE.*wgl' "$d/d3d.log" | cut -c 1-512 | head -100 || true
+          echo '=== stage/exit summary ==='
+          grep -E 'PF315_GUEST_PROCESS_EXIT|PF353_WINE_TRACE|PF315_GUEST_SESSION_COMPLETE|PF326_GUEST_LIVE_STOPPED' "$d/d3d.log" || true
+          echo '=== actual available proof ==='
+          grep -Ec 'PF325_GUEST_FRAME_END=' "$d/d3d.log" || true
+          grep -Ec 'PF326_GUEST_LIVE_FRAME_END=' "$d/d3d.log" || true
+          grep -Ec 'PF326_GUEST_LIVE_TAP=' "$d/d3d.log" || true
+          echo PF353_EVIDENCE_INSPECTION_ONLY_NO_NEW_EXECUTION
