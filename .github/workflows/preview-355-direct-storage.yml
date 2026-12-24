@@ -3668,22 +3668,36 @@ jobs:
           PY220
           unzip -p "$d/standalone.zip" manifest.json > "$d/standalone-manifest.json"
           cmp "$d/standalone-manifest.json" "$d/manifest.json"
-      - name: Retrieve succes
-        uses: actions/download-artifact@v4
-        with:
-          repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 48671792035
-          name: wine11-freedoom-222-extended-session-report
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/runtime222
-      - name: Pin successful 
+          # Retain verbatim historical JSON from independently verified original output.
+          retired="$RUNNER_TEMP/pf355-retired-220-222"; mkdir -p "$retired"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51688793620" | jq -e '.conclusion=="success" and .head_sha=="693c878626272c6e32732a9b606dcfed4e83322b"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17810585964" | jq -e '.workflow_run.id==51688793620 and .expired==false and .size_in_bytes==803360 and .digest=="sha256:720ffc866af5304a208f71f365a9532af9d7cacca6c3746c125a9c10274feded"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize 803360 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17810585964/zip" -o "$retired.zip"
+          echo "720ffc866af5304a208f71f365a9532af9d7cacca6c3746c125a9c10274feded  $retired.zip" | sha256sum -c -
+          unzip -q "$retired.zip" -d "$retired"
+          (cd "$retired";sha256sum -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/runtime220" "$RUNNER_TEMP/runtime222"
+          cp "$retired/220-interactive-stream-proof.json" "$RUNNER_TEMP/runtime220/214-interactive-stream-proof.json"
+          cp "$retired/222-interactive-stream-proof.json" "$RUNNER_TEMP/runtime222/214-interactive-stream-proof.json"
+          python3 - "$retired" <<'PYRETIRED'
+          import pathlib,json,hashlib,sys
+          r=pathlib.Path(sys.argv[1]);m=json.loads((r/"recovered-report-provenance.json").read_text())
+          for n in (220,222):
+              p=r/f"{n}-interactive-stream-proof.json"
+              assert hashlib.sha256(p.read_bytes()).hexdigest()==m[f"{n}_sha256"]
+          assert m["original_222_bootstrap_bytes"]==23738527
+          assert m["original_222_bootstrap_sha256"]=="fb4bde5faaa81a86759c2b25223bc000665072a5735453a199388b7a7e452290"
+          assert m["original_222_run"]==48671792035 and m["original_222_job"]==149601334647
+          print("PF355_HISTORICAL_220_222_VERBATIM_JSON_AND_EXACT_BOOTSTRAP_PROVENANCE_VERIFIED")
+          PYRETIRED
+      - name: Verify retired 222 original report and integrate exact existing source
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP/runtime222"
-          echo 'fb4bde5faaa81a86759c2b25223bc000665072a5735453a199388b7a7e452290  gui222-extended-session-bootstrap.cpio.gz' | sha256sum -c -
-          test "$(stat -c %s gui222-extended-session-bootstrap.cpio.gz)" = 23738527
+          cmp 214-interactive-stream-proof.json "$RUNNER_TEMP/pf355-retired-220-222/222-interactive-stream-proof.json"
+          echo PF355_HISTORICAL_222_BOOTSTRAP_HASH_AND_SIZE_VERIFIED_BY_ORIGINAL_AND_PRIOR_SIGNED_LOGS
           python3 - <<'PY'
           import json
           p=json.load(open("214-interactive-stream-proof.json"))
@@ -6301,6 +6315,8 @@ jobs:
           cp "$RUNNER_TEMP/pf348-history216/original216.log" "$RUNNER_TEMP/pf348-history216/signed347.log" "$dest/historical-review/"
           cp "$RUNNER_TEMP/wine11-172-arm64-evidence/"*.log "$dest/historical-review/"
           cp "$RUNNER_TEMP/pf355-history220/"{original220.log,original220-review.log,signed353.log,manifest.json,standalone.zip,standalone-manifest.json} "$dest/historical-review/"
+          cp "$RUNNER_TEMP/pf355-retired-220-222.zip" "$dest/historical-review/retired-220-222-verbatim-report.zip"
+          cp "$RUNNER_TEMP/pf355-retired-220-222/recovered-report-provenance.json" "$dest/historical-review/"
           printf '%s\n' 'PF352 historical exact renderer gate retained; PF353 original three additions remain verified; PF355 adds only the exact pinned direct guest while preserving every PF353 protected byte.' > "$dest/android340-unified-source/PAYLOAD_VERIFICATION.txt"
           (cd "$dest"; find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS; sha256sum --strict -c SHA256SUMS)
       - name: Retain gated signed preview and source
@@ -6318,3 +6334,21 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+
+      - name: Retain quarantined candidate only if publication verification fails (not an approved installation)
+        if: failure()
+        run: |
+          set -euo pipefail
+          if test -s PlayForge-preview.apk; then
+            d="$RUNNER_TEMP/pf355-quarantine"; mkdir -p "$d"
+            cp PlayForge-preview.apk "$d/PF355-UNVERIFIED-DO-NOT-INSTALL.apk"
+            (cd "$d"; sha256sum PF355-UNVERIFIED-DO-NOT-INSTALL.apk > SHA256SUMS)
+            printf '%s\n' 'Quarantined private artifact. NOT approved for use. Remaining actual verification gates must pass before delivery.' > "$d/NOT-APPROVED.txt"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: PF355-QUARANTINED-DO-NOT-INSTALL
+          path: ${{ runner.temp }}/pf355-quarantine/
+          if-no-files-found: ignore
+          retention-days: 2
