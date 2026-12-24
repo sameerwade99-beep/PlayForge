@@ -1,0 +1,94 @@
+name: PF354 actual guest desktop-core support by host display route
+on:
+  push:
+    branches: [research-354-game-error-evidence]
+    paths: ['.github/workflows/research-354-context-matrix.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf354-context-matrix
+  cancel-in-progress: false
+jobs:
+  matrix:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact approved host engine and standalone guest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf354-matrix"; mkdir "$d"
+          fetch() {
+            repo="$1" run="$2" commit="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch "$GITHUB_REPOSITORY" 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          fetch sameerwade99-beep/PlayForge-Runtimes 49085208471 0568f9f0bc039b0214e2e91aa6bb015b0bb769ed 16664341314 98678025 7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787 "$d/guest.zip"
+          mkdir "$d/host" "$d/evidence"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+      - name: Compile portable probe and preserve exact original guest files
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf354-matrix"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc libc6-dev libegl-dev libgles-dev libgl-dev libgbm-dev libepoxy-dev libdrm-dev libglib2.0-dev libpixman-1-dev libfdt-dev libffi-dev zlib1g-dev libsdl2-dev xvfb xauth mesa-utils libgl1-mesa-dri
+          gcc -std=c11 -O2 -Wall -Wextra -Werror research/pf354-game-error/context_matrix.c -o "$d/context-matrix" -lEGL -lgbm
+          readelf -W -h -d -V "$d/context-matrix" > "$d/evidence/elf.txt"
+          python3 - "$d/evidence/elf.txt" <<'PY'
+          import sys,re,pathlib
+          s=pathlib.Path(sys.argv[1]).read_text()
+          v=[tuple(map(int,x.split("."))) for x in re.findall(r"GLIBC_(\d+\.\d+)",s)]
+          assert v and max(v)<=(2,36),v
+          PY
+          python3 -B research/pf348-guest/prepare_gbm.py stage "$d/guest.zip" "$d/context-matrix" "$d/guest"
+          sha256sum "$d/context-matrix" "$d/guest/kernel" "$d/guest/initramfs.gz" > "$d/evidence/input.sha256"
+          LD_LIBRARY_PATH="$d/host" "$d/host/qemu-system-x86_64" -display help > "$d/evidence/displays.txt"
+          LD_LIBRARY_PATH="$d/host" "$d/host/qemu-system-x86_64" --version | tee "$d/evidence/qemu-version.txt"
+      - name: Compare SDL GLES and EGL headless actual contexts without forced caps
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf354-matrix"; g="$d/guest"; e="$d/evidence"; q="$d/host/qemu-system-x86_64"
+          common=(-no-user-config -L "$g/firmware" -bios bios-256k.bin -machine pc -accel tcg,thread=single -cpu max,vendor=GenuineIntel,family=6,model=60,stepping=3 -smp 1 -m 1536 -nodefaults -monitor none -serial stdio -nic none -no-reboot -kernel "$g/kernel" -initrd "$g/initramfs.gz" -global apic.vapic=off)
+          rc=0
+          timeout -k 10 120 env LD_LIBRARY_PATH="$d/host" "$q" "${common[@]}" -device virtio-vga -display none -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=0' > "$e/negative.raw" 2>&1 || rc=$?
+          tr -d '\r' < "$e/negative.raw" > "$e/negative.log"
+          test "$rc" = 0
+          grep -Fx 'PF250_DRM_DRIVER=virtio_gpu 3D_FEATURE=0' "$e/negative.log"
+          grep -Fx PF250_2D_NEGATIVE_CONTROL_OK "$e/negative.log"
+          ! grep -Fq PF354_CONTEXT_MATRIX "$e/negative.log"
+          for route in sdl,gl=es egl-headless,gl=es; do
+            n=${route%%,*}; rc=0
+            timeout -k 10 180 xvfb-run -a -s '-screen 0 1024x768x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 "$q" "${common[@]}" -device virtio-vga-gl -display "$route" -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=1' > "$e/$n.raw" 2>&1 || rc=$?
+            tr -d '\r' < "$e/$n.raw" > "$e/$n.log"
+            printf '%s\n' "$rc" > "$e/$n.exit"
+            grep -E '^PF354_|^PF250_DRM_DRIVER|failed to|egl:|EGL' "$e/$n.log" | tail -45 || true
+            if grep -Fxq 'PF250_DRM_DRIVER=virtio_gpu 3D_FEATURE=1' "$e/$n.log" && grep -Eq '^PF354_CONTEXT_MATRIX es30=[01] gl21=[01] core33=[01] core43=[01]$' "$e/$n.log"; then
+              grep -E '^PF354_CONTEXT_MATRIX ' "$e/$n.log" | tee "$e/$n.result"
+            else
+              printf 'PF354_HOST_ROUTE_BLOCKED %s rc=%s\n' "$route" "$rc" | tee "$e/$n.result"
+            fi
+            if [ "$n" = sdl ]; then
+              test "$rc" = 0
+              grep -Eq '^PF354_CONTEXT_MATRIX es30=1 gl21=1 core33=[01] core43=[01]$' "$e/$n.result"
+              grep -Fx PF250_GUEST_PROBE_COMPLETE "$e/$n.log"
+            fi
+          done
+          printf '%s\n' 'Host LLVMpipe only: each context must actually be current on guest VirGL. Headless unavailable means host comparison blocked, not Android failure. No APK or game certification.' > "$e/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf354-real-guest-context-matrix
+          path: ${{ runner.temp }}/pf354-matrix/evidence/
+          if-no-files-found: warn
+          retention-days: 14
