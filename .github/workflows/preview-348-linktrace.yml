@@ -3479,56 +3479,24 @@ jobs:
           git diff --check
           git diff --binary > "$RUNNER_TEMP/preview-218-integration.patch"
           test -s "$RUNNER_TEMP/preview-218-integration.patch"
-      - name: Retrieve exact 
-        uses: actions/download-artifact@v4
-        with:
-          name: wine11-freedoom-216-preview-before-touch-report
-          repository: sameerwade99-beep/PlayForge-Runtimes
-          run-id: 48454940346
-          github-token: ${{ github.token }}
-          path: ${{ runner.temp }}/preview216
-      - name: Verify exact 21
+      - name: Revalidate historical PF216 original and signed PF347 proof (expired review-only ZIP)
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/preview216"
-          echo '3edea3d5da086301fe48fc34e860b5bbef36d2266cf7f84933ea0d4c3e8c3da6  gui216-preview-before-touch-bootstrap.cpio.gz' | sha256sum -c -
-          test "$(stat -c %s gui216-preview-before-touch-bootstrap.cpio.gz)" = 23738019
-          python3 - <<'PY'
-          import pathlib,json,hashlib,struct,zlib
-          p=pathlib.Path(".")
-          proof=json.loads((p/"214-interactive-stream-proof.json").read_text())
-          rows=json.loads((p/"214-interactive-observation.json").read_text())
-          movement=json.loads((p/"191-movement-proof.json").read_text())
-          demo=json.loads((p/"208-binary-only-proof.json").read_text())
-          assert (proof["width"],proof["height"],proof["interactive_frames"])==(1280,720,8)
-          assert (demo["width"],demo["height"],demo["frames"])==(1280,720,20)
-          assert proof["unique_rgb"]>=2 and len(proof["overlap_frame_indices"])>=1
-          assert [r["index"] for r in rows]==list(range(20,28))
-          counts=movement["hold_tics"]
-          assert len(counts)==5 and all(3<=n<=90 for n in counts)
-          assert counts[1]>=counts[0]+15 and counts[1]>=2*counts[0]
-          assert len({r["sha256"] for r in rows})==proof["unique_rgb"]
-          for r in rows:
-              i=r["index"]
-              x=(p/f"214-live-{i}.xwd").read_bytes()
-              h=struct.unpack(">25I",x[:100])
-              assert 100<=h[0]<=4096 and h[1:7]==(7,2,24,1280,720,0) and h[7] in (0,1)
-              assert h[11]==32 and h[12]==5120 and h[14:17]==(0xff0000,0xff00,0xff) and 0<=h[19]<=256
-              px=x[h[0]+12*h[19]:]
-              assert len(px)==1280*720*4
-              rgb=bytearray(1280*720*3)
-              if h[7]==0: rgb[0::3],rgb[1::3],rgb[2::3]=px[2::4],px[1::4],px[0::4]
-              else: rgb[0::3],rgb[1::3],rgb[2::3]=px[1::4],px[2::4],px[3::4]
-              gz=(p/f"207-frame-{i}.rgb.gz").read_bytes()
-              assert len(gz)==r["gzip_bytes"] and 0<len(gz)<=262144
-              dec=zlib.decompressobj(31)
-              assert dec.decompress(gz,len(rgb)+1)==rgb and dec.eof and not dec.unused_data and not dec.unconsumed_tail
-              assert hashlib.sha256(rgb).hexdigest()==r["sha256"]
-          controls=json.loads((p/"191-host-control.json").read_text())
-          assert len(controls)==5 and rows[0]["ack_ns"]<controls[0]["down_observed_ns"]
-          assert all(i>20 for i in proof["overlap_frame_indices"])
-          print("PLAYFORGE_217_PINNED_216_EVIDENCE_OK")
-          PY
+          d="$RUNNER_TEMP/pf348-history216"
+          mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51496582429" | jq -e '.conclusion=="success" and .head_sha=="d5e90b9648103e6bbbefcfdb9fc89ed244bebc05"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17730069525" | jq -e '.workflow_run.id==51496582429 and .expired==false and .size_in_bytes==413508 and .digest=="sha256:0d831a499a15f4d31aa9a8bf0aa04201067049caf0fd340069523e6a33687d87"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17730069525/zip" > "$d.zip"
+          echo "0d831a499a15f4d31aa9a8bf0aa04201067049caf0fd340069523e6a33687d87  $d.zip" | sha256sum -c -
+          unzip -q "$d.zip" -d "$d"
+          (cd "$d"; sha256sum --strict -c SHA256SUMS)
+          gh api "repos/$GITHUB_REPOSITORY/contents/research/pf348-history216/verify.py?ref=0e7517e6ca61f13d84ceb4af976fbf9d6ad732dc" --jq .content | base64 -d > "$d/verify.py"
+          cp "$d/manifest.json" "$d/manifest.original.json"
+          python3 -B "$d/verify.py" "$d"
+          cmp "$d/manifest.json" "$d/manifest.original.json"
+          echo "PF348 historical PF216 already independently verified by signed PF347; expired review-only artifact not recreated or executed"
       - name: Integrate corre
         env:
           GH_TOKEN: ${{ github.token }}
@@ -5986,6 +5954,9 @@ jobs:
           cp "$RUNNER_TEMP/pf343/prepare348.py" "$RUNNER_TEMP/pf343/stage_trace.py" "$dest/pf348-renderer-evidence/"
           mkdir "$dest/historical-review"
           cp "$RUNNER_TEMP/pf212-original-review/"*.log "$dest/historical-review/"
+          cp "$RUNNER_TEMP/pf348-history216/manifest.json" "$dest/historical-review/pf348-history216-manifest.json"
+          cp "$RUNNER_TEMP/pf348-history216/verify.py" "$dest/historical-review/pf348-history216-verify.py"
+          cp "$RUNNER_TEMP/pf348-history216/original216.log" "$RUNNER_TEMP/pf348-history216/signed347.log" "$dest/historical-review/"
           cp "$RUNNER_TEMP/wine11-172-arm64-evidence/"*.log "$dest/historical-review/"
           printf '%s\n' 'PF348_EXACT_PROTECTED_BYTES_EXCEPT_PINNED_PF256B_TRACE_RENDERER' > "$dest/android340-unified-source/PAYLOAD_VERIFICATION.txt"
           (cd "$dest"; find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS; sha256sum --strict -c SHA256SUMS)
