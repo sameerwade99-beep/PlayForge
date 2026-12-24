@@ -55,7 +55,12 @@ def main(game, wine, out):
       set -- /usr/bin/env DISPLAY=:98 GALLIUM_DRIVER=virgl LIBGL_ALWAYS_SOFTWARE=0 WINEDEBUG=+timestamp,+loaddll,+d3d /github/home/wine-wow64/bin/wine "$executable"
     fi'''
     after=once(after,old,new)
-    guest=before+"  echo PF315_GUEST_EXEC_BEGIN\n"+after
+    # Retain a separate bounded exact Wine renderer trace in addition to existing
+    # bounded application output. A controlled fixture can be independently pinned.
+    after=once(after,"LC_ALL=C awk -v app=\"$capture/output\" -v trace=\"$capture/trace\" '","LC_ALL=C awk -v app=\"$capture/output\" -v trace=\"$capture/trace\" -v renderer=\"$capture/renderer\" '")
+    after=once(after,'{ line=substr($0,1,1023) "\\n"','{ line=substr($0,1,1023) "\\n"\n        if(index(line,"wined3d_adapter_init_gl_caps GL_RENDERER:") && render_count++<4) printf "%s",line > renderer')
+    after=once(after,'  rm -rf "$capture"','  if test -f "$capture/renderer"; then\n    (LC_ALL=C tr -cd \'\\11\\12\\40-\\176\' < "$capture/renderer") | sed \'s/^/PF353_WINE_TRACE: /\'\n  fi\n  rm -rf "$capture"')
+    guest=before+"  echo PF315_GUEST_EXEC_BEGIN\\n"+after
     for val in (init,guest): subprocess.run(["sh","-n"],input=val,text=True,check=True)
     assert "PF309_TAMPER_REJECTED_BEFORE_EXTRACT" in init
     assert "PF309_DATA_DISK_READ_ONLY_OK" in init
