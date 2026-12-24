@@ -1,0 +1,99 @@
+name: PF355 independent complete Android compiler replay
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-kotlin-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: app
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+      - name: Recover exact failed compiler sources and replay only two bounded fixes against reviewed PF353 base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-kotlin-replay";mkdir "$d" "$d/source" "$d/base" "$d/evidence"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17806953909 51678325458 607927 5c2a26cd0f105472fa87e5390162a558b6262bdc83d4b5520a1985816bce442d "$d/source.zip"
+          fetch 17780350673 51614592915 156638 524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f "$d/base.zip"
+          fetch 17805243145 51678200775 1079 afb71e84ca5a6658329fea0cecfc3e5f5ee0626f293d23933afee7ff048e33a4 "$d/wrapper.zip"
+          unzip -q "$d/source.zip" -d "$d/source"
+          unzip -q "$d/base.zip" -d "$d/base"
+          (cd "$d/base";sha256sum -c SHA256SUMS)
+          python3 -B research/pf355-direct-storage/patch_direct_session355.py "$d/base"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,hashlib
+          d=pathlib.Path(sys.argv[1]);s=d/"source/android/app/src/main/kotlin/com/playforge/playforge/FixedSession315.kt"
+          meta=next((d/"source").rglob("PreparedSession316.kt"))
+          assert "val sumsSha256: String" in meta.read_text()
+          old=s.read_text()
+          for a,b in (("checkNotNull(imported).second.checksumsSha256","checkNotNull(imported).second.sumsSha256"),("runCatching { direct355.close() }","runCatching { direct355?.close() }")):
+              assert old.count(a)==1,a
+              old=old.replace(a,b)
+          assert old==(d/"base/FixedSession315.kt").read_text()
+          s.write_text(old)
+          for name in ("MainActivity.kt","GameLibrary301.kt"):
+              assert (s.parent/name).read_bytes()==(d/"base"/name).read_bytes(),name
+          assert (d/"source/lib/features/library/presentation/game_library_screen.dart").read_bytes()==(d/"base/game_library_screen.dart").read_bytes()
+          print("PF355_TWO_EXACT_KOTLIN_COMPILER_FIXES_REPLAYED")
+          PY
+          cp -a "$d/source/android/." app/android/
+          cp -a "$d/source/lib/." app/lib/
+          flutter create --no-pub --platforms=android --org=com.playforge --project-name=pf355_wrapper_probe "$d/scaffold"
+          install -m 755 "$d/scaffold/android/gradlew" app/android/gradlew
+          install -m 644 "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar" app/android/gradle/wrapper/gradle-wrapper.jar
+          unzip -p "$d/wrapper.zip" wrapper.sha256 > "$d/wrapper.sha256"
+          (cd app;sha256sum -c "$d/wrapper.sha256")
+          flutter_bin="$(readlink -f "$(command -v flutter)")"
+          flutter_root="$(dirname "$(dirname "$flutter_bin")")"
+          printf 'sdk.dir=%s\nflutter.sdk=%s\nflutter.versionCode=355\nflutter.versionName=0.1.0\n' "$ANDROID_HOME" "$flutter_root" > app/android/local.properties
+          (cd app;flutter pub get)
+      - name: Compile actual complete Android Kotlin source and run direct evidence unit tests without APK or signing
+        working-directory: app/android
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-kotlin-replay"
+          bash ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.playforge.playforge.DirectSessionEvidence355Test' --no-daemon | tee "$d/evidence/compile.log"
+          grep -F 'BUILD SUCCESSFUL' "$d/evidence/compile.log"
+          find ../build app/build -type f -name 'TEST-com.playforge.playforge.DirectSessionEvidence355Test.xml' -print -exec cp {} "$d/evidence/direct-unit.xml" \; 2>/dev/null || true
+          test -s "$d/evidence/direct-unit.xml"
+          python3 - "$d/evidence/direct-unit.xml" <<'PY'
+          import xml.etree.ElementTree as ET,sys
+          x=ET.parse(sys.argv[1]).getroot()
+          assert x.attrib["tests"]=="2" and x.attrib["failures"]=="0" and x.attrib["errors"]=="0"
+          print("PF355_EXACT_FULL_KOTLIN_AND_DIRECT_EVIDENCE_TESTS_OK")
+          PY
+          sha256sum app/src/main/kotlin/com/playforge/playforge/{FixedSession315.kt,MainActivity.kt,GameLibrary301.kt} > "$d/evidence/compiled-sources.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf355-full-kotlin-compiler-proof
+          path: ${{ runner.temp }}/pf355-kotlin-replay/evidence/
+          if-no-files-found: warn
+          retention-days: 14
