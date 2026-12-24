@@ -19,6 +19,13 @@ jobs:
           ref: 61769cc1741aa584339620b0e190a48eeca24c05
           path: app
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1cd98f30c77cfd172a65c05d96cae4649c8488f0
+          path: branding-input
+          sparse-checkout: playforge-branding-152.zip
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -65,6 +72,43 @@ jobs:
           PY
           cp -a "$d/source/android/." app/android/
           cp -a "$d/source/lib/." app/lib/
+          test -f branding-input/playforge-branding-152.zip
+          echo "1cfda9351c8b1b3a261ce656479cca5e591edc603f8b11b0c6db2cb6034b05bd  branding-input/playforge-branding-152.zip" | sha256sum -c -
+          sudo apt-get install -y --no-install-recommends python3-pil
+          /usr/bin/python3 - <<'PYRES'
+          import hashlib,io,zipfile
+          from pathlib import Path
+          from PIL import Image
+          specs={"icon.png":("bc541e0f9a2888305bc4637d6c179ef93bf7a8c2ed3dafc42b3604a965b0c40a",(512,512),372510),
+                 "cover.png":("72a1c0afec17ae2862dfc1c45ad48fa45d10ec0b89e244d2a9cc054a054c3d9d",(1024,512),801746)}
+          images={}
+          with zipfile.ZipFile("branding-input/playforge-branding-152.zip") as z:
+              assert len(z.infolist())==2 and set(z.namelist())==set(specs)
+              for name,(digest,size,length) in specs.items():
+                  assert z.getinfo(name).file_size==length
+                  raw=z.read(name)
+                  assert hashlib.sha256(raw).hexdigest()==digest
+                  im=Image.open(io.BytesIO(raw))
+                  assert im.format=="PNG" and im.size==size and im.mode=="RGB"
+                  im.load();images[name]=(raw,im)
+          res=Path("app/android/app/src/main/res")
+          icon=images["icon.png"][1]
+          for density,size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              dst=res/("mipmap-"+density)/"playforge_launcher.png"
+              dst.parent.mkdir(parents=True,exist_ok=True)
+              icon.resize((size,size),Image.Resampling.LANCZOS).save(dst)
+          fg=Image.new("RGBA",(432,432),(0,0,0,0))
+          fg.paste(icon.resize((264,264),Image.Resampling.LANCZOS),(84,84))
+          dst=res/"drawable-nodpi"/"playforge_launcher_foreground.png";dst.parent.mkdir(parents=True,exist_ok=True);fg.save(dst)
+          dst=res/"mipmap-anydpi-v26"/"playforge_launcher.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/playforge_launcher_background" />\n    <foreground android:drawable="@drawable/playforge_launcher_foreground" />\n</adaptive-icon>\n')
+          dst=res/"values"/"playforge_brand_colors.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<resources><color name="playforge_launcher_background">#071026</color></resources>\n')
+          dst=res/"xml"/"approved_update_paths.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <cache-path name="approved_update" path="approved-updates/" />\n</paths>\n')
+          # Keep the exact captured manifest, provider restriction and branding resources.
+          dst=Path("app/assets/branding/cover.png");dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(images["cover.png"][0])
+          PYRES
           flutter create --no-pub --platforms=android --org=com.playforge --project-name=pf355_wrapper_probe "$d/scaffold"
           install -m 755 "$d/scaffold/android/gradlew" app/android/gradlew
           install -m 644 "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar" app/android/gradle/wrapper/gradle-wrapper.jar
