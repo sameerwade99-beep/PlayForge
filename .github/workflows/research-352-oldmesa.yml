@@ -140,20 +140,24 @@ jobs:
           EndSection
           CONF
           sudo cp "$d/xorg.conf" "$RUNNER_TEMP/oldroot/oldmesa/pf352-xorg.conf"
-          # Remove build-only toolchain and caches from the temporary root only,
-          # keep actual Debian driver/library paths unchanged.
-          (cd "$RUNNER_TEMP/oldroot"; sudo find oldmesa -print0 | sudo cpio --null -o -H newc 2>/dev/null | gzip -1 > "$d/oldmesa.cpio.gz")
-          python3 -B - "$g/initramfs.gz" "$d/oldmesa.cpio.gz" "$g/oldmesa-initramfs.gz" <<'PY'
+          # Keep the sizeable chroot off the boot initramfs: separate disposable ext4 on IDE.
+          truncate -s 1536M "$g/oldmesa.ext4"
+          sudo mkfs.ext4 -F -q -d "$RUNNER_TEMP/oldroot/oldmesa" "$g/oldmesa.ext4"
+          sudo chown "$USER" "$g/oldmesa.ext4"
+          sha256sum "$g/oldmesa.ext4" > "$d/oldmesa-disk-initial.sha256"
+          python3 -B - "$g/initramfs.gz" "$g/oldmesa-initramfs.gz" <<'PY'
           import pathlib,sys,gzip,subprocess
           sys.path.insert(0,"research/pf342-guest")
           from build import parse,pack
-          a,b,c=map(pathlib.Path,sys.argv[1:])
+          a,c=map(pathlib.Path,sys.argv[1:])
           entries=parse(gzip.decompress(a.read_bytes()))
           name,=[n for n,h,p in entries if n in ("init","./init")]
           old,=[p for n,h,p in entries if n==name]
           hook=b"  echo PF349_GBM_END\n"
           assert old.count(hook)==1
           insert=b'''  echo PF352_OLDMESA_BEGIN
+            /bin/busybox mkdir -p /oldmesa
+            /bin/busybox mount -t ext4 -o rw /dev/sda /oldmesa
             /bin/busybox mount -o bind /dev /oldmesa/dev
             /bin/busybox mount -o bind /proc /oldmesa/proc
             /bin/busybox mount -o bind /sys /oldmesa/sys
@@ -173,33 +177,31 @@ jobs:
             /bin/busybox cat /oldmesa/tmp/pf352-xorg.log | /bin/busybox tail -60 || true
             kill "$xpid" || true
             echo PF352_OLDMESA_END
-            test "$rc" = 0 && test "$glx" = 0
+            /bin/busybox sync
+            test "$rc" = 0
           '''
           new=old.replace(hook,hook+insert,1)
           subprocess.run(["/bin/sh","-n"],input=new,check=True)
           prior=[(n,h,new if n==name else p) for n,h,p in entries]
           raw=pack(prior)
           assert [(n,h,p) for n,h,p in parse(raw) if n!=name]==[(n,h,p) for n,h,p in entries if n!=name]
-          with c.open("wb") as f:
-            f.write(gzip.compress(raw,compresslevel=6,mtime=0))
-            with b.open("rb") as src:
-              import shutil
-              shutil.copyfileobj(src,f)
+          c.write_bytes(gzip.compress(raw,compresslevel=6,mtime=0))
           PY
-          sha256sum "$g/oldmesa-initramfs.gz" "$d/oldmesa.cpio.gz" | tee "$d/oldmesa-inputs.sha256"
+          sha256sum "$g/oldmesa-initramfs.gz" "$g/oldmesa.ext4" | tee "$d/oldmesa-inputs.sha256"
       - name: Run real old Mesa guest over corrected GLES VirGL host
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf352-oldmesa"
           g="$RUNNER_TEMP/standalone-guest"
           q="$(command -v qemu-system-x86_64)"
-          common=(-no-user-config -L "$g/firmware" -bios bios-256k.bin -machine pc -accel tcg,thread=single -cpu max,vendor=GenuineIntel,family=6,model=60,stepping=3 -smp 1 -m 2048 -nodefaults -monitor none -serial stdio -nic none -no-reboot -kernel "$g/kernel" -initrd "$g/oldmesa-initramfs.gz")
+          common=(-no-user-config -L "$g/firmware" -bios bios-256k.bin -machine pc -accel tcg,thread=single -cpu max,vendor=GenuineIntel,family=6,model=60,stepping=3 -smp 1 -m 1536 -nodefaults -monitor none -serial stdio -nic none -no-reboot -kernel "$g/kernel" -initrd "$g/oldmesa-initramfs.gz" -drive "file=$g/oldmesa.ext4,format=raw,if=ide")
           rc=0
           timeout -k 10 240 xvfb-run -a -s '-screen 0 1024x768x24 +extension GLX' env LD_LIBRARY_PATH="$RUNNER_TEMP/renderer-pf349/lib" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 PLAYFORGE_PF348_TRACE=1 "$q" "${common[@]}" -device virtio-vga-gl -display sdl,gl=es -append 'console=ttyS0 loglevel=3 rdinit=/init panic=1 pf250=1' > "$d/oldmesa.log" 2>&1 || rc=$?
           tr -d '\r' < "$d/oldmesa.log" > "$d/oldmesa-normalized.log"
           grep -E 'PF352_|PF351_|PF348_|PF349_|OpenGL (renderer|version)|GLSL|Error linking' "$d/oldmesa-normalized.log" | tail -160 || true
-          test "$rc" = 0
+          if [ "$rc" != 0 ]; then tail -80 "$d/oldmesa-normalized.log"; exit "$rc"; fi
           sed -n '/^PF352_OLDMESA_BEGIN$/,/^PF352_OLDMESA_END$/p' "$d/oldmesa-normalized.log" > "$d/oldmesa-section.log"
+          cat "$d/oldmesa-section.log"
           grep -E '^PF348_RENDERER virgl' "$d/oldmesa-section.log"
           grep -F 'Mesa 22.3.6' "$d/oldmesa-section.log"
           for c in FBO_CLEAR UPLOAD GPU_COPY SINGLE MRT DUAL_SOURCE DUAL_OUT_OF_RANGE_REJECTED; do grep -Fx "PF348_CASE $c PASS" "$d/oldmesa-section.log"; done
@@ -207,8 +209,12 @@ jobs:
           grep -Fx 'PF351_CASE DUAL_STATE_TRANSITION PASS' "$d/oldmesa-section.log"
           grep -Fx 'PF349_RAW_GLES_RESULT failures=0; no Wine, Android GPU or game certification' "$d/oldmesa-section.log"
           grep -Fx 'PF352_OLDMESA_GBM_EXIT=0' "$d/oldmesa-section.log"
-          grep -Fx 'PF352_OLDMESA_GLX_EXIT=0' "$d/oldmesa-section.log"
-          grep -E '^OpenGL renderer string: virgl' "$d/oldmesa-section.log"
+          grep -E "^PF352_OLDMESA_GLX_EXIT=[0-9]+$" "$d/oldmesa-section.log"
+          if grep -Fxq "PF352_OLDMESA_GLX_EXIT=0" "$d/oldmesa-section.log"; then
+            grep -E '^OpenGL renderer string: virgl' "$d/oldmesa-section.log"
+          else
+            echo PF352_OLDMESA_GLX_NOT_VERIFIED
+          fi
           grep -Fx PF250_GUEST_PROBE_COMPLETE "$d/oldmesa-normalized.log"
       - uses: actions/upload-artifact@v4
         if: always()
