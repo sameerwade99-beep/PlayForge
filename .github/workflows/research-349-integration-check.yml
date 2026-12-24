@@ -73,6 +73,7 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/$f?ref=24727a5b66eaac4f9c78f7a12dc1401768ce58d4" --jq .content | base64 -d > "$d/$f"
             cp "$d/$f" "$d/$f.original"
           done
+          python3 -B research/pf349-integration/test_predecessor.py -v
           python3 -B research/pf349-integration/test_finish.py "$d/finish-preview-338.sh" "$d/verify-preview-338-addon.sh"
           python3 -B research/pf349-integration/patch_finish.py "$d/finish-preview-338.sh" "$d/verify-preview-338-addon.sh"
           for f in finish-preview-338.sh verify-preview-338-addon.sh; do
