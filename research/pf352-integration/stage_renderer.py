@@ -29,8 +29,8 @@ def stage(archive,work,root,evidence):
         unisolated=z.read("libvirglrenderer.so")
         assert hashlib.sha256(unisolated).hexdigest()==m["candidate_unisolated_sha256"]=="35047189d279990c1282c8bd91f8fa35e4f5ea2651c0e28a2bf22f239082a4fa"
         assert len(unisolated)==len(raw)==SIZE
-        assert unisolated.count(b"libvirglrenderer.so\\0") == 1
-        assert unisolated.replace(b"libvirglrenderer.so\\0",b"libvirglrende256.so\\0",1)==raw
+        assert unisolated.count(b"libvirglrenderer.so\0") == 1
+        assert unisolated.replace(b"libvirglrenderer.so\0",b"libvirglrende256.so\0",1)==raw
         for n,h in (("qemu-android-virgl-251a",m["old_engine_sha256"]),("libvirglrenderer.so",m["old_renderer_sha256"]),("libepoxy.so",m["old_epoxy_sha256"])):
             assert sha(work/"engine"/n)==h
         evidence.mkdir(parents=True,exist_ok=True)
