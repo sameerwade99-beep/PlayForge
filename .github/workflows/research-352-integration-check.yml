@@ -1,0 +1,122 @@
+name: PF352 - exact source and downstream gate replay only
+on:
+  push:
+    branches: [research-352-virgl-wine-integration]
+    paths: ['.github/workflows/research-352-integration-check.yml','research/pf352-integration/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Replay exact predecessor source transforms and verify new guest artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/pf352-replay"
+          mkdir -p "$work/research/pf345-android" "$work/research/pf345-diagnostics" "$work/research/pf344-android"
+          for f in research/pf345-android/prepare_integration.py research/pf345-android/test_prepare_integration.py research/pf345-diagnostics/prepare.py research/pf344-android/integrate.py; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/$f?ref=c79ff1d712c55371a44e3d439436d5939e5cd96b" --jq .content | base64 -d > "$work/$f"
+            test -s "$work/$f"
+          done
+          python3 -B -m unittest discover -s "$work/research/pf345-android" -v
+          python3 -B "$work/research/pf345-android/prepare_integration.py" "$work/integrate.py"
+          python3 -B research/pf346-local-readback/prepare_integration.py "$work/integrate.py"
+          python3 -B research/pf347-readback/prepare_integration.py "$work/integrate.py"
+          python3 -B research/pf348-integration/prepare_integration.py "$work/integrate.py"
+          cp "$work/integrate.py" "$work/pf348.py"
+          python3 -B research/pf349-integration/prepare_integration.py "$work/integrate.py"
+          cp "$work/integrate.py" "$work/pf349.py"
+          python3 -B research/pf352-integration/prepare_integration.py "$work/integrate.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-virgl-255.sh?ref=4b39472417d698d2af4d950401311db9eca034b8" --jq .content | base64 -d > "$work/255.sh"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762429915" | jq -e '.workflow_run.id==51575294747 and .expired==false and .digest=="sha256:c9487b687044b0f5ac6770b85164de9c134a99fc804d55931e1ee52486f7a6f8"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762429915/zip" > "$work/guest.zip"
+          python3 - "$work" <<'PY'
+          from pathlib import Path
+          import runpy,sys,hashlib,zipfile,json
+          w=Path(sys.argv[1]); mod=runpy.run_path(str(w/"integrate.py")); prior=runpy.run_path(str(w/"pf349.py"))
+          template=(w/"255.sh").read_text().split("WineVirgl255.kt <<'KOTLIN'\n",1)[1].split("\nKOTLIN",1)[0]
+          template=template.replace("PF254_ASSET_PINS",'"initramfs.gz" to "39cfc0005589ead3c04a438525152b06067ee0dcf178053a4e74d30ec2c21c1e",\n        "reference-d3d11-rgba.bin" to "1098d6c1ffe5069f7869f1b825ee662fd75895e60d5c28863985a46dc4e1a634"')
+          template=template.replace("libvirglrende253.so","libvirglrende256.so").replace("libplayforge_qemu_virgl251.so","libplayforge_qemu_virgl256.so").replace("WineVirgl255","WineVirgl256").replace("PLAYFORGE_ANDROID_255_WINE_D3D11_VIRGL","PLAYFORGE_ANDROID_256_WINE_D3D11_VIRGL").replace("winevirgl255-","winevirgl256-")
+          old='lines.any { it.startsWith("PF252A_ANDROID_GL_LIMITS ") } &&'
+          assert template.count(old)==1
+          template=template.replace(old,old+'\n                lines.count { it=="PF256B_NATIVE_CAPABILITY_POLICY=upstream_no_forced_bits" }==1 &&\n                lines.none { it.contains("PF252A_DUAL_SRC_BLEND_DISABLED") } &&')
+          before=prior["runner"](template); after=mod["runner"](template)
+          (w/"PF349.kt").write_text(before); (w/"PF352.kt").write_text(after)
+          for proof in ("PF347_CONTROL_COUNT","PF346_CONTROL_COUNT","PF342_FL93_FXC_READBACK_OK","PF344_STAGE_FAILED","PF256B_NATIVE_CAPABILITY_POLICY=upstream_no_forced_bits",'sha(source)==sourceDigest','"-nic","none"'):
+              assert proof in before and proof in after,proof
+          assert before.count('put("PLAYFORGE_PF348_TRACE","1")')==1 
+          assert after.count('put("PLAYFORGE_PF348_TRACE","1")')==1
+          assert "PF352_MODE_EVIDENCE" in after and "PF349_CASE" in after and "PF351_VARIANT" in after and "PF351_CASE DUAL_STATE_TRANSITION PASS" in after
+          assert "PF349_BIND " not in after
+          assert mod["ZIP"]==hashlib.sha256((w/"guest.zip").read_bytes()).hexdigest()
+          with zipfile.ZipFile(w/"guest.zip") as z:
+              m=json.loads(z.read("manifest.json"))
+              assert m["source_guest_zip_sha256"]=="5a581cfd9ecbe5ecbfa7ccd3c405e00e22a0d48fe9f5eb30a4b460f4e89de41b"
+              assert len(z.read("initramfs.bin"))==17255914 and hashlib.sha256(z.read("initramfs.bin")).hexdigest()==mod["PIN"]
+              assert hashlib.sha256(z.read("reference.rgba")).hexdigest()==mod["REF"]
+              assert m["raw_gles_only_addition"] and m["pf349_mrt_matrix"] and m["pf352_dual_state_transition"] and m["build_only"] and not m["android_verified"]
+          print("PF352_TRANSFORM_REPLAY_OK (no Android execution or APK)")
+          PY
+          diff -u "$work/PF349.kt" "$work/PF352.kt" > "$work/runner-delta.diff" || test "$?" = 1
+          cat "$work/runner-delta.diff"
+      - name: Replay six downstream exact historical native delta predicates
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-replay"
+          for f in finish-preview-338.sh verify-preview-338-addon.sh; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/$f?ref=24727a5b66eaac4f9c78f7a12dc1401768ce58d4" --jq .content | base64 -d > "$d/$f"
+            cp "$d/$f" "$d/$f.original"
+          done
+          python3 -B research/pf352-integration/test_predecessor.py -v
+          python3 -B research/pf352-integration/test_finish.py "$d/finish-preview-338.sh" "$d/verify-preview-338-addon.sh"
+          python3 -B research/pf352-integration/patch_finish.py "$d/finish-preview-338.sh" "$d/verify-preview-338-addon.sh"
+          for f in finish-preview-338.sh verify-preview-338-addon.sh; do
+            bash -n "$d/$f"
+            diff -u "$d/$f.original" "$d/$f" > "$d/$f.diff" || test "$?" = 1
+          done
+          sha256sum "$d/"*.sh | tee "$d/patched-scripts.sha256"
+      - name: Verify exact isolated-device renderer relation and candidate archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-replay"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51573860830" | jq -e '.head_sha=="9e467689e0a8382b33cb34f3275688fcd0e95c6e" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762563554" | jq -e '.workflow_run.id==51573860830 and .size_in_bytes==691653 and .digest=="sha256:2b1c7c510f7602321705d191c56f23327962904f5e7572adb6f2583ae3a8d617" and .expired==false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762563554/zip" > "$d/renderer.zip"
+          python3 - "$d/renderer.zip" <<'PY'
+          import hashlib,zipfile,sys,json
+          from pathlib import Path
+          p=Path(sys.argv[1]);assert p.stat().st_size==691653
+          assert hashlib.sha256(p.read_bytes()).hexdigest()=="2b1c7c510f7602321705d191c56f23327962904f5e7572adb6f2583ae3a8d617"
+          with zipfile.ZipFile(p) as z:
+              u=z.read("libvirglrenderer.so");i=z.read("libvirglrende256.so");m=json.loads(z.read("manifest.json"))
+              assert len(u)==len(i)==576752
+              assert hashlib.sha256(u).hexdigest()=="35047189d279990c1282c8bd91f8fa35e4f5ea2651c0e28a2bf22f239082a4fa"
+              assert hashlib.sha256(i).hexdigest()=="d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9"
+              assert u.count(b"libvirglrenderer.so\0")==1
+              assert u.replace(b"libvirglrenderer.so\0",b"libvirglrende256.so\0",1)==i
+              assert m["ordinary_gles_plain_location_fix"] and m["abi_exports_match"] and m["needed_subset"] and m["android_16k_pt_load_verified"]
+              assert "PF351_CASE" not in i.decode("latin1")  # no fabricated guest test markers in native renderer
+          print("PF352_ISOLATED_DEVICE_RENDERER_ONLY_SONAME_RENAME_VERIFIED")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf352-integration-replay
+          path: |
+            ${{ runner.temp }}/pf352-replay/runner-delta.diff
+            ${{ runner.temp }}/pf352-replay/PF352.kt
+            ${{ runner.temp }}/pf352-replay/integrate.py
+            ${{ runner.temp }}/pf352-replay/*.sh
+            ${{ runner.temp }}/pf352-replay/*.diff
+            ${{ runner.temp }}/pf352-replay/patched-scripts.sha256
+          retention-days: 14
