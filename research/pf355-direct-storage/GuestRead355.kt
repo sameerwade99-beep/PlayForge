@@ -2,7 +2,7 @@ package com.playforge.playforge
 
 import java.io.DataInputStream
 import java.io.DataOutputStream
-import java.io.EOFException
+import java.net.SocketTimeoutException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.IOException
@@ -16,11 +16,12 @@ internal object GuestRead355 {
     const val READ=1
     const val OK=0
     const val REJECTED=1
+    enum class Outcome { CLEAN_EOF, REJECTED, REQUEST_LIMIT }
     data class FileHandle(val source:DirectGameSource355.Source,val pin:DirectGameSource355.Pin)
     fun serve(input:InputStream,output:OutputStream,allowed:Map<Int,FileHandle>,requestLimit:Int,
-              checkSession:()->Unit={}) {
+              checkSession:()->Unit={}):Outcome {
         require(allowed.isNotEmpty() && allowed.size<=10000 && allowed.keys.all{it>0} && requestLimit>0)
-        serveReads(input,output,requestLimit,checkSession) { id,offset,count ->
+        return serveReads(input,output,requestLimit,checkSession) { id,offset,count ->
             val handle=allowed[id]?:throw IOException("Unknown game handle")
             DirectGameSource355.read(handle.source,handle.pin,offset,count)
         }
@@ -34,7 +35,7 @@ internal object GuestRead355 {
     }
 
     private fun serveReads(input:InputStream,output:OutputStream,requestLimit:Int,
-                           checkSession:()->Unit,read:(Int,Long,Int)->ByteArray) {
+                           checkSession:()->Unit,read:(Int,Long,Int)->ByteArray):Outcome {
         require(requestLimit>0)
         val i=DataInputStream(input);val o=DataOutputStream(output)
         fun reply(status:Int,bytes:ByteArray) {
@@ -42,8 +43,15 @@ internal object GuestRead355 {
         }
         repeat(requestLimit) {
             checkSession()
-            val magic=try{i.readInt()}catch(e:EOFException){return}
+            // An idle socket is allowed; a partially delivered header is not clean EOF.
+            var first:Int
+            while(true){
+                checkSession()
+                try{first=i.read();break}catch(_:SocketTimeoutException){continue}
+            }
+            if(first<0)return Outcome.CLEAN_EOF
             val bytes=try {
+                val magic=(first shl 24) or (i.readUnsignedByte() shl 16) or (i.readUnsignedByte() shl 8) or i.readUnsignedByte()
                 if(magic!=MAGIC) throw IOException("Invalid protocol magic")
                 val operation=i.readInt()
                 if(operation!=READ) throw IOException("Unsupported guest operation")
@@ -59,10 +67,11 @@ internal object GuestRead355 {
                 // A malformed request, changed source, cancellation or permission failure
                 // ends the session. No host path, exception string, or partial data is exposed.
                 try{reply(REJECTED,ByteArray(0))}catch(_:IOException){}
-                return
+                return Outcome.REJECTED
             }
             // A transport write failure propagates; never send a second header after a partial response.
             reply(OK,bytes)
         }
+        return Outcome.REQUEST_LIMIT
     }
 }
