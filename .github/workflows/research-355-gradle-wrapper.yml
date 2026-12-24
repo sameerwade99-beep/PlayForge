@@ -1,0 +1,48 @@
+name: PF355 Flutter SDK Gradle wrapper preflight
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-gradle-wrapper.yml']
+permissions:
+  contents: read
+jobs:
+  wrapper:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+      - name: Generate only missing wrapper from exact same Flutter SDK and retain project's Gradle pin
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-wrapper"; mkdir -p "$d/evidence"
+          test "$(git hash-object android/gradle/wrapper/gradle-wrapper.properties)" = 76d4386de74b096e1a86b9d0090b0f8c118f0e49
+          flutter create --no-pub --platforms=android --org=com.playforge --project-name=pf355_wrapper_probe "$d/scaffold"
+          test -s "$d/scaffold/android/gradlew"
+          test -s "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar"
+          test ! -e android/gradlew && test ! -e android/gradle/wrapper/gradle-wrapper.jar
+          install -m 755 "$d/scaffold/android/gradlew" android/gradlew
+          install -m 644 "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar" android/gradle/wrapper/gradle-wrapper.jar
+          test "$(git hash-object android/gradle/wrapper/gradle-wrapper.properties)" = 76d4386de74b096e1a86b9d0090b0f8c118f0e49
+          sha256sum android/gradlew android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.properties | tee "$d/evidence/wrapper.sha256"
+          (cd android; bash ./gradlew --version) | tee "$d/evidence/gradle-version.txt"
+          grep -F 'Gradle 9.5.0' "$d/evidence/gradle-version.txt"
+          git diff --exit-code -- android/gradle/wrapper/gradle-wrapper.properties android/settings.gradle.kts android/app/build.gradle.kts
+          echo PF355_EXACT_FLUTTER_WRAPPER_AND_EXISTING_GRADLE_PIN_OK
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf355-gradle-wrapper-preflight
+          path: ${{ runner.temp }}/pf355-wrapper/evidence
+          if-no-files-found: error
+          retention-days: 14
