@@ -1,0 +1,44 @@
+name: PF353 exact production opt-in source inspection
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-production-source.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact signed PF352 source audit and print relevant production route
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-production"
+          mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51592525678" | jq -e '.conclusion=="success" and .head_sha=="3527fbadada53a2045243c3089c4b0ed05997329"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17770128593" | jq -e '.workflow_run.id==51592525678 and .size_in_bytes==302994 and .digest=="sha256:8fd53de21933e96ebac44d6549021da6394f4ccef195a7143400e83563ca6782" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 60 --max-filesize 302994 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17770128593/zip" -o "$d/source.zip"
+          echo "8fd53de21933e96ebac44d6549021da6394f4ccef195a7143400e83563ca6782  $d/source.zip" | sha256sum -c -
+          unzip -q "$d/source.zip" -d "$d"
+          echo '=== PF352 PRODUCTION FixedSession315.kt ==='
+          sha256sum "$d/pf352-FixedSession315.kt"
+          test "$(sha256sum "$d/pf352-FixedSession315.kt" | cut -d ' ' -f1)" = 8496e20dcc5473317f1a6ae885bf028563bff3c01c81888941adc2e971d3b26b
+          cat "$d/pf352-FixedSession315.kt"
+          echo '=== PF352 PRODUCTION GameLibrary301.kt entry and launch ==='
+          grep -nE 'FixedSession315|launchPreparedGame|Prepared|newRoot|worker4|imported|executionAuthorized|LibraryRoot338' "$d/pf352-GameLibrary301.kt"
+          sed -n '130,310p' "$d/pf352-GameLibrary301.kt"
+          echo '=== PF352 PRODUCTION game screen launch buttons ==='
+          sed -n '355,450p' "$d/pf352-game_library_screen.dart"
+          sed -n '535,680p' "$d/pf352-game_library_screen.dart"
+          echo '=== PF352 PRODUCTION method channel wiring ==='
+          grep -nE 'GameLibrary301|FixedSession315|launchPreparedGame|LibraryLive328' "$d/pf352-MainActivity.kt"
+          echo '=== EXISTING WORKFLOW SOURCE PATHS ==='
+          git ls-files '.github/workflows/*' | grep -E 'preview-35[02]|preview-34[7-9]|preview-340|research-35[02]' || true
+          git ls-files 'research/*' | grep -E 'pf352|android.*338|game-launch.*338' | head -100
+          echo PF353_PRODUCTION_SOURCE_INSPECTION_ONLY
