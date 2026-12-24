@@ -1,0 +1,74 @@
+name: PF351 - exact shader generator and variant binding audit
+on:
+  push:
+    branches: [research-351-gles-plain-location]
+    paths:
+      - 'research/pf351-audit/**'
+      - '.github/workflows/research-351-shader-audit.yml'
+  workflow_dispatch:
+concurrency:
+  group: pf351-shader-audit
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-traced-virgl-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin existing standalone guest and exact Android renderer source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf351-audit"
+          mkdir -p "$d"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          fetch() {
+            local run="$1" commit="$2" id="$3" bytes="$4" hash="$5" out="$6"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.head_sha==$c and .conclusion=="success"'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson i "$id" --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$hash" '.id==$i and .workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$bytes"
+            echo "$hash  $out" | sha256sum -c -
+          }
+          fetch 49085208471 0568f9f0bc039b0214e2e91aa6bb015b0bb769ed 16664341314 98678025 7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787 "$RUNNER_TEMP/251b.zip"
+          fetch 49126700390 a9e4da5ef49cf1d1e073b1e576315d60d8d769e2 16682121058 179905297 a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918 "$RUNNER_TEMP/252a.zip"
+          unzip -q "$RUNNER_TEMP/252a.zip" -d "$RUNNER_TEMP/252a"
+          (cd "$RUNNER_TEMP/252a"; sha256sum --strict -c SHA256SUMS)
+          mkdir -p "$RUNNER_TEMP/renderer-src"
+          tar -xJf "$RUNNER_TEMP/252a/corresponding-source.tar.xz" -C "$RUNNER_TEMP/renderer-src" graphics250d/src/virglrenderer-1.0.0
+          src="$RUNNER_TEMP/renderer-src/graphics250d/src/virglrenderer-1.0.0"
+          cp "$RUNNER_TEMP/252a/256b-capability-policy.txt" "$d/android-upstream-policy.txt"
+          sha256sum "$src/src/vrend_renderer.c" "$src/src/vrend_shader.c" "$src/src/vrend_debug.c" | tee "$d/renderer-source.sha256"
+          grep -nE 'fsout_c[01]|fs_output_layout|feat_dual_src_blend|MAX_DUAL_SOURCE_DRAW_BUFFERS|glBindFragDataLocationIndexed|PF252A_DUAL_SRC_BLEND_DISABLED' "$src/src/vrend_renderer.c" > "$d/renderer-binding-audit.txt"
+          grep -nE 'fs_output_layout|fsout_c|layout\(location|dual_src|blend_func_extended' "$src/src/vrend_shader.c" > "$d/shader-layout-audit.txt"
+          grep -nE 'shader|VIRGL_DEBUG|getenv' "$src/src/vrend_debug.c" > "$d/debug-flag-audit.txt"
+          # Source audit is not a diagnosis of the Adreno generated shader.
+          cat "$d/renderer-binding-audit.txt"
+          for f in vrend_shader.h vrend_shader.c vrend_renderer.c; do
+            echo "=== $f ==="
+            grep -nE 'dual_src|write_all_cbufs|struct vrend_shader_key|fill_shader_key|shader_key|blend_state_is_dual|select_shader' "$src/src/$f" | head -250 || true
+          done
+          python3 - "$src/src" <<'PY'
+          import sys,pathlib,re
+          root=pathlib.Path(sys.argv[1])
+          for name,pattern,span in [
+          ('vrend_shader.c',r'has_dual_src_blend|write_all_cbufs|fs_output_layout',20),
+          ('vrend_shader.h',r'struct vrend_shader_key|has_dual_src_blend',50),
+          ('vrend_renderer.c',r'fill_shader_key|vrend_shader_select|util_blend_state_is_dual|key\.dual_src|sinfo\.num_outputs > 1|dual_src_linked == dual_src',30)]:
+            lines=(root/name).read_text().splitlines()
+            loc=set()
+            for idx,line in enumerate(lines):
+              if re.search(pattern,line):
+                loc.update(range(max(0,idx-span),min(len(lines),idx+span+1)))
+            for idx in sorted(loc): print(f'{name}:{idx+1}: {lines[idx]}')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf351-source-audit
+          path: ${{ runner.temp }}/pf351-audit/
