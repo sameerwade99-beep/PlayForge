@@ -1,0 +1,101 @@
+name: PF352 - exact Debian12 guest probe and historical Wine fixture availability
+on:
+  push:
+    branches: [research-352-virgl-wine-integration]
+    paths: ['.github/workflows/research-352-guest.yml','research/pf352-guest/**']
+  workflow_dispatch:
+concurrency:
+  group: pf352-guest
+  cancel-in-progress: false
+permissions:
+  contents: read
+  actions: read
+jobs:
+  assemble-exact-pf348-delta:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build portable Debian 12 GLES executable and verify exact software controls
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-portable"
+          mkdir -p "$d"
+          chmod 0777 "$d"
+          src=research/pf351-renderer/probe.c
+          test "$(git hash-object "$src")" = c6fb56a0a18da63092e6f8b7302e0b8089a2ea1c
+          docker pull debian:12
+          docker image inspect debian:12 --format '{{json .RepoDigests}}' | tee "$d/base-image-digests.json"
+          docker build -t pf352-bookworm-control - <<'DOCKER'
+          FROM debian:12
+          RUN apt-get update && apt-get install -y --no-install-recommends gcc libc6-dev binutils pkg-config libegl-dev libgles-dev libgl1-mesa-dri && rm -rf /var/lib/apt/lists/*
+          DOCKER
+          docker run --rm --network none --read-only --cap-drop=ALL --security-opt=no-new-privileges --pids-limit=128 --memory=2g --cpus=2 --tmpfs /tmp:rw,nosuid,nodev,exec,size=256m --user 1000:1000 -v "$PWD/$src:/probe.c:ro" -v "$d:/out:rw" -e HOME=/tmp pf352-bookworm-control /bin/sh -ec '
+            gcc -std=c11 -O2 -Wall -Wextra -Werror /probe.c -o /out/pf352-gles $(pkg-config --cflags --libs egl glesv2)
+            dpkg-query -W libc6 libgles2 libegl1 libgl1-mesa-dri > /out/packages.tsv
+            readelf -W -h -d -V /out/pf352-gles > /out/elf.txt
+            LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe EGL_PLATFORM=surfaceless timeout 45 /out/pf352-gles > /out/control.log 2>&1
+          '
+          cat "$d/control.log"
+          grep -E '^PF348_RENDERER .*llvmpipe' "$d/control.log"
+          for name in FBO_CLEAR UPLOAD GPU_COPY SINGLE MRT DUAL_SOURCE DUAL_OUT_OF_RANGE_REJECTED; do grep -Fx "PF348_CASE $name PASS" "$d/control.log"; done
+          for name in IMPLICIT_INDEX0 LOCATION1_ONLY EXPLICIT_INDEX0 API_INDEX0 DISABLED_TARGET1; do grep -Fx "PF349_CASE $name PASS" "$d/control.log"; done
+          grep -Fx 'PF351_CASE DUAL_STATE_TRANSITION PASS' "$d/control.log"
+          grep -Fx 'PF349_RAW_GLES_RESULT failures=0; no Wine, Android GPU or game certification' "$d/control.log"
+          (cd "$d"; sha256sum pf352-gles control.log > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - name: Pin exact PF348 guest, replace only raw GLES probe object
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51573202161" | jq -e '.conclusion=="success" and .head_sha=="724f3024897de21f470091d1cb0b80f285921fbf"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762778158" | jq -e '.workflow_run.id==51573202161 and .expired==false and .size_in_bytes==430980 and .digest=="sha256:e9e3ecef7cd8218e8d5bd1be2f8e101f8cc147b4311d73336dcdb6ee00ef2fc0"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51562386538" | jq -e '.conclusion=="success" and .head_sha=="75949b0a54d8af00c152128f40e438d379f16391"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17758565727" | jq -e '.expired==false and .workflow_run.id==51562386538 and .size_in_bytes==17258851 and .digest=="sha256:5a581cfd9ecbe5ecbfa7ccd3c405e00e22a0d48fe9f5eb30a4b460f4e89de41b"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17758565727/zip" > "$RUNNER_TEMP/pf349.zip"
+          python3 -B research/pf352-guest/prepare_guest.py "$RUNNER_TEMP/pf349.zip" "$RUNNER_TEMP/pf352-portable" "$RUNNER_TEMP/pf352-guest"
+          cd "$RUNNER_TEMP/pf352-guest"
+          gzip -t initramfs.bin
+          jq -e '.build_only==true and .diagnostic_only==true and .android_verified==false and .raw_gles_only_addition==true and .pf349_mrt_matrix==true and .pf352_dual_state_transition==true' manifest.json
+          sha256sum initramfs.bin init-gui init-overlay reference.rgba manifest.json > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf352-portable-software-control
+          path: ${{ runner.temp }}/pf352-portable/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf349-additive-guest-build-only
+          path: ${{ runner.temp }}/pf352-guest/
+          if-no-files-found: error
+          retention-days: 14
+
+  exact-wine-disk-availability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check only exact original fixture metadata and possible archived mirrors
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-fixture-audit"
+          mkdir "$d"
+          for repo in sameerwade99-beep/PlayForge-Runtimes "$GITHUB_REPOSITORY"; do
+            safe="${repo##*/}"
+            gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | {tag_name,assets:[.assets[] | {name,size,digest,id}]}' > "$d/$safe-releases.jsonl"
+            gh api --paginate "repos/$repo/actions/artifacts?per_page=100&name=wine11-170-android-raw-fixture" --jq '.artifacts[] | {name,id,expired,size_in_bytes,digest,workflow_run}' > "$d/$safe-artifacts.jsonl"
+            cat "$d/$safe-releases.jsonl" "$d/$safe-artifacts.jsonl"
+          done
+          gh api repos/sameerwade99-beep/PlayForge-Runtimes/actions/artifacts/16065120557 > "$d/original.json" 2>"$d/original.error" || true
+          cat "$d/original.json" "$d/original.error" || true
+          echo 'Exact required compressed disk hash 2e080b53d4af88a96215221e9a987735730ae9dbc558cb6df6432252bc36fa85, 1453540373 bytes; exact raw disk hash 467c81100a15d1ecbb103d47f9b2b9e945a76108f9b9a653d160ad039098ab6b' | tee "$d/required.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf352-exact-fixture-availability
+          path: ${{ runner.temp }}/pf352-fixture-audit/
