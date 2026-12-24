@@ -1,0 +1,20 @@
+name: PF352 old Mesa boot failure exact log audit
+on:
+  push:
+    branches: [research-352-virgl-wine-integration]
+    paths: ['.github/workflows/research-352-oldmesa-log.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762454913/zip" > "$RUNNER_TEMP/log.zip"
+          echo "370745d126d2702005be3f50b6e227f141b481bb5f4639f9e832f32836d49c90  $RUNNER_TEMP/log.zip" | sha256sum -c -
+          unzip -l "$RUNNER_TEMP/log.zip"
+          unzip -p "$RUNNER_TEMP/log.zip" oldmesa-normalized.log | tail -120
