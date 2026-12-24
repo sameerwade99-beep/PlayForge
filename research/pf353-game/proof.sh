@@ -69,6 +69,7 @@ debugfs -R "dump /init $work/init-original" "$work/root.ext4"
 cmp "$work/init-original" "$RUNNER_TEMP/pf353-game337/trusted-scripts/init-original"
 python3 research/pf353-game/prepare_guest.py "$RUNNER_TEMP/pf353-game337" "$RUNNER_TEMP/pf353-wine352" "$work"
 python3 research/pf353-game/prepare_single_display.py "$work" "$RUNNER_TEMP/pf353-preflight/x11-reference"
+cmp "$work/trusted.cpio.gz" "$RUNNER_TEMP/pf353-preflight/overlay/trusted.cpio.gz"
 (cd "$RUNNER_TEMP/pf353-firmware"; sha256sum -c SHA256SUMS)
 cp "$RUNNER_TEMP/pf353-firmware/SHA256SUMS" "$work/evidence/firmware.sha256"
 p="$historical/research/game-launch313a"
