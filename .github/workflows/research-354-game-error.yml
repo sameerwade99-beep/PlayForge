@@ -1,0 +1,91 @@
+name: PF354 exact game dialog and graphics error evidence replay
+on:
+  push:
+    branches: [research-354-game-error-evidence]
+    paths: ['.github/workflows/research-354-game-error.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf354-game-error-evidence
+  cancel-in-progress: false
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pin exact shipped PF353 guest and Kotlin source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf354"; mkdir "$d"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51608436831 1ba3fccd20fcc1b5a430076d4e357470672b10e8 17777233582 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/guest.zip"
+          fetch 51614592915 8eaedc51b5528421cc6516e2b7819f961821d5c0 17780350673 156638 524a2c13c51562540974018dba06439aaf6635b30fdf293d4a9fbe40a64a8a1f "$d/source.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51624827453" | jq -e '.conclusion=="success" and .head_sha=="ff9ec6e1074fc851c462e40256c8e8bdf34388e8"'
+          mkdir "$d/guest" "$d/source"
+          unzip -q "$d/guest.zip" -d "$d/guest"
+          unzip -q "$d/source.zip" -d "$d/source"
+          (cd "$d/guest"; sha256sum -c SHA256SUMS)
+          (cd "$d/source"; sha256sum -c SHA256SUMS)
+          echo "b14ac2dac55ebc15600dcc92ffd21cdec646f1427775c76d3b2ea5e9c9acaa29  $d/guest/trusted.bin" | sha256sum -c -
+          python3 - "$d/guest" <<'PY'
+          import gzip,pathlib,sys
+          d=pathlib.Path(sys.argv[1])
+          raw=gzip.decompress((d/"trusted.bin").read_bytes())
+          script=(d/"init-guest").read_bytes()
+          assert raw.count(script)==1 and b"PF353_GAME_ACCELERATED_READY" in script
+          print("PF354_EXACT_SHIPPED_GUEST_SCRIPT_MATCH")
+          PY
+      - name: Replay source transformation and test middle-of-log error and dialog retention
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf354"
+          python3 -B research/pf354-game-error/prepare_capture.py "$d/guest/init-guest" "$d/source/LibraryVirgl353.kt" "$d/result"
+          diff -u "$d/guest/init-guest" "$d/result/init-guest" > "$d/result/guest.patch" || test "$?" = 1
+          diff -u "$d/source/LibraryVirgl353.kt" "$d/result/LibraryVirgl354.kt.in" > "$d/result/report.patch" || test "$?" = 1
+          cp "$d/result/LibraryVirgl354.kt.in" "$d/result/LibraryVirgl353.kt"
+          command -v kotlinc
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends junit4
+          printf '%s\n' 'package com.playforge.playforge' 'internal object FixedProfile309 { data class Pin(val bytes:Long,val sha256:String) }' > "$d/Stub.kt"
+          cat > "$d/GameError354Test.kt" <<'KT'
+          package com.playforge.playforge
+          import org.junit.Test
+          import org.junit.Assert.*
+          class GameError354Test {
+              @Test fun gameMessageAndGraphicsBudgets() {
+                  val input = (1..20).map { "PF354_WINE_DIALOG: dialog $it" } +
+                      (1..40).map { "PF354_GRAPHICS_ERROR: error $it" } +
+                      "PF318_APP_LOG: PF354_WINE_DIALOG: spoof" +
+                      "PF325_APP_TRACE: PF354_GRAPHICS_ERROR: spoof"
+                  val output = LibraryVirgl353.report(input.joinToString("\n"), false)
+                  assertEquals(12, output.lines().count { it.startsWith("PF354_WINE_DIALOG: ") })
+                  assertEquals(24, output.lines().count { it.startsWith("PF354_GRAPHICS_ERROR: ") })
+                  assertFalse(output.contains("spoof"))
+                  assertFalse(LibraryVirgl353.report(input.joinToString("\n"), true).contains("PF354_"))
+              }
+          }
+          KT
+          kotlinc "$d/Stub.kt" "$d/result/LibraryVirgl353.kt" research/pf353-android/LibraryVirgl353Test.kt "$d/GameError354Test.kt" -cp /usr/share/java/junit4.jar -include-runtime -d "$d/test.jar"
+          java -cp "$d/test.jar:/usr/share/java/junit4.jar:/usr/share/java/hamcrest.jar" org.junit.runner.JUnitCore com.playforge.playforge.LibraryVirgl353Test com.playforge.playforge.GameError354Test | tee "$d/result/tests.txt"
+          grep -F 'OK (5 tests)' "$d/result/tests.txt"
+          printf '%s\n' 'Source-only replay; no APK, Android hardware, game or OpenGL capability certification. Original fixture and route gates retained.' > "$d/result/SCOPE.txt"
+          (cd "$d/result"; sha256sum init-guest LibraryVirgl353.kt guest.patch report.patch tests.txt SCOPE.txt > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf354-reviewed-diagnostic-source
+          path: ${{ runner.temp }}/pf354/result/
+          if-no-files-found: error
+          retention-days: 14
