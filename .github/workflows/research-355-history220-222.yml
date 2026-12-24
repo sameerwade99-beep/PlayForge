@@ -1,0 +1,80 @@
+name: PF355 exact recovery of retired 220 and 222 historical report JSON
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-history220-222.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - name: Recover verbatim original logged report JSON, verify exact retired bootstrap provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-retired"; mkdir -p "$d/out" "$d/old"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51674439858" | jq -e '.conclusion=="success" and .head_sha=="4da1d453ed0ac6a265c1d0143201d86b007c0a18"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17804465701" | jq -e '.workflow_run.id==51674439858 and .expired==false and .size_in_bytes==428517 and .digest=="sha256:4473ed5039771319d0a5a510780796bc7d99d1ecb51e4fbac6c9b77a30cd7ae5"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize 428517 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17804465701/zip" -o "$d/220.zip"
+          echo '4473ed5039771319d0a5a510780796bc7d99d1ecb51e4fbac6c9b77a30cd7ae5  '"$d/220.zip" | sha256sum -c -
+          unzip -q "$d/220.zip" -d "$d/old"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/runs/48671792035" | jq -e '.conclusion=="success" and .head_sha=="45fe798f4ae4570304b23b53cefb1f8b30bd989b"'
+          gh api "repos/$repo/actions/jobs/149601334647" | jq -e '.run_id==48671792035 and .conclusion=="success"'
+          gh api "repos/$repo/actions/jobs/149599469009" | jq -e '.run_id==48671792035 and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51684637535" | jq -e '.head_sha=="1ec3d0c76c978c0c2cd7180dac435929e90386b3"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159769029420" | jq -e '.run_id==51684637535 and .conclusion=="failure"'
+          for spec in "$repo 149601334647 original222" "$repo 149599469009 review222" "$GITHUB_REPOSITORY 159769029420 latest355"; do
+            read -r r j n <<< "$spec"
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize 33554432 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$r/actions/jobs/$j/logs" -o "$d/out/$n.log"
+          done
+          cp "$d/old/"{original220.log,original220-review.log,signed353.log,manifest.json} "$d/out/"
+          python3 - "$d/out" <<'PY'
+          import hashlib,json,pathlib,sys
+          d=pathlib.Path(sys.argv[1])
+          def actual(name):
+              p=d/name
+              assert 0<p.stat().st_size<=33554432
+              return [line.split("Z ",1)[1].rstrip("\r") for line in p.read_text(errors="strict").splitlines() if "Z " in line and not "\x1b" in line]
+          def digest(p):
+              with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+          old=json.loads((d/"manifest.json").read_text())
+          for name in ("original220.log","signed353.log"):
+              assert digest(d/name)==old[name+"_sha256"]
+          a=actual("original220.log"); b=actual("original222.log"); rv=actual("review222.log"); signed=actual("signed353.log"); latest=actual("latest355.log")
+          assert rv.count("45fe798f4ae4570304b23b53cefb1f8b30bd989b")==1
+          for marker in ("gui222-extended-session-bootstrap.cpio.gz: OK","GUI202_HD720_BOOTSTRAP_BYTES=23738527","fb4bde5faaa81a86759c2b25223bc000665072a5735453a199388b7a7e452290  gui222-extended-session-bootstrap.cpio.gz","PLAYFORGE_222_EXTENDED_SESSION_BOOTSTRAP_READY","SHA256 digest of uploaded artifact zip is 615a5926c795dcd5ea04c427395b6cb2aa4a25833795c122344779aa03bb9f21","Artifact wine11-freedoom-222-extended-session-report.zip successfully finalized. Artifact ID 16468973729"):
+              assert b.count(marker)==1,marker
+          for logs in (signed,latest):
+              for marker in ("gui222-extended-session-bootstrap.cpio.gz: OK","PLAYFORGE_222_DUAL_MODE_SOURCE_INTEGRATION_OK","PLAYFORGE_222_DUAL_MODE_LIMITS_OK"):
+                  assert logs.count(marker)==1,marker
+          assert any("PF353_EXACT_DIRECT_SIGNED_PF352_ADDITIVE_PROTECTED_DELTA_OK" in x for x in signed)
+          def recover(rows,version,expected):
+              hits=[x.split(" ",1)[1] for x in rows if x.startswith("PLAYFORGE_214_INTERACTIVE_STREAM_MATCH_OK ")]
+              assert len(hits)==1
+              raw=hits[0];p=json.loads(raw)
+              assert (p["width"],p["height"],p["control_count"],p["interactive_frames"],p["stop_index"],p["unique_rgb"])==expected
+              assert p["explicit_stop"]
+              if version==222:assert p["delivery_span_ms"]>=90000
+              # Preserve the JSON text from real host output; not a regenerated measurement.
+              path=d/f"{version}-interactive-stream-proof.json"
+              path.write_text(raw+"\n")
+              assert json.loads(path.read_text())==p
+              return digest(path)
+          report={"220_sha256":recover(a,220,(1280,720,8,16,35,15)),"222_sha256":recover(b,222,(1280,720,16,29,48,29)),"original_222_run":48671792035,"original_222_job":149601334647,"original_222_bootstrap_bytes":23738527,"original_222_bootstrap_sha256":"fb4bde5faaa81a86759c2b25223bc000665072a5735453a199388b7a7e452290","original_artifact_zip_sha256":"615a5926c795dcd5ea04c427395b6cb2aa4a25833795c122344779aa03bb9f21","signed353_job":159570560807,"last_checked355_job":159769029420,"scope":"Verbatim original host JSON from authenticated job logs; expired bootstraps and ZIPs are NOT recreated. Both were previously verified in signed PF353 and do not ship in current APK."}
+          for name in ("original220.log","original220-review.log","original222.log","review222.log","signed353.log","latest355.log"):
+              report[name+"_sha256"]=digest(d/name)
+          (d/"recovered-report-provenance.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("PF355_RETIRED_220_AND_222_EXACT_LOGGED_JSON_RECOVERED")
+          PY
+          (cd "$d/out";sha256sum *.json *.log > SHA256SUMS;sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf355-retired-220-222-verbatim-report-evidence
+          path: ${{ runner.temp }}/pf355-retired/out/
+          if-no-files-found: error
+          retention-days: 14
