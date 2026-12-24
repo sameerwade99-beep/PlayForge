@@ -79,12 +79,126 @@ def fixed(s):
             LibraryLive328.detach(live)''')
     return s
 
+def activity(s):
+    s=once(s,"::runPreparedGame317, ::testAccelerated353)","::runPreparedGame317, ::testAccelerated353, ::runDirectGame355)")
+    anchor="    private fun testAccelerated353(): Map<String, Any> {"
+    new='''    private fun runDirectGame355(grant: android.net.Uri, documents: List<AndroidDirectBridge355.Document>, entry: String): Map<String, Any> {
+        check(wineCandidateBusy.compareAndSet(false,true)) { "Engine operation already running" }
+        var dir: File? = null
+        var direct: AndroidDirectBridge355? = null
+        try {
+            val source=raw338Source()
+            check(source.exists()) { "Import the reviewed reconstructed Wine root first" }
+            val root=File(filesDir.canonicalFile,"linux-guest-review/verified-inert-linux-v1")
+            val foreground: () -> Boolean = { synchronized(linuxBootLock) { linuxBootForeground && linuxBootProcess == null } }
+            val scanDeadline=android.os.SystemClock.elapsedRealtime()+3600000L
+            val guard:()->Unit={
+                check(android.os.SystemClock.elapsedRealtime()<scanDeadline) { "Direct source verification timeout" }
+                val info=android.app.ActivityManager.MemoryInfo()
+                checkNotNull(getSystemService(android.app.ActivityManager::class.java)).getMemoryInfo(info)
+                DirectConfig355.requireMemory(info.availMem,info.totalMem,info.lowMemory,foreground())
+                val power=checkNotNull(getSystemService(android.os.PowerManager::class.java))
+                check(android.os.Build.VERSION.SDK_INT<29||power.currentThermalStatus<android.os.PowerManager.THERMAL_STATUS_SEVERE) {"Thermal limit"}
+            }
+            guard()
+            verifyRaw338Source(source)
+            check(verifyLinuxGuestStage(root)==15731354L) {"Linux guest verification failed"}
+            val cache=cacheDir.canonicalFile
+            check(cache.usableSpace>= 2L*1024*1024*1024) {"Insufficient temporary control storage"}
+            val parent=java.nio.file.Files.createTempDirectory(cache.toPath(),"pf355-control-").toFile()
+            dir=parent
+            check(parent.parentFile==cache&&parent.canonicalFile==parent.absoluteFile)
+            val bridge=AndroidDirectBridge355.prepare(contentResolver,cache,grant,documents,guard)
+            direct=bridge
+            bridge.requireWin64Entry(entry)
+            val proof=DirectControl355.pack(parent,bridge.manifestFile,entry,{assets.open("library353/fixture.exe")}) {
+                guard()
+                check(parent.usableSpace>=1073741824L)
+            }
+            val oldProof=GameDisk307.Proof(proof.bytes,proof.sha256,proof.sumsSha256)
+            val configSha=SessionPreparation314.write(parent,DirectControl355.CONTROL_ENTRY,oldProof,8,3072,"1280x720")
+            val meta=PreparedSession316.Meta(DirectControl355.CONTROL_ENTRY,proof.bytes,proof.sha256,proof.sumsSha256,configSha,8,3072,"1280x720")
+            val verify:()->Unit={
+                verifyRaw338Source(source)
+                check(verifyLinuxGuestStage(root)==15731354L) {"Linux guest verification failed"}
+            }
+            val start:(ProcessBuilder)->Process={builder->synchronized(linuxBootLock){
+                check(linuxBootForeground&&linuxBootProcess==null) {"Engine not available"}
+                builder.start().also{linuxBootProcess=it}
+            }}
+            val release:(Process)->Unit={process->synchronized(linuxBootLock){
+                if(linuxBootProcess===process)linuxBootProcess=null
+                Unit
+            }}
+            val liveForeground:()->Boolean={synchronized(linuxBootLock){linuxBootForeground}}
+            return FixedSession315(this,source,root,FixedProfile309.Pin(3221225472L,"305b66a59d15b252092fbda9d09711230c429f351897cbd430e7b55a35fd3b97"),SessionPins315.root,
+                verify,liveForeground,start,release,parent to meta,true,true,true,false,bridge).run()
+        } finally {
+            try {
+                direct?.close()
+                dir?.let { d ->
+                    check(d.canonicalFile==d.absoluteFile&&d.parentFile==cacheDir.canonicalFile)
+                    check(!d.exists()||d.deleteRecursively()) {"Cannot clear private direct control metadata"}
+                }
+            } finally {
+                wineCandidateBusy.set(false)
+            }
+        }
+    }
+
+'''
+    return once(s,anchor,new+anchor)
+
+def library(s):
+    s=once(s,"private val testAccelerated353: () -> Map<String, Any>) {","private val testAccelerated353: () -> Map<String, Any>, private val runDirectGame355: (Uri, List<AndroidDirectBridge355.Document>, String) -> Map<String, Any>) {")
+    anchor='                "launchAcceleratedGame353", "testAccelerated353" -> {'
+    route='''                "launchDirectGame355" -> {
+                    val row=find(rows(),checkNotNull(call.argument<String>("id")))
+                    check(row.getBoolean("folder")) {"Choose the full game folder for direct launch"}
+                    var accepted=false
+                    busy=true
+                    try {
+                        android.app.AlertDialog.Builder(activity)
+                            .setTitle("Experimental read-only direct game")
+                            .setMessage("Read the selected game folder in place, from USB or internal storage. This verifies the original files and creates only separate temporary control/runtime storage. Offline disposable Wine session, 4 GiB guest RAM. No source writes, validated game compatibility, network or FPS proof. Leaving the app or disconnecting storage stops the session. Only run trusted software.")
+                            .setNegativeButton("Cancel",null)
+                            .setPositiveButton("Run direct") { _,_ ->
+                                accepted=true
+                                work(result) {
+                                    val grant=Uri.parse(row.getString("grant"))
+                                    check(checkGrant(grant)) {"Folder permission expired; add it again"}
+                                    val entry=row.getString("path")
+                                    val selected=Uri.parse(row.getString("uri"))
+                                    val candidates=stageCandidates(grant)
+                                    check(candidates.count{it.uri==selected&&it.path==entry}==1) {"Game entry changed; add it again"}
+                                    val docs=candidates.map{c->
+                                        val path=GameStage306.relative(c.path)
+                                        check(path==c.path)
+                                        val bytes=resolver.query(c.uri,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null)?.use { cursor ->
+                                            check(cursor.moveToFirst()&&!cursor.isNull(0)) {"Game document size unavailable"}
+                                            cursor.getLong(0)
+                                        } ?: error("Game document size unavailable")
+                                        check(bytes>=0) {"Invalid game document size"}
+                                        AndroidDirectBridge355.Document(path,bytes,c.uri)
+                                    }
+                                    runDirectGame355(grant,docs,entry)
+                                }
+                            }
+                            .setOnDismissListener {
+                                if(!accepted){busy=false;result.success(mapOf("status" to "cancelled"))}
+                            }.show()
+                    } catch(e:Exception) {
+                        busy=false
+                        throw e
+                    }
+                }
+'''
+    return once(s,anchor,route+anchor)
+
 def main():
     root=pathlib.Path(sys.argv[1])
-    p=root/"FixedSession315.kt"
-    s=p.read_text();new=fixed(s)
-    assert new.count("direct355")>=12
-    p.write_text(new)
+    for name,transform in (("FixedSession315.kt",fixed),("MainActivity.kt",activity),("GameLibrary301.kt",library)):
+        p=root/name;s=p.read_text();new=transform(s);assert s!=new;p.write_text(new)
     print("PF355_EXACT_SESSION_ADDITIVE_PATCH_OK")
 
 if __name__=="__main__":main()
