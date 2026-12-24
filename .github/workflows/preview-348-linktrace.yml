@@ -5517,6 +5517,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17731571243/zip" > "$RUNNER_TEMP/renderer348.zip"
           gh api "repos/$GITHUB_REPOSITORY/contents/research/pf348-integration/stage_trace.py?ref=778b12b98bce9e96453866560517c97bcad5f2a1" --jq .content | base64 -d > "$manual/stage_trace.py"
           python3 -B "$manual/stage_trace.py" "$RUNNER_TEMP/renderer348.zip" "$RUNNER_TEMP/qemu256" android/app/src/main "$RUNNER_TEMP/pf348-renderer-evidence"
+          grep -Fxq "90faae0e84dbf52f312aa5f34bea2244dcc7c99715f88d94a0582c0619820869" "$RUNNER_TEMP/pf348-renderer-evidence/original-renderer-pin.txt"
           # Replay both exact transforms during source verification, preserving all older checks.
           python3 - "$RUNNER_TEMP/patch338.py" <<'PY343'
           from pathlib import Path
@@ -5887,7 +5888,17 @@ jobs:
           PF340_OVERLAY_DIR: ${{ runner.temp }}/pf340-unified
         run: |
           set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/finish-preview-338.sh?ref=$GITHUB_SHA" --jq .content | base64 -d > "$RUNNER_TEMP/finish-preview-338.sh"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51502974529" | jq -e '.conclusion=="success" and .head_sha=="6398174a3de892434e0b901f78760837c1982c2f"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17733394465" | jq -e '.workflow_run.id==51502974529 and .expired==false and .size_in_bytes==871857 and .digest=="sha256:512f4783ad1a76070ea195a019a79e4f32ff235eb0feb976494ee006d7b997d1"'
+          for script in finish-preview-338.sh verify-preview-338-addon.sh; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/$script?ref=24727a5b66eaac4f9c78f7a12dc1401768ce58d4" --jq .content | base64 -d > "$RUNNER_TEMP/$script"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/contents/research/pf348-finish/patch_finish.py?ref=07d93658c9c170fb2d814b879376101b96a73a8f" --jq .content | base64 -d > "$RUNNER_TEMP/pf348-patch-finish.py"
+          python3 -B "$RUNNER_TEMP/pf348-patch-finish.py" "$RUNNER_TEMP/finish-preview-338.sh" "$RUNNER_TEMP/verify-preview-338-addon.sh"
+          printf '%s  %s\n' "4b58d0d08114880fa172208a2bbd1c4cb4214f9a8f258ab53c4def039b896496" "$RUNNER_TEMP/finish-preview-338.sh" "53bc924348eb01dbac2df6f7774fdc55027f75ffb9db1c58dd1d876b4a288fa9" "$RUNNER_TEMP/verify-preview-338-addon.sh" > "$RUNNER_TEMP/pf348-finish-patched.sha256"
+          sha256sum -c "$RUNNER_TEMP/pf348-finish-patched.sha256"
+          bash -n "$RUNNER_TEMP/finish-preview-338.sh"
+          bash -n "$RUNNER_TEMP/verify-preview-338-addon.sh"
           python3 -B "$RUNNER_TEMP/pf343/integrate.py" verify PlayForge-preview.apk
           bash "$RUNNER_TEMP/finish-preview-338.sh"
       - name: Verify exact PF339 protected APK payloads except independently pinned PF348 trace renderer; retain evidence
@@ -5952,6 +5963,7 @@ jobs:
           mkdir "$dest/pf348-renderer-evidence"
           cp "$RUNNER_TEMP/pf348-renderer-evidence/"* "$dest/pf348-renderer-evidence/"
           cp "$RUNNER_TEMP/pf343/prepare348.py" "$RUNNER_TEMP/pf343/stage_trace.py" "$dest/pf348-renderer-evidence/"
+          cp "$RUNNER_TEMP/pf348-patch-finish.py" "$RUNNER_TEMP/pf348-finish-patched.sha256" "$RUNNER_TEMP/finish-preview-338.sh" "$RUNNER_TEMP/verify-preview-338-addon.sh" "$dest/pf348-renderer-evidence/"
           mkdir "$dest/historical-review"
           cp "$RUNNER_TEMP/pf212-original-review/"*.log "$dest/historical-review/"
           cp "$RUNNER_TEMP/pf348-history216/manifest.json" "$dest/historical-review/pf348-history216-manifest.json"
