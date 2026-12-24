@@ -68,6 +68,8 @@ echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $work/ro
 debugfs -R "dump /init $work/init-original" "$work/root.ext4"
 cmp "$work/init-original" "$RUNNER_TEMP/pf353-game337/trusted-scripts/init-original"
 python3 research/pf353-game/prepare_guest.py "$RUNNER_TEMP/pf353-game337" "$RUNNER_TEMP/pf353-wine352" "$work"
+(cd "$RUNNER_TEMP/pf353-firmware"; sha256sum -c SHA256SUMS)
+cp "$RUNNER_TEMP/pf353-firmware/SHA256SUMS" "$work/evidence/firmware.sha256"
 p="$historical/research/game-launch313a"
 qemu="$RUNNER_TEMP/pf353-host/qemu-system-x86_64"
 test -x "$qemu"
@@ -81,7 +83,7 @@ run_test() {
     LD_LIBRARY_PATH="$RUNNER_TEMP/pf353-host" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11
     PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$work/root.ext4" PLAYFORGE_DATA_DISK_PATH="$dir/$data"
     PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$dir/$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch_path"
-    PLAYFORGE_PF348_TRACE=1 "$qemu" -no-user-config -L "$fixture/firmware" -bios "$fixture/firmware/bios-256k.bin"
+    PLAYFORGE_PF348_TRACE=1 "$qemu" -no-user-config -L "$RUNNER_TEMP/pf353-firmware" -bios "$fixture/firmware/bios-256k.bin"
     -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp "$cpu" -m "$ram"
     -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off
     -kernel "$fixture/bzImage" -initrd "$dir/boot.cpio.gz"
