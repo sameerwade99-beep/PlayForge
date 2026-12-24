@@ -29,7 +29,7 @@ def transform(s):
     b='lines.any { it.startsWith("PF351_VARIANT ") && it.contains("mode=ordinary key_dual=0") } &&\n                lines.any { it.startsWith("PF351_VARIANT ") && it.contains("mode=dual key_dual=1") } &&\n                lines.any { it.startsWith("PF348_FRAGMENT_DECL ") && it.replace(" ","").contains("layout(location=1)out") && it.contains("fsout_c1") } &&\n                lines.any { it.startsWith("PF351_EXTENSION ") && it.contains("GL_EXT_blend_func_extended") } &&'
     s=edit(s,a,b)
     s=edit(s,'include(80) { it.startsWith("PF349_BIND ") || it.startsWith("PF349_LINK_INDEX ") || it.startsWith("PF349_DRAW_BUFFERS ") }','include(80) { it.startsWith("PF351_VARIANT ") || it.startsWith("PF351_EXTENSION ") || it.startsWith("PF351_LINK_ERROR ") }')
-    s=edit(s,'it.startsWith("PF348_CASE ") || it.startsWith("PF349_CASE ") || it.startsWith("PF349_ROUTE_RESULT ")','it.startsWith("PF348_CASE ") || it.startsWith("PF349_CASE ") || it.startsWith("PF351_CASE ") || it.startsWith("PF349_ROUTE_RESULT ")')
+    s=edit(s,'it.startsWith("PF349_CASE ") ||\\n','it.startsWith("PF349_CASE ") || it.startsWith("PF351_CASE ") ||\\n')
     s=edit(s,'it.startsWith("PF348_PIXELS PF349_") ||','it.startsWith("PF348_PIXELS PF349_") || it.startsWith("PF348_PIXELS PF351_") ||')
     s=edit(s,'.take(48).forEach { append("PF349_MODE ','.take(64).forEach { append("PF352_MODE ')
     s=edit(s,'PF349_MODE_EVIDENCE','PF352_MODE_EVIDENCE')
