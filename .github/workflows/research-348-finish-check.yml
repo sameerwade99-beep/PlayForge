@@ -1,0 +1,75 @@
+name: PF348 - exact downstream finish gate replay only
+on:
+  push:
+    branches: [research-348-virgl-output-layout]
+    paths: ['.github/workflows/research-348-finish-check.yml','research/pf348-finish/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Replay exact original finish and addon scripts with six bounded renderer comparisons
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348-finish-check"
+          mkdir "$d"
+          for f in finish-preview-338.sh verify-preview-338-addon.sh; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/$f?ref=24727a5b66eaac4f9c78f7a12dc1401768ce58d4" --jq .content | base64 -d > "$d/$f"
+            cp "$d/$f" "$d/$f.original"
+          done
+          python3 -B research/pf348-finish/test_finish.py "$d/finish-preview-338.sh" "$d/verify-preview-338-addon.sh"
+          python3 -B research/pf348-finish/patch_finish.py "$d/finish-preview-338.sh" "$d/verify-preview-338-addon.sh"
+          for f in finish-preview-338.sh verify-preview-338-addon.sh; do
+            bash -n "$d/$f"
+            diff -u "$d/$f.original" "$d/$f" > "$d/$f.diff" || test "$?" = 1
+          done
+          ! grep -F 'preview216/' "$d/finish-preview-338.sh"
+          grep -F 'pf348-history216' "$d/finish-preview-338.sh"
+          sha256sum "$d/"*.sh | tee "$d/patched-scripts.sha256"
+      - name: Verify actual prior PF347 completed historical identities and derive exact original PF256B isolated renderer hash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348-finish-check"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/runs/49126700390" | jq -e '.conclusion=="success" and .head_sha=="a9e4da5ef49cf1d1e073b1e576315d60d8d769e2"'
+          gh api "repos/$repo/actions/artifacts/16682121058" | jq -e '.workflow_run.id==49126700390 and .expired==false and .digest=="sha256:a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918"'
+          gh api "repos/$repo/actions/artifacts/16682121058/zip" > "$RUNNER_TEMP/pf256b.zip"
+          echo "a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918  $RUNNER_TEMP/pf256b.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51481091312" | jq -e '.conclusion=="success" and .head_sha=="24727a5b66eaac4f9c78f7a12dc1401768ce58d4"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159094539167" | jq -e '.run_id==51481091312 and .conclusion=="success"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 50000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/159094539167/logs" -o "$d/signed347.log"
+          python3 - "$d" "$RUNNER_TEMP/pf256b.zip" <<'PY'
+          import pathlib,sys,re,zipfile,hashlib,subprocess
+          d,p=map(pathlib.Path,sys.argv[1:])
+          lines=[re.sub(r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ","",l) for l in (d/"signed347.log").read_text(encoding="utf-8-sig").splitlines()]
+          for marker in ("PLAYFORGE_256_NATIVE_CAPABILITY_APK_CONTENTS_OK","PF329_APK_PRESERVED_328_ENGINE_GRAPHICS_AND_SIGNING_OK","PF330_APK_PRESERVED_329_ENGINE_GRAPHICS_AND_SIGNING_OK 2a80715dbe61e3ceb21552f60d268d3b160dd8d25296a55f392102b08bcba3c6","PF331_APK_PRESERVED_330_ENGINE_GRAPHICS_AND_SIGNING_OK","PF334_SIGNED_APK_PRESERVES_331_AND_ADDS_ONLY_REVIEWED_OPTIONAL_GUEST","PF335_SIGNED_APK_PRESERVES_334_ALL_PROTECTED_INPUTS","PF339_SIGNED_APK_PRESERVES_335_ALL_PROTECTED_INPUTS_AND_EXACT_SERIALIZED_PAYLOAD","PF347_PRESERVES_PF339_PROTECTED_APK_BYTES"):
+              assert lines.count(marker)==1,marker
+          with zipfile.ZipFile(p) as z: raw=z.read("libvirglrenderer.so")
+          assert hashlib.sha256(raw).hexdigest()=="8a5d30ccb4068ea894287c5e1b0496ad907bdc2974ed9c66c9e651bb6da3ed0c"
+          old=b"\0libvirglrenderer.so\0";new=b"\0libvirglrende256.so\0"
+          assert len(old)==len(new) and raw.count(old)==1
+          a=d/"original-unisolated.so";b=d/"original-isolated.so"
+          a.write_bytes(raw);b.write_bytes(raw.replace(old,new))
+          info=lambda x:subprocess.check_output(["readelf","-W","-d","-l",str(x)],text=True)
+          assert info(a).replace("libvirglrenderer.so","libvirglrende256.so")==info(b)
+          pin=hashlib.sha256(b.read_bytes()).hexdigest()
+          (d/"original-isolated-pin.txt").write_text(pin+"\n")
+          print("PF348_ORIGINAL_PF256B_ISOLATED_SHA256",pin)
+          print("PF348_PRIOR_SIGNED347_ALL_SIX_HISTORICAL_BASELINES_ORIGINAL_RENDERER_MATCH")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf348-finish-gate-replay
+          path: ${{ runner.temp }}/pf348-finish-check/
+          if-no-files-found: error
+          retention-days: 14
