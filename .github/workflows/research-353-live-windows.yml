@@ -1,4 +1,4 @@
-name: PF353 real imported Windows D3D11 live window
+name: PF353 imported Windows WGL and D3D11 live window (differential)
 on:
   push:
     branches: [research-353-accelerated-library-path]
@@ -102,6 +102,12 @@ jobs:
           "$RUNNER_TEMP/pf353-host/qemu-system-x86_64" --version
           "$RUNNER_TEMP/pf353-host/qemu-system-x86_64" -device help | grep -F virtio-vga-gl
           bash -n research/pf353-game/proof.sh
+          mkdir "$RUNNER_TEMP/pf353-preflight"
+          x86_64-w64-mingw32-gcc -std=gnu17 -O2 -Wall -Wextra -Werror -mwindows -Wl,--no-insert-timestamp research/pf353-game/windows_d3d_wgl.c -o "$RUNNER_TEMP/pf353-preflight/Direct3D.exe" -ld3d11 -ldxgi -ldxguid -luuid -lopengl32 -lgdi32
+          (cd "$RUNNER_TEMP/pf353-preflight"; sha256sum Direct3D.exe > Direct3D.sha256; cat Direct3D.sha256)
+          file "$RUNNER_TEMP/pf353-preflight/Direct3D.exe" | grep -F 'PE32+'
+          python3 research/pf353-game/derive_driver.py pf337-history/research/game-launch330a/drive.py "$RUNNER_TEMP/pf353-preflight/drive.py"
+          echo PF353_EXACT_WINDOWS_WGL_D3D_FIXTURE_AND_DRIVER_PREFLIGHT_OK
       - name: Actual paused VirGL startup preflight with pinned firmware before large root transfer
         run: |
           set -euo pipefail
