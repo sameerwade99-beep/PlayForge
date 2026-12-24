@@ -1,0 +1,118 @@
+name: PF355 actual guest FUSE direct-source mount
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-actual-fuse.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf355-actual-guest-fuse
+  cancel-in-progress: false
+jobs:
+  actual-mount:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Fetch exact PF353 boot kernel/bootstrap and previously proven host engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-fuse"; mkdir "$d" "$d/evidence" "$d/host" "$d/boots"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -p "$d/root.zip" bzImage > "$d/boots/bzImage"
+          unzip -p "$d/root.zip" root-bootstrap.cpio.gz > "$d/boots/root-bootstrap.cpio.gz"
+          unzip -q "$d/root.zip" 'firmware/*' -d "$d/boots"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $d/boots/root-bootstrap.cpio.gz" | sha256sum -c -
+          echo "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  $d/boots/firmware/bios-256k.bin" | sha256sum -c -
+          (cd "$d/boots"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/boot-inputs.sha256")
+          rm "$d/root.zip" "$d/host.zip"
+      - name: Compile static x86-64 FUSE helper and actual guest read/write control
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-fuse"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc pkg-config libfuse3-dev binutils libglib2.0-dev libpixman-1-dev libfdt-dev libffi-dev zlib1g-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev libsdl2-dev
+          src=research/pf355-direct-storage
+          gcc -O2 -Wall -Wextra -Werror -static "$src/guest_fuse355.c" -o "$d/pf355-fuse" $(pkg-config --cflags --static --libs fuse3)
+          gcc -O2 -Wall -Wextra -Werror -static "$src/guest_fuse_test355.c" -o "$d/pf355-test"
+          for n in pf355-fuse pf355-test; do
+            readelf -W -h -l -d "$d/$n" > "$d/evidence/$n.elf.txt"
+            ! grep -Eq 'INTERP|NEEDED' "$d/evidence/$n.elf.txt"
+          done
+          for bad in $'1\t1\t../escape\n' $'1\t1\tunsafe//name\n' $'1\t1\ta\n2\t1\tA\n' $'1\t1\ta\n1\t1\tb\n' $'1\t1\ta\n2\t1\ta/b\n'; do
+            printf '%s' "$bad" > "$d/bad.tsv"
+            if "$d/pf355-fuse" --validate-manifest "$d/bad.tsv"; then echo "manifest negative accepted"; exit 1; fi
+          done
+          echo PF355_GUEST_MANIFEST_NEGATIVES_OK
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameManifest355.kt" "$src/GuestRead355.kt" "$src/FuseHost355.kt" -jvm-target 17 -include-runtime -d "$d/host.jar"
+          sha256sum "$d/pf355-fuse" "$d/pf355-test" "$d/host.jar" > "$d/evidence/helpers.sha256"
+      - name: Actual read-only FUSE mount inside exact Linux kernel using Kotlin source bridge
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-fuse"
+          mkdir -p "$d/fixtures/data"
+          python3 - "$d/fixtures" <<'PY'
+          import sys,pathlib
+          d=pathlib.Path(sys.argv[1]);(d/"data/large.rpf").write_bytes(bytes((i*19)%256 for i in range(2*1024*1024+777)))
+          (d/"data/empty.rpf").write_bytes(b"");(d/"GTA5.exe").write_bytes(b"PF355 synthetic fixture, not a game\n");(d/"failure.rpf").write_bytes(b"disconnect control")
+          PY
+          (cd "$d/fixtures"; sha256sum GTA5.exe failure.rpf data/large.rpf data/empty.rpf) > "$d/evidence/original.sha256"
+          awk '$2!="failure.rpf"{print $1 "  /mnt/game355/" $2}' "$d/evidence/original.sha256" > "$d/sums.txt"
+          java -cp "$d/host.jar" com.playforge.playforge.FuseHost355Kt "$d/fixtures" "$d/private.sock" "$d/manifest.tsv" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            if test -s "$d/manifest.tsv" && test -S "$d/private.sock"; then break; fi
+            kill -0 "$server"; sleep 1
+          done
+          test -s "$d/manifest.tsv" && test -S "$d/private.sock"
+          "$d/pf355-fuse" --validate-manifest "$d/manifest.tsv"
+          python3 -B research/pf355-direct-storage/stage_fuse355.py "$d/boots/root-bootstrap.cpio.gz" "$d/pf355-fuse" "$d/pf355-test" "$d/manifest.tsv" "$d/sums.txt" "$d/fuse.cpio.gz"
+          rc=0
+          timeout -k 10 180 env LD_LIBRARY_PATH="$d/host" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=single -cpu Nehalem,-vmx -smp 1 -m 1536 -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/fuse.cpio.gz" -append 'console=ttyS0 loglevel=4 rdinit=/init panic=1' -device virtio-serial-pci -chardev "socket,id=read355,path=$d/private.sock,server=off" -device virtserialport,chardev=read355,name=playforge.read355 > "$d/evidence/guest.raw" 2>&1 || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -100 "$d/evidence/guest.log"
+          test "$rc" = 0
+          ! grep -F PF355_ACTUAL_FUSE_FAILED "$d/evidence/guest.log"
+          for marker in PF355_FUSE_ACTUAL_READONLY_MOUNT_OK PF355_FUSE_GUEST_FILE_SHA256_OK PF355_FUSE_GUEST_UID1000_RANDOM_READ_AND_WRITE_REJECTION_OK PF355_FUSE_GUEST_SOURCE_REMOVED_REJECTED PF355_FUSE_GUEST_NO_STALE_READ_AFTER_DISCONNECT_OK PF355_ACTUAL_GUEST_FUSE_SOURCE_MOUNT_COMPLETE; do grep -Fx "$marker" "$d/evidence/guest.log"; done
+          wait "$server"
+          cat "$d/evidence/host.log"
+          grep -Fx PF355_FUSE_HOST_SESSION_COMPLETE "$d/evidence/host.log"
+          (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256"; test "$(find . -type f | wc -l)" = 4)
+          echo PF355_ACTUAL_QEMU_FUSE_AUTHENTICATED_IN_PLACE_READ_OK
+          printf '%s\n' 'Actual exact PF353 x86 guest FUSE synthetic fixture over private VirtIO. No user files, no Android device, no game certification or APK. Direct IO mmap compatibility remains unverified.' > "$d/evidence/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf355-actual-guest-fuse-evidence
+          path: ${{ runner.temp }}/pf355-fuse/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf355-reviewed-reusable-boot-inputs
+          path: ${{ runner.temp }}/pf355-fuse/boots/
+          if-no-files-found: error
+          retention-days: 14
