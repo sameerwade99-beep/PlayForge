@@ -96,7 +96,7 @@ static int request(unsigned int id,uint64_t offset,unsigned count,char *dst){
     return (int)count;
 }
 static void *initialize(struct fuse_conn_info *conn,struct fuse_config *cfg){
-    (void)conn;cfg->kernel_cache=0;cfg->auto_cache=0;cfg->direct_io=1;
+    conn->max_read=MAX_READ;cfg->kernel_cache=0;cfg->auto_cache=0;cfg->direct_io=1;
     cfg->entry_timeout=0;cfg->attr_timeout=0;cfg->negative_timeout=0;
     return NULL;
 }
