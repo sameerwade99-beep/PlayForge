@@ -199,7 +199,7 @@ def flutter(s):
     anchor="""                      TextButton.icon(
                         onPressed:
                             _busy ? null : () => _run(() => _discard(game)),"""
-    return once(s,anchor,"""                      OutlinedButton.icon(
+    return once(s,anchor,"""                      if (game['folder'] == true) OutlinedButton.icon(
                         key: ValueKey('pf355-direct-' + game['id'].toString()),
                         onPressed: _busy ? null : () => _run(() => _launchPreparedGame317(game, method: 'launchDirectGame355')),
                         icon: const Icon(Icons.folder_open),
