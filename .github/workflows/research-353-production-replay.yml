@@ -1,0 +1,78 @@
+name: PF353 exact production opt-in source replay and route policy
+on:
+  push:
+    branches: [research-353-accelerated-library-path]
+    paths: ['.github/workflows/research-353-production-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch exact prior signed source snapshots and candidate artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-replay"; mkdir "$d"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51592525678 3527fbadada53a2045243c3089c4b0ed05997329 17770128593 302994 8fd53de21933e96ebac44d6549021da6394f4ccef195a7143400e83563ca6782 "$d/old.zip"
+          fetch 51606258154 6975b9dff0b974ce7c74f74b45a9dbeb3fb490e2 17776377904 179266461 f767678deccc594eeda065137c64d9169326fd7ed1732e67fcd0a982532484d5 "$d/native.zip"
+          fetch 51608436831 1ba3fccd20fcc1b5a430076d4e357470672b10e8 17777233582 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/guest.zip"
+          unzip -q "$d/old.zip" -d "$d/old"
+          mkdir "$d/native" "$d/guest"
+          unzip -p "$d/native.zip" manifest.json > "$d/native/manifest.json"
+          unzip -p "$d/native.zip" libplayforge_qemu_game353.so > "$d/native/libplayforge_qemu_game353.so"
+          unzip -q "$d/guest.zip" -d "$d/guest"
+          (cd "$d/guest";sha256sum -c SHA256SUMS)
+          echo "812dfb56efbd876f5ca95b971557013a7bc0209c60805369ec7a57b7d737520f  $d/native/libplayforge_qemu_game353.so" | sha256sum -c -
+          find "$d/old" -maxdepth 2 -type f -printf '%P\n'
+      - name: Exercise exact production source anchors and fail-closed original-source mutation
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-replay"
+          python3 research/pf353-android/patch_production.py "$d/old" "$d/new" "$d/native/manifest.json" "$d/guest/manifest.json"
+          test "$(find "$d/new" -maxdepth 1 -type f | wc -l)" = 5
+          cp -a "$d/old" "$d/negative"
+          printf X >> "$d/negative/pf352-LibraryLive328.kt"
+          if python3 research/pf353-android/patch_production.py "$d/negative" "$d/bad" "$d/native/manifest.json" "$d/guest/manifest.json"; then exit 1; fi
+          for n in FixedSession315.kt MainActivity.kt GameLibrary301.kt game_library_screen.dart; do
+            diff -u "$d/old/pf352-$n" "$d/new/$n" > "$d/new/$n.diff" || test "$?" = 1
+          done
+          grep -F '4096' "$d/old/pf352-LibraryLive328.kt"
+          grep -F 'LibraryVirgl353.requireFixture' "$d/new/FixedSession315.kt"
+          grep -F 'runPreparedGame317(preparedSelection317(row), true,false,false)' "$d/new/GameLibrary301.kt"
+          grep -F 'runPreparedGame317(preparedSelection317(row), false,false,false)' "$d/new/GameLibrary301.kt"
+          echo PF353_EXACT_REPLAY_AND_CHANGED_BASE_NEGATIVE_OK
+      - name: Run route and diagnostic evidence positive and rejection matrix
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-replay"
+          command -v kotlinc
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends junit4
+          printf '%s\n' 'package com.playforge.playforge' 'internal object FixedProfile309 { data class Pin(val bytes:Long,val sha256:String) }' > "$d/Stub.kt"
+          kotlinc "$d/Stub.kt" "$d/new/LibraryVirgl353.kt" research/pf353-android/LibraryVirgl353Test.kt -cp /usr/share/java/junit4.jar -include-runtime -d "$d/test.jar"
+          java -cp "$d/test.jar:/usr/share/java/junit4.jar:/usr/share/java/hamcrest.jar" org.junit.runner.JUnitCore com.playforge.playforge.LibraryVirgl353Test | tee "$d/new/tests.txt"
+          grep -F 'OK (4 tests)' "$d/new/tests.txt"
+          (cd "$d/new"; sha256sum *.kt *.dart > SHA256SUMS; sha256sum -c SHA256SUMS)
+          echo PF353_PRODUCTION_POLICY_EXACT_SOURCE_AND_REJECTION_MATRIX_OK
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf353-reviewed-production-source
+          path: ${{ runner.temp }}/pf353-replay/new/
+          if-no-files-found: error
+          retention-days: 14
