@@ -1,0 +1,125 @@
+name: PF352 actual native stage and adversarial replay before signed retry
+on:
+  push:
+    branches: [research-352-virgl-wine-integration]
+    paths: ['.github/workflows/research-352-stage-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-stage-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reproduce original isolated native engine from exact historical bytes and real SONAME patch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-stage-replay"
+          mkdir -p "$d/work/engine" "$d/root/jniLibs/arm64-v8a" "$d/root/kotlin/com/playforge/playforge"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/runs/49126700390" | jq -e '.head_sha=="a9e4da5ef49cf1d1e073b1e576315d60d8d769e2" and .conclusion=="success"'
+          gh api "repos/$repo/actions/artifacts/16682121058" | jq -e '.workflow_run.id==49126700390 and .size_in_bytes==179905297 and .digest=="sha256:a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918" and .expired==false'
+          gh api "repos/$repo/actions/artifacts/16682121058/zip" > "$d/original.zip"
+          echo "a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918  $d/original.zip" | sha256sum -c -
+          unzip -q "$d/original.zip" -d "$d/work/engine"
+          (cd "$d/work/engine"; sha256sum --strict -c SHA256SUMS)
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/scripts/integrate-wine-virgl-256.sh?ref=089b350ddbb559049d567aa60ac6b914332dad0e" --jq .content | base64 -d > "$d/original-integrate.sh"
+          test "$(git hash-object "$d/original-integrate.sh")" = b9277134efd524c1b5c97b6ff9147aaa4c624feb
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"original-integrate.sh").read_text()
+          a="python3 - \"$work\" \"$native\" <<'PY'\n"
+          assert s.count(a)==1
+          payload=s.split(a,1)[1].split("\nPY\n",1)[0]
+          assert "PF256_ISOLATED_RENDERER_LINKAGE_OK" in payload
+          (d/"actual-original-isolate.py").write_text(payload)
+          PY
+          cp "$d/work/engine/libepoxy.so" "$d/root/jniLibs/arm64-v8a/"
+          python3 -B "$d/actual-original-isolate.py" "$d/work" "$d/root/jniLibs/arm64-v8a"
+          grep -Fx '90faae0e84dbf52f312aa5f34bea2244dcc7c99715f88d94a0582c0619820869' "$d/work/renderer-pin.txt"
+          cat "$d/work/engine-pin.txt" "$d/work/renderer-pin.txt"
+      - name: Run actual fixed stage_renderer.py against exact candidate and generated runner input
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-stage-replay"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762563554/zip" > "$d/candidate.zip"
+          echo "2b1c7c510f7602321705d191c56f23327962904f5e7572adb6f2583ae3a8d617  $d/candidate.zip" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17763144001/zip" > "$d/replay.zip"
+          echo "bbd1a402737634532af945cbd328c6477fe07aa45e72ff2aaca28fb22dc0f635  $d/replay.zip" | sha256sum -c -
+          unzip -p "$d/replay.zip" PF352.kt > "$d/replayed.kt"
+          python3 - "$d" <<'PY'
+          import pathlib,re,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"replayed.kt").read_text(); pin=(d/"work/renderer-pin.txt").read_text().strip()
+          # The prior replay runner has a template renderer pin (placeholder or
+          # previous literal), set the known historical pin exactly as full integration does.
+          name='"libvirglrende256.so"'
+          pattern=re.compile(re.escape(name)+r' to "[^"]+"')
+          assert len(pattern.findall(s))==1,pattern.findall(s)
+          s=pattern.sub(name+' to "'+pin+'"',s)
+          assert s.count('put("PLAYFORGE_PF348_TRACE","1")')==1
+          k=d/"root/kotlin/com/playforge/playforge"
+          (k/"WineVirgl343.kt").write_text(s)
+          (k/"WineVirgl256.kt").write_text('val native = mapOf('+name+' to "'+pin+'")\n')
+          (k/"Unrelated.kt").write_text("val unrelated = 7\n")
+          (d/"root/jniLibs/arm64-v8a/libunrelated.so").write_bytes(b"unrelated control bytes")
+          PY
+          cp -a "$d/root" "$d/root-before"
+          cp "$d/work/renderer-pin.txt" "$d/old-renderer-pin.txt"
+          python3 -B research/pf352-integration/stage_renderer.py "$d/candidate.zip" "$d/work" "$d/root" "$d/evidence"
+          echo "d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9  $d/root/jniLibs/arm64-v8a/libvirglrende256.so" | sha256sum -c -
+          cmp "$d/root-before/jniLibs/arm64-v8a/libplayforge_qemu_virgl256.so" "$d/root/jniLibs/arm64-v8a/libplayforge_qemu_virgl256.so"
+          cmp "$d/root-before/jniLibs/arm64-v8a/libepoxy.so" "$d/root/jniLibs/arm64-v8a/libepoxy.so"
+          cmp "$d/root-before/jniLibs/arm64-v8a/libunrelated.so" "$d/root/jniLibs/arm64-v8a/libunrelated.so"
+          cmp "$d/root-before/kotlin/com/playforge/playforge/Unrelated.kt" "$d/root/kotlin/com/playforge/playforge/Unrelated.kt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,hashlib,json
+          d=pathlib.Path(sys.argv[1]);m=json.loads((d/"evidence/native-delta.json").read_text())
+          assert m["old"]=="90faae0e84dbf52f312aa5f34bea2244dcc7c99715f88d94a0582c0619820869"
+          assert m["new"]=="d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9"
+          assert set(m["changed_kotlin_pins"])=={"WineVirgl343.kt","WineVirgl256.kt"}
+          for n in m["changed_kotlin_pins"]:
+            a=(d/"root-before/kotlin/com/playforge/playforge"/n).read_text()
+            b=(d/"root/kotlin/com/playforge/playforge"/n).read_text()
+            assert a.replace(m["old"],m["new"])==b
+          print("PF352_ACTUAL_STAGE_EXACT_NATIVE_AND_RUNNER_DELTA_OK")
+          PY
+      - name: Adversarial controls execute the same stage function and reject mutations
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf352-stage-replay"
+          python3 -B - "$d" <<'PY'
+          import pathlib,sys,shutil,runpy
+          d=pathlib.Path(sys.argv[1]); fn=runpy.run_path("research/pf352-integration/stage_renderer.py")["stage"]
+          old=(d/"old-renderer-pin.txt").read_text()
+          for kind in ("changed_candidate_zip","changed_old_renderer","changed_qemu","duplicate_kotlin_pin"):
+            root=d/("negative-"+kind);shutil.copytree(d/"root-before",root)
+            (d/"work/renderer-pin.txt").write_text(old)
+            archive=d/"candidate.zip"
+            if kind=="changed_candidate_zip":
+              archive=d/"changed.zip";archive.write_bytes((d/"candidate.zip").read_bytes()+b"x")
+            elif kind=="changed_old_renderer":
+              p=root/"jniLibs/arm64-v8a/libvirglrende256.so";p.write_bytes(p.read_bytes()+b"x")
+            elif kind=="changed_qemu":
+              p=root/"jniLibs/arm64-v8a/libplayforge_qemu_virgl256.so";p.write_bytes(p.read_bytes()+b"x")
+            else:
+              p=root/"kotlin/com/playforge/playforge/WineVirgl343.kt";p.write_text(p.read_text()+'\nval duplicate = "'+old.strip()+'"\n')
+            try: fn(archive,d/"work",root,d/("reject-"+kind))
+            except AssertionError: print("PF352_STAGE_NEGATIVE_REJECTED",kind)
+            else: raise AssertionError(kind)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf352-actual-stage-replay
+          path: |
+            ${{ runner.temp }}/pf352-stage-replay/evidence/
+            ${{ runner.temp }}/pf352-stage-replay/actual-original-isolate.py
+            ${{ runner.temp }}/pf352-stage-replay/work/engine-pin.txt
+            ${{ runner.temp }}/pf352-stage-replay/old-renderer-pin.txt
+          retention-days: 14
