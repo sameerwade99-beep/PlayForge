@@ -60,7 +60,7 @@ one(a,a+r'''
             fprintf(stderr,"PF349_LINK_INDEX program=%u c0=%d c1=%d\n",program,
                     glGetFragDataIndex(program,"fsout_c0"),glGetFragDataIndex(program,"fsout_c1"));''')
 # Verify actual requested and active routing immediately at the original MRT setup.
-a='    glDrawBuffers(sub_ctx->nr_cbufs, buffers);'
+a='glDrawBuffers(sub_ctx->nr_cbufs, buffers);'
 one(a,a+r'''
     {
        static unsigned count;
