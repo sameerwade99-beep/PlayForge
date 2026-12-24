@@ -1,0 +1,66 @@
+"""Stage only the verified PF256B trace renderer, preserving QEMU and all other files."""
+from pathlib import Path
+import hashlib,json,sys,zipfile,re
+ZIP="d0d0fb0c9ce8f169cd872356db4ef766d6f4bfab7f8652183ba80d41e3b3b7df"
+PIN="1038288c87904bb43b4acdb89862771af058f5a43190ce9fce64993413e20e43"
+SIZE=575088
+NAME="libvirglrende256.so"
+def sha(p): return hashlib.sha256(p.read_bytes()).hexdigest()
+def stage(archive,work,root,evidence):
+    assert sha(archive)==ZIP and archive.stat().st_size==378601
+    with zipfile.ZipFile(archive) as z:
+        for n in ("manifest.json",NAME,"linktrace.patch"):
+            assert z.namelist().count(n)==1
+        m=json.loads(z.read("manifest.json"))
+        raw=z.read(NAME)
+        assert len(raw)==SIZE and hashlib.sha256(raw).hexdigest()==PIN
+        assert m["source_run"]==49126700390 and m["source_artifact"]==16682121058
+        assert m["staged_name"]==NAME and m["staged_sha256"]==PIN and m["staged_bytes"]==SIZE
+        assert m["device_verified"] is False and m["apk_built"] is False
+        for k in ("abi_exports_match","needed_subset","original_epoxy_exports_verified","android_16k_pt_load_verified"):
+            assert m[k] is True,k
+        assert m["old_engine_sha256"]=="06e8d812e3a346ae407695a2291d0ea7ef84bfcb4839c84f2ca33f1759edd547"
+        assert m["old_renderer_sha256"]=="8a5d30ccb4068ea894287c5e1b0496ad907bdc2974ed9c66c9e651bb6da3ed0c"
+        assert m["old_epoxy_sha256"]=="a22b25765401febaca5b8020bfa36cf0921d2d259439fb148bfd1978bcadc28e"
+        assert m["trace_env"]=="PLAYFORGE_PF348_TRACE=1"
+        assert b"PF252A_DUAL_SRC_BLEND_DISABLED" not in raw
+        assert b"PLAYFORGE_PF348_TRACE" in raw
+        for n,h in (("qemu-android-virgl-251a",m["old_engine_sha256"]),("libvirglrenderer.so",m["old_renderer_sha256"]),("libepoxy.so",m["old_epoxy_sha256"])):
+            assert sha(work/"engine"/n)==h
+        evidence.mkdir(parents=True,exist_ok=True)
+        for n in ("manifest.json","linktrace.patch","candidate-elf.txt","ndk.txt"):
+            (evidence/n).write_bytes(z.read(n))
+    native=root/"jniLibs/arm64-v8a"
+    old=(work/"renderer-pin.txt").read_text().strip()
+    engine=(work/"engine-pin.txt").read_text().strip()
+    assert re.fullmatch(r"[a-f0-9]{64}",old) and old!=PIN
+    assert sha(native/NAME)==old and sha(native/"libplayforge_qemu_virgl256.so")==engine
+    assert sha(native/"libepoxy.so")==m["old_epoxy_sha256"]
+    before={p.name:sha(p) for p in native.iterdir() if p.is_file()}
+    # Original renderer was independently staged by historical integration.
+    # Preserve its hash in evidence; only replace the precise isolated file.
+    (evidence/"original-renderer-pin.txt").write_text(old+"\n")
+    (evidence/"original-engine-pin.txt").write_text(engine+"\n")
+    (native/NAME).write_bytes(raw)
+    (work/"renderer-pin.txt").write_text(PIN+"\n")
+    after={p.name:sha(p) for p in native.iterdir() if p.is_file()}
+    assert before.keys()==after.keys() and {k for k in before if before[k]!=after[k]}=={NAME}
+    k=root/"kotlin/com/playforge/playforge"
+    old_pair=f'"{NAME}" to "{old}"'
+    new_pair=f'"{NAME}" to "{PIN}"'
+    changed=[]
+    for p in sorted(k.glob("*.kt")):
+        s=p.read_text()
+        if old in s:
+            assert s.count(old)==s.count(old_pair)==1,p
+            p.write_text(s.replace(old_pair,new_pair))
+            changed.append(p.name)
+    assert "WineVirgl256.kt" in changed and "WineVirgl343.kt" in changed
+    assert all(old not in p.read_text() for p in k.glob("*.kt"))
+    assert all("PLAYFORGE_PF348_TRACE" not in p.read_text() for p in k.glob("*.kt") if p.name!="WineVirgl343.kt")
+    assert (k/"WineVirgl343.kt").read_text().count('put("PLAYFORGE_PF348_TRACE","1")')==1
+    assert all(sha(native/n)==h for n,h in before.items() if n!=NAME)
+    (evidence/"native-delta.json").write_text(json.dumps({"old":old,"new":PIN,"bytes":SIZE,"unchanged_engine":engine,"changed_kotlin_pins":changed},indent=2)+"\n")
+    print("PF348_EXACT_TRACE_RENDERER_ONLY_STAGED",changed)
+if __name__=="__main__":
+    stage(*map(Path,sys.argv[1:5]))
