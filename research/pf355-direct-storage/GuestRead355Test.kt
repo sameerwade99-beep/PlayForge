@@ -66,6 +66,26 @@ class GuestRead355Test {
         assertRejected(serve(f,p,req()))
         println("PF355_PROTOCOL_CHANGED_OR_REMOVED_SOURCE_REJECTED")
     }
+    @Test fun explicitTerminationAndIdleSocketHandling() {
+        val f=Fixture();val p=DirectGameSource355.pin(f)
+        val handles=mapOf(1 to GuestRead355.FileHandle(f,p))
+        fun evaluate(i:InputStream,limit:Int=8):GuestRead355.Outcome =
+            GuestRead355.serve(i,ByteArrayOutputStream(),handles,limit)
+        assertEquals(GuestRead355.Outcome.CLEAN_EOF,evaluate(ByteArrayInputStream(req())))
+        assertEquals(GuestRead355.Outcome.REJECTED,evaluate(ByteArrayInputStream(req().copyOf(2))))
+        assertEquals(GuestRead355.Outcome.REJECTED,evaluate(ByteArrayInputStream(req(id=99))))
+        assertEquals(GuestRead355.Outcome.REQUEST_LIMIT,evaluate(ByteArrayInputStream(req()),1))
+        val actual=ByteArrayInputStream(req())
+        val idle=object:FilterInputStream(actual){
+            var wait=true
+            override fun read():Int {
+                if(wait){wait=false;throw java.net.SocketTimeoutException("idle")}
+                return super.read()
+            }
+        }
+        assertEquals(GuestRead355.Outcome.CLEAN_EOF,evaluate(idle))
+        println("PF355_DIRECT_OUTCOME_AND_IDLE_READ_OK")
+    }
     @Test fun actualPrivateUnixSocketReadsExistingFileWithNoCopy() {
         val dir=Files.createTempDirectory("pf355-uds")
         val source=dir.resolve("game.rpf")
