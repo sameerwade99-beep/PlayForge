@@ -1,0 +1,95 @@
+name: PF355 exact PF353 kernel filesystem and private transport readiness
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-kernel-mount-capability.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf355-kernel-mount-capability
+  cancel-in-progress: false
+jobs:
+  capability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact approved PF353 kernel and original host engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-kernel"; mkdir "$d" "$d/evidence" "$d/host"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -p "$d/root.zip" bzImage > "$d/bzImage"
+          unzip -p "$d/root.zip" root-bootstrap.cpio.gz > "$d/root-bootstrap.cpio.gz"
+          unzip -q "$d/root.zip" 'firmware/*' -d "$d"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $d/root-bootstrap.cpio.gz" | sha256sum -c -
+          echo "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  $d/firmware/bios-256k.bin" | sha256sum -c -
+          sha256sum "$d/bzImage" "$d/root-bootstrap.cpio.gz" > "$d/evidence/input.sha256"
+          python3 -B research/pf355-direct-storage/probe_kernel.py "$d/root-bootstrap.cpio.gz" "$d/probe.cpio.gz"
+      - name: Boot exact kernel without a game disk or NIC and attempt private virtio serial handshake
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-kernel"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libglib2.0-dev libpixman-1-dev libfdt-dev libffi-dev zlib1g-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev libsdl2-dev
+          python3 - "$d" <<'PY'
+          import os,pathlib,socket,subprocess,sys,time
+          d=pathlib.Path(sys.argv[1]);e=d/"evidence";p=d/"private.sock"
+          env=dict(os.environ,LD_LIBRARY_PATH=str(d/"host"))
+          cmd=[str(d/"host/qemu-system-x86_64"),"-no-user-config","-L",str(d/"firmware"),"-bios",str(d/"firmware/bios-256k.bin"),"-machine","pc","-accel","tcg,thread=single","-cpu","Nehalem,-vmx","-smp","1","-m","1024","-nodefaults","-display","none","-monitor","none","-serial","stdio","-nic","none","-no-reboot","-global","apic.vapic=off","-kernel",str(d/"bzImage"),"-initrd",str(d/"probe.cpio.gz"),"-append","console=ttyS0 loglevel=4 rdinit=/init panic=1","-device","virtio-serial-pci","-chardev",f"socket,id=read355,path={p},server=on,wait=off","-device","virtserialport,chardev=read355,name=playforge.read355"]
+          with (e/"guest.log").open("wb") as log:
+              proc=subprocess.Popen(cmd,stdout=log,stderr=subprocess.STDOUT,env=env)
+              handshake=False
+              try:
+                  with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+                      s.settimeout(45)
+                      for i in range(120):
+                          try:s.connect(str(p));break
+                          except (FileNotFoundError,ConnectionRefusedError):
+                              if proc.poll() is not None:break
+                              time.sleep(.1)
+                      try:
+                          data=b""
+                          while b"\n" not in data and len(data)<128:
+                              chunk=s.recv(128-len(data))
+                              if not chunk:break
+                              data+=chunk
+                          if data==b"PF355_GUEST_HELLO\n":
+                              s.sendall(b"PF355_HOST_ACK\n");handshake=True
+                      except (OSError,TimeoutError):pass
+                  rc=proc.wait(timeout=90)
+              finally:
+                  if proc.poll() is None:proc.kill();proc.wait()
+          raw=(e/"guest.log").read_text(errors="replace").replace("\r","")
+          print(raw[-8000:])
+          assert rc==0 and "PF355_EXACT_KERNEL_PROBE_COMPLETE" in raw,"Guest did not finish cleanly"
+          reported="PF355_VIRTIO_PRIVATE_ROUNDTRIP_OK" in raw
+          assert reported==handshake,(reported,handshake)
+          (e/"result.txt").write_text(f"PF355_PRIVATE_TRANSPORT_KERNEL_ROUNDTRIP={int(handshake)}\n")
+          print((e/"result.txt").read_text(),end="")
+          PY
+          printf '%s\n' 'Exact existing PF353 kernel on hosted QEMU only. Filesystem not registered may require module; no mount, Android, or game success inferred.' > "$d/evidence/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf355-exact-kernel-probe
+          path: ${{ runner.temp }}/pf355-kernel/evidence/
+          if-no-files-found: warn
+          retention-days: 14
