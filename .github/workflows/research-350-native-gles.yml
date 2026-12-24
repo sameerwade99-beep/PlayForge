@@ -1,0 +1,80 @@
+name: PF350 - standalone direct native GLES binding differential
+on:
+  push:
+    branches: [research-350-native-gles-binding]
+    paths: ['.github/workflows/research-350-native-gles.yml','research/pf350-native/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pf350-native-gles
+  cancel-in-progress: false
+jobs:
+  build-control-and-isolated-apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Hosted Mesa direct real GLES pixel control
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libegl-dev libgles-dev libgl1-mesa-dri
+          d="$RUNNER_TEMP/pf350"
+          mkdir -p "$d"
+          gcc -O2 -std=c11 -Wall -Wextra -Werror research/pf350-native/probe.c -o "$d/host-probe" -lEGL -lGLESv2
+          LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe EGL_PLATFORM=surfaceless "$d/host-probe" | tee "$d/host-control.log"
+          grep -E '^PF350_CONTEXT .*renderer=llvmpipe' "$d/host-control.log" | wc -l
+          test "$(grep -c '^PF350_CASE .* PASS$' "$d/host-control.log")" = 22
+          grep -Fx 'PF350_RESULT pass=22 fail=0 skip=0 total=22; direct EGL/GLES only, not VirGL or Wine' "$d/host-control.log"
+      - name: Build minimal separate ARM64 APK (no network or storage permission)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf350"
+          src=research/pf350-native
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if [ ! -d "$ndk" ]; then yes | sdkmanager --install "ndk;30.0.16248370" > "$d/sdkmanager.log" 2>&1 || test -d "$ndk"; fi
+          grep -Fx 'Pkg.Revision = 30.0.16248370' "$ndk/source.properties"
+          jar="$ANDROID_HOME/platforms/android-35/android.jar"
+          if [ ! -f "$jar" ]; then yes | sdkmanager --install "platforms;android-35" >> "$d/sdkmanager.log" 2>&1 || test -f "$jar"; fi
+          bt="$ANDROID_HOME/build-tools/35.0.0"
+          if [ ! -d "$bt" ]; then yes | sdkmanager --install "build-tools;35.0.0" >> "$d/sdkmanager.log" 2>&1 || test -d "$bt"; fi
+          mkdir -p "$d/classes" "$d/dex" "$d/apk/lib/arm64-v8a"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang" -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -Wl,-z,max-page-size=16384 "$src/probe.c" -o "$d/apk/lib/arm64-v8a/libpf350gles.so" -lEGL -lGLESv3
+          readelf -W -h -d -l "$d/apk/lib/arm64-v8a/libpf350gles.so" | tee "$d/elf.txt"
+          javac --release 8 -classpath "$jar" -d "$d/classes" "$src/MainActivity.java"
+          "$bt/d8" --min-api 26 --lib "$jar" --output "$d/dex" $(find "$d/classes" -name '*.class')
+          "$bt/aapt2" link -I "$jar" --manifest "$src/AndroidManifest.xml" -o "$d/unsigned.apk"
+          cp "$d/dex/classes.dex" "$d/apk/"
+          (cd "$d/apk"; zip -q -r "$d/unsigned.apk" classes.dex lib)
+          "$bt/zipalign" -P 16 -f 4 "$d/unsigned.apk" "$d/aligned.apk"
+          keytool -genkeypair -keystore "$RUNNER_TEMP/pf350-diagnostic.jks" -storepass diagnostic-only -keypass diagnostic-only -alias pf350-diagnostic -dname 'CN=PF350 Isolated Diagnostic, O=PlayForge Research' -keyalg RSA -keysize 2048 -validity 365
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/pf350-diagnostic.jks" --ks-pass pass:diagnostic-only --key-pass pass:diagnostic-only --out "$d/PF350-native-GLES-diagnostic.apk" "$d/aligned.apk"
+          "$bt/apksigner" verify --verbose --print-certs "$d/PF350-native-GLES-diagnostic.apk" | tee "$d/signature.txt"
+          "$bt/aapt" dump badging "$d/PF350-native-GLES-diagnostic.apk" | tee "$d/package.txt"
+          grep -F "package: name='com.playforge.glesdiag' versionCode='350'" "$d/package.txt"
+          "$bt/aapt" dump permissions "$d/PF350-native-GLES-diagnostic.apk" | tee "$d/permissions.txt"
+          ! grep -q 'uses-permission' "$d/permissions.txt"
+          "$bt/zipalign" -c -P 16 4 "$d/PF350-native-GLES-diagnostic.apk"
+          test "$(stat -c %s "$d/PF350-native-GLES-diagnostic.apk")" -lt 1048576
+          sha256sum "$d/PF350-native-GLES-diagnostic.apk" | tee "$d/apk.sha256"
+          stat -c '%n %s' "$d/PF350-native-GLES-diagnostic.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf350-native-gles-control-and-evidence
+          path: |
+            ${{ runner.temp }}/pf350/host-control.log
+            ${{ runner.temp }}/pf350/elf.txt
+            ${{ runner.temp }}/pf350/signature.txt
+            ${{ runner.temp }}/pf350/package.txt
+            ${{ runner.temp }}/pf350/permissions.txt
+            ${{ runner.temp }}/pf350/apk.sha256
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PF350-native-GLES-diagnostic-apk-only
+          path: ${{ runner.temp }}/pf350/PF350-native-GLES-diagnostic.apk
+          if-no-files-found: error
