@@ -119,8 +119,8 @@ jobs:
           docker rm "$cid"
           sudo tar -xpf "$RUNNER_TEMP/oldroot.tar" -C "$RUNNER_TEMP/oldroot/oldmesa"
           sudo cat "$RUNNER_TEMP/oldroot/oldmesa/pf352-packages.tsv" | tee "$d/oldmesa-packages.tsv"
-          grep -E '^libgl1-mesa-dri[[:space:]]+22\.3\.6-1\+deb12u2$' "$d/oldmesa-packages.tsv"
-          grep -E '^libc6[[:space:]]+2\.36-' "$d/oldmesa-packages.tsv"
+          grep -E '^libgl1-mesa-dri:amd64[[:space:]]+22\.3\.6-1\+deb12u2$' "$d/oldmesa-packages.tsv"
+          grep -E '^libc6:amd64[[:space:]]+2\.36-' "$d/oldmesa-packages.tsv"
           echo 'Separate Debian12 control, no Wine disk, no Wine execution.' > "$d/oldmesa-scope.txt"
           cat > "$d/xorg.conf" <<'CONF'
           Section "ServerFlags"
