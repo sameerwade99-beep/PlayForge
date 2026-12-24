@@ -98,6 +98,10 @@ jobs:
           grep -E '^OpenGL renderer string: virgl' "$d/oldmesa-section.log"
           gh api "repos/$GITHUB_REPOSITORY/contents/research/pf352-device-evidence/README.md?ref=43c1ae88a407b248fab8c3fa03a50a33c001068a" --jq .content | base64 -d > "$d/PF351-user-report-scope.md"
           test -s "$d/PF351-user-report-scope.md"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51584543665" | jq -e '.conclusion=="success" and .head_sha=="37a50c94ddd348787db33b42ef8d5ece654ab7ef"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17767971520" | jq -e '.workflow_run.id==51584543665 and .expired==false and .size_in_bytes==37409 and .digest=="sha256:a82d45687607acd641c2068e4617360e91579e305770ce84328d87cecf154174"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17767971520/zip" > "$d/actual-stage-replay.zip"
+          echo "a82d45687607acd641c2068e4617360e91579e305770ce84328d87cecf154174  $d/actual-stage-replay.zip" | sha256sum -c -
       - name: Require exact successful 249 host
         env:
           GH_TOKEN: ${{ github.token }}
@@ -5541,7 +5545,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51573860830" | jq -e '.conclusion=="success" and .head_sha=="9e467689e0a8382b33cb34f3275688fcd0e95c6e"'
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762563554" | jq -e '.workflow_run.id==51573860830 and .expired==false and .size_in_bytes==691653 and .digest=="sha256:2b1c7c510f7602321705d191c56f23327962904f5e7572adb6f2583ae3a8d617"'
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17762563554/zip" > "$RUNNER_TEMP/renderer352.zip"
-          gh api "repos/$GITHUB_REPOSITORY/contents/research/pf352-integration/stage_renderer.py?ref=aa39c6b3924c6b52d5d7e843e95c72d4a91e364b" --jq .content | base64 -d > "$manual/stage_renderer.py"
+          gh api "repos/$GITHUB_REPOSITORY/contents/research/pf352-integration/stage_renderer.py?ref=69a665a182d6993fc85b9ff33e3993196002310b" --jq .content | base64 -d > "$manual/stage_renderer.py"
           python3 -B "$manual/stage_renderer.py" "$RUNNER_TEMP/renderer352.zip" "$RUNNER_TEMP/qemu256" android/app/src/main "$RUNNER_TEMP/pf348-renderer-evidence"
           grep -Fxq "90faae0e84dbf52f312aa5f34bea2244dcc7c99715f88d94a0582c0619820869" "$RUNNER_TEMP/pf348-renderer-evidence/original-renderer-pin.txt"
           # Replay both exact transforms during source verification, preserving all older checks.
@@ -6000,7 +6004,7 @@ jobs:
           cp "$RUNNER_TEMP/apk-size-audit.json" "$dest/android340-unified-source/"
           mkdir "$dest/pf348-renderer-evidence"
           cp "$RUNNER_TEMP/pf348-renderer-evidence/"* "$dest/pf348-renderer-evidence/"
-          cp "$RUNNER_TEMP/pf352-oldmesa-evidence/"{oldmesa.zip,oldmesa-section.log,PF351-user-report-scope.md} "$dest/pf348-renderer-evidence/"
+          cp "$RUNNER_TEMP/pf352-oldmesa-evidence/"{oldmesa.zip,oldmesa-section.log,PF351-user-report-scope.md,actual-stage-replay.zip} "$dest/pf348-renderer-evidence/"
           cp "$RUNNER_TEMP/pf343/prepare348.py" "$RUNNER_TEMP/pf343/prepare349.py" "$RUNNER_TEMP/pf343/prepare352.py" "$RUNNER_TEMP/pf343/stage_renderer.py" "$dest/pf348-renderer-evidence/"
           cp "$RUNNER_TEMP/verify-pf352-predecessor.py" "$RUNNER_TEMP/pf352-protected-delta.json" "$dest/pf348-renderer-evidence/"
           cp "$RUNNER_TEMP/pf348-patch-finish.py" "$RUNNER_TEMP/pf348-finish-patched.sha256" "$RUNNER_TEMP/finish-preview-338.sh" "$RUNNER_TEMP/verify-preview-338-addon.sh" "$dest/pf348-renderer-evidence/"
