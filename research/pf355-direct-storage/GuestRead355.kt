@@ -20,6 +20,22 @@ internal object GuestRead355 {
     fun serve(input:InputStream,output:OutputStream,allowed:Map<Int,FileHandle>,requestLimit:Int,
               checkSession:()->Unit={}) {
         require(allowed.isNotEmpty() && allowed.size<=10000 && allowed.keys.all{it>0} && requestLimit>0)
+        serveReads(input,output,requestLimit,checkSession) { id,offset,count ->
+            val handle=allowed[id]?:throw IOException("Unknown game handle")
+            DirectGameSource355.read(handle.source,handle.pin,offset,count)
+        }
+    }
+
+    fun serveManifest(input:InputStream,output:OutputStream,manifest:DirectGameManifest355,
+                      requestLimit:Int,checkSession:()->Unit={}) {
+        try {
+            serveReads(input,output,requestLimit,checkSession) { id,offset,count -> manifest.read(id,offset,count) }
+        } finally { manifest.close() }
+    }
+
+    private fun serveReads(input:InputStream,output:OutputStream,requestLimit:Int,
+                           checkSession:()->Unit,read:(Int,Long,Int)->ByteArray) {
+        require(requestLimit>0)
         val i=DataInputStream(input);val o=DataOutputStream(output)
         fun reply(status:Int,bytes:ByteArray) {
             o.writeInt(MAGIC);o.writeInt(status);o.writeInt(bytes.size);o.write(bytes);o.flush()
@@ -34,9 +50,9 @@ internal object GuestRead355 {
                 val id=i.readInt()
                 val offset=i.readLong()
                 val count=i.readInt()
-                val handle=allowed[id]?:throw IOException("Unknown game handle")
                 if(count !in 1..DirectGameSource355.CHUNK) throw IOException("Invalid request length")
-                val verified=DirectGameSource355.read(handle.source,handle.pin,offset,count)
+                val verified=read(id,offset,count)
+                if(verified.size!=count) throw IOException("Invalid read length")
                 checkSession()
                 verified
             }catch(e:Exception){
