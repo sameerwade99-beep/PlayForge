@@ -1,0 +1,39 @@
+name: PF348 - bounded historical 216 evidence recovery only
+on:
+  push:
+    branches: [research-348-virgl-output-layout]
+    paths: ['.github/workflows/research-348-history216.yml','research/pf348-history216/**']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-history:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify original and prior signed workflow identity, retrieve immutable job logs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf348-history216"
+          mkdir "$d"
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/runs/48454940346" | tee "$d/original-run.json" | jq -e '.status=="completed" and .conclusion=="success" and .head_sha=="a5c70f6637d92f27f28db417fa3a66b4e092c1b8"'
+          gh api "repos/$repo/actions/jobs/148840759135" | tee "$d/original-job.json" | jq -e '.run_id==48454940346 and .conclusion=="success" and .name=="gui-host"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51481091312" | tee "$d/prior-run.json" | jq -e '.status=="completed" and .conclusion=="success" and .head_sha=="24727a5b66eaac4f9c78f7a12dc1401768ce58d4"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159094539167" | tee "$d/prior-job.json" | jq -e '.run_id==51481091312 and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17729470933" | tee "$d/prior-artifact.json" | jq -e '.workflow_run.id==51481091312 and .expired==false and .name=="PlayForge-preview-347.apk" and .size_in_bytes==1210531788 and .digest=="sha256:76933db9ed2cb9c8d6ff087b6e16ab27d9a63fc91296d30fcd82941b212e3aa5"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 50000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/jobs/148840759135/logs" -o "$d/original216.log"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 120 --max-filesize 50000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/jobs/159094539167/logs" -o "$d/signed347.log"
+          python3 -B research/pf348-history216/verify.py "$d"
+          (cd "$d"; sha256sum original216.log signed347.log manifest.json *-run.json *-job.json prior-artifact.json > SHA256SUMS; sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf348-historical216-original-and-prior-signed-proof
+          path: ${{ runner.temp }}/pf348-history216/
+          if-no-files-found: error
+          retention-days: 14
