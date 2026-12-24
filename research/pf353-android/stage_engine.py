@@ -66,8 +66,9 @@ stageinfo=readelf(staged)
 assert stageinfo.replace(new.decode(),old.decode())==info
 assert needed(stageinfo)==[x.replace(old.decode(),new.decode()) for x in needed(info)]
 refs=symbols(staged,"--undefined-only")
-assert all(x in symbols(renderer,"--defined-only") for x in refs if x.startswith("virgl_"))
-assert all(x in symbols(epoxy,"--defined-only") for x in refs if x.startswith("epoxy_"))
+renderer_exports=symbols(renderer,"--defined-only");epoxy_exports=symbols(epoxy,"--defined-only")
+assert all(x in renderer_exports for x in refs if x.startswith("virgl_"))
+assert all(x in epoxy_exports for x in refs if x.startswith("epoxy_"))
 assert any(x.startswith("virgl_renderer_") for x in refs)
 for marker in (b"PLAYFORGE_DATA_DISK_PATH",b"PLAYFORGE_DATA_DISK_BYTES",b"PLAYFORGE_SCRATCH_DISK_PATH",b"PLAYFORGE_FIXED_SYNC_IO_ACTIVE",b"PLAYFORGE_184_FIXED_MAX_TRANSFER",b"PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED",b"PF251_ANDROID_QEMU_EGL_PIXEL_OK",b"PF256B_NATIVE_CAPABILITY_POLICY=upstream_no_forced_bits",b"PF251C_VIRGL_CALLBACK_INIT_RESULT"):
     assert marker in s,marker
