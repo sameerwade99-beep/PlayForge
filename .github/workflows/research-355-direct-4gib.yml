@@ -1,0 +1,91 @@
+name: PF355 separate 4GiB direct-only profile
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-355-direct-4gib.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  profile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify data-only config preserves legacy 3GiB and rejects low-memory or large controls
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-4g"; mkdir "$d" "$d/evidence" "$d/classes"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends junit4
+          javac -d "$d/classes" research/game-launch313b/SessionConfig313.java
+          kotlinc research/pf355-direct-storage/DirectConfig355.kt research/pf355-direct-storage/DirectConfig355Test.kt -cp "$d/classes:/usr/share/java/junit4.jar" -include-runtime -d "$d/test.jar"
+          java -cp "$d/test.jar:$d/classes:/usr/share/java/junit4.jar:/usr/share/java/hamcrest.jar" org.junit.runner.JUnitCore com.playforge.playforge.DirectConfig355Test | tee "$d/evidence/config-tests.txt"
+          grep -F 'OK (3 tests)' "$d/evidence/config-tests.txt"
+      - name: Acquire exact proven PF353 boot inputs and approved engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-4g"; mkdir "$d/boots" "$d/host"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51663007649 1701bb2d7d0b044c008b5d49d1fdc84e9e8eb02e 17800340738 16177505 509432705648a6560e8f2bb99349571a2b64f3b779222842ebb5526dd9111ad2 "$d/boots.zip"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -q "$d/boots.zip" -d "$d/boots"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $d/boots/root-bootstrap.cpio.gz" | sha256sum -c -
+          sha256sum "$d/boots/bzImage" > "$d/evidence/kernel.sha256"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,gzip,subprocess
+          sys.path.insert(0,"research/pf342-guest")
+          from build import parse,pack
+          d=pathlib.Path(sys.argv[1]);original=parse(gzip.decompress((d/"boots/root-bootstrap.cpio.gz").read_bytes()))
+          rows=[(n,h,b) for n,h,b in original if n in ("bin/busybox","./bin/busybox")]
+          assert len(rows)==1
+          _,h,b=rows[0]
+          def header(i,mode):return [i,mode,0,0,1,0,0,0,0,0,0,0,0]
+          init=b"""#!/bin/busybox sh
+          B=/bin/busybox
+          $B mount -t proc proc /proc
+          $B grep '^MemTotal:' /proc/meminfo
+          $B grep -c '^processor' /proc/cpuinfo
+          if $B awk '/^MemTotal:/ { if ($2 < 4096*1024-450000 || $2 > 4096*1024) exit 1; found=1 } END { if(!found)exit 1 }' /proc/meminfo && test "$($B grep -c '^processor' /proc/cpuinfo)" = 8; then
+            echo PF355_EXACT_KERNEL_8CPU_4096MIB_PROFILE_OK
+          else
+            echo PF355_EXACT_KERNEL_4GIB_PROFILE_FAILED
+          fi
+          $B poweroff -f
+          """
+          subprocess.run(["sh","-n"],input=init,check=True)
+          h=h.copy();h[0]=5
+          rows=[("bin",header(1,0o40755),b""),("proc",header(2,0o40755),b""),("bin/busybox",h,b),("init",header(6,0o100755),init),("TRAILER!!!",header(7,0),b"")]
+          (d/"profile.cpio.gz").write_bytes(gzip.compress(pack(rows),mtime=0))
+          PY
+      - name: Boot actual exact kernel at 8 vCPU and 4096 MiB without game or disk
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-4g"
+          sudo apt-get install -y --no-install-recommends libglib2.0-dev libpixman-1-dev libfdt-dev libffi-dev zlib1g-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev libsdl2-dev
+          timeout -k 5 120 env LD_LIBRARY_PATH="$d/host" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/profile.cpio.gz" -append 'console=ttyS0 loglevel=4 rdinit=/init panic=1' > "$d/evidence/guest.raw" 2>&1
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -60 "$d/evidence/guest.log"
+          grep -Fx PF355_EXACT_KERNEL_8CPU_4096MIB_PROFILE_OK "$d/evidence/guest.log"
+          printf '%s\n' 'Exact kernel host-only boot, no game/Android profile runtime claim; 6 GiB available host memory required on device.' > "$d/evidence/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf355-direct-4gib-profile-evidence
+          path: ${{ runner.temp }}/pf355-4g/evidence/
+          if-no-files-found: warn
+          retention-days: 14
