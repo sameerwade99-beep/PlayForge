@@ -3,6 +3,8 @@ set -euo pipefail
 fixture="$RUNNER_TEMP/wine-fixture"
 work="$RUNNER_TEMP/pf353-game"
 mkdir -p "$work/evidence" "$work/classes"
+historical="$GITHUB_WORKSPACE/pf337-history"
+test "$(git -C "$historical" rev-parse HEAD)" = f198501c9d449f71811dcba4925d34f8536a65d9
 # Compile the exact pure Kotlin production disk writer, without Android mocks.
 jvm="$RUNNER_TEMP/pf314-jvm"
 mkdir -p "$jvm/src/main/kotlin"
@@ -17,11 +19,13 @@ plugins {
 repositories { mavenCentral() }
 application { mainClass.set("com.playforge.playforge.Proof314Kt") }
 EOF
-python3 - "$jvm" <<'PY'
+python3 - "$jvm" "$historical" <<'PY'
 from pathlib import Path
 import sys
 src=Path("android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt").read_text()
 start=src.index("internal object GameStage306 {")
+old=Path(sys.argv[2],"android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt").read_text()
+assert src[start:]==old[old.index("internal object GameStage306 {"):], "production writer differs from reviewed historical writer"
 assert src.count("internal object GameDisk307 {")==1
 Path(sys.argv[1],"src/main/kotlin/Writer.kt").write_text("package com.playforge.playforge\nimport java.io.File\nimport java.io.InputStream\nimport java.security.MessageDigest\nimport java.util.Locale\n"+src[start:])
 PY
@@ -54,16 +58,17 @@ gradle -p "$jvm" installDist --no-daemon
 writer="$jvm/build/install/pf314-writer/bin/pf314-writer"
 test -x "$writer"
 
-javac -encoding UTF-8 -d "$work/classes" research/game-launch313b/SessionConfig313.java research/game-launch313b/SessionConfig313Test.java
+cmp research/game-launch313b/SessionConfig313.java "$historical/research/game-launch313b/SessionConfig313.java"
+javac -encoding UTF-8 -d "$work/classes" "$historical/research/game-launch313b/SessionConfig313.java" "$historical/research/game-launch313b/SessionConfig313Test.java"
 java -cp "$work/classes" com.playforge.playforge.SessionConfig313Test | tee "$work/evidence/java-test.txt"
-python3 research/game-launch337b/prepare_proof.py "$fixture" "$work/old-proof.sh"
+(cd "$historical"; python3 research/game-launch337b/prepare_proof.py "$fixture" "$work/old-proof.sh")
 gzip -dc "$fixture/wine-root.ext4.gz" | dd of="$work/root.ext4" bs=4M conv=sparse status=none
 test "$(stat -c %s "$work/root.ext4")" = 8589934592
 echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $work/root.ext4" | sha256sum -c -
 debugfs -R "dump /init $work/init-original" "$work/root.ext4"
 cmp "$work/init-original" "$RUNNER_TEMP/pf353-game337/trusted-scripts/init-original"
 python3 research/pf353-game/prepare_guest.py "$RUNNER_TEMP/pf353-game337" "$RUNNER_TEMP/pf353-wine352" "$work"
-p=research/game-launch313a
+p="$historical/research/game-launch313a"
 qemu="$RUNNER_TEMP/pf353-host/qemu-system-x86_64"
 test -x "$qemu"
 export LD_LIBRARY_PATH="$RUNNER_TEMP/pf353-host"
@@ -87,7 +92,7 @@ run_test() {
   printf '%q ' "${cmd[@]}" > "$work/evidence/$log.command.txt"
   printf '\n' >> "$work/evidence/$log.command.txt"
   if [ "$log" = d3d.log ]; then
-    python3 research/game-launch330a/drive.py "$work/evidence/$log" "${cmd[@]}" || { tail -100 "$work/evidence/$log"; return 1; }
+    python3 "$historical/research/game-launch330a/drive.py" "$work/evidence/$log" "${cmd[@]}" || { tail -100 "$work/evidence/$log"; return 1; }
   else
     timeout -k 10 900 "${cmd[@]}" > "$work/evidence/$log" 2>&1 || { tail -100 "$work/evidence/$log"; return 1; }
   fi
@@ -103,13 +108,13 @@ truncate -s 67108864 "$place/fixture.dat"
 sha256sum "$place/Direct3D.exe" | tee "$work/evidence/d3d-exe.sha256"
 cp "$work/init-original" "$dir/"
 entry=Direct3D.exe
-PYTHONPATH=research/game-transfer307 python3 "$p/pack.py" "$dir" "$entry" "$cpu" "$ram" "$res"
+PYTHONPATH="$historical/research/game-transfer307" python3 "$p/pack.py" "$dir" "$entry" "$cpu" "$ram" "$res"
 mv "$dir/game.raw" "$dir/reference.raw"
 mv "$dir/expected.sha256" "$dir/reference.sha256"
 "$writer" "$place" "$dir/reference.sha256" "$dir/game.raw" "$dir/expected.sha256" | tee "$work/evidence/d3d-writer.txt"
 cmp "$dir/reference.sha256" "$dir/expected.sha256"
 rm "$dir/reference.raw"
-PYTHONPATH=research/game-transfer307 python3 "$p/overlay.py" "$fixture" "$dir" "$entry" "$cpu" "$ram" "$res" "$scratch"
+PYTHONPATH="$historical/research/game-transfer307" python3 "$p/overlay.py" "$fixture" "$dir" "$entry" "$cpu" "$ram" "$res" "$scratch"
 java -cp "$work/classes" com.playforge.playforge.SessionConfig313 "$dir/config" "$dir/config.cpio.gz"
 cat "$fixture/root-bootstrap.cpio.gz" "$work/trusted.cpio.gz" "$dir/config.cpio.gz" > "$dir/boot.cpio.gz"
 gzip -t "$dir/boot.cpio.gz"
