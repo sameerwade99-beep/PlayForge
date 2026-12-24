@@ -72,6 +72,7 @@ python3 research/pf353-game/prepare_guest.py "$RUNNER_TEMP/pf353-game337" "$RUNN
 cp "$RUNNER_TEMP/pf353-firmware/SHA256SUMS" "$work/evidence/firmware.sha256"
 p="$historical/research/game-launch313a"
 qemu="$RUNNER_TEMP/pf353-host/qemu-system-x86_64"
+python3 research/pf353-game/derive_driver.py "$historical/research/game-launch330a/drive.py" "$work/drive-diagnostic.py"
 test -x "$qemu"
 export LD_LIBRARY_PATH="$RUNNER_TEMP/pf353-host"
 "$qemu" --version | tee "$work/evidence/qemu-version.txt"
@@ -94,7 +95,7 @@ run_test() {
   printf '%q ' "${cmd[@]}" > "$work/evidence/$log.command.txt"
   printf '\n' >> "$work/evidence/$log.command.txt"
   if [ "$log" = d3d.log ]; then
-    python3 "$historical/research/game-launch330a/drive.py" "$work/evidence/$log" "${cmd[@]}" || { tail -100 "$work/evidence/$log"; return 1; }
+    PYTHONPATH="$historical/research/game-launch330a" python3 "$work/drive-diagnostic.py" "$work/evidence/$log" "${cmd[@]}" || { tail -100 "$work/evidence/$log"; return 1; }
   else
     timeout -k 10 900 "${cmd[@]}" > "$work/evidence/$log" 2>&1 || { tail -100 "$work/evidence/$log"; return 1; }
   fi
@@ -105,7 +106,7 @@ cpu=8; ram=3072; res=1280x720; scratch=3221225472
 dir="$work/d3d"
 place="$dir/snapshot/files"
 mkdir -p "$place"
-x86_64-w64-mingw32-gcc -std=gnu17 -O2 -Wall -Wextra -Werror -mwindows research/pf353-game/windows_d3d.c -o "$place/Direct3D.exe" -ld3d11 -ldxgi -ldxguid -luuid
+x86_64-w64-mingw32-gcc -std=gnu17 -O2 -Wall -Wextra -Werror -mwindows research/pf353-game/windows_d3d_wgl.c -o "$place/Direct3D.exe" -ld3d11 -ldxgi -ldxguid -luuid -lopengl32 -lgdi32
 truncate -s 67108864 "$place/fixture.dat"
 sha256sum "$place/Direct3D.exe" | tee "$work/evidence/d3d-exe.sha256"
 cp "$work/init-original" "$dir/"
@@ -122,20 +123,20 @@ cat "$fixture/root-bootstrap.cpio.gz" "$work/trusted.cpio.gz" "$dir/config.cpio.
 gzip -t "$dir/boot.cpio.gz"
 (cd "$dir"; sha256sum game.raw expected.sha256 boot.cpio.gz config.cpio.gz) > "$work/evidence/d3d.sha256"
 truncate -s "$scratch" "$dir/scratch.raw"
-run_test "$dir" game.raw d3d.log "$cpu" "$ram" "$dir/scratch.raw"
-for row in 'pf353-green.txt PF353_D3D11_GREEN_READBACK_16_16' 'pf353-red.txt PF353_D3D11_RED_READBACK_16_16' 'pf353-click.txt PF353_WIN32_LEFT_CLICK_RECEIVED'; do
-  name=${row%% *}
-  marker=${row#* }
-  debugfs -R "cat /$name" "$dir/scratch.raw" 2>/dev/null | tee "$work/evidence/$name"
-  grep -Fx "$marker" "$work/evidence/$name"
+live_rc=0
+run_test "$dir" game.raw d3d.log "$cpu" "$ram" "$dir/scratch.raw" || live_rc=$?
+# Recover the independent application phase evidence even on failed visual capture.
+# Do not turn these untrusted fixture markers into success unless all live guards pass.
+for name in pf353-wgl.txt pf353-green.txt pf353-red.txt pf353-click.txt; do
+  debugfs -R "cat /$name" "$dir/scratch.raw" > "$work/evidence/$name" 2>/dev/null || :
+  if test -s "$work/evidence/$name"; then cat "$work/evidence/$name"; else echo "PF353_FIXTURE_FILE_MISSING=$name"; fi
   test ! -e "$place/$name"
 done
-grep -Fx PF315_GUEST_PROCESS_EXIT=0 "$work/evidence/d3d.log"
+printf '%s\n' "$live_rc" > "$work/evidence/live-exit.txt"
 (cd "$dir"; sha256sum -c "$work/evidence/d3d.sha256")
 mkdir "$work/evidence/d3d"
 cp -a "$dir/config/." "$work/evidence/d3d/"
 cp "$dir/config.cpio.gz" "$work/evidence/d3d/"
-
 # Negative: isolate and corrupt the game archive; guest must not execute or touch scratch.
 cp --reflink=auto "$dir/game.raw" "$dir/tampered.raw"
 python3 - "$dir/tampered.raw" <<'PY'
@@ -154,6 +155,11 @@ echo PF353_TAMPERED_IMPORT_REJECTED_WITHOUT_EXECUTION | tee "$work/evidence/nega
 
 
 (cd "$work"; sha256sum -c "$work/evidence/base.sha256")
+test "$live_rc" = 0
+grep -Fx PF353_D3D11_GREEN_READBACK_16_16 "$work/evidence/pf353-green.txt"
+grep -Fx PF353_D3D11_RED_READBACK_16_16 "$work/evidence/pf353-red.txt"
+grep -Fx PF353_WIN32_LEFT_CLICK_RECEIVED "$work/evidence/pf353-click.txt"
+grep -Fx PF315_GUEST_PROCESS_EXIT=0 "$work/evidence/d3d.log"
 for marker in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF309_DISPOSABLE_GAME_STORAGE_OK PF309_GAME_FILES_VERIFIED PF309_GUEST_PROFILE_OK PF353_GAME_ACCELERATED_READY PF315_GUEST_WINESERVER_DRAINED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$marker" "$work/evidence/d3d.log"; done
 grep -Ei 'OpenGL renderer string: virgl' "$work/evidence/d3d.log"
 grep -E '^PF315_GUEST_EXEC_BEGIN' "$work/evidence/d3d.log"
