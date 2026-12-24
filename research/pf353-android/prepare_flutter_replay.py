@@ -31,6 +31,15 @@ execpart(yamlstrip('          p=Path("lib/main.dart")'+block(workflow,'         
 execpart(yamlstrip('          p=Path("lib/core/settings/app_settings_store.dart")'+block(workflow,'          p=Path("lib/core/settings/app_settings_store.dart")','          p=Path("lib/features/settings/presentation/settings_screen.dart")')))
 execpart(yamlstrip('          p=Path("pubspec.yaml")'+block(workflow,'          p=Path("pubspec.yaml")','          p=Path("lib/features/home/presentation/home_screen.dart")')))
 execpart(yamlstrip('          p=Path("test/widget_test.dart")'+block(workflow,'          p=Path("test/widget_test.dart")','          print("PLAYFORGE_BRANDING_152_EXACT_ASSETS_OK")')))
+# Actual PF301 source producer replaces only the home navigation shell, preserving the branded dashboard.
+execpart(yamlstrip('          p=Path("lib/features/home/presentation/home_screen.dart")'+block(workflow,'          p=Path("lib/features/home/presentation/home_screen.dart")','          p=Path("test/widget_test.dart")')))
+source=d/'signed'
+inventory=json.loads((source/'inventory.json').read_text())
+for n in ('home_screen.dart','settings_screen.dart','engine_options_test.dart'):
+    assert sha((source/'src301'/n).read_bytes())==inventory['src301/'+n],n
+options=(d/'options301.py').read_text()
+exec('home = Path(\'lib/features/home/presentation/home_screen.dart\')'+block(options,"home = Path('lib/features/home/presentation/home_screen.dart')","# Same guest, timings and frame checks"),{"Path":P,"once":one,"bundle":source/'src301'})
+assert 'assets/branding/cover.png' in P('lib/features/home/presentation/home_screen.dart').read_text()
 execpart(block(library,"python3 - <<'PYTEST'\n","\nPYTEST"))
 # Extract the two exact literal source files from the authenticated PF192 producer.
 tree=ast.parse(forward)
@@ -52,10 +61,9 @@ mapping={
  "src274/virgl274_test.dart":"test/virgl274_test.dart",
  "src284/virgl284_test.dart":"test/virgl284_test.dart",
  "src301/engine_options_test.dart":"test/engine_options_test.dart",
- "src301/home_screen.dart":"lib/features/home/presentation/home_screen.dart",
  "src301/settings_screen.dart":"lib/features/settings/presentation/settings_screen.dart",
 }
-copied={}
+copied={"lib/features/home/presentation/home_screen.dart":sha(P("lib/features/home/presentation/home_screen.dart").read_bytes())}
 for name,target in mapping.items():
     data=(source/name).read_bytes()
     assert sha(data)==inventory[name],name
