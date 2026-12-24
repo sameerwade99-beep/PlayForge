@@ -36,6 +36,16 @@ static void pf349_bind_ordinary(GLuint program, int loc, const char *name)
 # vrend_state declaration must precede helper.
 assert s.index('vrend_state')<s.index(anchor)
 one(anchor,helper+anchor)
+# Single nonzero semantic also needs binding when GLES translator omits layout.
+# Only extend GLES, preserve desktop invocation and dual-source range.
+one('if (type == PIPE_SHADER_FRAGMENT && shader->sel->sinfo.num_outputs > 1) {',
+    'if (type == PIPE_SHADER_FRAGMENT && (shader->sel->sinfo.num_outputs > 1 ||\n       (vrend_state.use_gles && shader->sel->sinfo.num_outputs == 1))) {')
+one('bool dual_src_linked = util_blend_state_is_dual(&sub_ctx->blend_state, 0);',
+    'bool dual_src_linked = shader->sel->sinfo.num_outputs > 1 && util_blend_state_is_dual(&sub_ctx->blend_state, 0);')
+one('if (fs->sel->sinfo.num_outputs > 1) {',
+    'if (fs->sel->sinfo.num_outputs > 1 || (vrend_state.use_gles && fs->sel->sinfo.num_outputs == 1)) {')
+one('sprog->dual_src_linked = util_blend_state_is_dual(&sub_ctx->blend_state, 0);',
+    'sprog->dual_src_linked = fs->sel->sinfo.num_outputs > 1 && util_blend_state_is_dual(&sub_ctx->blend_state, 0);')
 # Both separable and combined linker pathways have the same omitted GLES branch.
 one('} else if (!vrend_state.use_gles && has_feature(feat_dual_src_blend)) {','} else if (has_feature(feat_dual_src_blend)) {',2)
 comment='''/* On GLES without dual source blending we emit the layout directly in the shader
