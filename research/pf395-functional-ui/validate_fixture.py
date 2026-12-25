@@ -86,5 +86,25 @@ s=one(s,"    await tester.tap(find.text('بيئة التشغيل'));","""    fin
     await tester.pumpAndSettle();
     expect(runtime.hitTestable(), findsOneWidget);
     await tester.tap(runtime);""")
+# Exact original library-305.sh mock injection, keeping pre-existing shell test deterministic.
+if "import 'package:flutter/services.dart';" not in s:
+    s="import 'package:flutter/services.dart';\n"+s
+s=one(s,"void main() {", """void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const libraryChannel = MethodChannel('com.playforge/library301');
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(libraryChannel, (call) async {
+      if (call.method == 'list') {
+        return <Map<String, dynamic>>[];
+      }
+      throw PlatformException(code: 'UNEXPECTED_LIBRARY_CALL', message: call.method);
+    });
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(libraryChannel, null);
+  });
+""")
 p.write_text(s)
 print("PF395_AUTHENTICATED_SCOPE_INPUTS_OK")
