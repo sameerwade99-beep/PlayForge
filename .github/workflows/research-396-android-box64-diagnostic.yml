@@ -1,0 +1,170 @@
+name: PF396 isolated Android Bionic Box64 fixed CPU and dynamic diagnostics (unsigned)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-396-android-box64-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  diagnostic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact approved Bionic Box64 and host-proved fixture inputs, no engine rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396boxandroid";mkdir -p "$d/evidence" "$d/package"/{assets,lib/arm64-v8a} "$d/hostproof" "$d/cpuproof"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17867284590 51835897609 1342064535 dcbeaea3d3c8e664915d2e39d9b21ea90394cb2399a8b7d0abe34f509a632ee3 "$d/approved395.apk"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          echo "PF396_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/apksigner" verify --verbose --print-certs "$d/approved395.apk" | tee "$d/evidence/approved395-signature.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/approved395-signature.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/approved395-signature.txt"
+          "$sdk/aapt" dump badging "$d/approved395.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='395'"
+          elf="$d/package/lib/arm64-v8a/libbox64.so"
+          unzip -p "$d/approved395.apk" lib/arm64-v8a/libbox64.so > "$elf"
+          test "$(stat -c %s "$elf")" = 27513208
+          echo "4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c  $elf" | sha256sum -c -
+          rm "$d/approved395.apk"
+          fetch 17869654258 51842972676 5226 ff0b8b42c6bdf8b039166261beb24674a71fe68423e89330bff920f36b4b52f5 "$d/dynamic.zip"
+          fetch 17870980717 51842972676 3493 c74473879e9d530e1b83fafd8ac74314e561c2ca96292dacb9ce79b466ca6e4b "$d/dynamic-proof.zip"
+          unzip -q "$d/dynamic.zip" -d "$d/package/assets";unzip -q "$d/dynamic-proof.zip" -d "$d/hostproof"
+          (cd "$d/package/assets";sha256sum -c "$d/hostproof/fixture.sha256")
+          grep -Fx PF396_X86_DYNAMIC_COMPLETE "$d/hostproof/host-positive.txt"
+          grep -Fx PF396_X86_DYNAMIC_DSO_OPEN_FAILED "$d/hostproof/host-negative.txt"
+          fetch 17870390521 51841103052 12686 26e720a68e12ff4f85afb17811c04af12086ab835b0f15f4862f09d2837e9c70 "$d/cpu-proof.zip"
+          unzip -q "$d/cpu-proof.zip" -d "$d/cpuproof"
+          src="$GITHUB_WORKSPACE/research/pf396-cpu-benchmark/bench.c"
+          pin=$(grep '/bench.c$' "$d/cpuproof/workload.sha256"|cut -d' ' -f1)
+          test "${#pin}" = 64;echo "$pin  $src" | sha256sum -c -
+          gcc -O2 -march=x86-64 -fno-fast-math -ffp-contract=off -static "$src" -o "$d/package/assets/bench.elf"
+          timeout 30 "$d/package/assets/bench.elf" | tee "$d/evidence/cpu-host-reference.txt"
+          python3 - "$d/evidence/cpu-host-reference.txt" <<'PY'
+          import pathlib,re,sys
+          a=pathlib.Path(sys.argv[1]).read_text().splitlines()
+          assert len(a)==3
+          for n,l in enumerate(a,1):assert re.fullmatch(fr"PF396_CPU round={n} hash=73a565af87967ad7 fp=1024539309 elapsed_ns=[1-9][0-9]*",l),l
+          PY
+          echo PF396_EXACT_BOX64_AND_HOST_FIXED_INPUTS_OK
+      - name: Strict public Android NDK ELF dependency and symbol closure, no package on failure
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396boxandroid";ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          test -f "$ndk/source.properties"
+          tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          elf="$d/package/lib/arm64-v8a/libbox64.so"
+          "$tool" -h -l -d --dyn-syms --version-info --wide "$elf" > "$d/evidence/box64-elf.txt"
+          python3 - "$tool" "$elf" "$ndk" "$d/evidence" <<'PY'
+          import subprocess,pathlib,re,sys,json
+          tool,elf,ndk,out=sys.argv[1:];out=pathlib.Path(out)
+          def read(p,*opts):return subprocess.check_output([tool,*opts,"--wide",str(p)],text=True)
+          h=read(elf,"-h","-l","-d")
+          assert "AArch64" in h and "ELF64" in h and "/system/bin/linker64" in h
+          assert re.search(r"Type:\s+DYN",h)
+          needed=set(re.findall(r"Shared library: \[([^\]]+)\]",h))
+          assert needed=={"libc.so","libm.so","libdl.so"},needed
+          assert "(RPATH)" not in h and "(RUNPATH)" not in h
+          loads=[l.split() for l in h.splitlines() if l.strip().startswith("LOAD ")]
+          assert loads and all(int(l[-1],16)>=16384 and (int(l[1],16)-int(l[2],16))%16384==0 for l in loads)
+          def syms(p):
+              entries=[]
+              for l in read(p,"--dyn-syms").splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(\S+)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if m:entries.append(m.groups())
+              return entries
+          def norm(n):return n.replace("@@","@")
+          libs=pathlib.Path(ndk)/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31"
+          exports=set()
+          for name in needed:
+              p=libs/name;assert p.is_file(),p
+              exports.update(norm(n) for b,i,n in syms(p) if i!="UND" and b in ("GLOBAL","WEAK"))
+          strong={norm(n) for b,i,n in syms(elf) if i=="UND" and b=="GLOBAL"}
+          # Versioned imports must have the exact public NDK symbol version; for unversioned imports
+          # a public versioned/default symbol of the same name is sufficient.
+          base={n.split("@",1)[0] for n in exports}
+          unresolved=sorted(n for n in strong if ("@" in n and n not in exports) or ("@" not in n and n not in base))
+          result={"needed":sorted(needed),"strong_import_count":len(strong),"unresolved":unresolved,"api":31}
+          (out/"public-ndk-closure.json").write_text(json.dumps(result,indent=2)+"\n")
+          print(result);assert strong and not unresolved
+          PY
+          echo PF396_BIONIC_BOX64_PUBLIC_NDK_API31_STRONG_SYMBOL_CLOSURE_OK
+      - name: Build only tiny standalone Java diagnostic after all exact input and public ABI gates
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396boxandroid";r="$GITHUB_WORKSPACE/research/pf396-android-box64-diagnostic";sdk="$PF396_SDK"
+          jar="$ANDROID_HOME/platforms/android-37/android.jar";test -f "$jar"
+          mkdir -p "$d/classes" "$d/dex" "$d/java"
+          python3 - "$d/package/assets" "$d/java/FixturePins.java" <<'PY'
+          import pathlib,hashlib,sys
+          p=pathlib.Path(sys.argv[1]);out=pathlib.Path(sys.argv[2]);s="package com.playforge.diagnostics.box396;\nfinal class FixturePins {\n"
+          for key,name in (("BENCH","bench.elf"),("DYNAMIC","pf396-dynamic.elf"),("DSO","libpf396_fixture.so")):
+              b=(p/name).read_bytes();s+=f'    static final long {key}_BYTES={len(b)}L;\n    static final String {key}_SHA="{hashlib.sha256(b).hexdigest()}";\n'
+          out.write_text(s+"}\n")
+          PY
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.box396" android:versionCode="396" android:versionName="396">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <application android:label="PlayForge Box64 Diagnostic 396" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          XML
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$r/ProbeActivity.java" "$d/java/FixturePins.java"
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          cp "$d/dex/classes.dex" "$d/package/classes.dex"
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/base.apk"
+          (cd "$d/package";zip -q -9 "$d/base.apk" classes.dex assets/* lib/arm64-v8a/libbox64.so)
+          "$sdk/zipalign" -P 16 -f 4 "$d/base.apk" "$d/PlayForge-Box64-Diagnostic-396-UNSIGNED.apk"
+          apk="$d/PlayForge-Box64-Diagnostic-396-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.box396' versionCode='396'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$apk" "$d/package" "$d/evidence" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          a,p,o=sys.argv[1:];p=pathlib.Path(p);o=pathlib.Path(o)
+          expected={"AndroidManifest.xml","classes.dex","assets/bench.elf","assets/pf396-dynamic.elf","assets/libpf396_fixture.so","lib/arm64-v8a/libbox64.so"}
+          with zipfile.ZipFile(a) as z:
+              files=[i for i in z.infolist() if not i.is_dir()];assert len(files)==len(expected) and {i.filename for i in files}==expected
+              records={}
+              for i in files:
+                  b=z.read(i);records[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+                  if i.filename!="AndroidManifest.xml":assert b==(p/i.filename).read_bytes(),i.filename
+              assert records["lib/arm64-v8a/libbox64.so"]["sha256"]=="4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c"
+              (o/"all-entry-pins.json").write_text(json.dumps(records,indent=2,sort_keys=True)+"\n")
+          PY
+          cp "$d/java/FixturePins.java" "$d/evidence/"
+          sha256sum "$apk" > "$d/evidence/unsigned.sha256"
+          stat -c 'PF396_UNSIGNED_DIAGNOSTIC_BYTES %s' "$apk"
+          echo PF396_STANDALONE_UNSIGNED_EXACT_BIONIC_BOX64_NO_PERMISSIONS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf396-android-box64-diagnostic-proof
+          path: ${{ runner.temp }}/pf396boxandroid/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf396boxandroid/PlayForge-Box64-Diagnostic-396-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
