@@ -114,6 +114,51 @@ def methods_delta(x,y):
     return sorted(n for n in set(a)|set(b) if a.get(n)!=b.get(n))
 def stem(name):
     return name.removeprefix(PKG).removesuffix(".smali") if name.startswith(PKG) else ""
+def verify_legacy_default_constructor(x,y):
+    a,b=methods(x),methods(y)
+    common="Lcom/playforge/playforge/FixedSession315;-><init>"
+    for name,loc,mask,reg,first,second in (("runPreparedGame317",22,"4000",20,4,21),("testFixedProfile309",25,"7e00",23,7,24)):
+        sig=next(k for k in a if k.startswith(name+"("))
+        old,new=a[sig],b[sig]
+        def one(src,dst):
+            nonlocal old
+            assert old.count(src)==1,(name,src)
+            old=old.replace(src,dst)
+        one("    .locals "+str(loc),"    .locals "+str(loc+1))
+        one("    const/16 v"+str(reg)+", 0x"+mask,"    const v"+str(reg+1)+", 0x"+format(int(mask,16)|0x8000,"x"))
+        one("    const/16 v"+str(reg+1)+", 0x0","    const/16 v"+str(reg+2)+", 0x0")
+        anchor="    const/16 v"+str(reg-1)+", 0x0"
+        one(anchor,anchor+"\n    const/16 v"+str(reg)+", 0x0")
+        one("    invoke-direct/range {v"+str(first)+" .. v"+str(second)+"}, "+common,
+            "    invoke-direct/range {v"+str(first)+" .. v"+str(second+1)+"}, "+common)
+        one("AndroidDirectBridge355;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+            "AndroidDirectBridge355;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V")
+        if name=="testFixedProfile309":
+            one("    nop\n    :pswitch_data_0","    :pswitch_data_0")
+        assert old==new,("legacy path changed beyond false default",name)
+    print("PF360_LEGACY_FIXED_SESSION_DEFAULT_FALSE_EXACT")
+def approved_new_delegate(name,text):
+    # Generated D8 wrappers are individually identified by exact holder, method and proto.
+    p=r'(?ms)^\.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;\n[ \t]+holder = "([^"]+)"\n[ \t]+method = "([^"]+)"\n[ \t]+proto = "([^"]+)"\n\.end annotation$'
+    m=re.search(p,text)
+    if not m:return False
+    owner=stem(name).split("$$ExternalSyntheticLambda")[0]
+    if m[1]!="L"+PKG+owner+";":return False
+    allowed={
+      ("GameLibrary301","handle$lambda$13","(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Lorg/json/JSONObject;Landroid/content/DialogInterface;I)V"),
+      ("GameLibrary301","handle$lambda$14","(Landroid/widget/CheckBox;Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Lorg/json/JSONObject;Landroid/content/DialogInterface;I)V"),
+      ("GameLibrary301","handle$lambda$13$0","(Lorg/json/JSONObject;Lcom/playforge/playforge/GameLibrary301;)Ljava/lang/Object;"),
+      ("GameLibrary301","handle$lambda$14$0","(Lorg/json/JSONObject;Lcom/playforge/playforge/GameLibrary301;Z)Ljava/lang/Object;"),
+      ("GraphicsInventory360","digest$lambda$0","(B)Ljava/lang/CharSequence;")}
+    if (owner,m[2],m[3]) not in allowed:return False
+    if '.source "D8$$SyntheticClass"' not in text:return False
+    calls=re.findall(r'(?m)^[ \t]*invoke-[^\n]*, (L[^;]+;->[^\n]+)$',text)
+    targets=[c for c in calls if c.startswith(m[1]+"->")]
+    # R8 may wrap the lambda target with its generated static bridge, but exact
+    # executing owner/prototype and no unrelated method invocation are mandatory.
+    assert len(targets)==1 and targets[0][len(m[1])+2:].endswith(m[3]),targets
+    assert all(c.startswith(m[1]+"->") or c.startswith(("Ljava/lang/Object;-><init>()V","Ljava/lang/Byte;->byteValue()B")) for c in calls),calls
+    return True
 def scoped_semantic(name,x,y):
     n=stem(name)
     source_x=re.search(r'(?m)^\.source "([^"]+)"$',x) if x else None
@@ -121,11 +166,14 @@ def scoped_semantic(name,x,y):
     sources={m[1] for m in (source_x,source_y) if m}
     # The parser is entirely new and generated nested classes must point back to
     # that exact source (or inlined Kotlin SMAP naming it).
+    if "$ExternalSyntheticLambda" in n:
+        ok=all(approved_new_delegate(name,z) for z in (x,y) if z)
+        return ok,{"exact_requested_delegate":n,"methods":methods_delta(x,y)}
     if n=="GraphicsInventory360" or n.startswith(("GraphicsInventory360$","GraphicsInventory360-")):
         return bool(y) and ("GraphicsInventory360.kt" in y), "new approved report parser"
     expected={
-      "MainActivity":("MainActivity.kt",("runDirectGame355","configureFlutterEngine","onCreate","access$runDirectGame355")),
-      "GameLibrary301":("GameLibrary301.kt",("<init>","onMethodCall","handle","launchDirectGame355","runDirectGame355","access$getRunDirectGame355")),
+      "MainActivity":("MainActivity.kt",("runDirectGame355","configureFlutterEngine","onCreate","access$runDirectGame355","gameLibrary301_delegate$lambda$0","runPreparedGame317","testFixedProfile309")),
+      "GameLibrary301":("GameLibrary301.kt",("<init>","onMethodCall","handle","launchDirectGame355","runDirectGame355","access$getRunDirectGame355","$r8$lambda$MzWE5YPILqNMsxMb7XgE-hlegXM","$r8$lambda$m9L57druGd02LN9YSIEHpov8HLA")),
       "FixedSession315":("FixedSession315.kt",("<init>","run","access$getGraphicsDiagnostic360","access$getTrustedPin"))
     }
     for root,(src,prefixes) in expected.items():
@@ -135,7 +183,9 @@ def scoped_semantic(name,x,y):
             changed_fields=field_lines(x)^field_lines(y)
             if not all(any(key.split("(",1)[0].startswith(v) for v in prefixes) for key in delta):
                 return False,{"unexpected_methods":delta,"field_delta":sorted(changed_fields)}
-            if root=="MainActivity" and changed_fields:return False,{"unexpected_fields":sorted(changed_fields)}
+            if root=="MainActivity":
+                if changed_fields:return False,{"unexpected_fields":sorted(changed_fields)}
+                verify_legacy_default_constructor(x,y)
             if root=="GameLibrary301" and not all("runDirectGame355:" in f for f in changed_fields):
                 return False,{"unexpected_fields":sorted(changed_fields)}
             if root=="FixedSession315" and not all("graphicsDiagnostic360:" in f for f in changed_fields):
