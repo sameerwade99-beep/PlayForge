@@ -142,7 +142,7 @@ int main(int argc,char**argv){
     }
     if(cancelled||socket_ready(base,dir,sock)!=1)goto done;
     puts("PF404_PRIVATE_PREFIX_SOCKET_OWNER_MODE_OK");
-    failure="client_spawn";
+    failure="client_spawn";if(cancelled)goto done;
     pid_t client=spawn(!strcmp(argv[3],"pe64")?pe_args:cmd_args,group);if(client<0)goto done;
     failure="client_exit";
     if(wait_until(client,&st,ms()+120000)!=1)goto done;
@@ -153,7 +153,7 @@ int main(int argc,char**argv){
     if(!reap_all(ms()+20000))goto done;
     if(socket_ready(base,dir,sock)!=0)goto done;
     puts("PF404_SERVER_SOCKET_ABSENT_DESCENDANTS_ZERO");
-    failure="drain";
+    failure="drain";if(cancelled)goto done;
     pid_t drain=spawn(drain_args,0);if(drain<0)goto done;
     group=drain;
     if(wait_until(drain,&st,ms()+10000)!=1)goto done;
