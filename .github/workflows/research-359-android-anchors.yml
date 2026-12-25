@@ -1,0 +1,66 @@
+name: PF359 inspect retained exact PF356 Android source anchors (no app build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-359-android-anchors.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Authenticate generated PF355 source and exact PF356 compiler replay
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf359-anchors";mkdir -p "$d/source" "$d/proof" "$d/evidence"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 90 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51699955025" | jq -e '.conclusion=="success" and .head_sha=="31045f5e39b2758c55a8b6e31983f1afd1733aa3"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159818704872" | jq -e '.run_id==51699955025 and .conclusion=="success"'
+          fetch 17811291750 51688934205 909773 1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea "$d/source.zip"
+          fetch 17814946352 51699955025 4245 9f52af7b45c603bb10f27a6af57e62819ad5e5690e7a46292af45883a23afedc "$d/proof.zip"
+          unzip -q "$d/source.zip" -d "$d/source"
+          unzip -q "$d/proof.zip" -d "$d/proof"
+          k="$d/source/android/app/src/main/kotlin/com/playforge/playforge"
+          for f in patch_fixed356.py GuestRead355.kt AndroidDirectBridge355.kt; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/research/pf356-socket-wait/$f?ref=31045f5e39b2758c55a8b6e31983f1afd1733aa3" --jq .content | base64 -d > "$d/$f"
+          done
+          cp "$d/GuestRead355.kt" "$d/AndroidDirectBridge355.kt" "$k/"
+          python3 -B "$d/patch_fixed356.py" "$k/FixedSession315.kt"
+          python3 - "$d" "$k" <<'PY'
+          import pathlib,sys,hashlib,re
+          d,k=map(pathlib.Path,sys.argv[1:])
+          proof=next((d/"proof").rglob("compiled-sources.sha256"))
+          pins={pathlib.Path(x.split(maxsplit=1)[1]).name:x.split()[0] for x in proof.read_text().splitlines() if x.strip()}
+          for n,v in pins.items():
+              assert hashlib.sha256((k/n).read_bytes()).hexdigest()==v,n
+          print("PF359_EXACT_PF356_COMPILED_SOURCE_PINS_OK",len(pins))
+          rules={
+            "FixedSession315.kt":r'private (val|fun)|trustedPin|stageAsset|direct355|accelerated353|builder.environment|PLAYFORGE_|rawLog|serial|log =|StringBuilder|ByteArrayOutputStream|capture|\.take\(|\.length|readBytes|readLimit|MAX_|reader\.|report\(',
+            "LibraryVirgl353.kt":r'private |fun |PF348|PF351|PF354|PF353|startsWith|take\(|lines|report|trustedPin|rendererPin|displayArgs|direct rendering',
+            "GameLibrary301.kt":r'runDirectGame355|launchDirectGame355|setTitle|setMessage|setPositiveButton|setView|CheckBox|AlertDialog|direct source|direct folder',
+            "MainActivity.kt":r'runDirectGame355|runPreparedGame317|testAccelerated353|FixedSession315\(|GameLibrary301\(|wineCandidateBusy|DirectConfig355|DirectControl355'
+          }
+          for n,pat in rules.items():
+              src=(k/n).read_text().splitlines()
+              hits=[i for i,v in enumerate(src) if re.search(pat,v)]
+              # Retain targeted source lines and their context; exact line numbers.
+              indices={i for j in hits for i in range(max(0,j-1),min(len(src),j+2))}
+              text="\n".join(f"{i+1:5d}: {src[i]}" for i in sorted(indices))
+              (d/"evidence"/(n+".anchors.txt")).write_text(text+"\n")
+              print("PF359_SOURCE_ANCHORS",n,len(src),"sha256",hashlib.sha256((k/n).read_bytes()).hexdigest());print(text)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf359-exact-generated-android-source-anchors
+          path: ${{ runner.temp }}/pf359-anchors/evidence/
+          retention-days: 14
