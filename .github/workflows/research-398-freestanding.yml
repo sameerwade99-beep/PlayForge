@@ -1,0 +1,82 @@
+name: PF398 freestanding fixed workload and real signal supervisor host proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-398-freestanding.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact fixed workload extraction, no glibc startup, real host signal distinction
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398fixture";mkdir -p "$d/evidence" "$d/fixture" "$d/test"
+          r=research/pf398-box64-entrypoint;src=research/pf396-cpu-benchmark/bench.c
+          test "$(git hash-object "$src")" = 7c900c7f088e100a58bac36080d0ce8a995a5421
+          python3 - "$src" "$d/workload.h" <<'PY'
+          import pathlib,sys
+          a=pathlib.Path(sys.argv[1]).read_text()
+          begin=a.index("#define N ");end=a.index("int main(void)")
+          part=a[begin:end]
+          rows=part.splitlines(keepends=True);assert sum(l.startswith("static uint64_t now(") for l in rows)==1
+          work="".join(l for l in rows if not l.startswith("static uint64_t now("))
+          assert "static uint64_t workload" in work and "clock_gettime" not in work
+          pathlib.Path(sys.argv[2]).write_text(work)
+          PY
+          gcc -O2 -march=x86-64 -ffreestanding -fno-builtin -fno-stack-protector -fno-fast-math -ffp-contract=off -nostdlib -static -no-pie -Wl,-z,noexecstack -I"$d" "$r/freestanding.c" "$r/start.S" -o "$d/fixture/bench398.elf"
+          readelf -h -l -d --wide "$d/fixture/bench398.elf" > "$d/evidence/bench-elf.txt"
+          grep -F 'Advanced Micro Devices X86-64' "$d/evidence/bench-elf.txt"
+          if grep -E 'INTERP|NEEDED|RWE' "$d/evidence/bench-elf.txt";then exit 1;fi
+          sha256sum "$src" "$d/workload.h" "$r/freestanding.c" "$r/start.S" "$d/fixture/bench398.elf" > "$d/evidence/fixture.sha256"
+          timeout 10 "$d/fixture/bench398.elf" | tee "$d/evidence/freestanding-host.txt"
+          python3 - "$d/evidence/freestanding-host.txt" <<'PY'
+          import pathlib,re,sys
+          a=pathlib.Path(sys.argv[1]).read_text().splitlines()
+          assert a[:5]==["PF398_FREESTANDING_ENTRY_OK","PF398_FREESTANDING_UNTIMED_WORK_BEGIN","PF398_FREESTANDING_UNTIMED_WORK_OK hash=73a565af87967ad7 fp=1024539309","PF398_FREESTANDING_CLOCK_BEGIN","PF398_FREESTANDING_CLOCK_OK"],a
+          assert len(a)==12 and a[-1]=="PF398_FREESTANDING_COMPLETE",a
+          for n in range(1,4):
+              assert a[5+(n-1)*2]=="PF398_FREESTANDING_TIMED_ROUND_BEGIN="+str(n)
+              assert re.fullmatch(fr"PF396_CPU round={n} hash=73a565af87967ad7 fp=1024539309 elapsed_ns=[1-9][0-9]*",a[6+(n-1)*2])
+          PY
+          gcc -O2 -Wall -Wextra -Werror "$r/supervisor.c" -o "$d/test/supervisor"
+          cat > "$d/mock.c" <<'C'
+          #include <signal.h>
+          #include <stdlib.h>
+          int main(void){const char*s=getenv("PF398_MOCK_SIGNAL");if(s)raise(SIGSYS);return 159;}
+          C
+          gcc -O2 -Wall -Wextra -Werror "$d/mock.c" -o "$d/test/libbox64.so"
+          cp "$d/fixture/bench398.elf" "$d/test/bench398.elf"
+          ulimit -c 0
+          set +e
+          "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/bench398.elf" > "$d/evidence/normal-exit.txt";a=$?
+          PF398_MOCK_SIGNAL=1 "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/bench398.elf" > "$d/evidence/signal-exit.txt";b=$?
+          "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/missing.elf" > "$d/evidence/reject.txt";c=$?
+          mkdir "$d/test/alias";ln -s "$d/test/bench398.elf" "$d/test/alias/bench398.elf"
+          "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/alias/bench398.elf" > "$d/evidence/reject-symlink.txt";e=$?
+          set -e
+          test "$a" = 159 && test "$b" = 159 && test "$c" = 125 && test "$e" = 125
+          grep -Fx PF398_SUPERVISOR_CHILD_EXIT=159 "$d/evidence/normal-exit.txt"
+          grep -Fx PF398_SUPERVISOR_CHILD_SIGNAL=31 "$d/evidence/signal-exit.txt"
+          grep -Fx PF398_SUPERVISOR_FIXED_INPUT_REJECTED "$d/evidence/reject.txt"
+          grep -Fx PF398_SUPERVISOR_FIXED_INPUT_REJECTED "$d/evidence/reject-symlink.txt"
+          echo PF398_HOST_FREESTANDING_AND_REAL_SIGNAL_SUPERVISION_OK
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf398-freestanding-host-proof
+          path: ${{ runner.temp }}/pf398fixture/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf398-freestanding-fixed-input
+          path: ${{ runner.temp }}/pf398fixture/fixture/
+          if-no-files-found: error
+          retention-days: 14
