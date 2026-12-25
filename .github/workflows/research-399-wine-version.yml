@@ -71,6 +71,12 @@ jobs:
           cp "$d/evidence/WINE_SOURCE_COMMIT" "$d/payload/licenses/"
           printf '%s\n' 'Wine source: https://github.com/wine-mirror/wine/tree/db11d0fe6a169c457e23d007e20404643d067aa8 ; exact retained Wine11 build of Debian Bookworm. Guest provider packages from prior authenticated Debian package artifacts. Version-only host test; no PE/prefix/Android proof.' > "$d/payload/licenses/SOURCE.txt"
           (cd "$d/payload";find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/all-payload.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf399-exact-staged-wine-inputs-before-version
+          path: ${{ runner.temp }}/pf399wine/payload/
+          if-no-files-found: error
+          retention-days: 2
       - name: Execute actual minimal Wine loader and server version on isolated x86-64 host
         run: |
           set -euo pipefail
@@ -83,7 +89,7 @@ jobs:
             ip -4 route show > "$d/evidence/namespace-routes.txt"
             test "$(ip -o link show|wc -l)" = 1
             p="$d/payload";h="$d/version-home"
-            setpriv --reuid="$u" --regid="$g" --clear-groups env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$h" USER=pf399 LOGNAME=pf399 WINEPREFIX="$h/prefix" LD_LIBRARY_PATH="$p/guest-libs" timeout 20 "$p/wine-wow64/lib/wine/x86_64-unix/wine" --version > "$d/evidence/wine-version.txt" 2>&1
+            setpriv --reuid="$u" --regid="$g" --clear-groups env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$h" USER=pf399 LOGNAME=pf399 WINEPREFIX="$h/prefix" LD_LIBRARY_PATH="$p/guest-libs" timeout 20 "$p/wine-wow64/bin/wine" --version > "$d/evidence/wine-version.txt" 2>&1
             setpriv --reuid="$u" --regid="$g" --clear-groups env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$h" USER=pf399 LOGNAME=pf399 WINEPREFIX="$h/prefix" LD_LIBRARY_PATH="$p/guest-libs" timeout 20 "$p/wine-wow64/bin/wineserver" --version > "$d/evidence/wineserver-version.txt" 2>&1
             test ! -e "$h/prefix"
           ' sh "$d" "$uid" "$gid"
