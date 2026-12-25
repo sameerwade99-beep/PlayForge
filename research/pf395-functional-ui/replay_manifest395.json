@@ -848,6 +848,11 @@
       "path": ".github/scripts/library-305.sh",
       "ref": "e13caf29592f0a538c320c12bdd104e1dc8a796f",
       "blob": "87680d2e3f1e7ae46bc82ac56e6ad15f5f4b2ec1"
+    },
+    {
+      "path": ".github/scripts/integrate-preview-308-base311.sh",
+      "ref": "e13caf29592f0a538c320c12bdd104e1dc8a796f",
+      "blob": "ba76ca38a3554c5ddecbf838f5b2fa192268b14d"
     }
   ],
   "gui": [
