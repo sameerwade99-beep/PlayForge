@@ -34,7 +34,7 @@ internal object DirectChoiceStyle394 {
             button.setPadding(dp(4),dp(6),dp(4),dp(6))
         }
         return android.widget.ScrollView(group.context).apply {
-            setBackgroundColor(background)
+            setBackgroundColor(DirectChoiceStyle394.background)
             isFillViewport=false
             addView(group,android.widget.FrameLayout.LayoutParams(
                 android.view.ViewGroup.LayoutParams.MATCH_PARENT,android.view.ViewGroup.LayoutParams.WRAP_CONTENT))
