@@ -5,6 +5,7 @@ and auditable symbolic DEX source-scoped delta. Never signs."""
 import copy,difflib,hashlib,json,pathlib,re,shutil,sys,zipfile
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"pf356-socket-wait"))
 from repack_unsigned356 import records,sha,item,dex,signer_meta,protected,manifest_tree,class_map
+from dex_relocation360 import prove, method_blocks
 NEW_ASSET="assets/library360/trusted-graphics.bin"
 NEW_SHA="f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb"
 NEW_BYTES=37094690
@@ -157,26 +158,35 @@ def audit_dex(base,shell,work,evidence,baksmali,oldsrc,newsrc):
     a_dir=work/"old-dex";b_dir=work/"new-dex";a_dir.mkdir();b_dir.mkdir()
     a=class_map(base,a_dir,baksmali);b=class_map(shell,b_dir,baksmali)
     maps=source_maps(oldsrc,newsrc)
-    added=sorted(set(b)-set(a));removed=sorted(set(a)-set(b))
-    changed=sorted(n for n in set(a)&set(b) if a[n].read_bytes()!=b[n].read_bytes())
-    result={"old_classes":len(a),"new_classes":len(b),"added":added,"removed":removed,"changed":changed,"encoding_width_only":[],"exact_source_debug_remap_only":[],"scoped_semantic":{},"unexpected":{}}
+    raw_added=sorted(set(b)-set(a));raw_removed=sorted(set(a)-set(b))
+    raw_changed=sorted(n for n in set(a)&set(b) if a[n].read_bytes()!=b[n].read_bytes())
+    cm,mm,remap,relocation=prove(a,b,maps,normalized_width,evidence)
+    aa=set(a)-set(cm);bb=set(b)-set(cm.values())
+    added=sorted(bb-aa);removed=sorted(aa-bb)
+    changed=sorted(n for n in aa&bb if a[n].read_bytes()!=b[n].read_bytes() or remap(n,a[n].read_text())!=b[n].read_text())
+    result={"old_classes":len(a),"new_classes":len(b),"raw_added":raw_added,"raw_removed":raw_removed,"raw_changed":raw_changed,"added":added,"removed":removed,"changed":changed,
+            "exact_relocated_synthetic_classes":len(cm),"exact_relocated_synthetic_methods":len(mm),"reference_relocation_only":[],
+            "encoding_width_only":[],"exact_source_debug_remap_only":[],"scoped_semantic":{},"unexpected":{}}
     delta_dir=evidence/"class-diffs";delta_dir.mkdir()
     for n in added+removed+changed:
-        x=a[n].read_text() if n in a else "";y=b[n].read_text() if n in b else ""
-        delta="".join(difflib.unified_diff(x.splitlines(keepends=True),y.splitlines(keepends=True),fromfile="PF356/"+n,tofile="PF360/"+n))
+        raw_x=a[n].read_text() if n in aa else "";y=b[n].read_text() if n in bb else ""
+        x=remap(n,raw_x) if raw_x else ""
+        delta="".join(difflib.unified_diff(x.splitlines(keepends=True),y.splitlines(keepends=True),fromfile="PF356-remapped/"+n,tofile="PF360/"+n))
         safe=hashlib.sha256(n.encode()).hexdigest()[:16]
         (delta_dir/(safe+".diff")).write_text(delta)
+        if x and y and x==y:
+            result["reference_relocation_only"].append(n);continue
         if x and y and normalized_width(x)==normalized_width(y):
             result["encoding_width_only"].append(n);continue
         if x and y and exact_debug_remap(x,y,maps):
             result["exact_source_debug_remap_only"].append(n);continue
-        if n==PKG+"BuildConfig.smali" and x and y and re.sub(r"(\.field [^\n]* VERSION_CODE:I = )0x164\b",r"\g<1>0x168",x)==y:
+        if n==PKG+"BuildConfig.smali" and x and y and re.sub(r"(\\.field [^\\n]* VERSION_CODE:I = )0x164\\b",r"\\g<1>0x168",x)==y:
             result["scoped_semantic"][n]="exact versionCode field only";continue
         ok,why=scoped_semantic(n,x,y)
         if ok:result["scoped_semantic"][n]=why
         else:result["unexpected"][n]=why
     (evidence/"dex-class-delta.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
-    print("PF360_DEX_SUMMARY",json.dumps({k:result[k] for k in ("old_classes","new_classes","added","removed","changed","exact_source_debug_remap_only","scoped_semantic","unexpected")},sort_keys=True))
+    print("PF360_DEX_SUMMARY",json.dumps({k:result[k] for k in ("old_classes","new_classes","added","removed","changed","exact_relocated_synthetic_classes","exact_relocated_synthetic_methods","reference_relocation_only","exact_source_debug_remap_only","scoped_semantic","unexpected")},sort_keys=True))
     assert not result["unexpected"],result["unexpected"]
     for root in ("MainActivity","GameLibrary301","FixedSession315","GraphicsInventory360"):
         assert any(stem(n)==root for n in result["scoped_semantic"]),root
