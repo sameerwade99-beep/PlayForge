@@ -98,7 +98,7 @@ jobs:
           python3 - "$d" <<'PY'
           import pathlib,re,json,sys,zipfile,hashlib
           d=pathlib.Path(sys.argv[1]);p=d/"evidence";a=(p/"manifest-prior.txt").read_text();b=(p/"manifest.txt").read_text()
-          aa=a.replace("PlayForge Wine Version 399","PlayForge Wine Version 400").replace('"399"','"400"').replace("0x18f","0x190")
+          aa=a.replace("PlayForge Wine Version 399","PlayForge Wine Version 400").replace('"399"','"400"').replace("versionCode(0x0101021b)=399","versionCode(0x0101021b)=400")
           assert aa==b,(a,b)
           old=json.loads((d/"priorproof/all-entry-pins.json").read_text())
           with zipfile.ZipFile(d/"PlayForge-Wine-Version-400-UNSIGNED.apk") as z:
@@ -127,4 +127,12 @@ jobs:
           path: ${{ runner.temp }}/pf400/PlayForge-Wine-Version-400-UNSIGNED.apk
           archive: false
           if-no-files-found: error
+          retention-days: 2
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf400/PlayForge-Wine-Version-400-UNSIGNED.apk
+          archive: false
+          if-no-files-found: ignore
           retention-days: 2
