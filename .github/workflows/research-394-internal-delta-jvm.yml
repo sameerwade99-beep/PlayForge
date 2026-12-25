@@ -1,0 +1,114 @@
+name: PF394 internal delta pure JVM exact signed reconstruction (no Android build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-394-internal-delta-jvm.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  decoder:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.5.0'
+          cache-disabled: true
+      - name: Verify exact signed PF390 and approved PF393 binary delta inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf394-internal-delta"
+          mkdir -p "$p/evidence" "$p/jvm/src/main/kotlin/com/playforge/playforge" "$p/jvm/src/test/kotlin/com/playforge/playforge"
+          fetch() {
+            id="$1" run="$2" bytes="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson bytes "$bytes" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$bytes and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$bytes"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17857228994 51809638347 1342011287 59da0783d96dc729e6f98555d6868b026ad5b203ba7a7f9869dc72ec9fa03038 "$p/PF390.apk"
+          fetch 17861746413 51819707858 1246934 eae3cf96c74e744a164c2e358faafd9e398ec0e048073914ea1aeb7767402b07 "$p/delta.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51819515263" | jq -e '.conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17861671986" | jq -e '.workflow_run.id==51819515263 and .expired==false and .size_in_bytes==1342023575 and .digest=="sha256:a502a5a2851d43cd60ce0683b1647c34735fe17010477b37211c0ad0024b7a99"' > "$p/evidence/approved-target-artifact-pin.txt"
+          unzip -p "$p/delta.zip" PF390-to-PF393.pfd > "$p/PF390-to-PF393.pfd"
+          test "$(stat -c %s "$p/PF390-to-PF393.pfd")" = 1340254
+          echo "a37965351cde0dad5b72091f2dbad692fb6df753884930d3109d18c767ff6307  $p/PF390-to-PF393.pfd" | sha256sum -c -
+          src=research/pf394-internal-delta
+          printf '%s\n' "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c  $src/DeltaPfd394.kt" "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085  $src/DeltaPfd394Test.kt" | sha256sum -c -
+          cp "$src/DeltaPfd394.kt" "$p/jvm/src/main/kotlin/com/playforge/playforge/"
+          cp "$src/DeltaPfd394Test.kt" "$p/jvm/src/test/kotlin/com/playforge/playforge/"
+          cp "$src/"{DeltaPfd394.kt,DeltaPfd394Test.kt} "$p/evidence/"
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          if ! test -x "$sdk/apksigner";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          "$sdk/apksigner" verify --verbose --print-certs "$p/PF390.apk" > "$p/evidence/source-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/source-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/source-signer.txt"
+          "$sdk/aapt" dump badging "$p/PF390.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='390'" > "$p/evidence/source-package.txt"
+      - name: Compile only pure Kotlin/JVM decoder with exact project Kotlin and Gradle versions; run all 11 tests
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf394-internal-delta"
+          gradle --version > "$p/evidence/gradle-version.txt"
+          grep -Fx 'Gradle 9.5.0' "$p/evidence/gradle-version.txt"
+          cat > "$p/jvm/settings.gradle.kts" <<'KTS'
+          pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
+          rootProject.name = "pf394-decoder-jvm"
+          KTS
+          cat > "$p/jvm/build.gradle.kts" <<'KTS'
+          plugins { kotlin("jvm") version "2.4.20" }
+          repositories { mavenCentral() }
+          dependencies { testImplementation("junit:junit:4.13.2") }
+          kotlin { jvmToolchain(17) }
+          tasks.test {
+              useJUnit()
+              maxHeapSize = "512m"
+              testLogging { events("passed", "failed", "skipped") }
+          }
+          KTS
+          cp "$p/jvm/"{settings.gradle.kts,build.gradle.kts} "$p/evidence/"
+          export PF394_DELTA_SOURCE="$p/PF390.apk"
+          export PF394_DELTA_PATCH="$p/PF390-to-PF393.pfd"
+          export PF394_DELTA_OUTPUT="$p/reconstructed-PF393.apk"
+          gradle -p "$p/jvm" test --no-daemon --console=plain | tee "$p/evidence/compile-and-tests.txt"
+          grep -F 'BUILD SUCCESSFUL' "$p/evidence/compile-and-tests.txt"
+          cp "$p/jvm/build/test-results/test/TEST-com.playforge.playforge.DeltaPfd394Test.xml" "$p/evidence/"
+          python3 - "$p/evidence/TEST-com.playforge.playforge.DeltaPfd394Test.xml" <<'PY'
+          import sys,xml.etree.ElementTree as ET
+          s=ET.parse(sys.argv[1]).getroot()
+          assert [s.attrib.get(k) for k in ("tests","failures","errors","skipped")]==["11","0","0","0"],s.attrib
+          names={t.attrib["name"] for t in s.findall("testcase")}
+          assert "realSignedDeltaWhenFixturesProvided" in names and len(names)==11,names
+          print("PF394_INTERNAL_PURE_JVM_DECODER_11_OF_11_REAL_FIXTURE_OK",sorted(names))
+          PY
+      - name: Verify independent complete reconstructed target identity and original certificate
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf394-internal-delta"; target="$p/reconstructed-PF393.apk"
+          test "$(stat -c %s "$target")" = 1342023575
+          echo "a502a5a2851d43cd60ce0683b1647c34735fe17010477b37211c0ad0024b7a99  $target" | sha256sum -c - | tee "$p/evidence/target-sha-proof.txt"
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          "$sdk/apksigner" verify --verbose --print-certs "$target" > "$p/evidence/target-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/target-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/target-signer.txt"
+          "$sdk/aapt" dump badging "$target" | grep -E "^package: name='com.playforge.playforge' versionCode='393'" > "$p/evidence/target-package.txt"
+          "$sdk/zipalign" -c -P 16 -v 4 "$target" > "$p/evidence/target-alignment.txt"
+          rm "$target" "$p/PF390.apk" "$p/PF390-to-PF393.pfd" "$p/delta.zip"
+          echo PF394_INTERNAL_LOCAL_DELTA_DECODER_EXACT_SIGNED_RECONSTRUCTION_VERIFIED_NO_ANDROID_BUILD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf394-internal-delta-pure-jvm-proof-not-an-installer
+          path: ${{ runner.temp }}/pf394-internal-delta/evidence/
+          if-no-files-found: warn
+          retention-days: 14
