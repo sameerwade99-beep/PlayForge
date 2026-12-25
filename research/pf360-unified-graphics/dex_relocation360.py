@@ -24,7 +24,7 @@ def rename_declaration(text,old,new):
     rows[0]=rows[0].replace(old,new,1)
     return "".join(rows)
 def ref_replace(text,mapping):
-    if not mapping:return text
+    if not mapping or 'Lcom/playforge/playforge/' not in text:return text
     pattern=re.compile("|".join(re.escape(k) for k in sorted(mapping,key=len,reverse=True)))
     return pattern.sub(lambda m:mapping[m[0]],text)
 def member_owner(n):return n.split("$$ExternalSyntheticLambda")[0]
