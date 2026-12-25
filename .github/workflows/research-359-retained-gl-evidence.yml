@@ -1,0 +1,49 @@
+name: PF359 retained graphics preflight evidence (no boot or build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-359-retained-gl-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Authenticate retained same-guest hosted matrix serial and prior source proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/gl-evidence"; mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51710561107" | jq -e '.head_sha=="b1d3bf5de24b31d9c5b01caa1b8c5a0dc5221376" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17819101705" | jq -e '.workflow_run.id==51710561107 and .size_in_bytes==44917 and .digest=="sha256:a213363f65ce565b663045c8053956389151edb3ef1086b6eb058e00279bd2de" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 44917 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17819101705/zip" -o "$d/prior.zip"
+          echo "a213363f65ce565b663045c8053956389151edb3ef1086b6eb058e00279bd2de  $d/prior.zip" | sha256sum -c -
+          unzip -p "$d/prior.zip" guest.log > "$d/guest.log"
+          python3 - "$d" <<'PY'
+          import pathlib,re,sys
+          d=pathlib.Path(sys.argv[1]); lines=(d/"guest.log").read_text().splitlines()
+          start=[i for i,v in enumerate(lines) if v=="PF250C_VIRGL_START"]
+          stop=[i for i,v in enumerate(lines) if v=="PF250C_GLX_VIRGL_OK"]
+          assert len(start)==len(stop)==1 and start[0]<stop[0]
+          region=lines[start[0]:stop[0]+1]
+          assert len(region)<=300
+          (d/"preflight.txt").write_text("\n".join(region)+"\n")
+          print("PF359_RETAINED_GLXINFO_B_REGION",len(region)); print("\n".join(region))
+          diag=[v for v in lines if v.startswith(("PF354_GRAPHICS_ERROR: ","PF353_WINE_TRACE: "))][:64]
+          (d/"observed-startup-diagnostics.txt").write_text("\n".join(diag)+"\n")
+          print("PF359_RETAINED_STARTUP_DIAGNOSTICS",len(diag));print("\n".join(diag))
+          # Explicitly not an extension inventory: original guest only executes glxinfo -B.
+          mentions=sorted(set(re.findall(r'\bGL_(?:ARB|EXT|NV)_[A-Za-z0-9_]+\b',"\n".join(region+diag))))
+          (d/"extension-mentions-not-inventory.txt").write_text("\n".join(mentions)+"\n")
+          print("PF359_ONLY_EXTENSION_MENTIONS_NOT_COMPLETE_LIST",len(mentions))
+          PY
+          rm "$d/prior.zip" "$d/guest.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf359-retained-graphics-preflight
+          path: ${{ runner.temp }}/gl-evidence/
+          if-no-files-found: error
+          retention-days: 14
