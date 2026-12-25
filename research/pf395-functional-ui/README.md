@@ -41,3 +41,14 @@ Output source SHA-256:
 - pf395_home_about_test.dart: f617d8e8e784c7d677fccc1f6651533d37d02eb92e2ffccadbe4dd27e7cbfbb7
 
 This is an isolated historical Flutter fixture using exact changed component inputs and authenticated PF394 native source, not full production Android MainActivity compiler/device proof. MainActivity inserted channel still needs full Android compilation, and full deployed Flutter source replay/gate before consolidated release. Existing real gameplay, runtime, per-game profiles and previous About/update path must be preserved.
+
+
+## Truthful fixed execution profiles (validated separate patch)
+
+Apply prepare_profiles.py *after* prepare_home_about.py, against exact game_library_screen.dart SHA-256 53601f00919434cc10dcc416b764f884b3db00e4a297cee658b4e03edebe0725. Run preflight with --dart and then --apply. Output SHA-256 f1ca4aa7a07ad6f15c397337e9dbb563f48976252e25663b593d578473e3e5bf.
+
+The native PF394 compiler proof shows FixedSession315 CPU=8, RAM conditional on direct355 (DirectConfig355) vs prepared=3072, and GameLibrary301 prepared validation reads exact saved cpu/ram/resolution. Existing direct launch reads the selected folder independently of these preferences. Prepared launches explicitly request two or four render workers; that is not a measured performance claim.
+
+The UI exposes fixed direct 8/4096/1280×720 and required prepared 8/3072/1280×720, distinguishes saved record values from actual launch profile, preserves arbitrary previously saved records without silently changing them, and removes misleading arbitrary runtime selectors. An explicit required-prepared-profile preset updates the pending fields only; Save uses the original native settings channel. Cancel makes no settings call. No engine change, game certification, or fake runtime toggle.
+
+Source-only run 51830323916 job 160237402319 completed SUCCESS; exact source preflight, analyzer 0 issues, two widget tests passed (English cancel, Arabic explicit preset saving exact existing arguments, no launch request). Artifact 17866405312 SHA-256 d78ea4421e2044bf8ebbbba61967f2161306d61847c34dbff059ba07f1630238. This is additional scoped Dart validation, not a complete Android build.
