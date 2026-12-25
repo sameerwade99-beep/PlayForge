@@ -1,0 +1,38 @@
+name: PF391 exact PF353 retained engine EGL desktop and ownership guard audit
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-391-exact-pf353-desktop-path.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact protected corresponding source, no compile
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf391-qemu-desktop";mkdir -p "$p"/{source,evidence}
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17776377904" | jq -e '.workflow_run.id==51606258154 and .expired==false and .size_in_bytes==179266461 and .digest=="sha256:f767678deccc594eeda065137c64d9169326fd7ed1732e67fcd0a982532484d5"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 179266461 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17776377904/zip" -o "$p/source.zip"
+          test "$(stat -c %s "$p/source.zip")" = 179266461
+          echo "f767678deccc594eeda065137c64d9169326fd7ed1732e67fcd0a982532484d5  $p/source.zip" | sha256sum -c -
+          unzip -l "$p/source.zip" | head -30
+          unzip -p "$p/source.zip" corresponding-source.tar.xz > "$p/source.tar.xz"
+          tar -xJf "$p/source.tar.xz" -C "$p/source" qemu-11.1.4/ui/egl-helpers.c qemu-11.1.4/ui/egl-headless.c qemu-11.1.4/ui/egl-context.c qemu-11.1.4/hw/display/virtio-gpu-virgl.c
+          q="$p/source/qemu-11.1.4"
+          sha256sum "$q/ui/"{egl-helpers.c,egl-headless.c,egl-context.c} "$q/hw/display/virtio-gpu-virgl.c" | tee "$p/evidence/source-sha256.txt"
+          for f in "$q/ui/"{egl-helpers.c,egl-headless.c,egl-context.c} "$q/hw/display/virtio-gpu-virgl.c";do cp "$f" "$p/evidence/";done
+          grep -n -E -C 9 'eglBindAPI|EGL_OPENGL_API|EGL_OPENGL_ES_API|DISPLAY_GL_MODE_|__ANDROID__|eglCreateContext|EGL_RENDERABLE_TYPE|eglGetPlatformDisplay' "$q/ui/egl-helpers.c" "$q/ui/egl-headless.c" "$q/ui/egl-context.c" | tee "$p/evidence/qemu-context-route.txt"
+          grep -n -E -C 7 'VIRGL_RENDERER_USE_EGL|VIRGL_RENDERER_USE_GLES|virgl_renderer_init|create_gl_context|make_current' "$q/hw/display/virtio-gpu-virgl.c" | tee "$p/evidence/qemu-virgl-callbacks.txt"
+          tar -tJf "$p/source.tar.xz" | grep -E '(coroutine|context).*\.(c|h)$' | head -80 || true
+          grep -n -E -C 8 'PF251_ANDROID_QEMU_EGL_PIXEL_OK|PF252A_ANDROID_GL_LIMITS|PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED' "$q/ui/egl-headless.c" | tee "$p/evidence/actual-hardware-proof.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf391-exact-qemu-desktop-source-audit
+          path: ${{ runner.temp }}/pf391-qemu-desktop/evidence/
+          retention-days: 14
