@@ -1,0 +1,80 @@
+name: PF396 same deterministic CPU workload on pinned Linux ARM64 Box64
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-396-box64-benchmark.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build exact previously-reviewed Linux ARM64 Box64 source, not Android or PlayForge
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = aarch64
+          d="$RUNNER_TEMP/pf396box";mkdir -p "$d/evidence" "$d/home"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends git ca-certificates build-essential cmake ninja-build python3 gcc-x86-64-linux-gnu libc6-dev-amd64-cross qemu-user
+          git init "$d/box64-source"
+          git -C "$d/box64-source" remote add origin https://github.com/ptitSeb/box64.git
+          git -C "$d/box64-source" fetch --depth=1 origin 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/box64-source" checkout --detach FETCH_HEAD
+          test "$(git -C "$d/box64-source" rev-parse HEAD)" = 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/box64-source" rev-parse HEAD > "$d/evidence/source-revision.txt"
+          cmake -S "$d/box64-source" -B "$d/box64-build" -G Ninja -DARM64=ON -DARM_DYNAREC=ON -DBOX32=OFF -DBOX32_BINFMT=OFF -DHAVE_TRACE=OFF -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          grep -Fx 'ARM_DYNAREC:BOOL=ON' "$d/box64-build/CMakeCache.txt"
+          cmake --build "$d/box64-build" --parallel 4
+          sha256sum "$d/box64-build/box64" > "$d/evidence/box64.sha256"
+          file "$d/box64-build/box64" > "$d/evidence/box64-elf.txt"
+      - name: Compare only identical fixed-work x86 ELF and native ARM64 reference
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396box";r="$GITHUB_WORKSPACE/research/pf396-cpu-benchmark"
+          gcc -O2 -fno-fast-math -ffp-contract=off -static "$r/bench.c" -o "$d/native-arm64"
+          x86_64-linux-gnu-gcc -O2 -march=x86-64 -fno-fast-math -ffp-contract=off -static "$r/bench.c" -o "$d/bench-static.elf"
+          x86_64-linux-gnu-gcc -O2 -march=x86-64 -fno-fast-math -ffp-contract=off "$r/bench.c" -o "$d/bench-dynamic.elf"
+          sha256sum "$r/bench.c" "$d/native-arm64" "$d/bench-static.elf" "$d/bench-dynamic.elf" > "$d/evidence/workloads.sha256"
+          { uname -a;lscpu;qemu-x86_64 --version;gcc --version;x86_64-linux-gnu-gcc --version; } > "$d/evidence/environment.txt"
+          python3 - "$d" <<'PY'
+          import hashlib,json,pathlib,re,statistics,sys,os,subprocess
+          root=pathlib.Path(sys.argv[1]);d=root/"evidence"
+          pat=re.compile(r"^PF396_CPU round=([1-3]) hash=([0-9a-f]{16}) fp=([0-9]+) elapsed_ns=([1-9][0-9]*)$")
+          expected=("73a565af87967ad7","1024539309")
+          env={"PATH":"/usr/bin:/bin","HOME":str(root/"home"),"LC_ALL":"C"}
+          def run(name,cmd,e=env):
+              p=subprocess.run([str(a) for a in cmd],env=e,cwd=root,capture_output=True,timeout=90)
+              raw=p.stdout+b"\n--- stderr ---\n"+p.stderr
+              (d/(name+".txt")).write_bytes(raw)
+              m=[x.groups() for l in p.stdout.decode(errors="replace").splitlines() if (x:=pat.fullmatch(l.strip()))]
+              if p.returncode or [x[0] for x in m]!=["1","2","3"] or any(x[1:3]!=expected for x in m):return None
+              return {"samples_ns":[int(x[3]) for x in m],"median_ns":statistics.median(int(x[3]) for x in m)}
+          native=run("native-arm64",[root/"native-arm64"]);assert native
+          results={"native-arm64":native}
+          e=dict(env,BOX64_DYNAREC="1",BOX64_LOG="1",BOX64_LD_LIBRARY_PATH="/usr/x86_64-linux-gnu/lib")
+          binary=None
+          for kind in ("static","dynamic"):
+              fixture=root/("bench-"+kind+".elf");orig=hashlib.sha256(fixture.read_bytes()).hexdigest()
+              b=run("box64-"+kind,[root/"box64-build/box64",fixture],e)
+              assert hashlib.sha256(fixture.read_bytes()).hexdigest()==orig
+              if b:
+                  q=run("qemu-user-"+kind,["qemu-x86_64","-L","/usr/x86_64-linux-gnu",fixture]);assert q
+                  assert hashlib.sha256(fixture.read_bytes()).hexdigest()==orig
+                  results.update({"box64":b,"qemu-user":q,"identical_x86_elf":kind,"fixture_sha256":orig})
+                  binary=kind;break
+          assert binary is not None,"Exact Box64 pin could not execute this fixed workload"
+          (d/"results.json").write_text(json.dumps(results,indent=2,sort_keys=True)+"\n")
+          print("PF396_BOX64_QEMU_USER_SAME_WORKLOAD_OUTPUT_OK",expected)
+          print("PF396_BOX64_ARM64_LINUX_ONLY_NOT_ANDROID_FPS",json.dumps(results,sort_keys=True))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf396-box64-same-workload-host-only-proof
+          path: ${{ runner.temp }}/pf396box/evidence/
+          if-no-files-found: warn
+          retention-days: 14
