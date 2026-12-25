@@ -24,3 +24,5 @@ jobs:
           command -v kotlinc;kotlinc -version
           kotlinc "$p/GraphicsInventory360.kt" "$k/GraphicsRoute391.kt" "$p/DesktopInventory395Test.kt" research/pf360-unified-graphics/GraphicsInventory360Test.kt -cp "$cp" -include-runtime -d "$RUNNER_TEMP/pf395-inventory.jar"
           java -cp "$RUNNER_TEMP/pf395-inventory.jar:$cp" org.junit.runner.JUnitCore com.playforge.playforge.DesktopInventory395Test com.playforge.playforge.GraphicsInventory360Test
+
+# Exact ATI field syntax correction; no app build.
