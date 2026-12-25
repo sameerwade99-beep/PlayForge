@@ -69,7 +69,7 @@ def main():
         test ! -e "$pf357_lower/renamed.rpf"
         test ! -e "$pf357_merge/empty.rpf"
         test -f "$pf357_merge/renamed.rpf"
-        su -s /bin/sh -c "rm '$pf357_merge/renamed.rpf'" pfprobe
+        su -s /bin/sh -c "rm -f '$pf357_merge/renamed.rpf'" pfprobe </dev/null
         test ! -e "$pf357_merge/renamed.rpf"
         test -f "$pf357_lower/empty.rpf"
         echo PF357_OVERLAY_RENAME_WHITEOUT_SOURCE_UNCHANGED
@@ -80,7 +80,7 @@ def main():
         test ! -e "$pf357_lower/cap.bin"
         test "$(stat -c %s "$pf357_merge/cap.bin")" -lt 16777216
         test "$(stat -c %s "$pf357_base/cap.raw")" = 8388608
-        su -s /bin/sh -c "rm '$pf357_merge/cap.bin'" pfprobe
+        su -s /bin/sh -c "rm -f '$pf357_merge/cap.bin'" pfprobe </dev/null
         echo PF357_OVERLAY_CAP_8M_FAIL_CLOSED
         test ! -e "$pf357_upper/loss.rpf"
         echo PF357_OVERLAY_TEST_READY_FOR_SOURCE_LOSS
