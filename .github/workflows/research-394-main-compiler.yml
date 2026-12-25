@@ -251,6 +251,7 @@ jobs:
           cmp "$update/DeltaPfd394.kt" "$d/delta-proof/DeltaPfd394.kt"
           cmp "$update/DeltaPfd394Test.kt" "$d/delta-proof/DeltaPfd394Test.kt"
           python3 -B "$update/patch_update394.py" "$k/UpdateCenterActivity.kt"
+          # Palette receiver explicitly qualified after Android Kotlin compile diagnostic.
           cp "$style/DirectChoiceStyle394.kt" "$s394/DesktopCallbackEvidence394.kt" "$update/"{DeltaPfd394.kt,OfflineDelta394.kt} "$k/"
           cp "$style/DirectChoiceStyle394Test.kt" "$s394/DesktopCallbackEvidence394Test.kt" "$update/DeltaPfd394Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
           python3 - "$d" <<'PYAFTER394'
