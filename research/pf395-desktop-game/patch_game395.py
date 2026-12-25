@@ -2,6 +2,8 @@
 """Exact PF394-to-PF395 opt-in source patch, no runtime assets changed."""
 import hashlib,pathlib,sys
 root=pathlib.Path(sys.argv[1])
+retained=len(sys.argv)==3 and sys.argv[2]=="--retained-flutter"
+assert len(sys.argv)==2 or retained
 def replace(s,a,b):
     assert s.count(a)==1,(a,s.count(a))
     return s.replace(a,b)
@@ -16,7 +18,7 @@ def library(s):
                         }
                         choices.addView(normal);choices.addView(original);choices.addView(zink);choices.addView(desktop);choices.addView(desktopGame);choices.check(normal.id)''')
     s=replace(s,'Original game launch verifies the selected folder in place. All graphics inventory options use a reviewed app-owned fixture only, without reading the selected folder or HDD. Offline disposable Wine session, 4 GiB guest RAM. No source writes, validated game compatibility, network or FPS proof. Leaving the app or disconnecting storage stops the session. Only run trusted software.',
-        'Both selected-game options verify the selected folder in place. All graphics inventory options use a reviewed app-owned fixture only, without reading the selected folder or HDD. Offline disposable Wine session, 4 GiB guest RAM. Steam/Rockstar authentication and online play are not supported by this offline path. No source writes, validated game compatibility or FPS proof. Leaving the app or disconnecting storage stops the session. Only run trusted software.')
+        'Both selected-game options verify the selected folder in place. All graphics inventory options use a reviewed app-owned fixture only, without reading the selected folder or HDD. Offline reviewed direct profile: 8 vCPU, 4 GiB guest RAM, 1280x720 guest desktop. Saved per-game CPU/RAM/resolution settings are not applied to this direct path. Steam/Rockstar authentication and online play are not supported by this offline path. No source writes, validated game compatibility or FPS proof. Leaving the app or disconnecting storage stops the session. Only run trusted software.')
     s=replace(s,'DirectChoiceStyle394.content(choices,listOf(normal,original,zink,desktop))','DirectChoiceStyle394.content(choices,listOf(normal,original,zink,desktop,desktopGame))')
     s=replace(s,'val graphicsOnly=choices.checkedRadioButtonId!=normal.id','val graphicsOnly=choices.checkedRadioButtonId!=normal.id && choices.checkedRadioButtonId!=desktopGame.id')
     s=replace(s,'val desktopOnly=choices.checkedRadioButtonId==desktop.id','val desktopOnly=choices.checkedRadioButtonId==desktop.id || choices.checkedRadioButtonId==desktopGame.id')
@@ -26,7 +28,7 @@ def library(s):
                                 val selected395=if(!graphicsOnly&&desktopOnly)try{SelectedDesktopSession395.begin(activity)}catch(e:Exception){busy=false;result.error("LIBRARY_ERROR",e.message?:"Desktop session unavailable",null);return@setPositiveButton} else null''')
     s=replace(s,'                                    val grant=Uri.parse(row.getString("grant"))\n                                    check(checkGrant(grant))',
 '''                                    try {
-                                    selected395?.check()
+                                    selected395?.let { it.phase(SelectedDesktopSession395.Phase.MODULE);DesktopModule393.verify(activity){it.check()};it.phase(SelectedDesktopSession395.Phase.SCAN) }
                                     val grant=Uri.parse(row.getString("grant"))
                                     check(checkGrant(grant))''')
     s=replace(s,'val candidates=stageCandidates(grant)\n                                    check(candidates.count{it.uri==selected&&it.path==entry}==1)',
@@ -62,14 +64,8 @@ def main(s):
         'val scanDeadline=synthetic390?.capDeadline(SyntheticSession390.PREP_MS) ?: selected395?.capDeadline(3600000L) ?: (android.os.SystemClock.elapsedRealtime()+3600000L)')
     s=replace(s,'synthetic390?.check()\n                check(android.os.SystemClock.elapsedRealtime()<scanDeadline)',
         'synthetic390?.check();selected395?.check()\n                check(android.os.SystemClock.elapsedRealtime()<scanDeadline)')
-    s=replace(s,'guard()\n            if(synthetic390!=null)verifySyntheticRaw338Source390(source,guard) else verifyRaw338Source(source)',
-'''guard()
-            if(selected395!=null){
-                selected395.phase(SelectedDesktopSession395.Phase.MODULE)
-                DesktopModule393.verify(this){guard()}
-                selected395.phase(SelectedDesktopSession395.Phase.ROOT)
-            }
-            if(synthetic390!=null||selected395!=null)verifySyntheticRaw338Source390(source,guard) else verifyRaw338Source(source)''')
+    s=replace(s,'if(synthetic390!=null)verifySyntheticRaw338Source390(source,guard) else verifyRaw338Source(source)',
+        'if(synthetic390!=null||selected395!=null)verifySyntheticRaw338Source390(source,guard) else verifyRaw338Source(source)')
     s=replace(s,'synthetic390?.phase(SyntheticSession390.Phase.CONTROL)','synthetic390?.phase(SyntheticSession390.Phase.CONTROL)\n            selected395?.phase(SelectedDesktopSession395.Phase.CONTROL)')
     s=replace(s,'if(synthetic390!=null)verifySyntheticRaw338Source390(source){synthetic390.check()} else verifyRaw338Source(source)',
         'if(synthetic390!=null||selected395!=null)verifySyntheticRaw338Source390(source){synthetic390?.check();selected395?.check()} else verifyRaw338Source(source)')
@@ -88,6 +84,10 @@ def fixed(s):
         needle="synthetic390?.phase(SyntheticSession390.Phase."+label+")"
         s=replace(s,needle,needle+"\n            selected395?.phase(SelectedDesktopSession395.Phase."+label+")")
     s=replace(s,'if(desktopModule!=null)DesktopModule393.requireCurrent(activity,desktopModule)\n            val process = start(builder)','if(desktopModule!=null)DesktopModule393.requireCurrent(activity,desktopModule)\n            selected395?.check()\n            val process = start(builder)')
+    s=replace(s,'val directDeadline355 = synthetic390?.capDeadline(SyntheticSession390.BOOT_MS) ?: (SystemClock.elapsedRealtime() + 3600000L)',
+        'val directDeadline355 = synthetic390?.capDeadline(SyntheticSession390.BOOT_MS) ?: selected395?.capDeadline(3600000L) ?: (SystemClock.elapsedRealtime() + 3600000L)')
+    s=replace(s,'val bootDeadline = synthetic390?.capDeadline(SyntheticSession390.BOOT_MS) ?: (SystemClock.elapsedRealtime() + (if (imported == null) 1800000L else 3600000L))',
+        'val bootDeadline = synthetic390?.capDeadline(SyntheticSession390.BOOT_MS) ?: selected395?.capDeadline(3600000L) ?: (SystemClock.elapsedRealtime() + (if (imported == null) 1800000L else 3600000L))')
     s=replace(s,'else if(synthetic390!=null)synthetic390.live else LibraryLive328.attach()',
         'else if(synthetic390!=null)synthetic390.live else if(selected395!=null)selected395.live else LibraryLive328.attach()')
     s=replace(s,'check(GraphicsInventory360.report(serial).startsWith("PF360_GRAPHICS_INVENTORY status=COMPLETE "))',
@@ -105,7 +105,7 @@ def fixed(s):
     return s
 edit("GameLibrary301.kt","8c15e0ab03c4cbbf020c49ed71de03d8143e4568aff97939373942e5a5e94eed",library)
 # PF395 social bridge is applied first; exact post-UI MainActivity pin.
-edit("MainActivity.kt","fa89953a0de81eb1c6d36e5bd07d0e697c6d490c554ba1275d3fed34ac6dfde7",main)
+edit("MainActivity.kt","969ebe7751a2086ccff09d8d95ae01aceeac5204703b1a63505bce0653a01589" if retained else "fa89953a0de81eb1c6d36e5bd07d0e697c6d490c554ba1275d3fed34ac6dfde7",main)
 edit("FixedSession315.kt","0b6254f7ed1db71b55f1998176d3c0f3bd891f052b5d024415909feb733586cc",fixed)
 edit("DesktopRoute393.kt","4b73491d584fce58463f2ea8cd4d001b6b4e24ef15d7ff2758bbcaa2b7076996",
      lambda s:replace(s,"GraphicsInventory360.report(serial)","GraphicsInventory360.report(serial,true)"))
