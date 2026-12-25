@@ -79,6 +79,15 @@ def prove(a,b,maps,width,evidence,strict=True):
         normalized=width(text.replace(clsref(key),"<SELF_CLASS>"))
         if old:normalized=ref_replace(relocate_annotation(normalized,refs),refs)
         return member_owner(key),digest(normalized)
+    # Two identical source lambdas have equal executable bodies but different
+    # source call sites. Exact line-map disambiguation avoids lexical 11-before-7.
+    for old_name,new_name in (("run$lambda$5","run$lambda$7"),("run$lambda$9","run$lambda$11")):
+        proto="(Lcom/playforge/playforge/FixedSession315;JLjava/io/File;)Lkotlin/Unit;"
+        x=("FixedSession315",old_name+proto);y=("FixedSession315",new_name+proto)
+        assert x in am and y in bm
+        renamed=rename_declaration(am[x],x[1],y[1])
+        assert width(debug_shift(renamed,maps["FixedSession315.kt"]))==width(bm[y]),(x,y,"exact source-site mapping")
+        mm[x]=y;refs[mref(x)]=mref(y)
     for iteration in range(24):
         added=0
         for x,y in pair_groups(am,bm,mm,method_fp):
@@ -104,6 +113,14 @@ def prove(a,b,maps,width,evidence,strict=True):
             if m is not None:
                 try:before=debug_shift(before,m)
                 except ValueError:pass
+        # Exact two output-loop debug-local ordinal increments from the new
+        # preceding diagnostic check. All instructions/remaining metadata equal.
+        ordinal_pairs={
+            ("run$lambda$18$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;","run$lambda$20$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;"):2,
+            ("run$lambda$18(Ljava/lang/Process;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;)V","run$lambda$20(Ljava/lang/Process;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;)V"):4}
+        if x[0]=="FixedSession315" and (x[1],y[1]) in ordinal_pairs:
+            before,count=re.subn(r'(?m)^([ \t]*\.(?:local|end local|restart local)[^\n]*"\$i\$a\$-[^"\n]*?FixedSession315\$run\$)14(\$[^"\n]*")',r'\g<1>15\2',before)
+            assert count==ordinal_pairs[(x[1],y[1])],count
         ok=width(before)==width(after)
         if not ok:
             import difflib
