@@ -87,14 +87,21 @@ def main():
     cleanup=r'''
   if test "$pf357_state" = ready; then
     # Only the synthetic FUSE process in this research boot is stopped.
+    command -v timeout >/dev/null
+    command -v head >/dev/null
     kill "$pf355_pid"
     wait "$pf355_pid" || :
-    if timeout 8 head -c 1 "$pf357_base/merged/data/loss.rpf" > "$pf357_base/loss-read"; then
+    if timeout 8 head -c 1 "$pf357_base/merged/data/loss.rpf" > "$pf357_base/loss-read" 2> "$pf357_base/loss-error"; then
       echo PF357_OVERLAY_UNEXPECTED_LOWER_READ_AFTER_LOSS
       exit 74
+    else pf357_loss_rc=$?
     fi
     test ! -s "$pf357_base/loss-read"
-    echo PF357_OVERLAY_UNCACHED_LOWER_LOSS_REJECTED
+    case "$pf357_loss_rc" in
+      1) grep -E 'Transport endpoint is not connected|Input/output error|Stale file handle|No such device|No such file' "$pf357_base/loss-error"; echo PF357_OVERLAY_UNCACHED_LOWER_LOSS_REJECTED ;;
+      124) echo PF357_OVERLAY_UNCACHED_LOWER_LOSS_TIMED_OUT_BOUNDED ;;
+      *) exit 74 ;;
+    esac
     umount "$pf357_base/merged"
     umount "$pf357_base/loop"
     echo PF357_OVERLAY_RESEARCH_COMPLETE
@@ -105,6 +112,18 @@ def main():
   wait "$pf355_pid" || :
 '''
     modified=once(modified,'  umount /mnt/game355\n  wait "$pf355_pid" || :\n',cleanup)
+    matrix=r'''
+  pf357_matrix_file=$(find /home/pfprobe -type f -name pf357-matrix.txt)
+  test -n "$pf357_matrix_file"
+  test "$(printf '%s\\n' "$pf357_matrix_file" | wc -l)" = 1
+  test -f "$pf357_matrix_file"
+  test "$(stat -c %s "$pf357_matrix_file")" -lt 8192
+  test "$(wc -l < "$pf357_matrix_file")" -le 24
+  echo PF357_BOUNDED_MATRIX_FILE_BEGIN
+  cat "$pf357_matrix_file"
+  echo PF357_BOUNDED_MATRIX_FILE_END
+'''
+    modified=once(modified,'  rm -rf "$capture"\\n',matrix+'  rm -rf "$capture"\\n')
     subprocess.run(["sh","-n"],input=modified,text=True,check=True)
     changed=[(n,h,modified.encode() if n=="init-guest" else b) for n,h,b in entries]
     suffix=gzip.compress(pack(changed),compresslevel=6,mtime=0)
