@@ -32,6 +32,18 @@ jobs:
             test "$(stat -c %s "$output")" = "$bytes"
             echo "$sha  $output" | sha256sum -c -
           }
+          fetch 51665233057 8633b6263c3c97aed4a1a75628918f12a71636ba 17799777832 37553982 a183e8d967020a8b46b30741add87bc5b8566bcd42de5fa35d544107ad94b5c2 "$d/direct.zip"
+          unzip -p "$d/direct.zip" trusted-direct.bin > "$d/trusted-direct.bin"
+          python3 - "$d" <<'PYPREFIX'
+          import hashlib,pathlib,sys,zlib
+          d=pathlib.Path(sys.argv[1]);raw=(d/"trusted-direct.bin").read_bytes()
+          assert hashlib.sha256(raw).hexdigest()=="d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586"
+          decomp=zlib.decompressobj(31);decomp.decompress(raw);assert decomp.eof and decomp.unused_data
+          prefix=raw[:len(raw)-len(decomp.unused_data)]
+          assert hashlib.sha256(prefix).hexdigest()=="eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26"
+          (d/"pinned-prefix.cpio.gz").write_bytes(prefix)
+          PYPREFIX
+          python3 -B research/pf358-steam-storage/guest_glxinfo358.py "$d/trusted-direct.bin" "$d/pinned-prefix.cpio.gz" "$d/glxinfo-only.bin"
           fetch 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
           fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
           unzip -p "$d/root.zip" bzImage > "$d/boots/bzImage"
@@ -47,7 +59,6 @@ jobs:
           test "$(stat -c %s "$d/root.ext4")" = 8589934592
           echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
           rm "$d/root.zip" "$d/host.zip"
-          fetch 51665233057 8633b6263c3c97aed4a1a75628918f12a71636ba 17799777832 37553982 a183e8d967020a8b46b30741add87bc5b8566bcd42de5fa35d544107ad94b5c2 "$d/direct.zip"
           fetch 51608436831 1ba3fccd20fcc1b5a430076d4e357470672b10e8 17777233582 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/old.zip"
           unzip -p "$d/direct.zip" trusted-direct.bin > "$d/trusted-direct.bin"
           unzip -p "$d/direct.zip" init-guest > "$d/evidence/candidate-init-guest"
@@ -81,7 +92,6 @@ jobs:
           d="$RUNNER_TEMP/pf355-fuse"; src=research/pf355-direct-storage
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 libglib2.0-dev libpixman-1-dev libfdt-dev libffi-dev zlib1g-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev libsdl2-dev xvfb xauth libgl1-mesa-dri
-          python3 -B research/pf358-steam-storage/guest_glxinfo358.py "$d/trusted-direct.bin" "$d/boots/root-bootstrap.cpio.gz" "$d/glxinfo-only.bin"
           mkdir "$d/classes" "$d/fixtures" "$d/fixtures/data" "$d/control"
           javac -d "$d/classes" research/game-launch313b/SessionConfig313.java
           kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameManifest355.kt" "$src/GuestRead355.kt" "$src/DirectControl355.kt" "$src/DirectConfig355.kt" "$src/IntegratedHost355.kt" "$d/Writer.kt" -cp "$d/classes" -jvm-target 17 -include-runtime -d "$d/host.jar"
