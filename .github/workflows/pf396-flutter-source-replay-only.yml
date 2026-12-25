@@ -35,7 +35,7 @@ jobs:
           flutter-version: 3.50.2
           channel: stable
           cache: true
-      - name: Reproduce exact historical Dart source without any APK or native engine
+      - name: Reproduce exact historical Dart source including nested PF308 predecessor
         run: |
           set -euo pipefail
           proof="$RUNNER_TEMP/pf396-replay-proof"; mkdir "$proof"
