@@ -2,7 +2,7 @@
 """Minimal Android-only PF356 packaging preflight. Reuse every non-code signed PF355 payload byte.
 No signing, no external native source, no Flutter code compilation. Strict source and DEX
 class comparison, exact manifest/version boundary, resources and all non-code data preserved."""
-import copy, hashlib, json, pathlib, re, shutil, subprocess, sys, zipfile
+import copy, hashlib, json, os, pathlib, re, shutil, subprocess, sys, zipfile
 
 def records(z):
     infos=[i for i in z.infolist() if not i.is_dir()]
@@ -109,8 +109,80 @@ def audit_dex(base,shell,work,evidence,baksmali):
         text=re.sub(r'(?m)^([ \t]*const-string)/jumbo(?=[ \t]+[vp][0-9]+,[ \t]*")',r'\1',text)
         text=re.sub(r'(?m)^([ \t]*goto)/(?:16|32)(?=[ \t]+:[A-Za-z0-9_]+[ \t]*$)',r'\1',text)
         return text
+    # Every unexpected raw debug difference was traced to this single
+    # insertion. Prove the exact source line mapping, never strip debug info.
+    unchanged_after_insert={
+        "FixedSessionEvidence315","LibraryAccel331","LibraryCpu321","LibraryDiskGuard335$Pin",
+        "LibraryDiskGuard335","LibraryDiskIdentity335$Identity","LibraryDiskIdentity335",
+        "LibraryGraphics319","LibraryGraphics320","LibraryLaunch322","LibraryObservation323",
+        "LibraryOutput318","LibraryRender334","LibraryRoot338","LibraryX11324$Reading",
+        "LibraryX11324$report$$inlined$sortedBy$1","LibraryX11324"
+    }
+    fixedsrc=pathlib.Path(os.environ["PF356_OLD_FIXED_SOURCE"]).read_text()
+    fixedanchor="                directReader355?.join(1000)\n            }\n            reader?.join(1000)"
+    assert fixedsrc.count(fixedanchor)==1
+    inserted_after=fixedsrc[:fixedsrc.index(fixedanchor)].count("\n")+1
+    source_lines=len(fixedsrc.splitlines())
+    assert source_lines==809
+    print("PF356_EXACT_DEBUG_SOURCE_INSERTION",inserted_after,"old_lines",source_lines,"new_lines",source_lines+1)
+    def shift_line(n):return n+1 if n>inserted_after else n
+    def shift_smap(text):
+        lines=text.splitlines(keepends=True)
+        assert lines[0]=="SMAP\n"
+        primary_fixed=lines[1]=="FixedSession315.kt\n"
+        in_files=False;in_lines=False;files={};cur_file=None;out=[]
+        for raw in lines:
+            line=raw.rstrip("\n");end="\n" if raw.endswith("\n") else ""
+            if line.startswith("*S "):
+                files={};cur_file=None;in_files=False;in_lines=False
+            elif line=="*F":
+                in_files=True;in_lines=False
+            elif line=="*L":
+                in_files=False;in_lines=True
+            elif line.startswith("*"):
+                in_files=False;in_lines=False
+            elif in_files:
+                f=re.fullmatch(r"(?:\+ )?(\d+) (.+)",line)
+                if f:files[int(f[1])]=f[2]
+            elif in_lines:
+                m=re.fullmatch(r"(\d+)(?:#(\d+))?(?:,(\d+))?:(\d+)(?:,(\d+))?",line)
+                assert m,("Unexpected SMAP line",line)
+                start=int(m[1]);outstart=int(m[4])
+                if m[2] is not None:cur_file=int(m[2])
+                assert cur_file is not None and cur_file in files,(line,files)
+                is_fixed=files[cur_file]=="FixedSession315.kt"
+                repeat=int(m[3]) if m[3] is not None else 1
+                base_range=(primary_fixed and is_fixed and start==1 and repeat==source_lines and outstart==1)
+                if base_range:
+                    repeat+=1
+                elif is_fixed:
+                    assert not(start<=inserted_after<start+repeat-1),("Unexpected mapping crosses insertion",line)
+                    start=shift_line(start)
+                if primary_fixed and not base_range:outstart=shift_line(outstart)
+                line=str(start)+("#"+m[2] if m[2] is not None else "")+(","+str(repeat) if m[3] is not None or base_range else "")+":"+str(outstart)+(","+m[5] if m[5] is not None else "")
+            out.append(line+end)
+        return "".join(out)
+    def exact_debug_remap(n,x,y):
+        stem=n.removeprefix("com/playforge/playforge/").removesuffix(".smali")
+        if stem not in unchanged_after_insert:return False
+        src=re.search(r'(?m)^\.source "([^"]+)"$',x);src2=re.search(r'(?m)^\.source "([^"]+)"$',y)
+        assert src and src2 and src[1]==src2[1]
+        assert src[1] in ("FixedSession315.kt","Comparisons.kt"),(n,src[1])
+        smap_pat=r'(?m)^([ \t]*value = )("SMAP\\n[^\n]*")$'
+        sx=re.search(smap_pat,x);sy=re.search(smap_pat,y)
+        assert (sx is None)==(sy is None)
+        if sx:
+            old_smap=json.loads(sx[2]);new_smap=json.loads(sy[2])
+            if shift_smap(old_smap)!=new_smap:return False
+            # Only normalize this specific already-proven debug annotation value.
+            x=x[:sx.start(2)]+'"<VERIFIED-SMAP-LINE-SHIFT>"'+x[sx.end(2):]
+            y=y[:sy.start(2)]+'"<VERIFIED-SMAP-LINE-SHIFT>"'+y[sy.end(2):]
+        if src[1]=="FixedSession315.kt":
+            x=re.sub(r"(?m)^([ \t]*\.line )(\d+)$",lambda m:m[1]+str(shift_line(int(m[2]))),x)
+        return normalized_width(x)==normalized_width(y)
     import difflib
     equivalent=[]
+    debug_equivalent=[]
     remaining=[]
     diagnostics={}
     for n in unexpected:
@@ -118,17 +190,21 @@ def audit_dex(base,shell,work,evidence,baksmali):
         x=a[n].read_text();y=b[n].read_text()
         delta="".join(difflib.unified_diff(x.splitlines(keepends=True),y.splitlines(keepends=True),fromfile="PF355/"+n,tofile="PF356/"+n))
         eq=normalized_width(x)==normalized_width(y)
-        diagnostics[n]={"encoding_width_only":eq,"exact_diff":delta}
-        print("PF356_DEX_UNEXPECTED_RAW_CLASS",n,"encoding_width_only="+str(eq))
+        debug_eq=not eq and exact_debug_remap(n,x,y)
+        diagnostics[n]={"encoding_width_only":eq,"exact_one_line_debug_remap_only":debug_eq,"exact_diff":delta}
+        print("PF356_DEX_UNEXPECTED_RAW_CLASS",n,"encoding_width_only="+str(eq),"exact_debug_remap_only="+str(debug_eq))
         print(delta[:12000])
         if eq:equivalent.append(n)
+        elif debug_eq:debug_equivalent.append(n)
         else:remaining.append(n)
     (evidence/"dex-encoding-difference-proof.json").write_text(json.dumps(diagnostics,indent=2)+"\n")
     report["symbolic_encoding_width_only"]=equivalent
+    report["exact_one_line_debug_remap_only"]=debug_equivalent
     report["unexpected_semantic_or_other_changes"]=remaining
     (evidence/"dex-class-delta.json").write_text(json.dumps(report,indent=2)+"\n")
     assert not remaining,("Unexpected DEX class changes",remaining)
     if equivalent:print("PF356_DEX_WIDTH_ONLY_EQUIVALENCE_OK",json.dumps(equivalent))
+    if debug_equivalent:print("PF356_DEX_EXACT_ONE_LINE_SMAP_AND_LINE_SHIFT_ONLY_OK",json.dumps(debug_equivalent))
     assert set(family(n) for n in added+removed+changed if family(n))==set(families)
     bridge="\n".join(p.read_text() for n,p in b.items() if family(n)=="AndroidDirectBridge355")
     assert "PF356_ANDROID_DIRECT_TRANSPORT" in bridge
