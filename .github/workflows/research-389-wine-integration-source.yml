@@ -1,0 +1,56 @@
+name: PF389 exact Wine graphics integration source and modular-delivery audit (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-389-wine-integration-source.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Authenticate exact PF360 generated sources and manifest proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf389";mkdir -p "$d/evidence"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 152706 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17821139292/zip" -o "$d/source.zip"
+          echo '711d870a53b737525ede9ebe00ea698954b35aae9877b75bd959697bb93c8e46  '"$d/source.zip" | sha256sum -c -
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 40798 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17822988303/zip" -o "$d/proof.zip"
+          echo '0bb910f558b5a7aae346b9b3b7f9b07a85fb918efb800d4245ce704295541433  '"$d/proof.zip" | sha256sum -c -
+          unzip -q "$d/source.zip" -d "$d/source"
+          unzip -q "$d/proof.zip" -d "$d/proof"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,re,hashlib,shutil
+          d=pathlib.Path(sys.argv[1]);s=d/'source/generated-kotlin'
+          for p in sorted(s.glob('*.kt')):
+              data=p.read_text();lines=data.splitlines()
+              print('PF389_EXACT_SOURCE',p.name,len(lines),hashlib.sha256(p.read_bytes()).hexdigest())
+              if p.name in ('MainActivity.kt','FixedSession315.kt','GameLibrary301.kt','GraphicsInventory360.kt'):
+                  shutil.copyfile(p,d/'evidence'/p.name)
+                  anchors=[i for i,l in enumerate(lines) if re.search(r'graphicsDiagnostic360|GraphicsInventory360|DirectGraphics|directGraphics|graphicsInventory|directFolder|runDirect|directLaunch|runPreparedGame317|testFixedProfile309|nativeLibraryDir|Engine.*Import|importEngine|importRuntime|MethodChannel|LibraryVirgl353|LD_LIBRARY_PATH',l,re.I)]
+                  if p.name=='FixedSession315.kt':anchors += [i for i,l in enumerate(lines) if 'fun run(' in l or 'fun verify' in l or 'ProcessBuilder' in l]
+                  ranges=[]
+                  for i in anchors:
+                      a,b=max(0,i-7),min(len(lines),i+12)
+                      if ranges and a<=ranges[-1][1]:ranges[-1]=(ranges[-1][0],max(b,ranges[-1][1]))
+                      else:ranges.append((a,b))
+                  print('PF389_RELEVANT_EXCERPTS',p.name)
+                  for a,b in ranges:
+                      for i in range(a,b):print(f'{i+1}: {lines[i]}')
+          for p in (d/'proof').rglob('*'):
+              if p.is_file() and ('manifest' in p.name.lower() or 'badging' in p.name.lower()):
+                  print('PF389_PRIOR_MANIFEST_PROOF_FILE',p.name)
+                  print(p.read_text(errors='replace')[:16000]);shutil.copyfile(p,d/'evidence'/('prior-'+p.name))
+          PY
+          echo PF389_SOURCE_AND_PRIOR_MANIFEST_AUDIT_COMPLETE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf389-exact-wine-integration-source-evidence
+          path: ${{ runner.temp }}/pf389/evidence/
+          if-no-files-found: warn
+          retention-days: 14
