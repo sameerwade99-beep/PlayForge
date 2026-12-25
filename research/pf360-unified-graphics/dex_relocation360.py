@@ -27,6 +27,15 @@ def ref_replace(text,mapping):
     if not mapping or 'Lcom/playforge/playforge/' not in text:return text
     pattern=re.compile("|".join(re.escape(k) for k in sorted(mapping,key=len,reverse=True)))
     return pattern.sub(lambda m:mapping[m[0]],text)
+def relocate_annotation(text,mapping):
+    pattern=r'(?ms)(^\.annotation runtime Lcom/android/tools/r8/annotations/LambdaMethod;\n[ \t]+holder = "([^"]+)"\n[ \t]+method = ")([^"]+)("\n[ \t]+proto = ")([^"]+)("\n\.end annotation$)'
+    def sub(m):
+        key=m[2]+"->"+m[3]+m[5]
+        ref=mapping.get(key,key)
+        holder,rest=ref.split("->",1);name=rest.split("(",1)[0];proto=rest[len(name):]
+        assert holder==m[2] and proto==m[5],(key,ref)
+        return m[1]+name+m[4]+m[5]+m[6]
+    return re.sub(pattern,sub,text)
 def member_owner(n):return n.split("$$ExternalSyntheticLambda")[0]
 def digest(s):return hashlib.sha256(s.encode()).hexdigest()
 def debug_shift(text,mapping):
@@ -68,7 +77,7 @@ def prove(a,b,maps,width,evidence):
         return key[0],descriptor(key[1]),digest(renamed)
     def class_fp(key,text,old):
         normalized=width(text.replace(clsref(key),"<SELF_CLASS>"))
-        if old:normalized=ref_replace(normalized,refs)
+        if old:normalized=ref_replace(relocate_annotation(normalized,refs),refs)
         return member_owner(key),digest(normalized)
     for iteration in range(24):
         added=0
@@ -85,7 +94,7 @@ def prove(a,b,maps,width,evidence):
            "unmatched_new_methods":[list(k) for k in sorted(set(bm)-set(mm.values()))],
            "failures":[]}
     for x,y in sorted(cm.items()):
-        before=width(ref_replace(ac[x],refs));after=width(bc[y])
+        before=width(ref_replace(relocate_annotation(ac[x],refs),refs));after=width(bc[y])
         if before!=after:proof["failures"].append(("class",x,y))
         proof["classes"].append({"old":x,"new":y,"normalized_full_sha256":digest(after),"exact":before==after})
     for x,y in sorted(mm.items()):
@@ -106,7 +115,7 @@ def prove(a,b,maps,width,evidence):
     print("PF360_RELOCATION_AUDIT_COUNTS",json.dumps({k:len(v) for k,v in proof.items()},sort_keys=True))
     assert not proof["failures"],proof["failures"]
     def remap(name,text):
-        text=ref_replace(text,refs)
+        text=ref_replace(relocate_annotation(text,refs),refs)
         if name.startswith(PKG) and name.endswith(".smali"):
             owner=name.removeprefix(PKG).removesuffix(".smali")
             if owner in ROOTS:
