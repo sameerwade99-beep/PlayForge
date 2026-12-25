@@ -16,17 +16,25 @@ jobs:
           sudo apt-get update
           sudo apt-get install --no-install-recommends -y qemu-system-x86 busybox-static cpio iproute2 zstd
           qemu-system-x86_64 -netdev help | grep -w user
-          test -r "/boot/vmlinuz-$(uname -r)"
+          # Hosted runner does not expose its own boot image; use official signed apt packages.
       - name: Construct independent minimal guest with real kernel NIC modules, no game or credentials
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf396net";mkdir -p "$d/evidence" "$d/initramfs"/{dev,proc,sys,bin,etc,lib/modules}
-          k=$(uname -r)
+          mkdir -p "$d/kernel" "$d/debs"
+          image=$(apt-cache depends linux-image-virtual | awk '/Depends: linux-image-[0-9].*-generic/{print $2;exit}')
+          test -n "$image";k=${image#linux-image-}
+          (cd "$d/debs";apt-get download "$image" "linux-modules-$k")
+          for deb in "$d/debs/"*.deb;do dpkg-deb -x "$deb" "$d/kernel";done
+          if test -d "$d/kernel/usr/lib/modules" && ! test -e "$d/kernel/lib/modules";then mkdir -p "$d/kernel/lib";ln -s ../usr/lib/modules "$d/kernel/lib/modules";fi
+          if ! find "$d/kernel/lib/modules/$k/" -name 'e1000.ko*' | grep -q .;then (cd "$d/debs";apt-get download "linux-modules-extra-$k");for deb in "$d/debs/"linux-modules-extra-*.deb;do dpkg-deb -x "$deb" "$d/kernel";done;fi
+          sha256sum "$d/debs/"*.deb > "$d/evidence/kernel-debs.sha256"
+          depmod -b "$d/kernel" "$k"
           cp "$(command -v busybox)" "$d/initramfs/bin/busybox"
           file "$d/initramfs/bin/busybox" | tee "$d/evidence/busybox.txt"
-          cp "/boot/vmlinuz-$k" "$d/bzImage"
+          cp "$d/kernel/boot/vmlinuz-$k" "$d/bzImage"
           # Use the exact linked dependency order reported by the host kernel.
-          modprobe --show-depends e1000 | tee "$d/evidence/e1000-deps.txt"
+          modprobe -d "$d/kernel" -S "$k" --show-depends e1000 | tee "$d/evidence/e1000-deps.txt"
           while read -r kind path rest;do
             if test "$kind" = insmod;then
               name=$(basename "$path");name=${name%.zst};name=${name%.xz};name=${name%.gz}
