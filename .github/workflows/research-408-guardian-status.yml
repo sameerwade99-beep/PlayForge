@@ -1,0 +1,81 @@
+name: PF408 authenticated local terminal status lifecycle and public NDK guardian only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-408-guardian-status.yml']
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact PF405 keeper scope, real local status host lifecycle
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf408guardian";mkdir -p "$d"/{evidence,module}
+          old=research/pf405-bounded-group;r=research/pf408-bounded-status
+          test "$(git hash-object "$old/guardian405.c")" = ead59a8f2ce6570f757c4c6b6aa27928a0e9dc2f
+          echo 'c79fdec4a733b53f5caf8569f12b116fd6e0e044d1c40ef7f0e7475d03b72c15  research/pf405-bounded-group/scope405.c' | sha256sum -c -
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$old/guardian405.c" "$old/scope405.c" -o "$d/guardian-old"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$r/guardian408.c" "$old/scope405.c" -o "$d/guardian"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$r/mock_guardian408.c" -o "$d/libbox64.so"
+          timeout --kill-after=5 100 python3 -u "$r/test_guardian408.py" "$d/guardian-old" "$d/guardian" "$d/libbox64.so" "$d/evidence" | tee "$d/evidence/host-guardian.txt"
+          grep -Fx PF408_HOST_AUTHENTIC_TERMINAL_AND_OVERFLOW_LIFECYCLE_PASS_NOT_ANDROID "$d/evidence/host-guardian.txt"
+          test "$(grep -c '^PF408_HOST_' "$d/evidence/host-guardian.txt")" = 12
+          sha256sum "$old/guardian405.c" "$old/scope405.c" "$r/"*.c "$r/test_guardian408.py" > "$d/evidence/source.sha256"
+          diff -u "$old/guardian405.c" "$r/guardian408.c" > "$d/evidence/guardian-source.diff" || test "$?" = 1
+      - name: Compile only guardian with public NDK API31 and exact ELF closure
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf408guardian";ndk="$ANDROID_HOME/ndk/30.0.16248370";r=research/pf408-bounded-status
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30\.0\.16248370$' "$ndk/source.properties"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384,-z,common-page-size=16384,-z,noexecstack,-z,relro,-z,now "$r/guardian408.c" research/pf405-bounded-group/scope405.c -o "$d/module/libpf408-guardian.so"
+          python3 - "$d" "$ndk" <<'PY'
+          import pathlib,subprocess,json,re,struct,hashlib,sys
+          p=pathlib.Path(sys.argv[1]);ndk=pathlib.Path(sys.argv[2]);f=p/"module/libpf408-guardian.so";b=f.read_bytes();tool=ndk/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          def read(x,*opts):return subprocess.check_output([str(tool),*opts,"--wide",str(x)],text=True)
+          h=struct.unpack_from("<HHIQQQIHHHHHH",b,16);assert b[:6]==b"\x7fELF\x02\x01" and h[:3]==(3,183,1)
+          stacks=[];relro=0;interps=[]
+          for i in range(h[9]):
+              t,flags,o,v,_,fs,ms,a=struct.unpack_from("<IIQQQQQQ",b,h[4]+i*h[8]);assert o+fs<=len(b)
+              if t==1:assert fs<=ms and a>=16384 and a&(a-1)==0 and o%a==v%a and flags&3!=3
+              if t==3:interps.append(b[o:o+fs].rstrip(b"\0").decode())
+              if t==0x6474e551:stacks.append(flags)
+              if t==0x6474e552:relro+=1
+          assert interps==["/system/bin/linker64"] and len(stacks)==1 and not stacks[0]&1 and relro
+          dyn=read(f,"-d");needed=set(re.findall(r"Shared library: \[([^\]]+)\]",dyn))
+          assert needed in ({"libc.so"},{"libc.so","libdl.so"}) and "BIND_NOW" in dyn and "PIE" in dyn and not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",dyn)
+          def syms(x):
+              out=[]
+              for l in read(x,"--dyn-syms").splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if m:out.append(m.groups())
+              return out
+          strong={n.replace("@@","@") for bind,idx,n in syms(f) if idx=="UND" and bind=="GLOBAL"}
+          pub={n.replace("@@","@") for lib in needed for bind,idx,n in syms(ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31"/lib) if idx!="UND"}
+          base={n.split("@",1)[0] for n in pub};missing=sorted(n for n in strong if ("@" in n and n not in pub) or ("@" not in n and n not in base))
+          assert strong and not missing,missing
+          result={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":sorted(needed),"strong_import_count":len(strong),"unresolved":missing,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True}
+          (p/"evidence/public-ndk-guardian.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n");print(result)
+          (p/"evidence/libpf408-guardian.so.elf.txt").write_text(read(f,"-h","-l","-d","--dyn-syms","--version-info"))
+          PY
+          (cd "$d/module";sha256sum libpf408-guardian.so > "$d/evidence/module.sha256")
+          echo PF408_GUARDIAN_PUBLIC_NDK_CLOSURE_16K_OK_NOT_DEVICE_PROOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf408-local-status-lifecycle-proof
+          path: ${{ runner.temp }}/pf408guardian/evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf408-exact-guardian-native-candidate
+          path: ${{ runner.temp }}/pf408guardian/module/
+          retention-days: 14
+          if-no-files-found: error
