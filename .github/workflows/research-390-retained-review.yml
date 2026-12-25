@@ -1,0 +1,57 @@
+name: PF390 exact retained DEX debug mapping proof (no compile)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-390-retained-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate retained disassembly and exact source proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf390-review";mkdir -p "$d"/{inventory,source,work,evidence}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51807737939" | jq -e '.conclusion=="success"'
+          fetch 17857139025 51807737939 34917522 f2143712fe22eb4a77ac34da979a04614a8dbd49de21f97d2972df55022dfcdf "$d/inventory.zip"
+          fetch 17856274395 51807054846 314396 dab6d79f7444b2c533d7bec5a241713f41b4393be1f69f560b5362df4bcf69eb "$d/source.zip"
+          unzip -q "$d/inventory.zip" -d "$d/inventory";unzip -q "$d/source.zip" -d "$d/source"
+          (cd "$d/inventory";sha256sum -c disassembly-for-proof.sha256)
+          tar -xzf "$d/inventory/disassembly-for-proof.tar.gz" -C "$d/work"
+          grep -Fx 'eb91906ffb88e760dc853618ca959bf13bcfcb0f3a7e74a8773e68ab7068aa51  PF390-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk' "$d/source/shell.sha256"
+      - name: Exact source-site relocation and complete residual inventory
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf390-review"
+          python3 -B research/pf390-synthetic-direct/retained_review390.py "$d/work" "$d/evidence" "$d/source/old-kotlin" "$d/source/new-kotlin" | tee "$d/evidence/review.log"
+          python3 - "$d/evidence" <<'PY'
+          import json,pathlib,sys
+          e=pathlib.Path(sys.argv[1]);p=json.loads((e/'dex-inventory.json').read_text())
+          for n,i in p['residual'].items():
+              if n.endswith(('GameLibrary301.smali','AndroidDirectBridge355$Companion.smali','AndroidDirectBridge355.smali','FixedSession315.smali','MainActivity.smali')):
+                  diff=(e/'class-diffs'/(i['key']+'.diff')).read_text().splitlines()
+                  for l in diff:
+                      if (l.startswith(('+','-')) and not l.startswith(('+++','---')) and any(v in l for v in ('SyntheticSession390','SyntheticFixture390','prepareSynthetic390','requireSyntheticNoReads390','prepare(','openManifest','stageCandidates','runDirectGame355','verifySyntheticRaw338Source390','checkDeadline','graphicsDiagnostic360','PF390','Stop','stopRequested'))):
+                          print(n,l)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf390-exact-retained-debug-review-not-approval
+          path: ${{ runner.temp }}/pf390-review/evidence/
+          if-no-files-found: warn
+          retention-days: 14
