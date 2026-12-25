@@ -130,6 +130,10 @@ def section_library(tmp,dart):
         fmt(dart,GAME,TEST,RUNTIME,"test/engine_options_test.dart","test/virgl284_test.dart",
             "test/widget_test.dart","test/app_settings_store_test.dart","test/runtime_tools_screen_test.dart")
         subprocess.run([dart,"fix","--apply","--code=curly_braces_in_flow_control_structures"],check=True)
+    base308=fetch(file_for(M["late"],".github/scripts/integrate-preview-308-base311.sh")).decode()
+    code,offset=heredoc(base308,45)
+    run_nodes(code,[[45-offset,117-offset]],env_for(tmp,tmp),"PF308_BASE311_DART_ONLY",[GAME,TEST])
+    fmt(dart,GAME,TEST)
     for item in M["library"]:
         n=item["n"];s=fetch(item).decode()
         code,offset=heredoc(s,item["start"])
@@ -223,6 +227,14 @@ def run(root,branding,dart,flutter,output):
             output.parent.mkdir(parents=True,exist_ok=True)
             output.write_text(json.dumps({"original_run":51688934205,"original_head":ORIGINAL,"dart_sha256":inv},indent=2,sort_keys=True))
         finally:
+            # Preserve source-only checkpoint for exact failure diagnosis; never an APK.
+            import shutil
+            checkpoint=output.parent/"last-source-checkpoint"
+            checkpoint.mkdir(parents=True,exist_ok=True)
+            for folder in ("lib","test","assets"):
+                if Path(folder).is_dir():shutil.copytree(folder,checkpoint/folder,dirs_exist_ok=True)
+            for name in ("pubspec.yaml","pubspec.lock","analysis_options.yaml"):
+                if Path(name).is_file():shutil.copy2(name,checkpoint/name)
             os.chdir(old)
     after_native={str(p.relative_to(root)):sha(p.read_bytes()) for p in (root/"android").rglob("*") if p.is_file()}
     assert before_native==after_native,"Native source or assets changed in Dart-only replay"
