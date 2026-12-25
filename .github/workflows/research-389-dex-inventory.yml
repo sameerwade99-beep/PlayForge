@@ -1,0 +1,88 @@
+name: PF389 bounded batch DEX and retained-payload audit inventory (not approval)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-389-dex-inventory.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Authenticate exact retained PF360 signed APK, PF389 shell and proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf389-inventory";mkdir -p "$d"/{proof,oldproof,evidence,work}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17822230692 51717016723 124758029 dbbecdcf55d8a1ceda1e83ef5d7cbbb08bad9735101be5bb2629071c79ba5587 "$d/old.apk"
+          fetch 17822988303 51721700462 40798 0bb910f558b5a7aae346b9b3b7f9b07a85fb918efb800d4245ce704295541433 "$d/oldproof.zip"
+          fetch 17850863608 51793080501 124765921 f6597b11fd0daddf28f7399d2ca6f17a2724024e393721874f327bc310b17e46 "$d/shell.apk"
+          fetch 17850968254 51793080501 299152 29439c5b7e32b648e6946e4f66d5e9018ff4a890c8ea0b60ccebd5581f23a144 "$d/proof.zip"
+          unzip -q "$d/proof.zip" -d "$d/proof";unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          grep -Fx 'f6597b11fd0daddf28f7399d2ca6f17a2724024e393721874f327bc310b17e46  PF389-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk' "$d/proof/shell.sha256"
+          grep -F 'BUILD SUCCESSFUL' "$d/proof/android-shell-build.log"
+          ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$d/proof/android-shell-build.log"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cp "$d/oldproof/final-signer.txt" "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          if "$sdk/apksigner" verify "$d/shell.apk" >/dev/null 2>&1;then exit 1;fi
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='389'"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/old.apk" > "$d/evidence/old-manifest.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/shell.apk" > "$d/evidence/new-manifest.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile,hashlib,json,re
+          d=pathlib.Path(sys.argv[1]);e=d/'evidence'
+          pins=json.loads((d/'oldproof/all-entry-pins.json').read_text())
+          with zipfile.ZipFile(d/'old.apk') as old:
+              code=[n for n in old.namelist() if re.fullmatch(r'classes(?:[0-9]+)?\.dex',n) or n=='AndroidManifest.xml']
+              assert set(code)=={n for n in pins if re.fullmatch(r'classes(?:[0-9]+)?\.dex',n) or n=='AndroidManifest.xml'}
+              for n in code:
+                  assert hashlib.sha256(old.read(n)).hexdigest()==pins[n]['sha256'] and old.getinfo(n).file_size==pins[n]['bytes']
+              print('PF389_RETAINED_OLD_SHELL_DEX_EXACT_PRIOR_SIGNED_PINS_NO_LARGE_DOWNLOAD',len(code))
+          with zipfile.ZipFile(d/'old.apk') as a,zipfile.ZipFile(d/'shell.apk') as b:
+              old={n for n in a.namelist() if n=='resources.arsc' or n.startswith("res/") and not n.endswith("/")}
+              new={n for n in b.namelist() if n=='resources.arsc' or n.startswith("res/") and not n.endswith("/")}
+              assert old==new and len(old)==58 and all(a.read(n)==b.read(n) for n in old)
+              n='assets/library360/trusted-graphics.bin';assert hashlib.sha256(a.read(n)).hexdigest()==hashlib.sha256(b.read(n)).hexdigest()=='f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb'
+          print('PF389_EXACT_PRIOR_SIGNED_RESOURCE_58_AND_GUEST_ASSET_OK')
+          PY
+      - name: Batch symbolic DEX class and exact source debug relocation inventory
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf389-inventory"
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libsmali-java
+          dpkg-query -W libsmali-java > "$d/evidence/baksmali-version.txt"
+          python3 -B research/pf389-wine-zink/inventory389.py "$d/old.apk" "$d/shell.apk" "$d/work" "$d/evidence" "$d/proof/old-kotlin" "$d/proof/new-kotlin" '/usr/share/java/*' | tee "$d/evidence/inventory.log"
+      - name: Retain all source-scope and disassembly differences, not an approved APK
+        if: always()
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf389-inventory"
+          if test -d "$d/work/old-dex" && test -d "$d/work/new-dex";then
+            tar -czf "$d/evidence/disassembly-for-proof.tar.gz" -C "$d/work" old-dex new-dex
+            (cd "$d/evidence";sha256sum disassembly-for-proof.tar.gz > disassembly-for-proof.sha256)
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf389-batch-dex-inventory-proof-not-approval
+          path: ${{ runner.temp }}/pf389-inventory/evidence/
+          if-no-files-found: warn
+          retention-days: 14
