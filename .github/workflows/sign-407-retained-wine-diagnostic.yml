@@ -1,0 +1,113 @@
+name: PF407 standalone offline headless PE64 diagnostic exact original signer only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-407-retained-wine-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact unsigned candidate and proof; no compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf407sign";mkdir -p "$d"/{evidence,proof,approved,quarantine}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17877599008 51863200739 92121538 70b5b21ad1b53b0373c39029fea42770d28f30cf3c8f9e50e24e04f0227d4ec8 "$d/unsigned.apk"
+          fetch 17878222571 51863200739 37551 c28a7bed656ce4ec287515ecd62ff12ae726cfac5e6983ac4b6b4e2b1b573780 "$d/proof.zip"
+          unzip -q "$d/proof.zip" -d "$d/proof"
+          jq -e '."libbox64.so".sha256=="53391471c5db00258c2f96924c9695947940f022dbafc6c96977e5a734eed466" and ."libbox64.so".strong_import_count==358 and ."libbox64.so".unresolved==[]' "$d/proof/public-ndk-closure.json"
+          jq -e '.added_exports==["my_setlocale"] and .removed_exports==[] and .changed_strong_imports==["__ctype_get_mb_cur_max@LIBC"]' "$d/proof/exact-prior-abi-delta.json"
+          jq -e '.unchanged==232 and .changed==["AndroidManifest.xml","assets/Box64-reviewed.patch","assets/SOURCE.txt","assets/pf399_glibc_compat_impl.c","assets/pf403_ctype_upper_impl.c","classes.dex","lib/arm64-v8a/libbox64.so"] and .added==["assets/pf406_locale.h"]' "$d/proof/entry-delta.json"
+          grep -Fx PF407_232_UNCHANGED_COMPRESSED_ENTRY_STREAMS_EXACT "$d/proof/compressed-retention.txt"
+          grep -Fx PF407_EXACT_PF406_COMPRESSED_BOX64_STREAM_REUSED "$d/proof/compressed-retention.txt"
+          grep -Fx PF405_EXACT_SYNTHETIC_MENU_JAVA_SOURCE_DERIVED_NEGATIVES_OK "$d/proof/menu-java-tests.txt"
+          grep -Fx PF404_STAGING_EXACT_MODE_AND_FRESH_PATH_NEGATIVES_OK "$d/proof/stage-tests.txt"
+          for n in prior ctype;do grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/proof/$n-signer.txt";done
+          grep -F '70b5b21ad1b53b0373c39029fea42770d28f30cf3c8f9e50e24e04f0227d4ec8 ' "$d/proof/unsigned.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);echo "PF407_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/unsigned.apk" > "$d/evidence/unsigned-alignment.txt"
+          if "$sdk/apksigner" verify "$d/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          cat > "$d/verify.py" <<'PY'
+          import pathlib,zipfile,json,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);apk=pathlib.Path(sys.argv[2])
+          p=json.loads((d/"proof/all-entry-pins.json").read_text())
+          with zipfile.ZipFile(apk) as z:
+              infos=[i for i in z.infolist() if not i.is_dir()]
+              assert len(infos)==len(p)==240 and {i.filename for i in infos}==set(p)
+              r={}
+              for i in infos:
+                  b=z.read(i);r[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+              assert r==p
+              assert r["lib/arm64-v8a/libbox64.so"]["sha256"]=="53391471c5db00258c2f96924c9695947940f022dbafc6c96977e5a734eed466"
+              assert r["lib/arm64-v8a/libpf404-guardian.so"]["sha256"]=="8a4548fde5f632777e0f24fff7d65360831e4028aa59fbe4dc53dba497441d96"
+              (d/"evidence/all-entry-pins.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+          print("PF407_EXACT_ALL_ENTRIES_UNCHANGED",len(p))
+          PY
+          python3 -B "$d/verify.py" "$d" "$d/unsigned.apk"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/unsigned.apk" > "$d/evidence/unsigned-manifest.txt"
+          cmp "$d/proof/manifest.txt" "$d/evidence/unsigned-manifest.txt"
+          "$sdk/aapt" dump badging "$d/unsigned.apk" > "$d/evidence/unsigned-badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.wine404' versionCode='407'" "$d/evidence/unsigned-badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/unsigned-badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/unsigned-badging.txt";then exit 1;fi
+      - name: Original authorized signing key only
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf407sign";umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf407-key.XXXXXX");trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF407_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$d/quarantine/PF407-HEADLESS-SIGNED-DO-NOT-INSTALL.apk" "$d/unsigned.apk"
+      - name: Verify original single v2 signer, exact bytes and manifest, no permissions
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf407sign";apk="$d/quarantine/PF407-HEADLESS-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF407_SDK/apksigner" verify --verbose --print-certs "$apk" | tee "$d/evidence/signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/signer.txt"
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$d/evidence/signer.txt"
+          "$PF407_SDK/aapt" dump badging "$apk" > "$d/evidence/badging.txt";cmp "$d/evidence/unsigned-badging.txt" "$d/evidence/badging.txt"
+          "$PF407_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt";cmp "$d/evidence/unsigned-manifest.txt" "$d/evidence/manifest.txt"
+          "$PF407_SDK/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          python3 -B "$d/verify.py" "$d" "$apk"
+          mv "$apk" "$d/approved/PlayForge-Windows-PE64-407.apk"
+          (cd "$d/approved";sha256sum PlayForge-Windows-PE64-407.apk | tee "$d/evidence/signed-apk.sha256")
+          stat -c 'PF407_SIGNED_DIAGNOSTIC_BYTES %s' "$d/approved/PlayForge-Windows-PE64-407.apk"
+          echo PF407_STANDALONE_SIGNED_EXACT_OFFLINE_HEADLESS_PE64_NO_PERMISSIONS_DEVICE_TEST_PENDING
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf407-headless-original-signer-proof
+          path: ${{ runner.temp }}/pf407sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf407sign/approved/PlayForge-Windows-PE64-407.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf407sign/quarantine/PF407-HEADLESS-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
