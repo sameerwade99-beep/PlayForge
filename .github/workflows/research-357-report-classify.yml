@@ -1,0 +1,29 @@
+name: PF357 bounded report classification tests (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-357-report-classify.yml']
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Independent classifier tests, no game or APK
+        run: |
+          set -euo pipefail
+          cd research/pf357-capability-matrix
+          python3 -B -m unittest -v test_classify357.py 2>&1 | tee "$RUNNER_TEMP/classifier357.log"
+          grep -F 'Ran 6 tests' "$RUNNER_TEMP/classifier357.log"
+          grep -Fx 'OK' "$RUNNER_TEMP/classifier357.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf357-classifier-evidence
+          path: ${{ runner.temp }}/classifier357.log
+          if-no-files-found: warn
+          retention-days: 14
