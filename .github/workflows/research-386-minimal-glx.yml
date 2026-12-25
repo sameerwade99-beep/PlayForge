@@ -77,12 +77,28 @@ jobs:
           trap 'sudo umount "$d/merged" 2>/dev/null || true; sudo umount "$d/srcroot"' EXIT
           sudo mount -t overlay overlay -o "lowerdir=$d/srcroot,upperdir=$d/upper,workdir=$d/work" "$d/merged"
           sudo python3 -B "$s/stage_overlay.py" "$d/trusted-graphics.bin" "$d/merged" "$d/overlay-files" "$d/evidence"
+          # Preserve a bounded PRIVATE exact Linux-only source cache before
+          # later closure/boot gates: not a runnable guest or user deliverable.
+          mkdir "$d/source-cache"
+          sudo dpkg-query --admindir="$d/srcroot/var/lib/dpkg" -W -f='${Package}\t${Architecture}\t${Version}\n' libgl1-mesa-dri libglx-mesa0 > "$d/evidence/base-dri-packages.tsv"
+          grep -E '^libgl1-mesa-dri[[:space:]].*22\.3\.6' "$d/evidence/base-dri-packages.tsv"
+          grep -E '^libglx-mesa0[[:space:]].*22\.3\.6' "$d/evidence/base-dri-packages.tsv"
+          sudo sha256sum "$d/srcroot/usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so" > "$d/evidence/base-dri-driver.sha256"
+          # Archive only Linux runtime directories used by the closure, no
+          # home, game data, Wine libraries, prefix, credentials or root image.
+          paths=(bin lib lib64 usr/bin usr/lib/x86_64-linux-gnu usr/lib/xorg usr/share/X11 usr/share/fonts/X11 usr/share/glvnd usr/share/doc etc/fonts etc/passwd etc/group etc/nsswitch.conf etc/ld.so.cache var/lib/dpkg/status pf250c pf353-x11-reference)
+          kept=(); for p in "${paths[@]}"; do if sudo test -e "$d/merged/$p" || sudo test -L "$d/merged/$p"; then kept+=("$p"); fi; done
+          sudo tar --exclude='*/wine*' --exclude='*/Wine*' --exclude='*/winetricks*' --exclude='*/wineserver*' --exclude='*/steam*' --exclude='*/Steam*' -C "$d/merged" -cf - "${kept[@]}" | gzip -1n > "$d/source-cache/exact-linux-source.tar.gz"
+          test "$(stat -c %s "$d/source-cache/exact-linux-source.tar.gz")" -lt 419430400
+          sha256sum "$d/source-cache/exact-linux-source.tar.gz" > "$d/evidence/source-cache.sha256"
+          cp "$d/evidence/"{exact-overlay-members.tsv,exact-overlay-packages.tsv,exact-dri.sha256,base-dri-packages.tsv,base-dri-driver.sha256,source-cache.sha256,boot-inputs.sha256,host-engine.sha256} "$d/source-cache/"
           sudo python3 -B "$s/stage_root.py" "$d/merged" "$d/minroot" "$d/trusted-graphics.bin" "$d/retained-guest.zip" "$d/glx-draw" "$d/evidence"
           sudo install -m 0555 "$s/run" "$d/minroot/pf386-run"
           sudo chown -R "$(id -u):$(id -g)" "$d/evidence"
           sudo umount "$d/merged"; sudo umount "$d/srcroot";trap - EXIT
           echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
           grep -E '^((libgl1-mesa-dri|libglx-mesa0|libegl-mesa0|xserver-xorg-core|mesa-utils|libdrm2)[[:space:]])' "$d/evidence/exact-overlay-packages.tsv" | tee "$d/evidence/graphics-packages.tsv"
+          cat "$d/evidence/base-dri-packages.tsv" >> "$d/evidence/graphics-packages.tsv"
           grep -E '^libgl1-mesa-dri[[:space:]].*22\.3\.6' "$d/evidence/graphics-packages.tsv"
           size=$(sudo du -sb "$d/minroot" | awk '{print $1}')
           test "$size" -lt 805306368
@@ -100,6 +116,14 @@ jobs:
           cp -r "$d/boots/firmware" "$d/artifact/"
           gzip -n -9 -c "$d/minimal.ext4" > "$d/artifact/minimal.ext4.gz"
           (cd "$d/artifact"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/compact-package.sha256"; find . -type f -printf '%p %s\n' > "$d/evidence/compact-package.bytes")
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf386-private-exact-linux-source-cache-not-for-install
+          path: ${{ runner.temp }}/pf386/source-cache/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: pf386-compact-guest-candidate-unqualified-until-host-proof
