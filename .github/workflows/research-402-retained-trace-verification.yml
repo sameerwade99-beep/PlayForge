@@ -1,0 +1,176 @@
+name: PF402 retained execution trace verification and Bionic import inventory only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-402-retained-trace-verification.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact after-run retained candidate, actual execution logs and full traces
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf402host";mkdir -p "$d"/{evidence,candidate,prior,updated,trace,box}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5" outcome="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg outcome "$outcome" '.conclusion==$outcome' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          # Exact prior run executed both clients; original upstream -k returns 1 when
+          # lock has already drained, so shell stopped before posthash. Trace and
+          # after-run immutable candidate were retained and are verified here.
+          fetch 17875601138 51855167697 83840807 fc77fab98549fa27e4bada3c55310e58e2f783e0996f027905dce7d2d509e60e "$d/candidate.zip" failure
+          fetch 17875672364 51855167697 40601 b7d07b08b7758943142f57e556b85018d024f76b9e059abc5e609c069a53bdb4 "$d/prior.zip" failure
+          fetch 17875756978 51855167697 468935 c357d2459160f306c23622379bb0f6eb64f5719d27e4075cbeac8739ba547360 "$d/trace.zip" failure
+          fetch 17872802528 51849374079 15300651 9313e4a1054e576ca2fe2694b1f6a86611396ed865a370d43af036cc0c084582 "$d/box.zip" success
+          unzip -q "$d/candidate.zip" -d "$d/candidate";unzip -q "$d/prior.zip" -d "$d/prior";unzip -q "$d/trace.zip" -d "$d/trace";unzip -q "$d/box.zip" -d "$d/box"
+          echo "015e3b9c72431238df14ab2b209e90b3cec35cfdb31b86be803a04344c014961  $d/box/libbox64.so"|sha256sum -c -
+          (cd "$d/candidate";sha256sum -c "$d/prior/candidate.sha256" > "$d/evidence/candidate-recheck.txt")
+          cmp "$d/candidate/manifest.json" "$d/prior/final-manifest.json"
+          grep -Fx 1 "$d/prior/old-exit.txt"
+          grep -E 'mkdir\("/tmp/\.wine-[0-9]+", 0700\).*EROFS' "$d/prior/old-readonly-cause.txt"
+          grep -F 'Read-only file system' "$d/prior/tmp-negative.txt"
+          grep -Fx PF402_PRIVATE_PREFIX_WINESERVER_SOCKET_OWNER_MODE_OK "$d/prior/socket.txt"
+          tr -d '\r' < "$d/prior/cmd.txt" | grep -Fx PF402_WINDOWS_CMD_OK
+          tr -d '\r' < "$d/prior/pe64.txt" | grep -Fx PLAYFORGE_PE_64_OK
+          cp "$d/prior/"{candidate.sha256,pristine-updated.sha256,final-manifest.json,debian-providers.json,elf-needed-closure.json,materialization.txt,old-exit.txt,old-readonly-cause.txt,old-default.txt,tmp-negative.txt,socket.txt,cmd.txt,pe64.txt} "$d/evidence/"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,re,posixpath,json,hashlib,os
+          d=pathlib.Path(sys.argv[1]);result={};server_pids=[]
+          for name in ("server","cmd","pe64"):
+              lines=(d/"trace"/(name+".txt")).read_text(errors="strict").splitlines()
+              assert lines and not any("/tmp/.wine-" in l for l in lines),name
+              root=re.match(r"^(\d+)\s+execve\(\"([^\"]+)\"",lines[0]);assert root,name
+              pid,path=root.groups();expected="wineserver" if name=="server" else "wine"
+              assert posixpath.normpath(path).endswith("/new-run/wine-wow64/bin/"+expected),path
+              assert any(re.match(r"^"+pid+r"\s+\+\+\+ exited with 0 \+\+\+$",l) for l in lines),(name,pid)
+              result[name]={"root_pid":pid,"normal_exit":0,"server_bind_pids":[]}
+              binds=[]
+              for l in lines:
+                  m=re.match(r'^(\d+)\s+bind\(.*sa_family=AF_UNIX, sun_path="socket"\}.*\)\s+= 0$',l)
+                  if m:binds.append(m[1])
+              for spid in binds:
+                  matching=[l for l in lines if l.startswith(spid+" ")]
+                  assert any("/new-run/prefix/.wineserver/server-" in l for l in matching),(name,spid,"server directory")
+                  assert any('unlink("socket")' in l and re.search(r"=\s+0$",l) for l in matching),(name,spid,"socket cleanup")
+                  assert any(re.search(r"\+\+\+ exited with 0 \+\+\+$",l) for l in matching),(name,spid,"server exit")
+                  result[name]["server_bind_pids"].append(spid);server_pids.append((name,spid))
+              if name=="pe64":
+                  starts=[l for l in lines if re.search(r'execve\(".*new-run/wine-wow64/.*/bin/wineserver"',l)]
+                  assert starts and binds,"PE auto-spawned server not proven"
+              if name=="server":assert binds==[pid],"foreground lifecycle"
+              for l in lines:
+                  if "connect(" in l and ("sa_family=AF_INET," in l or "sa_family=AF_INET6," in l):
+                      assert not re.search(r"=\s+0$",l),("unexpected inet connection",name)
+          assert len(server_pids)==2,server_pids
+          result["server_clean_exit_and_socket_unlink_count"]=2
+          (d/"evidence/retained-execution-trace-proof.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
+          print("PF402_RETAINED_FOREGROUND_AND_AUTOSPAWN_SERVERS_EXIT0_SOCKET_UNLINK",server_pids)
+          print("PF402_RETAINED_ACTUAL_PREFIX_LOCAL_READONLY_TMP_CMD_PE64_PASS")
+          # Materialize only pristine bytes for static ELF inventory, no Wine execution.
+          src=d/"candidate";out=d/"updated";m=json.loads((src/"manifest.json").read_text());out.chmod(0o700)
+          assert len(m["files"])==285 and m["total_bytes"]==362135806 and len(list((src/"blobs").iterdir()))==214
+          assert m["links"]=={"prefix/dosdevices/c:":"../drive_c"}
+          def safe(n):
+              p=pathlib.PurePosixPath(n);assert not p.is_absolute() and p.parts and all(x not in ("",".","..") for x in p.parts);return p
+          for name in sorted(m["dirs"],key=lambda n:(len(safe(n).parts),n)):(out/safe(name)).mkdir(mode=0o700,parents=True,exist_ok=True)
+          for name,r in m["files"].items():
+              b=(src/"blobs"/r["sha256"]).read_bytes();assert len(b)==r["bytes"] and hashlib.sha256(b).hexdigest()==r["sha256"] and r["mode"] in (0o600,0o700)
+              q=out/safe(name);q.parent.mkdir(mode=0o700,parents=True,exist_ok=True);q.write_bytes(b);q.chmod(r["mode"]);os.utime(q,ns=(r["mtime_ns"],r["mtime_ns"]))
+          (out/"prefix/dosdevices/c:").symlink_to("../drive_c")
+          assert m["files"]["wine-wow64/bin/wineserver"]["sha256"]=="1f5a8a2275d239d66a847e776670ee6ce40a423a8a176563f82171333b648b71"
+          assert m["files"]["wine-wow64/lib/wine/x86_64-unix/ntdll.so"]["sha256"]=="9c7f7a3882749862ddad93482af6408dc18618008775c0260606d6f1bd7bac56"
+          PY
+          (cd "$d/updated";sha256sum -c "$d/evidence/pristine-updated.sha256" > "$d/evidence/pristine-recheck.txt")
+      - name: Audit actual guest provider access and static Bionic known symbol availability
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf402host";ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          git init "$d/box-source";git -C "$d/box-source" remote add origin https://github.com/ptitSeb/box64.git
+          git -C "$d/box-source" fetch --depth=1 origin 50da984f1445908a92de56e2bee93ef6148464d2;git -C "$d/box-source" checkout --detach FETCH_HEAD
+          python3 - "$d" "$ndk" <<'PY'
+          import pathlib,sys,subprocess,re,json
+          d=pathlib.Path(sys.argv[1]);ndk=pathlib.Path(sys.argv[2]);tool=ndk/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          def names(p):
+              s=subprocess.check_output([str(tool),"--dyn-syms","--wide",str(p)],text=True);out=[]
+              for l in s.splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if m:out.append(m.groups())
+              return out
+          def base(n):return n.split("@",1)[0]
+          candidate={base(n) for b,i,n in names(d/"box/libbox64.so") if i!="UND"}
+          libs=ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31"
+          public=set()
+          for name in ("libc.so","libm.so","libdl.so"):public.update(base(n) for b,i,n in names(libs/name) if i!="UND")
+          wrapped={}
+          for p in sorted((d/"box-source/src/wrapped").glob("wrappedlib*_private.h")):
+              for i,l in enumerate(p.read_text(errors="replace").splitlines(),1):
+                  m=re.match(r"\s*(GO\w*|DATA\w*)\(\s*([A-Za-z0-9_]+)\s*,(.*)\)",l)
+                  if m:wrapped.setdefault(m[2],[]).append({"table":p.name,"line":i,"macro":m[1],"text":l.strip()})
+          files=[p for p in (d/"updated").rglob("*") if p.is_file() and not p.is_symlink() and p.open("rb").read(4)==b"\x7fELF"]
+          guest={}
+          for p in files:
+              for b,i,n in names(p):
+                  if i!="UND":guest.setdefault(base(n),[]).append(str(p.relative_to(d/"updated")))
+          rows={}
+          for p in files:
+              for bind,idx,n in names(p):
+                  if idx!="UND" or bind!="GLOBAL":continue
+                  k=base(n);row=rows.setdefault(k,{"imports":[],"guest_provider":guest.get(k,[]),"candidate_custom":"my_"+k in candidate,"candidate_public_name":k in candidate,"ndk31_public_name":k in public,"wrapper_source_matches":wrapped.get(k,[])})
+                  row["imports"].append({"file":str(p.relative_to(d/"updated")),"symbol":n})
+          missing=[]
+          for n,m in rows.items():
+              aliases=[]
+              for w in m["wrapper_source_matches"]:
+                  if w["macro"].endswith("2"):
+                      arg=w["text"].rsplit(",",1)[-1].rstrip(")").strip()
+                      if arg in candidate or arg in public:aliases.append(arg)
+              m["candidate_alias_matches"]=aliases
+              if not(m["guest_provider"] or m["candidate_custom"] or m["candidate_public_name"] or m["ndk31_public_name"] or aliases):missing.append(n)
+          (d/"evidence/bionic-symbol-availability.json").write_text(json.dumps(rows,indent=2,sort_keys=True)+"\n")
+          (d/"evidence/needs-review.json").write_text(json.dumps(sorted(missing),indent=2)+"\n")
+          paths=set()
+          for t in (d/"trace").glob("*.txt"):
+              if t.name=="old.txt":continue
+              for l in t.read_text(errors="replace").splitlines():
+                  if "openat(" not in l or re.search(r"=\s+-1",l):continue
+                  paths.update(re.findall(r'"(/(?:usr/)?lib/[^"]+\.so[^"/]*)"',l))
+          (d/"evidence/host-system-library-opens.json").write_text(json.dumps(sorted(paths),indent=2)+"\n")
+          print("PF402_HOST_NATIVE_SHARED_OBJECT_OPENS",sorted(paths))
+          print("PF402_STATIC_IMPORT_NAMES",len(rows),"NO_OBVIOUS_PROVIDER",sorted(missing))
+          print("PF402_STATIC_NAMES_ONLY_NOT_ANDROID_ABI_OR_RUNTIME_CERTIFICATION")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf402-prefix-local-host-proof
+          path: ${{ runner.temp }}/pf402host/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf402-prefix-local-host-traces
+          path: ${{ runner.temp }}/pf402host/trace/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf402-pristine-prefix-local-host-proven-candidate-not-android
+          path: ${{ runner.temp }}/pf402host/candidate/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pf402-host-candidate-quarantine-not-approved
+          path: ${{ runner.temp }}/pf402host/candidate/
+          if-no-files-found: ignore
+          retention-days: 2
