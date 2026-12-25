@@ -1,0 +1,87 @@
+name: PF389 strict retained DEX review and exact unsigned PlayForge repack (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-389-reviewed-repack.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Strict batch review from retained exact disassembly, no compiler or APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf389-final";mkdir -p "$d"/{inv,shell-proof,evidence,work,oldproof}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17851562782 51793770653 34325672 6a54f8917c9993011b4f7dcda53d731a931d0c60894eceb062ac56f8d3da8edd "$d/inventory.zip"
+          fetch 17850968254 51793080501 299152 29439c5b7e32b648e6946e4f66d5e9018ff4a890c8ea0b60ccebd5581f23a144 "$d/shell-proof.zip"
+          unzip -q "$d/inventory.zip" -d "$d/inv";unzip -q "$d/shell-proof.zip" -d "$d/shell-proof"
+          (cd "$d/inv";sha256sum -c disassembly-for-proof.sha256)
+          tar -xzf "$d/inv/disassembly-for-proof.tar.gz" -C "$d/work"
+          python3 -B research/pf389-wine-zink/review389.py "$d/work" "$d/evidence" "$d/shell-proof/old-kotlin" "$d/shell-proof/new-kotlin" | tee "$d/evidence/strict-review.log"
+          grep -F 'PF389_STRICT_DEX_SOURCE_SCOPE_AND_LEGACY_DEFAULT_FALSE_OK' "$d/evidence/strict-review.log"
+      - name: Authenticate exact prior signed payload and approved shell, repack only after strict DEX review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf389-final"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17823501701 51721700462 1341990807 4c2035b010100e10dac8f00b0d11dd826330426c02833683b9654a95cb0c28d6 "$d/old.apk"
+          fetch 17822988303 51721700462 40798 0bb910f558b5a7aae346b9b3b7f9b07a85fb918efb800d4245ce704295541433 "$d/oldproof.zip"
+          fetch 17850863608 51793080501 124765921 f6597b11fd0daddf28f7399d2ca6f17a2724024e393721874f327bc310b17e46 "$d/shell.apk"
+          unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/old.apk" | tee "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$d/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='360'"
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='389'"
+          if "$sdk/apksigner" verify "$d/shell.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 -B research/pf389-wine-zink/repack389.py repack "$d/old.apk" "$d/shell.apk" "$d/unaligned.apk" "$d/evidence" "$sdk/aapt2" "$d/oldproof/all-entry-pins.json"
+          "$sdk/zipalign" -P 16 -f 4 "$d/unaligned.apk" "$d/PF389-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/PF389-UNSIGNED-DO-NOT-INSTALL.apk" > "$d/evidence/alignment.txt"
+          rm "$d/unaligned.apk"
+          python3 -B research/pf389-wine-zink/repack389.py verify "$d/old.apk" "$d/PF389-UNSIGNED-DO-NOT-INSTALL.apk" "$d/shell.apk" "$d/evidence" "$d/oldproof/all-entry-pins.json"
+          "$sdk/aapt" dump badging "$d/PF389-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$d/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='389'" "$d/evidence/final-badging.txt"
+          if "$sdk/apksigner" verify "$d/PF389-UNSIGNED-DO-NOT-INSTALL.apk" >/dev/null 2>&1;then exit 1;fi
+          (cd "$d";sha256sum PF389-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned-apk.sha256)
+          stat -c 'PF389_UNSIGNED_APK_BYTES %s' "$d/PF389-UNSIGNED-DO-NOT-INSTALL.apk"
+          echo PF389_UNSIGNED_RETAINED_APP_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf389-strict-dex-retained-repack-proof
+          path: ${{ runner.temp }}/pf389-final/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf389-final/PF389-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
