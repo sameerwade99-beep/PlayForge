@@ -1,0 +1,27 @@
+name: PF359 exact GLX invocation inspection (retained script only)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-359-glx-invocation.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify archived exact guest script and show invocation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf359-invocation"; mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51710561107" | jq -e '.head_sha=="b1d3bf5de24b31d9c5b01caa1b8c5a0dc5221376" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17819101705" | jq -e '.workflow_run.id==51710561107 and .size_in_bytes==44917 and .digest=="sha256:a213363f65ce565b663045c8053956389151edb3ef1086b6eb058e00279bd2de" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 44917 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17819101705/zip" -o "$d/prior.zip"
+          echo "a213363f65ce565b663045c8053956389151edb3ef1086b6eb058e00279bd2de  $d/prior.zip" | sha256sum -c -
+          unzip -p "$d/prior.zip" candidate-init-guest > "$d/original-init-guest"
+          test -s "$d/original-init-guest"
+          grep -n -C 10 'glxinfo -B' "$d/original-init-guest" | tee "$d/invocation.txt"
+          echo PF359_EXACT_ORIGINAL_GLX_INVOCATION_FOUND
