@@ -100,6 +100,8 @@ def exact_boot_file(path):
             copy("/usr/lib/x86_64-linux-gnu/"+n,False)
 exact_boot_file("/pf250c/xorg.conf")
 exact_boot_file("/pf353-x11-reference")
+copy("/pf250c/load-module")
+tree("/pf250c/modules")
 # For all exact root-origin ELF objects use original userspace dynamic loader.
 while pending:
     p=pending.popleft()
