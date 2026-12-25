@@ -137,6 +137,13 @@ def verify_legacy_default_constructor(x,y):
         if name=="testFixedProfile309":
             one("    nop\n    :pswitch_data_0","    :pswitch_data_0")
         assert old==new,("legacy path changed beyond false default",name)
+    sig="gameLibrary301_delegate$lambda$0(Lcom/playforge/playforge/MainActivity;)Lcom/playforge/playforge/GameLibrary301;"
+    old,new=a[sig],b[sig]
+    assert old.count("check-cast v6, Lkotlin/jvm/functions/Function3;")==1
+    old=old.replace("check-cast v6, Lkotlin/jvm/functions/Function3;","check-cast v6, Lkotlin/jvm/functions/Function4;")
+    target="Lcom/playforge/playforge/GameLibrary301;-><init>(Landroid/app/Activity;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)V"
+    assert old.count(target)==1
+    assert old.replace(target,target.replace("Function3;)V","Function4;)V"))==new
     print("PF360_LEGACY_FIXED_SESSION_DEFAULT_FALSE_EXACT")
 def approved_new_delegate(name,text):
     # Generated D8 wrappers are individually identified by exact holder, method and proto.
@@ -182,7 +189,8 @@ def scoped_semantic(name,x,y):
             if sources!={src}:return False,"unexpected source"
             delta=methods_delta(x,y)
             changed_fields=field_lines(x)^field_lines(y)
-            if not all(any(key.split("(",1)[0].startswith(v) for v in prefixes) for key in delta):
+            exact_names={"MainActivity":{"runDirectGame355","access$runDirectGame355","gameLibrary301_delegate$lambda$0","runPreparedGame317","testFixedProfile309"},"GameLibrary301":{"<init>","handle","handle$lambda$13","handle$lambda$14","handle$lambda$13$0","handle$lambda$14$0","$r8$lambda$MzWE5YPILqNMsxMb7XgE-hlegXM","$r8$lambda$m9L57druGd02LN9YSIEHpov8HLA"},"FixedSession315":{"<init>","run"}}[root]
+            if not all(key.split("(",1)[0] in exact_names for key in delta):
                 return False,{"unexpected_methods":delta,"field_delta":sorted(changed_fields)}
             if root=="MainActivity":
                 if changed_fields:return False,{"unexpected_fields":sorted(changed_fields)}
