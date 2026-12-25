@@ -172,6 +172,19 @@ jobs:
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           if "$sdk/apksigner" verify "$p/shell.apk" > "$p/evidence/shell-signing-check.txt" 2>&1; then echo "Preflight must be unsigned";exit 1;fi
           "$sdk/aapt" dump badging "$p/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='356'"
+      - name: Preserve unsigned Android shell before remaining verification gates
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf356-kotlin-replay/package"
+          cp "$p/shell.apk" "$p/PF356-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk"
+          (cd "$p";sha256sum PF356-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk > evidence/shell.sha256)
+          cat "$p/evidence/shell.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/pf356-kotlin-replay/package/PF356-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
       - name: Prove exact resource linkage and allowlisted DEX classes then retain verified non-code bytes
         run: |
           set -euo pipefail
