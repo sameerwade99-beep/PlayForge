@@ -64,7 +64,7 @@ OpenGL ES profile shading language version string: OpenGL ES GLSL ES 3.20
     @Test fun oldRejectsExactHostedMemoryPatternNewAcceptsOnlyDesktop() {
         assertTrue(GraphicsInventory360.report(raw()+link()).contains("reason=GLX_BASIC"))
         val report=GraphicsInventory360.report(raw()+(0..13).joinToString("\n"){link(it)},true)
-        assertTrue(report.startsWith("PF360_GRAPHICS_INVENTORY status=COMPLETE"))
+        assertTrue(report.lines().take(2).joinToString("; "),report.startsWith("PF360_GRAPHICS_INVENTORY status=COMPLETE"))
         assertTrue(report.contains("PF360_NATIVE_LINK_TRACE status=OBSERVED records=14 link_error_records=0"))
         assertTrue(report.contains("PF395_GLX_BASIC_DESKTOP_MEMORY_GROUPS_VERIFIED"))
         assertTrue(report.contains(matrix))
@@ -72,7 +72,10 @@ OpenGL ES profile shading language version string: OpenGL ES GLSL ES 3.20
     }
     @Test fun optionalGroupsIndividuallyOrAbsent() {
         listOf("",ati,nvx,ati+nvx).forEach {
-            assertTrue(GraphicsInventory360.report(raw(withMemory(it))+link(),true).startsWith("PF360_GRAPHICS_INVENTORY status=COMPLETE"))
+            val sample=raw(withMemory(it))+link()
+            GraphicsRoute391.scope(sample,true)
+            val report=GraphicsInventory360.report(sample,true)
+            assertTrue(report.lines().take(2).joinToString("; "),report.startsWith("PF360_GRAPHICS_INVENTORY status=COMPLETE"))
         }
     }
     @Test fun malformedDuplicateOutOfOrderOrSensitiveRowsRejected() {
@@ -91,7 +94,8 @@ OpenGL ES profile shading language version string: OpenGL ES GLSL ES 3.20
             assertTrue(GraphicsInventory360.report(raw()+s,true).contains("PF360_NATIVE_LINK_TRACE status=INCOMPLETE"))
     }
     @Test fun matrixAndExtensionDigestStillRequired() {
-        assertTrue(GraphicsInventory360.report(raw().replace("/R/00000000/16","/R/00000000/99"),true).contains("reason=D3D_MATRIX"))
+        val bad=GraphicsInventory360.report(raw().replace("/R/00000000/16","/R/00000000/99"),true)
+        assertTrue(bad.lines().take(2).joinToString("; "),bad.contains("reason=D3D_MATRIX"))
         assertTrue(GraphicsInventory360.report(raw().replace("GL_ARB_texture_storage","GL_ARB_fake"),true).contains("reason=EXTENSIONS_HASH_COUNT"))
     }
 }
