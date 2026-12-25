@@ -1,0 +1,192 @@
+name: PF375 retained private module verification only (no compile or APK)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-375-retained-zink-approval.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Verify exact prior ELF files and public API closure, restore upstream licenses only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf375";mkdir -p "$d"/{raw,prior,evidence,prefix/lib,src,module}
+          for id in 17843419053 17843718088;do
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 10000000 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$d/$id.zip"
+          done
+          (cd "$d";printf '%s\n' 'ee990ae95ff18ff0d36738e775998c42a74e4a0f116cec507e92d74b04c1bccb  17843419053.zip' 'c65e25620b1ea49c9555e214b4afce1d8119c9056e13ea9a38682287f5174c68  17843718088.zip' | tee "$d/evidence/prior-artifacts.sha256" | sha256sum -c -)
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile,tarfile,hashlib
+          d=pathlib.Path(sys.argv[1])
+          for name,dest in [('17843419053.zip','raw'),('17843718088.zip','prior')]:
+              with zipfile.ZipFile(d/name) as z:
+                  for n in z.namelist():
+                      assert not pathlib.PurePosixPath(n).is_absolute() and '..' not in pathlib.PurePosixPath(n).parts,n
+                  z.extractall(d/dest)
+          raw=d/'raw'
+          archive=raw/'NDK-ZINK-UNVERIFIED-NOT-INSTALLABLE.tar.gz'
+          assert hashlib.sha256(archive.read_bytes()).hexdigest()==(raw/'SHA256SUMS').read_text().split()[0]
+          assert (raw/'ndk-abi-source-only.patch').read_bytes()==(d/'prior/ndk-abi-source-only.patch').read_bytes()
+          with tarfile.open(archive) as t:
+              t.extractall(d/'prefix/lib',filter='data')
+          print('PF375_EXACT_RAW_ARCHIVE_AND_SOURCE_PATCH_VERIFIED')
+          PY
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if ! test -d "$ndk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null;fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cmp "$ndk/source.properties" "$d/prior/ndk.txt"
+          mkdir -p "$d/module/lib"
+          python3 - "$d" "$bin" <<'PYELF'
+          import pathlib,sys,re,subprocess,hashlib,json,shutil
+          d=pathlib.Path(sys.argv[1]);bin=pathlib.Path(sys.argv[2]);prefix=d/'prefix/lib';out=d/'module';e=d/'evidence'
+          paths=[p for p in prefix.rglob('*') if p.is_file() and '.so' in p.name and p.resolve().is_file() and p.resolve().read_bytes()[:4]==b'\x7fELF']
+          assert paths, 'no installed shared ELF'
+          names={};pins={};aliases={};deps={};sonames={}
+          for p in sorted(paths):
+              raw=p.resolve().read_bytes();sha=hashlib.sha256(raw).hexdigest();rel=str(p.relative_to(prefix));aliases[rel]=sha
+              if sha in pins:continue
+              # Keep one immutable canonical copy; aliases are recorded separately.
+              base=p.resolve().name
+              assert '/' not in base and base not in names,base
+              dst=out/'lib'/base;shutil.copyfile(p.resolve(),dst)
+              h=subprocess.check_output([str(bin/'llvm-readelf'),'-h','-l','-d','-Ws',str(dst)],text=True)
+              (e/(base+'.readelf.txt')).write_text(h)
+              assert 'AArch64' in h and 'ELF64' in h and 'DYN (Shared object file)' in h,(base,'ELF identity')
+              align=[int(l.split()[-1],16) for l in h.splitlines() if l.lstrip().startswith('LOAD ')]
+              assert align and min(align)>=16384,(base,align)
+              need=re.findall(r'\(NEEDED\).*?\[([^]]+)\]',h)
+              sn=re.findall(r'\(SONAME\).*?\[([^]]+)\]',h)
+              assert len(sn)<=1,(base,sn)
+              assert not re.search(r'\((?:TEXTREL|RPATH|RUNPATH)\)',h),(base,'unexpected ELF loader flags')
+              pins[sha]={'file':base,'bytes':len(raw),'min_load_alignment':min(align),'needed':need,'soname':sn[0] if sn else None}
+              names[base]=sha;deps[base]=need
+              if sn:
+                  assert sn[0] not in sonames or sonames[sn[0]]==sha,sn
+                  sonames[sn[0]]=sha
+              print('PF375_MODULE_ELF',base,len(raw),sha,min(align),need,sn)
+          android={'libc.so','libdl.so','liblog.so','libm.so','libz.so','libvulkan.so','libandroid.so','libnativewindow.so','libsync.so','libc++_shared.so','libatomic.so'}
+          # libc++ shared is not assumed device-provided; fail unless actually bundled.
+          android.remove('libc++_shared.so')
+          private=set(names)|set(sonames)|{pathlib.Path(a).name for a in aliases}
+          for f,need in deps.items():
+              assert set(need)<=android|private,(f,'unresolved',sorted(set(need)-android-private))
+          # Audit actual dynamic strong symbols against exact NDK API34 stubs,
+          # plus transitive closure of produced private libraries. No namespace bypass.
+          api34=bin.parent/'sysroot/usr/lib/aarch64-linux-android/34'
+          assert api34.is_dir(),api34
+          def dynsym(path):
+              text=subprocess.check_output([str(bin/'llvm-readelf'),'--dyn-syms',str(path)],text=True)
+              exported=set();required=set()
+              for row in text.splitlines():
+                  m=re.match(r"^\s*\d+:\s+\S+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+([^\s@]+)",row)
+                  if not m:continue
+                  bind,ndx,name=m.groups()
+                  if ndx=='UND' and bind=='GLOBAL':required.add(name)
+                  elif ndx!='UND':exported.add(name)
+              return exported,required
+          exports={};requires={}
+          for f in names:
+              exports[f],requires[f]=dynsym(out/'lib'/f)
+          for n in android:
+              if (api34/n).is_file():exports[n]=dynsym(api34/n)[0]
+          all_public=set(exports)
+          alias_to_canonical={pathlib.Path(a).name:pins[v]['file'] for a,v in aliases.items()}
+          alias_to_canonical.update({sn:pins[v]['file'] for sn,v in sonames.items()})
+          def closure(f,seen=None):
+              seen=set() if seen is None else seen
+              if f in seen:return seen
+              seen.add(f)
+              for n in deps.get(f,[]):
+                  k=alias_to_canonical.get(n,n)
+                  assert k in exports,(f,'missing NDK public stub or private ELF',n)
+                  closure(k,seen)
+              return seen
+          symbol_proof={}
+          for f in names:
+              available=set().union(*(exports[n] for n in closure(f)))
+              missing=requires[f]-available
+              # Compiler runtime may deliberately reference architecture-specific
+              # symbols provided by libc stubs; no exceptions are silently allowed.
+              assert not missing,(f,'unresolved strong dynamic symbols',sorted(missing))
+              forbidden={'property_get','property_set','hw_get_module','sync_wait'} & requires[f]
+              assert not forbidden,(f,'private Android symbol import',forbidden)
+              symbol_proof[f]={'strong_imports':len(requires[f]),'dependency_closure':sorted(closure(f))}
+          (e/'ndk34-symbol-closure.json').write_text(json.dumps(symbol_proof,indent=2,sort_keys=True)+'\n')
+          print('PF375_EXACT_NDK34_STRONG_DYNAMIC_SYMBOL_CLOSURE_OK',symbol_proof)
+          assert not any(n.startswith('libvulkan') for n in names),'unexpected bundled Vulkan ICD/loader'
+          assert any('libEGL' in n for n in names),names
+          assert any('libGLESv2' in n for n in names),names
+          assert any('gallium' in n or 'zink' in n for n in names),names
+          assert len(pins)<=16 and sum(v['bytes'] for v in pins.values())<=100000000,pins
+          (out/'module-manifest.json').write_text(json.dumps({'scope':'Android ARM64 private Mesa Zink module candidate only; not tested on Adreno or integrated into PlayForge','elf':pins,'installed_aliases':aliases,'android_public_needed_allowlist':sorted(android)},indent=2,sort_keys=True)+'\n')
+          print('PF375_MESA_MODULE_ELF_CLOSURE_16K_OK',len(pins),sum(v['bytes'] for v in pins.values()))
+          PYELF
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,hashlib
+          d=pathlib.Path(sys.argv[1]);e=d/'evidence';p=d/'prior';m=d/'module'
+          expected={
+            'libEGL.so':(367216,'222dc48891ca2567c04f9cd014c81216e9aed114c0b86080ea3ce7bc7b48ea90'),
+            'libGLESv2.so':(86912,'101606eab54496f911c52640c6db8ecb3d0677568139335be2197e3362fd1a34'),
+            'libgallium-25.2.8.so':(19104760,'02b8f91a4edfdd82f085a71a47eac10503523757cd6482f1c7b63d33cf90809b')
+          }
+          actual={q.name:(q.stat().st_size,hashlib.sha256(q.read_bytes()).hexdigest()) for q in (m/'lib').iterdir()}
+          assert actual==expected,(actual,expected)
+          assert json.loads((e/'ndk34-symbol-closure.json').read_text())==json.loads((p/'ndk34-symbol-closure.json').read_text())
+          for name in expected:
+              # readelf header path differs but all tool-dumped identity and symbol
+              # content is expected byte-for-byte with same pinned NDK.
+              a=(e/(name+'.readelf.txt')).read_text();b=(p/(name+'.readelf.txt')).read_text()
+              assert a==b,name
+          print('PF375_ALL_THREE_EXACT_ELFS_AND_PRIOR_READELF_CLOSURE_MATCH',sum(v[0] for v in actual.values()))
+          PY
+          cd "$d/src"
+          for url in https://archive.mesa3d.org/mesa-25.2.8.tar.xz https://archive.mesa3d.org/older-versions/25.x/mesa-25.2.8.tar.xz;do
+            if curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 100000000 "$url" -o mesa.tar.xz;then break;fi
+          done
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 5000000 https://dri.freedesktop.org/libdrm/libdrm-2.4.124.tar.xz -o libdrm.tar.xz
+          printf '%s\n' '097842f3e49d996868b38688db87b006f7d4541e93ce86d2f341d8b3e7be7c93  mesa.tar.xz' 'ac36293f61ca4aafaf4b16a2a7afff312aa4f5c37c9fbd797de9e3c0863ca379  libdrm.tar.xz' | sha256sum -c -
+          tar -xf mesa.tar.xz;tar -xf libdrm.tar.xz
+          test -s libdrm-2.4.124/LICENSE
+          test -s mesa-25.2.8/docs/license.rst
+          cp libdrm-2.4.124/LICENSE "$d/module/LIBDRM-LICENSE"
+          cp mesa-25.2.8/docs/license.rst "$d/module/MESA-LICENSE.rst"
+          # Preserve all upstream per-file copyright notices and third-party
+          # license text through exact official source archives in separate artifact.
+          mkdir -p "$d/source-distribution"
+          cp mesa.tar.xz libdrm.tar.xz "$d/source-distribution/"
+          cp "$d/prior/ndk-abi-source-only.patch" "$d/source-distribution/"
+          (cd "$d/source-distribution";sha256sum mesa.tar.xz libdrm.tar.xz ndk-abi-source-only.patch > SHA256SUMS)
+          find libdrm-2.4.124 mesa-25.2.8 -type f \( -iname '*license*' -o -iname '*copying*' -o -iname '*copyright*' -o -iname '*notice*' \) | sort > "$d/evidence/upstream-license-inventory.txt"
+          for f in sources.sha256 ndk.txt mesa-config-options.txt ndk-abi-source-only.patch vulkan-generated-registry-audit.txt;do cp "$d/prior/$f" "$d/module/";done
+          cp "$d/evidence/ndk34-symbol-closure.json" "$d/module/"
+          cp "$d/source-distribution/SHA256SUMS" "$d/module/upstream-source-sha256.txt"
+          printf '%s\n' 'Official source: https://archive.mesa3d.org/mesa-25.2.8.tar.xz' 'Official source: https://dri.freedesktop.org/libdrm/libdrm-2.4.124.tar.xz' 'Source archives and patch retained in companion artifact PF375; private isolated module not yet device tested.' > "$d/module/SOURCE-PROVENANCE.txt"
+          (cd "$d/module";find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          echo PF375_EXACT_RETAINED_MODULE_PUBLIC_NDK_APPROVED_NOT_DEVICE_TESTED_NO_COMPILE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf375-retained-module-evidence
+          path: ${{ runner.temp }}/pf375/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf375-exact-private-zink-module-approved
+          path: ${{ runner.temp }}/pf375/module/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf375-official-source-and-license-notices
+          path: ${{ runner.temp }}/pf375/source-distribution/
+          if-no-files-found: error
+          retention-days: 14
