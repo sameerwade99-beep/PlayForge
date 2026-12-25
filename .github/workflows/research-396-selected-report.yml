@@ -1,0 +1,49 @@
+name: PF396 focused selected desktop report regression (Kotlin only)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-396-selected-report.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify exact retained source and run focused test harness without APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396selected";mkdir -p "$d/evidence"
+          id=17867680712;run=51833808035;size=641484;sha=87d3fd1f0c0ce19c946cf1fd07ac8f99f1a08642458a168c78212bcdab86b708
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 90 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$d/source.zip"
+          echo "$sha  $d/source.zip" | sha256sum -c -
+          unzip -q "$d/source.zip" -d "$d"
+          cd "$d/new-kotlin"
+          sha256sum -c <<'SH'
+          6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230  DesktopRoute393.kt
+          02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef  DesktopCallbackEvidence394.kt
+          91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52  GraphicsRoute391.kt
+          334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58  GraphicsInventory360.kt
+          SH
+          r="$GITHUB_WORKSPACE/research/pf396-selected-report"
+          python3 -B "$r/prepare_report396.py" FixedSession315.kt | tee "$d/evidence/report-hook.txt"
+          command -v kotlinc
+          kotlinc DesktopRoute393.kt DesktopCallbackEvidence394.kt GraphicsRoute391.kt GraphicsInventory360.kt "$r/DesktopGameRoute395.kt" "$r/RouteEvidence396Test.kt" -include-runtime -d "$d/route.jar"
+          java -jar "$d/route.jar" | tee "$d/evidence/tests.txt"
+          grep -Fx PF396_SELECTED_ROUTE_AND_CONCISE_DIALOG_TESTS_7_PASS "$d/evidence/tests.txt"
+          sha256sum FixedSession315.kt "$r/DesktopGameRoute395.kt" "$r/RouteEvidence396Test.kt" > "$d/evidence/changed-source-sha256.txt"
+          echo PF396_SOURCE_ONLY_NO_APK_NO_GAME_SCAN
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf396-selected-report-source-proof
+          path: ${{ runner.temp }}/pf396selected/evidence/
+          if-no-files-found: warn
+          retention-days: 14
