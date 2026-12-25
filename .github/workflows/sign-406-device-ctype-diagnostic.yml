@@ -1,0 +1,114 @@
+name: PF406 tiny ctype-only standalone diagnostic exact original signer only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-406-device-ctype-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact unsigned candidate and proof; no compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406sign";mkdir -p "$d"/{evidence,proof,approved,quarantine}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17877998603 51861775492 14919677 b3c07dd5b41d1ea0c36567d7e28b845e7a0b6ddd95e583d23954760fc025c173 "$d/unsigned.apk"
+          fetch 17878117003 51861775492 6283 29738565509dad2789ea9e8faee76eb25eda7ef324fc79144bee33b38ffc8cb8 "$d/proof.zip"
+          unzip -q "$d/proof.zip" -d "$d/proof"
+          jq -e '."libbox64.so".sha256=="53391471c5db00258c2f96924c9695947940f022dbafc6c96977e5a734eed466" and ."libbox64.so".strong_import_count==358 and ."libbox64.so".unresolved==[]' "$d/proof/public-ndk-closure.json"
+          jq -e '.sha256=="87729d7487e45779262f48fc54127f96b4a48aa620a2d2b6d32ed0812d6477ca" and .strong_import_count==28 and .unresolved==[] and .alignment==16384' "$d/proof/public-ndk-guardian.json"
+          jq -e '.added_exports==["my_setlocale"] and .removed_exports==[] and .changed_strong_imports==["__ctype_get_mb_cur_max@LIBC"]' "$d/proof/exact-prior-abi-delta.json"
+          grep -Fx PF406_HOST_THREAD_ONLY_EXACT_SIGNAL_CANCEL_PARENTDEATH_AND_ECHILD_OK "$d/proof/host-guardian.txt"
+          grep -Fx PF406_REAL_GLIBC_C_POSIX_ENV_PRECEDENCE_384_TABLES_TLS_EXPLICIT_UTF8_THREAD_NEGATIVES_OK "$d/proof/host-semantic.txt"
+          jq -e '.sha256=="aad0179a6a0d2c7e7d2e1dee1f2b08730066c2d890b66e00137db8ba7435ab21" and .table_hashes==["3134c1fc11716757","616dd7933922fce6","68eee399b5d4dfe6"]' "$d/proof/fixture-pin.json"
+          grep -F 'b3c07dd5b41d1ea0c36567d7e28b845e7a0b6ddd95e583d23954760fc025c173 ' "$d/proof/unsigned.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);echo "PF406_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/unsigned.apk" > "$d/evidence/unsigned-alignment.txt"
+          if "$sdk/apksigner" verify "$d/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          cat > "$d/verify.py" <<'PY'
+          import pathlib,zipfile,json,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);apk=pathlib.Path(sys.argv[2])
+          p=json.loads((d/"proof/all-entry-pins.json").read_text())
+          with zipfile.ZipFile(apk) as z:
+              infos=[i for i in z.infolist() if not i.is_dir()]
+              assert len(infos)==len(p)==15 and {i.filename for i in infos}==set(p)
+              r={}
+              for i in infos:
+                  b=z.read(i);r[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+              assert r==p
+              assert r["lib/arm64-v8a/libbox64.so"]["sha256"]=="53391471c5db00258c2f96924c9695947940f022dbafc6c96977e5a734eed466"
+              assert r["lib/arm64-v8a/libpf406-supervisor.so"]["sha256"]=="87729d7487e45779262f48fc54127f96b4a48aa620a2d2b6d32ed0812d6477ca"
+              assert r["assets/guest-ctype406"]["sha256"]=="aad0179a6a0d2c7e7d2e1dee1f2b08730066c2d890b66e00137db8ba7435ab21"
+              (d/"evidence/all-entry-pins.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+          print("PF406_EXACT_ALL_ENTRIES_UNCHANGED",len(p))
+          PY
+          python3 -B "$d/verify.py" "$d" "$d/unsigned.apk"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/unsigned.apk" > "$d/evidence/unsigned-manifest.txt"
+          cmp "$d/proof/manifest.txt" "$d/evidence/unsigned-manifest.txt"
+          test "$(grep -c com.playforge.diagnostics.wine404 "$d/evidence/unsigned-manifest.txt")" = 1
+          if grep -E 'E: (service|provider|receiver|uses-permission)' "$d/evidence/unsigned-manifest.txt";then exit 1;fi
+          "$sdk/aapt" dump badging "$d/unsigned.apk" > "$d/evidence/unsigned-badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.ctype406' versionCode='406'" "$d/evidence/unsigned-badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/unsigned-badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/unsigned-badging.txt";then exit 1;fi
+      - name: Original authorized signing key only
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406sign";umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf406-key.XXXXXX");trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF406_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$d/quarantine/PF406-CTYPE-SIGNED-DO-NOT-INSTALL.apk" "$d/unsigned.apk"
+      - name: Verify original single v2 signer, exact bytes and manifest, no permissions
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406sign";apk="$d/quarantine/PF406-CTYPE-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF406_SDK/apksigner" verify --verbose --print-certs "$apk" | tee "$d/evidence/signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/signer.txt"
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$d/evidence/signer.txt"
+          "$PF406_SDK/aapt" dump badging "$apk" > "$d/evidence/badging.txt";cmp "$d/evidence/unsigned-badging.txt" "$d/evidence/badging.txt"
+          "$PF406_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt";cmp "$d/evidence/unsigned-manifest.txt" "$d/evidence/manifest.txt"
+          "$PF406_SDK/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          python3 -B "$d/verify.py" "$d" "$apk"
+          mv "$apk" "$d/approved/PlayForge-C-Locale-406.apk"
+          (cd "$d/approved";sha256sum PlayForge-C-Locale-406.apk | tee "$d/evidence/signed-apk.sha256")
+          stat -c 'PF406_SIGNED_DIAGNOSTIC_BYTES %s' "$d/approved/PlayForge-C-Locale-406.apk"
+          echo PF406_STANDALONE_SIGNED_EXACT_TINY_CTYPE_NO_WINE_NO_PERMISSIONS_DEVICE_TEST_PENDING
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf406-ctype-original-signer-proof
+          path: ${{ runner.temp }}/pf406sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf406sign/approved/PlayForge-C-Locale-406.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf406sign/quarantine/PF406-CTYPE-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
