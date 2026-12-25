@@ -96,6 +96,14 @@ public final class ProbeActivity extends Activity {
         if(r.exit==0&&n==DYN.length&&!invalid&&dynarec(r.output))add("PF396_ANDROID_DYNAMIC_FIXED_PREREQUISITES_OK");
         else{add("PF396_ANDROID_DYNAMIC_INCOMPLETE_STAGE_COUNT="+n);add(r.output.substring(0,Math.min(6000,r.output.length())));}
     }
+    private boolean clean(File dir){
+        if(dir==null)return true;
+        try(java.util.stream.Stream<java.nio.file.Path> paths=java.nio.file.Files.walk(dir.toPath())){
+            java.nio.file.Path[] all=paths.sorted(Comparator.reverseOrder()).toArray(java.nio.file.Path[]::new);
+            for(java.nio.file.Path p:all)java.nio.file.Files.deleteIfExists(p);
+            return !dir.exists();
+        }catch(Exception ignored){return false;}
+    }
     private void runProbe(){
         File dir=null;
         try{
@@ -115,7 +123,7 @@ public final class ProbeActivity extends Activity {
             add("PF396_ANDROID_FIXED_INPUTS_UNCHANGED");
         }catch(Exception e){add("PF396_ANDROID_DIAGNOSTIC_STOP="+e.getClass().getSimpleName()+": "+e.getMessage());}
         finally{
-            stopNow();boolean cleaned=true;if(dir!=null){File[] fs=dir.listFiles();if(fs!=null)for(File f:fs)cleaned&=f.delete();cleaned&=dir.delete();}
+            stopNow();boolean cleaned=clean(dir);
             add("PF396_ANDROID_TEMP_CLEANUP="+cleaned);add("PF396_ANDROID_DIAGNOSTIC_COMPLETE_NO_WINE_GAME_OR_FPS_CERTIFICATION");
             running.set(false);runOnUiThread(()->{if(!isDestroyed()){start.setEnabled(true);stop.setEnabled(false);}});
         }
