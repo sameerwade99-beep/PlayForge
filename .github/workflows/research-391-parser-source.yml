@@ -1,0 +1,40 @@
+name: PF391 read exact PF390 GPU evidence gate and source only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-391-parser-source.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Authenticate prior exact compiler proof and immutable source gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf391-parser-source";mkdir -p "$p"/{old,proof,evidence}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17811291750 51688934205 909773 1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea "$p/old.zip"
+          fetch 17857290511 51806138098 169455 d1528d02ac027fa2526eb5887e97f3e418b083ff96e5adebfa432df31f7faeef "$p/proof.zip"
+          unzip -q "$p/old.zip" -d "$p/old";unzip -q "$p/proof.zip" -d "$p/proof"
+          (cd "$p/old/android";grep ' LibraryVirgl353.kt\|/LibraryVirgl353.kt$' "$p/proof/compiled-sources.sha256" | sha256sum -c -)
+          k="$p/old/android/app/src/main/kotlin/com/playforge/playforge/LibraryVirgl353.kt"
+          sha256sum "$k"
+          cat "$k"
+          cp "$k" "$p/evidence/"
+          sed -n '365,465p' "$p/proof/generated-kotlin/FixedSession315.kt"
+          sha256sum "$p/proof/generated-kotlin/"{FixedSession315.kt,GraphicsInventory360.kt,ZinkModule389.kt} | tee "$p/evidence/actual-source-pins.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf391-exact-prior-parser-source
+          path: ${{ runner.temp }}/pf391-parser-source/evidence/
+          retention-days: 14
