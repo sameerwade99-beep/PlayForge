@@ -152,7 +152,24 @@ jobs:
           grep -Fx PF358_OFFICIAL_OVERLAY_RESEARCH_TOOLS_STAGED "$d/evidence/guest.log"
           # Compatibility blocker is a distinct bounded negative finding, not overlay certification.
           if grep -Fx PF357_OVERLAY_RESEARCH_COMPLETE "$d/evidence/guest.log"; then
-            for marker in PF358_OVERLAY_UNPRIVILEGED_COPY_UP_OK PF357_OVERLAY_LOWER_READ_NO_COPY_UP_OK PF357_OVERLAY_COPY_UP_ORIGINAL_UNCHANGED PF357_OVERLAY_RENAME_WHITEOUT_SOURCE_UNCHANGED PF357_OVERLAY_CAP_8M_FAIL_CLOSED; do grep -Fx "$marker" "$d/evidence/guest.log"; done
+            for marker in PF358_OVERLAY_UNPRIVILEGED_COPY_UP_OK PF357_OVERLAY_LOWER_READ_NO_COPY_UP_OK PF357_OVERLAY_COPY_UP_ORIGINAL_UNCHANGED PF357_OVERLAY_RENAME_WHITEOUT_SOURCE_UNCHANGED PF357_OVERLAY_CAP_8M_FAIL_CLOSED PF358_OVERLAY_CAP_CLEANUP_NO_PERSISTED_OUTPUT; do grep -Fx "$marker" "$d/evidence/guest.log"; done
+            grep -E '^PF358_OVERLAY_CAP_PHYSICAL rc=[1-9][0-9]* logical=[0-9]+ allocated=[0-9]+ fs_bytes=[0-9]+ backing=8388608(REJECTED|TIMED_OUT_BOUNDED)' "$d/evidence/guest.log"
+            echo PF358_USERSPACE_OVERLAY_BOUNDED_SYNTHETIC_COMPATIBILITY_PROOF_OK
+          else
+            grep -Ex 'PF357_OVERLAY_BLOCKED_(MISSING_LOOP_TOOLS|EXT4_FORMAT|LOOP_MOUNT)|PF358_OVERLAY_BLOCKED_USERSPACE_MOUNT' "$d/evidence/guest.log"
+            echo PF358_USERSPACE_OVERLAY_COMPATIBILITY_BLOCKED_NO_PRODUCTION_CHANGE
+          fi
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          grep -E '^PF35[78]_(OFFICIAL|USERSPACE|OVERLAY)' "$d/evidence/guest.log" > "$d/evidence/overlay-matrix-markers.txt"
+          printf '%s\n' 'Exact PF355 kernel/root and engine; only synthetic init scripts and three vetted official userspace tool bytes added. 8MiB cap, read-only source; no Steam/game/account/network or Android proof.' > "$d/evidence/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf358-userspace-overlay-evidence
+          path: ${{ runner.temp }}/pf355-fuse/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+ "$d/evidence/guest.log"
             grep -Ex 'PF357_OVERLAY_UNCACHED_LOWER_LOSS_(REJECTED|TIMED_OUT_BOUNDED)' "$d/evidence/guest.log"
             echo PF358_USERSPACE_OVERLAY_BOUNDED_SYNTHETIC_COMPATIBILITY_PROOF_OK
           else
