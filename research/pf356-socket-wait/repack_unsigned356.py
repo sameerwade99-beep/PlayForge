@@ -182,7 +182,19 @@ def audit_dex(base,shell,work,evidence,baksmali):
             y=y[:sy.start(2)]+'"<VERIFIED-SMAP-LINE-SHIFT>"'+y[sy.end(2):]
         if src[1]=="FixedSession315.kt":
             x=re.sub(r"(?m)^([ \t]*\.line )(\d+)$",lambda m:m[1]+str(shift_line(int(m[2]))),x)
-        return normalized_width(x)==normalized_width(y)
+            # Kotlin inline debug local names contain escaped backslash-separated
+            # scope, source-line and optional inline-depth. Only the embedded
+            # source-line number moves, and only in debug directives, never
+            # executable string literals or local types/registers.
+            local_pat=r'(?m)^([ \t]*\.(?:local|end local|restart local)[ \t]+[vp]\d+[^"\n]*")(\$i\$(?:f|a)\$[^"\\\n]+)(\\\\)(\d+)(\\\\)(\d+)((?:\\\\\d+)*")'
+            x=re.sub(local_pat,lambda m:"".join((m[1],m[2],m[3],m[4],m[5],str(shift_line(int(m[6]))),m[7])),x)
+        cx,cy=normalized_width(x),normalized_width(y)
+        if cx!=cy:
+            import difflib
+            strict_delta="".join(difflib.unified_diff(cx.splitlines(keepends=True),cy.splitlines(keepends=True)))
+            (evidence/("normalized-"+stem+".diff")).write_text(strict_delta)
+            print("PF356_NORMALIZED_REMAINING_DIFF",n,strict_delta[:12000])
+        return cx==cy
     import difflib
     equivalent=[]
     debug_equivalent=[]
