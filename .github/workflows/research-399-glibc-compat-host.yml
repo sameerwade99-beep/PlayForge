@@ -1,0 +1,32 @@
+name: PF399 - bounded real glibc ABI semantics
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-399-glibc-compat-host.yml']
+permissions:
+  contents: read
+jobs:
+  semantic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test actual reference semantics
+        shell: bash
+        run: |
+          set -euo pipefail
+          d=research/pf399-wine-glibc-compat
+          mkdir -p "$RUNNER_TEMP/pf399-proof"
+          p="$RUNNER_TEMP/pf399-proof"
+          python3 "$d/generate_ctype399.py" "$p/ctype399_tables.h"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread -I"$p" "$d/glibc_compat399.c" "$d/glibc_compat399_test.c" -o "$RUNNER_TEMP/pf399-test"
+          ulimit -c 0
+          "$RUNNER_TEMP/pf399-test" 2>&1 | tee "$p/result.txt"
+          sha256sum "$d/"* "$p/ctype399_tables.h" > "$p/source-sha256.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf399-real-glibc-semantics-proof
+          path: ${{ runner.temp }}/pf399-proof/
+          retention-days: 7
