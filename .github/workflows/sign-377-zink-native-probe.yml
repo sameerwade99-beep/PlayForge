@@ -80,6 +80,9 @@ jobs:
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
           keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
           "$PF377_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/signed.apk" "$p/unsigned.apk"
+          mkdir -p "$p/quarantine"
+          cp "$p/signed.apk" "$p/quarantine/PF377-SIGNED-UNVERIFIED-DO-NOT-INSTALL.apk"
+          (cd "$p/quarantine";sha256sum PF377-SIGNED-UNVERIFIED-DO-NOT-INSTALL.apk > SHA256SUMS)
       - name: Verify same original signer, independent ID, zero permissions and exact content, no compile
         run: |
           set -euo pipefail
@@ -95,7 +98,7 @@ jobs:
           "$PF377_SDK/zipalign" -c -P 16 -v 4 "$p/signed.apk" > "$p/evidence/alignment.txt"
           python3 -B "$p/check.py" "$p" signed
           mv "$p/signed.apk" "$p/approved/PlayForge-Zink-Adreno-probe-377.apk"
-          (cd "$p/approved";sha256sum PlayForge-native-graphics-probe-377.apk | tee "$p/evidence/apk.sha256")
+          (cd "$p/approved";sha256sum PlayForge-Zink-Adreno-probe-377.apk | tee "$p/evidence/apk.sha256")
           echo PF377_APPROVED_INDEPENDENT_PRIVATE_ZINK_DEVICE_PROBE_NO_GAME_CERTIFICATION
       - uses: actions/upload-artifact@v4
         if: always()
@@ -107,7 +110,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: success()
         with:
-          path: ${{ runner.temp }}/pf377sign/approved/PlayForge-native-graphics-probe-377.apk
+          path: ${{ runner.temp }}/pf377sign/approved/PlayForge-Zink-Adreno-probe-377.apk
           archive: false
           if-no-files-found: error
           retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pf377-signed-quarantine-not-installable
+          path: ${{ runner.temp }}/pf377sign/quarantine/
+          if-no-files-found: ignore
+          retention-days: 2
