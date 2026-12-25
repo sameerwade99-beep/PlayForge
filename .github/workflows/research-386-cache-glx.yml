@@ -1,0 +1,134 @@
+name: PF386 cache-only compact exact GLX guest recovery
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-386-cache-glx.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compact-cache:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refresh stale repository indexes and install only host runtime/fixture dependencies
+        run: |
+          set -euo pipefail
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl-dev libx11-dev cpio
+      - name: Authenticate retained exact Linux source cache and range-fetch only pinned boot bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386"; mkdir -p "$d/evidence" "$d/artifact" "$d/host" "$d/boots" "$d/srcroot" "$d/minroot" "$d/cache"
+          fetch() {
+            run="$1" commit="$2" conclusion="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" --arg result "$conclusion" '.conclusion==$result and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51788442587 c2853b94a418f0cc4030357e9a742011ad89c96a failure 17848554468 179619721 148afb22badb2f437d16adf06dccf58d6db5bb6137bfdc3ffa5c09e1cd1062bb "$d/cache.zip"
+          unzip -q "$d/cache.zip" -d "$d/cache"
+          expected=$(awk '{print $1}' "$d/cache/source-cache.sha256")
+          echo "$expected  $d/cache/exact-linux-source.tar.gz" | sha256sum -c -
+          cp "$d/cache/"*.tsv "$d/cache/"*.sha256 "$d/evidence/"
+          sudo tar -xzf "$d/cache/exact-linux-source.tar.gz" -C "$d/srcroot"
+          expected=$(awk '{print $1}' "$d/evidence/exact-dri.sha256")
+          echo "$expected  $d/srcroot/usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so" | sudo sha256sum -c -
+          grep -E '^libgl1-mesa-dri[[:space:]].*22\.3\.6' "$d/evidence/base-dri-packages.tsv"
+          grep -E '^libglx-mesa0[[:space:]].*22\.3\.6' "$d/evidence/base-dri-packages.tsv"
+          # Fetch exact original ZIP members only, from authenticated artifact
+          # Range reads - no entire 1.47GB archive or root disk allowed.
+          python3 research/pf386-minimal-glx/fetch_boot_ranges.py "$GITHUB_REPOSITORY" 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/boots" root "$d/evidence/boot-inputs.sha256" | tee "$d/evidence/boot-range.log"
+          python3 research/pf386-minimal-glx/fetch_boot_ranges.py sameerwade99-beep/PlayForge-Runtimes 49085208471 0568f9f0bc039b0214e2e91aa6bb015b0bb769ed 16664341314 98678025 7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787 "$d/boots" vgabios "$d/evidence/boot-inputs.sha256" | tee -a "$d/evidence/boot-range.log"
+          (cd "$d/boots"; sha256sum -c "$d/evidence/boot-inputs.sha256")
+          test "$(stat -c %s "$d/boots/bzImage")" = 15124872
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 success 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          cmp "$d/host/SHA256SUMS" "$d/evidence/host-engine.sha256"
+          fetch 51715493500 88167d3f9356d07bcdf820c0debb439125df4574 success 17821191673 37215057 f688596078cf4d81587c3977a7d961ca4cd091538d83fe7dfd7e44ceeb592e58 "$d/retained-guest.zip"
+          unzip -p "$d/retained-guest.zip" trusted-graphics.bin > "$d/trusted-graphics.bin"
+          echo "f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb  $d/trusted-graphics.bin" | sha256sum -c -
+          rm "$d/cache.zip" "$d/cache/exact-linux-source.tar.gz"
+      - name: Stage only exact Linux/X/GL runtime closure and new native GLX synthetic fixture
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386"; s=research/pf386-minimal-glx
+          gcc -O2 -Wall -Wextra -Werror "$s/glx_draw.c" -o "$d/glx-draw" -lGL -lX11
+          sha256sum "$s/"{glx_draw.c,stage_root.py,repair_cache_aliases.py,fetch_boot_ranges.py,init,run} "$d/glx-draw" > "$d/evidence/research-source.sha256"
+          sudo python3 -B "$s/repair_cache_aliases.py" "$d/srcroot" "$d/evidence/alias-repairs.txt"
+          sudo chroot "$d/srcroot" /bin/sh -c 'printf "%s\n" PF386_EXACT_CACHED_SHELL_OK'
+          sudo python3 -B "$s/stage_root.py" "$d/srcroot" "$d/minroot" "$d/trusted-graphics.bin" "$d/retained-guest.zip" "$d/glx-draw" "$d/evidence"
+          sudo install -m 0555 "$s/run" "$d/minroot/pf386-run"
+          sudo chown -R "$(id -u):$(id -g)" "$d/evidence"
+          grep -E '^((libgl1-mesa-dri|libglx-mesa0|libegl-mesa0|xserver-xorg-core|mesa-utils|libdrm2)[[:space:]])' "$d/evidence/exact-overlay-packages.tsv" | tee "$d/evidence/graphics-packages.tsv"
+          cat "$d/evidence/base-dri-packages.tsv" >> "$d/evidence/graphics-packages.tsv"
+          grep -E '^libgl1-mesa-dri[[:space:]].*22\.3\.6' "$d/evidence/graphics-packages.tsv"
+          size=$(sudo du -sb "$d/minroot" | awk '{print $1}')
+          test "$size" -lt 805306368
+          diskbytes=$(( (size+100663296+1048575)/1048576*1048576 ))
+          truncate -s "$diskbytes" "$d/minimal.ext4"
+          sudo mkfs.ext4 -q -F -m 0 -d "$d/minroot" "$d/minimal.ext4"
+          sudo e2fsck -fn "$d/minimal.ext4"
+          mkdir "$d/init-delta"
+          install -m 0555 "$s/init" "$d/init-delta/init"
+          (cd "$d/init-delta"; printf 'init\n' | cpio --quiet -o -H newc | gzip -n -9) > "$d/init-delta.cpio.gz"
+          cat "$d/boots/root-bootstrap.cpio.gz" "$d/init-delta.cpio.gz" > "$d/minimal-boot.cpio.gz"
+          sha256sum "$d/minimal.ext4" "$d/minimal-boot.cpio.gz" > "$d/evidence/minimal-images.sha256"
+          stat -c '%n %s' "$d/minimal.ext4" "$d/minimal-boot.cpio.gz" > "$d/evidence/minimal-images.bytes"
+          cp "$d/boots/bzImage" "$d/minimal-boot.cpio.gz" "$d/artifact/"
+          cp -r "$d/boots/firmware" "$d/artifact/"
+          gzip -n -9 -c "$d/minimal.ext4" > "$d/artifact/minimal.ext4.gz"
+          (cd "$d/artifact"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/compact-package.sha256"; find . -type f -printf '%p %s\n' > "$d/evidence/compact-package.bytes")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf386-compact-guest-candidate-unqualified-until-host-proof
+          path: ${{ runner.temp }}/pf386/artifact/
+          retention-days: 21
+          compression-level: 0
+          if-no-files-found: error
+      - name: Boot exact guest kernel and perform actual GLX pixel proof via hosted Zink GLES VirGL
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386"; mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1)
+          test -n "$icd"
+          rc=0
+          timeout -k 10 500 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/minimal-boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/minimal.ext4,format=raw,if=ide,index=0,readonly=on" < /dev/null > "$d/evidence/guest.raw" 2>&1 || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -100 "$d/evidence/guest.log"
+          sha256sum -c "$d/evidence/minimal-images.sha256"
+          test "$rc" = 0
+          for m in PF386_GUEST_ROOT_READ_ONLY PF353_NATIVE_X11_REFERENCE_PASS PF386_GLX_DRAW_PASS PF386_X11_AND_GLX_DRAW_PASS PF386_SYNTHETIC_GUEST_PASS; do grep -Fx "$m" "$d/evidence/guest.log"; done
+          python3 - "$d/evidence/guest.log" <<'PY'
+          import pathlib,re,sys
+          p=pathlib.Path(sys.argv[1]);lines=p.read_text().splitlines()
+          def sect(n):
+              a="PF386_"+n+"_BEGIN";b="PF386_"+n+"_END"
+              assert lines.count(a)==lines.count(b)==1
+              i,j=lines.index(a),lines.index(b);assert i<j
+              return lines[i+1:j]
+          basic=sect("GLXINFO_B");ext=sect("EXTENSIONS")
+          assert any("OpenGL renderer string: virgl" in x and "zink" in x.lower() and "llvmpipe" in x.lower() for x in basic),basic
+          assert any("Mesa 22.3.6" in x for x in basic),basic
+          assert 0<len(ext)<=1024 and ext==sorted(set(ext)) and all(re.fullmatch(r"GL_(ARB|EXT|NV)_[A-Za-z0-9_]+",x) for x in ext)
+          (p.parent/"glxinfo-B.txt").write_text("\n".join(basic)+"\n")
+          (p.parent/"extensions.txt").write_text("\n".join(ext)+"\n")
+          print("PF386_HOST_GUEST_EXACT_MESA_SYNTHETIC_PASS",len(ext))
+          PY
+          printf '%s\n' 'Synthetic standalone Linux GLX guest only; host Zink over llvmpipe/Lavapipe CPU. No Android device proof, no Wine, no game data. Exact original root verified unchanged.' > "$d/evidence/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf386-minimal-guest-evidence
+          path: ${{ runner.temp }}/pf386/evidence/
+          retention-days: 14
+          if-no-files-found: error
