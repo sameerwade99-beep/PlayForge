@@ -1,0 +1,467 @@
+{
+  "com/playforge/playforge/ApprovedUpdates$$ExternalSyntheticLambda0.smali": {
+    "fields": [],
+    "key": "a0a61e2296b79106",
+    "methods": [
+      "<init>()V",
+      "invoke()Ljava/lang/Object;"
+    ],
+    "new_sha256": "b8cfc1a313a8ba3ef294b35c623318f49d6d66f8d70a9d48b3e21487df3bec90",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/ApprovedUpdates.smali": {
+    "fields": [],
+    "key": "8d4237351769b5d4",
+    "methods": [
+      "verify$lambda$0()Lkotlin/Unit;",
+      "verify(Landroid/content/Context;Ljava/io/File;Lcom/playforge/playforge/ApprovedUpdate;)V",
+      "verify(Landroid/content/Context;Ljava/io/File;Lcom/playforge/playforge/ApprovedUpdate;Lkotlin/jvm/functions/Function0;)V"
+    ],
+    "new_sha256": "2cd60c1da275c8441ddabd346903a53c5873fcf44d52a9bcd48bc4a63b4e0f1f",
+    "old_sha256": "40f0f5c94bf5a26d2e5183cd6a0204b3f5ee30ccda36687eeada0e1108aa80f8"
+  },
+  "com/playforge/playforge/DeltaPfd394$$ExternalSyntheticLambda0.smali": {
+    "fields": [],
+    "key": "35183acc0d08355d",
+    "methods": [
+      "<init>()V",
+      "invoke()Ljava/lang/Object;"
+    ],
+    "new_sha256": "ce396b2b133e9e7032dc4a4975e3186a4f08cb0b5aff42614e4cb59baea88152",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DeltaPfd394$$ExternalSyntheticLambda1.smali": {
+    "fields": [],
+    "key": "a8673195bc7c4e41",
+    "methods": [
+      "<init>()V",
+      "invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+    ],
+    "new_sha256": "dea068262c6e28f1ee10226ab366a2e56306dbac69407f00c625ee6c1be2058d",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DeltaPfd394$Header.smali": {
+    "fields": [
+      ".field private final records:I",
+      ".field private final sourceBytes:J",
+      ".field private final sourceSha:Ljava/lang/String;",
+      ".field private final targetBytes:J",
+      ".field private final targetSha:Ljava/lang/String;"
+    ],
+    "key": "67b547c4209db0c9",
+    "methods": [
+      "<init>(JJLjava/lang/String;Ljava/lang/String;I)V",
+      "component1()J",
+      "component2()J",
+      "component3()Ljava/lang/String;",
+      "component4()Ljava/lang/String;",
+      "component5()I",
+      "copy$default(Lcom/playforge/playforge/DeltaPfd394$Header;JJLjava/lang/String;Ljava/lang/String;IILjava/lang/Object;)Lcom/playforge/playforge/DeltaPfd394$Header;",
+      "copy(JJLjava/lang/String;Ljava/lang/String;I)Lcom/playforge/playforge/DeltaPfd394$Header;",
+      "equals(Ljava/lang/Object;)Z",
+      "getRecords()I",
+      "getSourceBytes()J",
+      "getSourceSha()Ljava/lang/String;",
+      "getTargetBytes()J",
+      "getTargetSha()Ljava/lang/String;",
+      "hashCode()I",
+      "toString()Ljava/lang/String;"
+    ],
+    "new_sha256": "9a767147ef02738641bca15145e861897583d87a9eebafa3a4d9594430152290",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DeltaPfd394.smali": {
+    "fields": [
+      ".field private static final CHUNK:I = 0x100000",
+      ".field private static final HEADER_BYTES:J = 0x5cL",
+      ".field private static final HEX:Ljava/lang/String; = \"0123456789abcdef\"",
+      ".field private static final REPORT:J = 0x2000000L",
+      ".field private static final magic:[B",
+      ".field public static final INSTANCE:Lcom/playforge/playforge/DeltaPfd394;",
+      ".field public static final MAX_APK_BYTES:J = 0x7fffffffL",
+      ".field public static final MAX_PATCH_BYTES:J = 0x5f5e100L",
+      ".field public static final MAX_RECORDS:I = 0x2000"
+    ],
+    "key": "227ada1bdeca76d2",
+    "methods": [
+      "<clinit>()V",
+      "<init>()V",
+      "apply$default(Lcom/playforge/playforge/DeltaPfd394;Ljava/io/File;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/DeltaPfd394$Header;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)Lcom/playforge/playforge/DeltaPfd394$Header;",
+      "apply$lambda$0()Lkotlin/Unit;",
+      "apply$lambda$1(Ljava/lang/String;JJ)Lkotlin/Unit;",
+      "apply(Ljava/io/File;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/DeltaPfd394$Header;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)Lcom/playforge/playforge/DeltaPfd394$Header;",
+      "hashSource(Ljava/io/RandomAccessFile;JLkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)Ljava/lang/String;",
+      "hex([B)Ljava/lang/String;",
+      "inspect(Ljava/io/File;)Lcom/playforge/playforge/DeltaPfd394$Header;",
+      "readHeader(Ljava/io/RandomAccessFile;)Lcom/playforge/playforge/DeltaPfd394$Header;",
+      "requireOk(ZLjava/lang/String;)V"
+    ],
+    "new_sha256": "3d8f6a1acd0979df5a395b52c13e08f6f9fb168ff24d601e91bbd96dc6e93395",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DesktopCallbackEvidence394.smali": {
+    "fields": [
+      ".field private static final begin:Lkotlin/text/Regex;",
+      ".field private static final create:Lkotlin/text/Regex;",
+      ".field private static final created:Lkotlin/text/Regex;",
+      ".field private static final current:Lkotlin/text/Regex;",
+      ".field private static final end:Lkotlin/text/Regex;",
+      ".field private static final madeCurrent:Lkotlin/text/Regex;",
+      ".field private static final owner:Lkotlin/text/Regex;",
+      ".field public static final INSTANCE:Lcom/playforge/playforge/DesktopCallbackEvidence394;"
+    ],
+    "key": "b2ca3aaa4e0140a5",
+    "methods": [
+      "<clinit>()V",
+      "<init>()V",
+      "allowed(II)Z",
+      "report(Ljava/lang/String;)Ljava/lang/String;",
+      "requireProof$events(Ljava/util/List;Ljava/lang/String;Lkotlin/text/Regex;)Ljava/util/List;",
+      "requireProof$unique(Ljava/util/List;Ljava/lang/String;Lkotlin/text/Regex;)Lkotlin/Pair;",
+      "requireProof(Ljava/lang/String;)V"
+    ],
+    "new_sha256": "4b7688320bd80946f9711cd20d30ac2cd30aabb67c05c12740259a4d6cc35a5c",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DesktopModule393.smali": {
+    "fields": [
+      ".field private static final apkBytes:J = 0x19d822aL",
+      ".field private static final apkBytes:J = 0x19d922aL",
+      ".field private static final apkSha:Ljava/lang/String; = \"15e3782c0fd30f7e1cc5163ff0a900e5a045858fc63c116762d024c5238786cb\"",
+      ".field private static final apkSha:Ljava/lang/String; = \"92713b8248910a096e02cb33bdba7a516ab005850c93382d3fb3ffe37f6764da\"",
+      ".field public static final engineName:Ljava/lang/String; = \"libplayforge_qemu_desktop392.so\"",
+      ".field public static final engineName:Ljava/lang/String; = \"libplayforge_qemu_desktop394.so\"",
+      ".field public static final packageName:Ljava/lang/String; = \"com.playforge.diagnostics.desktop392\"",
+      ".field public static final packageName:Ljava/lang/String; = \"com.playforge.diagnostics.desktop394\"",
+      ".field public static final versionCode:J = 0x188L",
+      ".field public static final versionCode:J = 0x18aL"
+    ],
+    "key": "b10dcfb2e0d7ed83",
+    "methods": [
+      "<clinit>()V",
+      "locations(Landroid/app/Activity;)Lkotlin/Pair;",
+      "verify(Landroid/app/Activity;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/DesktopModule393$Module;"
+    ],
+    "new_sha256": "3d73d581f3ab47550c3e1c33ca6451b3d529b9766a61ee97464b8639c7ee9885",
+    "old_sha256": "1757f348ce92a725be238a75afd1ab708cdddbd8bb03347df6a5078388cd1041"
+  },
+  "com/playforge/playforge/DirectChoiceStyle394.smali": {
+    "fields": [
+      ".field private static final background:I",
+      ".field private static final disabled:I",
+      ".field private static final foreground:I",
+      ".field private static final selected:I",
+      ".field private static final unselected:I",
+      ".field public static final INSTANCE:Lcom/playforge/playforge/DirectChoiceStyle394;"
+    ],
+    "key": "f28e0f2e2896499d",
+    "methods": [
+      "<clinit>()V",
+      "<init>()V",
+      "content$dp(Landroid/widget/RadioGroup;I)I",
+      "content(Landroid/widget/RadioGroup;Ljava/util/List;)Landroid/widget/ScrollView;",
+      "contrast$linear(I)D",
+      "contrast$luminance(I)D",
+      "contrast(II)D",
+      "getBackground()I",
+      "getDisabled()I",
+      "getForeground()I",
+      "getSelected()I",
+      "getUnselected()I"
+    ],
+    "new_sha256": "2db2b03a7201a87148d68ff24284a8a4598a3d7a40e0a530c18e340c446fb325",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/FixedSession315.smali": {
+    "fields": [],
+    "key": "5da66b68089c3ce2",
+    "methods": [
+      "run()Ljava/util/Map;"
+    ],
+    "new_sha256": "f9f3e1da685a1cd083c97ba6b34be9f852185324c2360e3d96a548f48d1af43b",
+    "old_sha256": "46a92859fc1e4d8cedc25d5048089588cd7170d3f7e9ec056ab5d872ff9cca51"
+  },
+  "com/playforge/playforge/GameLibrary301.smali": {
+    "fields": [],
+    "key": "424fdd3ec61a72e4",
+    "methods": [
+      "handle(Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V"
+    ],
+    "new_sha256": "271605dbbbdc52167337dfe6111dbc8daf05940013020c0132fc4be40e16e745",
+    "old_sha256": "2d8ec182dd1a997a0625bbf0c9e977bf1ab4c155ee90ff07d964aaa4b3f6e428"
+  },
+  "com/playforge/playforge/OfflineDelta394$$ExternalSyntheticLambda0.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Ljava/util/concurrent/atomic/AtomicBoolean;",
+      ".field public final synthetic f$1:Landroid/os/CancellationSignal;",
+      ".field public final synthetic f$2:J"
+    ],
+    "key": "5499627c2c1b2ae1",
+    "methods": [
+      "<init>(Ljava/util/concurrent/atomic/AtomicBoolean;Landroid/os/CancellationSignal;J)V",
+      "invoke()Ljava/lang/Object;"
+    ],
+    "new_sha256": "49c0e719fad865970cb5c85f1cede38d84b6c8d41e65b0e2a52c90baf8a27618",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/OfflineDelta394$$ExternalSyntheticLambda1.smali": {
+    "fields": [],
+    "key": "d3c4a7484e840b64",
+    "methods": [
+      "<init>()V",
+      "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+    ],
+    "new_sha256": "143d9c40fa16d8b637e93ecaabd20f297cf9c8ccc4d24bcc3c3f33822adeaf5e",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/OfflineDelta394$Installed.smali": {
+    "fields": [
+      ".field private final apk:Ljava/io/File;",
+      ".field private final bytes:J",
+      ".field private final device:J",
+      ".field private final inode:J",
+      ".field private final version:J"
+    ],
+    "key": "e0895aa5d1de1d30",
+    "methods": [
+      "<init>(Ljava/io/File;JJJJ)V",
+      "component1()Ljava/io/File;",
+      "component2()J",
+      "component3()J",
+      "component4()J",
+      "component5()J",
+      "copy$default(Lcom/playforge/playforge/OfflineDelta394$Installed;Ljava/io/File;JJJJILjava/lang/Object;)Lcom/playforge/playforge/OfflineDelta394$Installed;",
+      "copy(Ljava/io/File;JJJJ)Lcom/playforge/playforge/OfflineDelta394$Installed;",
+      "equals(Ljava/lang/Object;)Z",
+      "getApk()Ljava/io/File;",
+      "getBytes()J",
+      "getDevice()J",
+      "getInode()J",
+      "getVersion()J",
+      "hashCode()I",
+      "toString()Ljava/lang/String;"
+    ],
+    "new_sha256": "d9a62932785a95eb4726556c487eb3aad4124fb47e1a0b3ec8cddcd824d4030c",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/OfflineDelta394$Prepared.smali": {
+    "fields": [
+      ".field private final apk:Ljava/io/File;",
+      ".field private final update:Lcom/playforge/playforge/ApprovedUpdate;"
+    ],
+    "key": "91f2658bdf735097",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/ApprovedUpdate;Ljava/io/File;)V",
+      "component1()Lcom/playforge/playforge/ApprovedUpdate;",
+      "component2()Ljava/io/File;",
+      "copy$default(Lcom/playforge/playforge/OfflineDelta394$Prepared;Lcom/playforge/playforge/ApprovedUpdate;Ljava/io/File;ILjava/lang/Object;)Lcom/playforge/playforge/OfflineDelta394$Prepared;",
+      "copy(Lcom/playforge/playforge/ApprovedUpdate;Ljava/io/File;)Lcom/playforge/playforge/OfflineDelta394$Prepared;",
+      "equals(Ljava/lang/Object;)Z",
+      "getApk()Ljava/io/File;",
+      "getUpdate()Lcom/playforge/playforge/ApprovedUpdate;",
+      "hashCode()I",
+      "toString()Ljava/lang/String;"
+    ],
+    "new_sha256": "127e97d6f1216b9e51ede4ff4dbc207f932070d441960e90a8c1a7378481bfd8",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/OfflineDelta394.smali": {
+    "fields": [
+      ".field private static final CHUNK:I = 0x100000",
+      ".field private static final DIR:Lkotlin/text/Regex;",
+      ".field private static final DONE:Ljava/lang/String; = \"verified.apk\"",
+      ".field private static final MARGIN:J = 0x4000000L",
+      ".field private static final PART:Ljava/lang/String; = \"pending.apk\"",
+      ".field private static final PATCH:Ljava/lang/String; = \"pending.pfd\"",
+      ".field private static final REPORT:J = 0x400000L",
+      ".field public static final INSTANCE:Lcom/playforge/playforge/OfflineDelta394;"
+    ],
+    "key": "3245754778bb70d0",
+    "methods": [
+      "<clinit>()V",
+      "<init>()V",
+      "child(Ljava/io/File;Ljava/lang/String;)Ljava/io/File;",
+      "copyPatch(Landroid/content/Context;Landroid/net/Uri;Ljava/io/File;Landroid/os/CancellationSignal;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;)V",
+      "directory(Landroid/content/Context;J)Ljava/io/File;",
+      "hex$lambda$0(B)Ljava/lang/CharSequence;",
+      "hex([B)Ljava/lang/String;",
+      "installed(Landroid/content/Context;)Lcom/playforge/playforge/OfflineDelta394$Installed;",
+      "prepare$lambda$0(Ljava/util/concurrent/atomic/AtomicBoolean;Landroid/os/CancellationSignal;J)Lkotlin/Unit;",
+      "prepare(Landroid/content/Context;Landroid/net/Uri;Ljava/util/concurrent/atomic/AtomicBoolean;Landroid/os/CancellationSignal;Lkotlin/jvm/functions/Function3;)Lcom/playforge/playforge/OfflineDelta394$Prepared;",
+      "release(Landroid/content/Context;Ljava/io/File;)V",
+      "remove(Ljava/io/File;)V",
+      "root(Landroid/content/Context;)Ljava/io/File;",
+      "trusted(Landroid/content/pm/PackageInfo;)Z"
+    ],
+    "new_sha256": "5a29c791fcb946e605d65372439bfd9d979b2b0d9838967ebd181e7df03ed645",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda12.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/UpdateCenterActivity;",
+      ".field public final synthetic f$1:Landroid/net/Uri;"
+    ],
+    "key": "25db069b1406eae2",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/UpdateCenterActivity;Landroid/net/Uri;)V",
+      "invoke()Ljava/lang/Object;"
+    ],
+    "new_sha256": "9f4ce6009d9acca6cbd75c759bc02ad2f8e0a7f067900719a7bbddc45065b7f3",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda15.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/UpdateCenterActivity;",
+      ".field public final synthetic f$1:I",
+      ".field public final synthetic f$2:Ljava/lang/String;",
+      ".field public final synthetic f$3:Ljava/lang/String;"
+    ],
+    "key": "2cb8b55af18de019",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/UpdateCenterActivity;ILjava/lang/String;Ljava/lang/String;)V",
+      "run()V"
+    ],
+    "new_sha256": "7fd9ae45810fcaaa9c8a9e6642fed205b7d7d43812e5c42bbbd1cc994b1c4ef4",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda17.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/UpdateCenterActivity;"
+    ],
+    "key": "7bca7883dd2d6bad",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/UpdateCenterActivity;)V",
+      "invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+    ],
+    "new_sha256": "8c6bb61a718500bf1d2c80ac95c54533312eec71099945ca2d233ecaa8d8edc5",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda2.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/UpdateCenterActivity;"
+    ],
+    "key": "1f29732183eafa95",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/UpdateCenterActivity;)V",
+      "onClick(Landroid/view/View;)V"
+    ],
+    "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "old_sha256": "7bf8a7c6ca2ea469423d36364fc36fbf45b96e0e8f87052682bdac150f5710d3"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda3.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/UpdateCenterActivity;"
+    ],
+    "key": "a85375e8d9110594",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/UpdateCenterActivity;)V",
+      "onClick(Landroid/view/View;)V"
+    ],
+    "new_sha256": "ebc335ee76892e7bbcf4e9a32c3d0ba569f7f7b5a8b6993c4b3e67125aa55fed",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda5.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/UpdateCenterActivity;"
+    ],
+    "key": "52ad7741a8a8e6dd",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/UpdateCenterActivity;)V",
+      "onClick(Landroid/view/View;)V"
+    ],
+    "new_sha256": "7ad92b47ea15fb2436665be0d397fefe765ce6248da9bfa7543a9f481fb69650",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda6.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Z",
+      ".field public final synthetic f$1:Lcom/playforge/playforge/UpdateCenterActivity;",
+      ".field public final synthetic f$2:Ljava/io/File;"
+    ],
+    "key": "d61893e1a5ddaef8",
+    "methods": [
+      "<init>(ZLcom/playforge/playforge/UpdateCenterActivity;Ljava/io/File;)V",
+      "run()V"
+    ],
+    "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "old_sha256": "f174e3838ec9c1daa5f1b9f28a12803b563775683582f241cded33d3bbcfd956"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda8.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/UpdateCenterActivity;",
+      ".field public final synthetic f$1:J"
+    ],
+    "key": "9cb8eccf39c3ccd3",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/UpdateCenterActivity;J)V",
+      "invoke()Ljava/lang/Object;"
+    ],
+    "new_sha256": "6bde2a7c01ce3b579e3fac300dd2373a5dd53eee4b4dd13830a6798c239f7d9e",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$$ExternalSyntheticLambda9.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Z",
+      ".field public final synthetic f$1:Lcom/playforge/playforge/UpdateCenterActivity;",
+      ".field public final synthetic f$2:Ljava/io/File;"
+    ],
+    "key": "0581774f6c21c1c4",
+    "methods": [
+      "<init>(ZLcom/playforge/playforge/UpdateCenterActivity;Ljava/io/File;)V",
+      "run()V"
+    ],
+    "new_sha256": "5bef9a2ddfe507084aafd177b51a069d04b70a2a47d9fbb136233efd227e5f04",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/UpdateCenterActivity$Companion.smali": {
+    "fields": [],
+    "key": "5879c1a54e07dd3a",
+    "methods": [],
+    "new_sha256": "c2a110c7255c1317474a835f8d0e40cfadfb5d8d3db49f95dab57b622a7c8ee3",
+    "old_sha256": "8e584828d309c27ccc3c6f82bca990208d1c44c8accdd1d98e92df102bb3710e"
+  },
+  "com/playforge/playforge/UpdateCenterActivity.smali": {
+    "fields": [
+      ".field private final deltaSignal:Ljava/util/concurrent/atomic/AtomicReference;",
+      ".field private offlineButton:Landroid/widget/Button;",
+      ".field private offlineInstallerOpened:Z",
+      ".field private offlinePrepared:Ljava/io/File;",
+      ".field private static final LOCAL_DELTA_REQUEST:I = 0x18a"
+    ],
+    "key": "6521dd93854e0930",
+    "methods": [
+      "$r8$lambda$086FHhB42WhS8Aa9hFksxr8IB8k(Lcom/playforge/playforge/UpdateCenterActivity;Landroid/view/View;)V",
+      "$r8$lambda$DBG_aFIOTh2sLQ4_21QmDfXZFso(ZLcom/playforge/playforge/UpdateCenterActivity;Ljava/io/File;)V",
+      "$r8$lambda$EgNimZ8xNaG9Zg_1rpG8dXYY7qo(Lcom/playforge/playforge/UpdateCenterActivity;J)Lkotlin/Unit;",
+      "$r8$lambda$bMqTJZP8gfUx_pJ8iEEprkZ10s8(Lcom/playforge/playforge/UpdateCenterActivity;Ljava/lang/String;JJ)Lkotlin/Unit;",
+      "$r8$lambda$dDAxxneSUPZcNpSHWhwpAMEIUww(Lcom/playforge/playforge/UpdateCenterActivity;Landroid/view/View;)V",
+      "$r8$lambda$iMYtdUli2m_o5zJ0uVVLsx9H0So(ZLcom/playforge/playforge/UpdateCenterActivity;Ljava/io/File;)V",
+      "$r8$lambda$jjvtHhIwyBwsngsN8ZLFXWffXzU(Lcom/playforge/playforge/UpdateCenterActivity;Landroid/view/View;)V",
+      "$r8$lambda$sQtRFAQBWl4iE9cLGOUjz5Utjfs(Lcom/playforge/playforge/UpdateCenterActivity;ILjava/lang/String;Ljava/lang/String;)V",
+      "<init>()V",
+      "PF394_UNMATCHED_OLD_40158263dd088036(Lcom/playforge/playforge/UpdateCenterActivity;Landroid/view/View;)V",
+      "buttons()V",
+      "cancelWork()V",
+      "checkNow()V",
+      "chooseOfflineDelta()V",
+      "downloadNow()V",
+      "installNow$lambda$1$0(Lcom/playforge/playforge/UpdateCenterActivity;J)Lkotlin/Unit;",
+      "installNow$lambda$1$0(ZLcom/playforge/playforge/UpdateCenterActivity;Ljava/io/File;)V",
+      "installNow$lambda$1$1(ZLcom/playforge/playforge/UpdateCenterActivity;Ljava/io/File;)V",
+      "installNow$lambda$1(Lcom/playforge/playforge/UpdateCenterActivity;Ljava/io/File;Lcom/playforge/playforge/ApprovedUpdate;)V",
+      "onActivityResult$lambda$0$0$0(Lcom/playforge/playforge/UpdateCenterActivity;ILjava/lang/String;Ljava/lang/String;)V",
+      "onActivityResult$lambda$0$0(Lcom/playforge/playforge/UpdateCenterActivity;Ljava/lang/String;JJ)Lkotlin/Unit;",
+      "onActivityResult$lambda$0(Lcom/playforge/playforge/UpdateCenterActivity;Landroid/net/Uri;)Ljava/lang/String;",
+      "onActivityResult(IILandroid/content/Intent;)V",
+      "onCreate$lambda$10$0(Lcom/playforge/playforge/UpdateCenterActivity;Landroid/view/View;)V",
+      "onCreate$lambda$8$0(Lcom/playforge/playforge/UpdateCenterActivity;Landroid/view/View;)V",
+      "onCreate(Landroid/os/Bundle;)V",
+      "onDestroy()V",
+      "onStop()V",
+      "releaseOffline(Z)V",
+      "work$lambda$0$0(Lcom/playforge/playforge/UpdateCenterActivity;Ljava/lang/String;)V"
+    ],
+    "new_sha256": "10f7d44c810c157dfa0f1e1ee75b3e02670149c721c24fda70cc469ebac0901a",
+    "old_sha256": "66b92bc63336fb70c7875b87852d0640d5a45aa358d7e62484fe0545e137ff92"
+  }
+}
