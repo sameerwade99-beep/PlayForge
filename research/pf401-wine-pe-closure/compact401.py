@@ -14,7 +14,7 @@ def copy(kind,name):
     name=posixpath.normpath(name)
     if name in ("","."):return
     assert not name.startswith(("../","/")) and name!="..",(kind,name)
-    p=root/name;resolved=p.resolve(strict=True)
+    p=root/name
     # Preserve C mapping only, collapse observed aliases into drive_c files.
     if kind=="prefix":
         if name=="dosdevices/c:":
@@ -22,8 +22,9 @@ def copy(kind,name):
             return
         if name.startswith("dosdevices/c:/"):
             name="drive_c/"+name[len("dosdevices/c:/"):]
-            p=root/name;resolved=p.resolve(strict=True)
+            p=root/name
         elif name.startswith("dosdevices/"):return # no host/device mappings
+    resolved=p.resolve(strict=True)
     if not resolved.is_file():return
     assert inside(resolved,root) or (kind=="prefix" and inside(resolved,srcs["runtime"])),(kind,name,"external source")
     q=out/name;q.parent.mkdir(parents=True,exist_ok=True)
