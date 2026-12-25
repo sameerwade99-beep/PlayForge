@@ -1,0 +1,170 @@
+name: PF405 private group guardian actual negative and authentic Wine lifecycle proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-405-guardian-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Host actual anchor lifetime and hostile descendant controls
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf405guardian";mkdir -p "$d"/{evidence,module}
+          r=research/pf405-bounded-group
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$r/guardian405.c" "$r/scope405.c" -o "$d/guardian"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$r/mock_guardian405.c" -o "$d/libbox64.so"
+          timeout --kill-after=5 45 bash "$r/test_guardian405.sh" "$d/guardian" "$d/libbox64.so" "$d/evidence" | tee "$d/evidence/host-guardian.txt"
+          grep -Fx PF405_HOST_REAL_SOCKET_NORMAL_CANCEL_ESCAPE_DENIED_AND_KERNEL_REAP_PASS "$d/evidence/host-guardian.txt"
+          grep -E '^PF405_HOST_GUARDIAN_SIGKILL_PIPE_EOF_ORPHAN_GROUP_REAPED [3-9][0-9]*$' "$d/evidence/host-guardian.txt"
+          sha256sum "$r/"*.c "$r/test_guardian405.sh" > "$d/evidence/source.sha256"
+      - name: Authenticate exact retained headless candidate and prior static evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf403";mkdir -p "$d"/{evidence,candidate,prior,trace}
+          fetch(){
+            id="$1" size="$2" sha="$3" dst="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==51856387020 and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst"|sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51856387020" | jq -e '.conclusion=="success"' >/dev/null
+          fetch 17876306695 79526693 daac51f76ae2ff4d9493ca2b6afd3560b5d87a94d31637d5949dfa536c653852 "$d/candidate.zip"
+          fetch 17876446029 33057 4e7f026b25bf2e13710cab23bc8c894030f3f79fda504d7f418920e5a1439b1f "$d/prior.zip"
+          unzip -q "$d/candidate.zip" -d "$d/candidate";unzip -q "$d/prior.zip" -d "$d/prior"
+          (cd "$d/candidate";sha256sum -c "$d/prior/candidate.sha256")
+          grep -Fx 'PF403_ONLY_OPTIONAL_OMISSIONS_AND_TWO_SYNTHETIC_SERVICE_START_VALUES 21' "$d/prior/headless-prepare.txt"
+          jq -e '.==["__ctype_toupper_loc"]' "$d/prior/needs-review.json"
+          cmp "$d/candidate/headless-profile.json" "$d/prior/headless-profile.json"
+          cp "$d/prior/"{candidate.sha256,headless-profile.json,headless-prepare.txt,bionic-symbol-availability.json,needs-review.json} "$d/evidence/"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,hashlib,os
+          d=pathlib.Path(sys.argv[1]);src=d/"candidate";m=json.loads((src/"manifest.json").read_text());root=d/"chroot/runtime";root.mkdir(parents=True)
+          assert len(m["files"])==264 and m["total_bytes"]==352262838 and len(list((src/"blobs").iterdir()))==193
+          assert m["links"]=={"prefix/dosdevices/c:":"../drive_c"}
+          def safe(n):
+              p=pathlib.PurePosixPath(n);assert not p.is_absolute() and p.parts and all(x not in ("",".","..") for x in p.parts);return p
+          for n in sorted(m["dirs"],key=lambda n:(len(safe(n).parts),n)):(root/safe(n)).mkdir(mode=0o700,parents=True,exist_ok=True)
+          for n,r in m["files"].items():
+              b=(src/"blobs"/r["sha256"]).read_bytes();assert hashlib.sha256(b).hexdigest()==r["sha256"] and len(b)==r["bytes"] and r["mode"] in (0o600,0o700)
+              q=root/safe(n);q.parent.mkdir(mode=0o700,parents=True,exist_ok=True);q.write_bytes(b);q.chmod(r["mode"]);os.utime(q,ns=(r["mtime_ns"],r["mtime_ns"]))
+          (root/"prefix/dosdevices/c:").symlink_to("../drive_c")
+          assert (root/"prefix/dosdevices/c:").resolve()==(root/"prefix/drive_c").resolve()
+          print("PF403_EXACT_RETAINED_HEADLESS_CANDIDATE_NO_REBUILD")
+          PY
+          root="$d/chroot";mkdir -p "$root"/{lib/x86_64-linux-gnu,lib64,etc,proc,dev/shm,sys,tmp,home/pf401,private-tmp}
+          # Only actual host glibc-family libraries, never system optional DSOs.
+          for n in libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2 libutil.so.1 ld-linux-x86-64.so.2;do
+            p="/lib/x86_64-linux-gnu/$n";test -f "$p";cp -L "$p" "$root/lib/x86_64-linux-gnu/$n"
+          done
+          ln -s ../lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 "$root/lib64/ld-linux-x86-64.so.2"
+          printf 'root:x:0:0:root:/root:/bin/false\npf401:x:%s:%s:fixed:/home/pf401:/bin/false\n' "$(id -u)" "$(id -g)" > "$root/etc/passwd"
+          printf 'root:x:0:\npf401:x:%s:\n' "$(id -g)" > "$root/etc/group"
+          printf 'passwd: files\ngroup: files\nhosts: files\n' > "$root/etc/nsswitch.conf"
+          printf '127.0.0.1 localhost\n' > "$root/etc/hosts";touch "$root/etc/resolv.conf"
+          cp -L /usr/share/zoneinfo/UTC "$root/etc/localtime"
+          chmod 700 "$root/runtime/prefix" "$root/home/pf401" "$root/private-tmp" "$root/dev/shm";chmod 555 "$root/tmp"
+          (cd "$root/lib/x86_64-linux-gnu";sha256sum * > "$d/evidence/host-glibc-only.sha256")
+          test "$(find "$root/lib/x86_64-linux-gnu" -type f|wc -l)" = 8
+          test ! -e "$root/usr/lib" && test ! -e "$root/lib/x86_64-linux-gnu/libfontconfig.so.1"
+          cp "$RUNNER_TEMP/pf405guardian/guardian" "$root/guardian"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror research/pf405-bounded-group/host_wine_exec405.c -o "$root/libbox64.so"
+          mkdir -m700 "$root/runtime/home" "$root/runtime/tmp";chmod 700 "$root/runtime"
+          sha256sum "$root/guardian" "$root/libbox64.so" > "$d/evidence/host-exec-sha256.txt"
+      - name: Real CMD and PE64 with finite prefix-local servers and no optional host fallback
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf403"
+          sudo unshare --net --mount --pid --fork -- bash -euo pipefail -c '
+            d="$1";u="$2";g="$3";root="$d/chroot";mount --make-rprivate /
+            mount -t proc -o ro,nosuid,nodev,noexec proc "$root/proc"
+            mount -t tmpfs -o ro,nosuid,nodev,noexec,size=1m tmpfs "$root/tmp"
+            for n in null zero urandom random;do touch "$root/dev/$n";mount --bind "/dev/$n" "$root/dev/$n";done
+            test -z "$(ip -4 route show)";test "$(ip -o link show|wc -l)" = 1
+            run(){
+              local log="$1" mode="$2"
+              env -i PATH=/runtime/wine-wow64/bin LC_ALL=C HOME=/runtime/home TMPDIR=/runtime/tmp USER=pf401 LOGNAME=pf401 WINEPREFIX=/runtime/prefix WINEARCH=win64 WINEDLLOVERRIDES="mscoree,mshtml=;dnsapi=;winex11.drv=" BOX64_LD_LIBRARY_PATH=/runtime/guest-libs:/runtime/wine-wow64/lib/wine/x86_64-unix LD_LIBRARY_PATH=/runtime/guest-libs /usr/bin/timeout --kill-after=10 210 /usr/bin/strace -f -yy -s 4096 -e trace=%file,%network,setsid,setpgid,unshare,setns,clone,clone3,prctl,wait4,waitid,kill /usr/sbin/chroot --userspec="$u:$g" "$root" /guardian /libbox64.so /runtime "$mode" > "$d/evidence/$log.txt" 2> "$d/trace/$log.txt"
+            }
+            run pe64 pe64
+            run cmd cmd
+            test ! -L "$root/runtime/prefix/dosdevices/z:";test ! -e "$root/runtime/prefix/dosdevices/z:"
+          ' sh "$d" "$(id -u)" "$(id -g)"
+          tr -d '\r' < "$d/evidence/cmd.txt"|grep -Fx PF403_WINDOWS_CMD_OK
+          tr -d '\r' < "$d/evidence/pe64.txt"|grep -Fx PLAYFORGE_PE_64_OK
+          for n in cmd pe64;do
+            for m in PF405_PRIVATE_SESSION_ANCHOR_READY PF404_PRIVATE_PREFIX_SOCKET_OWNER_MODE_OK PF404_CLIENT_NORMAL_EXIT=0 PF404_SERVER_NORMAL_EXIT=0 PF404_DRAIN_NORMAL_EXIT=0 PF405_ANCHOR_REAPED PF404_CLEANUP_DESCENDANTS_ZERO=1 PF404_FINAL_SOCKET_ABSENT=1 PF404_FIXED_SESSION_NORMAL_COMPLETE;do grep -Fx "$m" "$d/evidence/$n.txt";done
+            test "$(grep -Fxc PF405_INHERITED_SCOPE_ACTIVE "$d/evidence/$n.txt")" = 3
+          done
+          (cd "$d/candidate";sha256sum -c "$d/evidence/candidate.sha256" > "$d/evidence/candidate-recheck.txt")
+          echo PF405_REAL_HOST_WINE_PE64_CMD_PRIVATE_ANCHOR_SCOPE_AND_KERNEL_REAP_PASS_NOT_ANDROID
+      - name: Compile only guardian with public NDK API31 and exact ELF closure
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf405guardian";ndk="$ANDROID_HOME/ndk/30.0.16248370";r=research/pf405-bounded-group
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30\.0\.16248370$' "$ndk/source.properties"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384,-z,common-page-size=16384,-z,noexecstack,-z,relro,-z,now "$r/guardian405.c" "$r/scope405.c" -o "$d/module/libpf405-guardian.so"
+          python3 - "$d" "$ndk" <<'PY'
+          import pathlib,subprocess,json,re,struct,hashlib,sys
+          p=pathlib.Path(sys.argv[1]);ndk=pathlib.Path(sys.argv[2]);f=p/"module/libpf405-guardian.so";b=f.read_bytes();tool=ndk/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          def read(x,*opts):return subprocess.check_output([str(tool),*opts,"--wide",str(x)],text=True)
+          h=struct.unpack_from("<HHIQQQIHHHHHH",b,16);assert b[:6]==b"\x7fELF\x02\x01" and h[:3]==(3,183,1)
+          stacks=[];relro=0;interps=[]
+          for i in range(h[9]):
+              t,flags,o,v,_,fs,ms,a=struct.unpack_from("<IIQQQQQQ",b,h[4]+i*h[8]);assert o+fs<=len(b)
+              if t==1:assert fs<=ms and a>=16384 and a&(a-1)==0 and o%a==v%a and flags&3!=3
+              if t==3:interps.append(b[o:o+fs].rstrip(b"\0").decode())
+              if t==0x6474e551:stacks.append(flags)
+              if t==0x6474e552:relro+=1
+          assert interps==["/system/bin/linker64"] and len(stacks)==1 and not stacks[0]&1 and relro
+          dyn=read(f,"-d");needed=set(re.findall(r"Shared library: \[([^\]]+)\]",dyn))
+          assert needed in ({"libc.so"},{"libc.so","libdl.so"}) and "BIND_NOW" in dyn and "PIE" in dyn and not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",dyn)
+          def syms(x):
+              out=[]
+              for l in read(x,"--dyn-syms").splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if m:out.append(m.groups())
+              return out
+          strong={n.replace("@@","@") for bind,idx,n in syms(f) if idx=="UND" and bind=="GLOBAL"}
+          pub={n.replace("@@","@") for lib in needed for bind,idx,n in syms(ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31"/lib) if idx!="UND"}
+          base={n.split("@",1)[0] for n in pub};missing=sorted(n for n in strong if ("@" in n and n not in pub) or ("@" not in n and n not in base))
+          assert strong and not missing,missing
+          result={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":sorted(needed),"strong_import_count":len(strong),"unresolved":missing,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True}
+          (p/"evidence/public-ndk-guardian.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n");print(result)
+          (p/"evidence/libpf405-guardian.so.elf.txt").write_text(read(f,"-h","-l","-d","--dyn-syms","--version-info"))
+          PY
+          (cd "$d/module";sha256sum libpf405-guardian.so > "$d/evidence/module.sha256")
+          echo PF405_GUARDIAN_PUBLIC_NDK_CLOSURE_16K_OK_NOT_DEVICE_PROOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf405-real-wine-anchor-host-proof
+          path: ${{ runner.temp }}/pf403/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf405-real-wine-anchor-traces
+          path: ${{ runner.temp }}/pf403/trace/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf405-guardian-negative-and-abi-proof
+          path: ${{ runner.temp }}/pf405guardian/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf405-exact-guardian-native-candidate
+          path: ${{ runner.temp }}/pf405guardian/module/
+          retention-days: 14
