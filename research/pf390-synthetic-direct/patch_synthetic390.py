@@ -69,8 +69,9 @@ def activity(s):
     a='    private fun runDirectGame355(';b='    private fun testAccelerated353()'
     i=s.index(a);j=s.index(b);block=s[i:j]
     block=once(block,'        var direct: AndroidDirectBridge355? = null\n        try {','''        var direct: AndroidDirectBridge355? = null
-        val synthetic390=if(graphicsDiagnostic360)SyntheticSession390.require() else null
+        val synthetic390=if(graphicsDiagnostic360)SyntheticSession390.active() else null
         try {
+            check(!graphicsDiagnostic360||synthetic390!=null) {"Synthetic session state unavailable"}
             check(!zink389||synthetic390!=null) {"Unreviewed Zink profile"}
             if(synthetic390!=null)check(grant==android.net.Uri.EMPTY && documents.isEmpty() && entry==SyntheticFixture390.ENTRY) {"Synthetic input boundary"}''')
     block=once(block,'            val scanDeadline=android.os.SystemClock.elapsedRealtime()+3600000L','            val scanDeadline=synthetic390?.capDeadline(SyntheticSession390.PREP_MS) ?: (android.os.SystemClock.elapsedRealtime()+3600000L)')
