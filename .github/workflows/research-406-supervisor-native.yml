@@ -1,0 +1,73 @@
+name: PF406 fixed thread-only diagnostic supervisor host lifecycle and NDK proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-406-supervisor-native.yml']
+permissions:
+  contents: read
+jobs:
+  guardian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - name: Real fork denied, pthread, SIGABRT, cancellation, parent death and no-child controls
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406supervisor";mkdir -p "$d"/{evidence,module}
+          r=research/pf406-c-locale
+          echo "c79fdec4a733b53f5caf8569f12b116fd6e0e044d1c40ef7f0e7475d03b72c15  research/pf405-bounded-group/scope405.c" | sha256sum -c -
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$r/supervisor406.c" research/pf405-bounded-group/scope405.c -o "$d/supervisor"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread "$r/mock_supervisor406.c" -o "$d/libbox64.so"
+          timeout --kill-after=5 45 bash "$r/test_supervisor406.sh" "$d/supervisor" "$d/libbox64.so" "$d/evidence" | tee "$d/evidence/host-guardian.txt"
+          grep -Fx PF406_HOST_THREAD_ONLY_EXACT_SIGNAL_CANCEL_PARENTDEATH_AND_ECHILD_OK "$d/evidence/host-guardian.txt"
+          sha256sum "$r/"{supervisor406.c,mock_supervisor406.c,test_supervisor406.sh} research/pf405-bounded-group/scope405.c > "$d/evidence/source.sha256"
+      - name: Compile only fixed supervisor with public NDK API31 and exact ELF closure
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406supervisor";ndk="$ANDROID_HOME/ndk/30.0.16248370";r=research/pf406-c-locale
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30\.0\.16248370$' "$ndk/source.properties"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384,-z,common-page-size=16384,-z,noexecstack,-z,relro,-z,now "$r/supervisor406.c" research/pf405-bounded-group/scope405.c -o "$d/module/libpf406-supervisor.so"
+          python3 - "$d" "$ndk" <<'PY'
+          import pathlib,subprocess,json,re,struct,hashlib,sys
+          p=pathlib.Path(sys.argv[1]);ndk=pathlib.Path(sys.argv[2]);f=p/"module/libpf406-supervisor.so";b=f.read_bytes();tool=ndk/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          def read(x,*opts):return subprocess.check_output([str(tool),*opts,"--wide",str(x)],text=True)
+          h=struct.unpack_from("<HHIQQQIHHHHHH",b,16);assert b[:6]==b"\x7fELF\x02\x01" and h[:3]==(3,183,1)
+          stacks=[];relro=0;interps=[]
+          for i in range(h[9]):
+              t,flags,o,v,_,fs,ms,a=struct.unpack_from("<IIQQQQQQ",b,h[4]+i*h[8]);assert o+fs<=len(b)
+              if t==1:assert fs<=ms and a>=16384 and a&(a-1)==0 and o%a==v%a and flags&3!=3
+              if t==3:interps.append(b[o:o+fs].rstrip(b"\0").decode())
+              if t==0x6474e551:stacks.append(flags)
+              if t==0x6474e552:relro+=1
+          assert interps==["/system/bin/linker64"] and len(stacks)==1 and not stacks[0]&1 and relro
+          dyn=read(f,"-d");needed=set(re.findall(r"Shared library: \[([^\]]+)\]",dyn))
+          assert needed in ({"libc.so"},{"libc.so","libdl.so"}) and "BIND_NOW" in dyn and "PIE" in dyn and not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",dyn)
+          def syms(x):
+              out=[]
+              for l in read(x,"--dyn-syms").splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if m:out.append(m.groups())
+              return out
+          strong={n.replace("@@","@") for bind,idx,n in syms(f) if idx=="UND" and bind=="GLOBAL"}
+          pub={n.replace("@@","@") for lib in needed for bind,idx,n in syms(ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31"/lib) if idx!="UND"}
+          base={n.split("@",1)[0] for n in pub};missing=sorted(n for n in strong if ("@" in n and n not in pub) or ("@" not in n and n not in base))
+          assert strong and not missing,missing
+          result={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":sorted(needed),"strong_import_count":len(strong),"unresolved":missing,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True}
+          (p/"evidence/public-ndk-guardian.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n");print(result)
+          (p/"evidence/libpf406-supervisor.so.elf.txt").write_text(read(f,"-h","-l","-d","--dyn-syms","--version-info"))
+          PY
+          (cd "$d/module";sha256sum libpf406-supervisor.so > "$d/evidence/module.sha256")
+          echo PF406_SUPERVISOR_PUBLIC_NDK_CLOSURE_16K_OK_NOT_DEVICE_PROOF
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf406-supervisor-host-and-abi-proof
+          path: ${{ runner.temp }}/pf406supervisor/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf406-exact-supervisor-native-candidate
+          path: ${{ runner.temp }}/pf406supervisor/module/
+          retention-days: 14
