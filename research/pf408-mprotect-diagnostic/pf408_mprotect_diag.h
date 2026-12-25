@@ -26,7 +26,8 @@ static inline void pf408_emit(struct pf408_buf *b){
     if(b->n<sizeof(b->data))b->data[b->n++]='\n';
     /* One small write; bounded retry on EINTR, never wait for extra output. */
     ssize_t n=write(STDERR_FILENO,b->data,b->n);
-    if(n<0&&errno==EINTR)(void)write(STDERR_FILENO,b->data,b->n);
+    if(n<0&&errno==EINTR)n=write(STDERR_FILENO,b->data,b->n);
+    (void)n; /* diagnostic is best-effort, no additional retry */
 }
 static inline void pf408_msg(const char*s){struct pf408_buf b={{0},0};pf408_put(&b,s);pf408_emit(&b);}
 static inline int pf408_take_failure(void){
