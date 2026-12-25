@@ -41,6 +41,9 @@ jobs:
           ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$p/evidence/android-shell-build.log"
           fetch 17815292401 51701514982 87647305 1bfa5111574e0a17ea9004b0452ab59d37d16ab274766b8c5d39d2852458478d "$p/shell.apk"
           unzip -p "$p/evidence/prior-shell-run-evidence.zip" shell.sha256 | grep -F '1bfa5111574e0a17ea9004b0452ab59d37d16ab274766b8c5d39d2852458478d'
+          fetch 17811291750 51688934205 909773 1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea "$p/old-source.zip"
+          unzip -p "$p/old-source.zip" android/app/src/main/kotlin/com/playforge/playforge/FixedSession315.kt > "$p/old-source.kt"
+          test -s "$p/old-source.kt"
           fetch 17812633065 51694659335 1304869448 2c40ce86e35b3d39975dfbd194c5c16703caee793e356d325eb25ecfdcc158e6 "$p/old.apk"
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           "$sdk/apksigner" verify --verbose --print-certs "$p/old.apk" | tee "$p/evidence/old-signer.txt"
@@ -53,6 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf356-kotlin-replay";p="$d/package"
+          export PF356_OLD_FIXED_SOURCE="$p/old-source.kt"
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libsmali-java
           dpkg-query -W libsmali-java > "$p/evidence/baksmali-version.txt"
