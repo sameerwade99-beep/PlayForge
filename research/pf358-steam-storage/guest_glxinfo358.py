@@ -10,16 +10,16 @@ assert sha(boot)=="eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610
 entries=parse(gzip.decompress(raw[len(boot):]))
 assert sum(n=="init-guest" for n,h,b in entries)==1
 old=next(b for n,h,b in entries if n=="init-guest").decode()
-anchor='  echo PF353_GAME_ACCELERATED_READY\n'
+anchor='setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 GALLIUM_DRIVER=virgl glxinfo -B > /tmp/pf250c-glx.log 2>&1 || { cat /tmp/pf250c-glx.log; exit 1; }\n'
 assert old.count(anchor)==1
 probe=r'''
   test -z "${MESA_GL_VERSION_OVERRIDE:-}"
   test -z "${MESA_GLSL_VERSION_OVERRIDE:-}"
   echo PF358_GLXINFO_B_BEGIN
-  DISPLAY=:99 GALLIUM_DRIVER=virgl timeout 25 glxinfo -B
+  cat /tmp/pf250c-glx.log
   echo PF358_GLXINFO_B_END
   test ! -e /tmp/pf358-glxinfo.txt
-  DISPLAY=:99 GALLIUM_DRIVER=virgl timeout 30 glxinfo > /tmp/pf358-glxinfo.txt
+  setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 GALLIUM_DRIVER=virgl timeout 30 glxinfo > /tmp/pf358-glxinfo.txt
   test "$(stat -c %s /tmp/pf358-glxinfo.txt)" -le 1048576
   echo PF358_GLSL_GLES_BEGIN
   grep -E 'shading language|OpenGL ES' /tmp/pf358-glxinfo.txt
