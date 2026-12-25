@@ -1,0 +1,77 @@
+name: PF395 - historical Home shell regression retry only
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/pf395-home-shell-regression-only.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-pf395-shell-regression
+  cancel-in-progress: false
+jobs:
+  source-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: candidate
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: fixture
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1cd98f30c77cfd172a65c05d96cae4649c8488f0
+          sparse-checkout: playforge-branding-152.zip
+          sparse-checkout-cone-mode: false
+          path: branding-input
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+      - name: Reconstruct exact scoped UI source inputs
+        id: reconstruct
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-input"; mkdir "$d"
+          proof="$RUNNER_TEMP/pf395-proof"; mkdir "$proof"
+          cp branding-input/playforge-branding-152.zip "$d/branding.zip"
+          ref=71adc64aba6d09ec5a036cd2482d51340eb3a26b
+          for item in home settings; do
+            gh api "repos/$GITHUB_REPOSITORY/contents/lib/features/$item/presentation/${item}_screen.dart?ref=$ref" --jq .content | base64 -d > "$d/${item}301.dart"
+          done
+          gh api "repos/$GITHUB_REPOSITORY/contents/test/engine_options_test.dart?ref=$ref" --jq .content | base64 -d > "$d/engine_options_test.dart"
+          gh api "repos/$GITHUB_REPOSITORY/contents/research/android-profile330/library_live_328.dart?ref=f3443fa9542557cd8ded610f6a0f0f85b4917ef8" --jq .content | base64 -d > "$d/live330.dart"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17811291750" | jq -e '.workflow_run.id==51688934205 and .expired==false and .size_in_bytes==909773 and .digest=="sha256:1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17863322364" | jq -e '.workflow_run.id==51824299346 and .expired==false and .size_in_bytes==226263 and .digest=="sha256:3892e0fef344d94bf89297f08803aa2cee9326fd1f61063924f96c172ba93028"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17811291750/zip" > "$d/pf355.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17863322364/zip" > "$d/pf394.zip"
+          python3 candidate/research/pf395-functional-ui/validate_fixture.py fixture "$d" candidate | tee "$proof/fixture.txt"
+          flutter --version --machine > "$proof/flutter.json"
+          python3 candidate/research/pf395-functional-ui/prepare_home_about.py fixture --dart "$(command -v dart)" --main-sha256 969ebe7751a2086ccff09d8d95ae01aceeac5204703b1a63505bce0653a01589 | tee "$proof/preflight.txt"
+          python3 candidate/research/pf395-functional-ui/prepare_home_about.py fixture --dart "$(command -v dart)" --main-sha256 969ebe7751a2086ccff09d8d95ae01aceeac5204703b1a63505bce0653a01589 --apply | tee "$proof/source-delta.txt"
+          # Retain exact changed source only, no APK, runtime or signing material.
+          cp fixture/lib/features/home/presentation/home_screen.dart fixture/lib/features/settings/presentation/settings_screen.dart fixture/lib/features/library/presentation/game_library_screen.dart fixture/test/pf395_home_about_test.dart "$proof/"
+          cp fixture/android/app/src/main/kotlin/com/playforge/playforge/{MainActivity,DeveloperLinks395}.kt fixture/android/app/src/test/kotlin/com/playforge/playforge/DeveloperLinks395Test.kt "$proof/"
+      - name: Retry only historical Home shell regression
+        working-directory: fixture
+        run: |
+          set -euo pipefail
+          flutter pub get
+          cp pubspec.lock "$RUNNER_TEMP/pf395-proof/pubspec.lock"
+          flutter test --no-pub --reporter expanded test/widget_test.dart | tee "$RUNNER_TEMP/pf395-proof/widgets.log"
+          echo PF395_HISTORICAL_HOME_SHELL_REGRESSION_OK
+      - name: Retain test evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf395-historical-home-shell-regression-proof
+          path: ${{ runner.temp }}/pf395-proof/
+          if-no-files-found: warn
+          retention-days: 14
