@@ -1,4 +1,4 @@
-name: PF405 private group guardian actual negative and authentic Wine lifecycle proof
+name: PF405 private group guardian exact headless menu integration off
 on:
   push:
     branches: [research-355-direct-game-storage]
@@ -92,7 +92,7 @@ jobs:
             test -z "$(ip -4 route show)";test "$(ip -o link show|wc -l)" = 1
             run(){
               local log="$1" mode="$2"
-              env -i PATH=/runtime/wine-wow64/bin LC_ALL=C HOME=/runtime/home TMPDIR=/runtime/tmp USER=pf401 LOGNAME=pf401 WINEPREFIX=/runtime/prefix WINEARCH=win64 WINEDLLOVERRIDES="mscoree,mshtml=;dnsapi=;winex11.drv=" BOX64_LD_LIBRARY_PATH=/runtime/guest-libs:/runtime/wine-wow64/lib/wine/x86_64-unix LD_LIBRARY_PATH=/runtime/guest-libs /usr/bin/timeout --kill-after=10 210 /usr/bin/strace -f -yy -s 4096 -e trace=%file,%network,setsid,setpgid,unshare,setns,clone,clone3,prctl,wait4,waitid,kill /usr/sbin/chroot --userspec="$u:$g" "$root" /guardian /libbox64.so /runtime "$mode" > "$d/evidence/$log.txt" 2> "$d/trace/$log.txt"
+              env -i PATH=/runtime/wine-wow64/bin LC_ALL=C HOME=/runtime/home TMPDIR=/runtime/tmp USER=pf401 LOGNAME=pf401 WINEPREFIX=/runtime/prefix WINEARCH=win64 WINEDLLOVERRIDES="mscoree,mshtml=;dnsapi=;winex11.drv=;winemenubuilder.exe=" BOX64_LD_LIBRARY_PATH=/runtime/guest-libs:/runtime/wine-wow64/lib/wine/x86_64-unix LD_LIBRARY_PATH=/runtime/guest-libs /usr/bin/timeout --kill-after=10 210 /usr/bin/strace -f -yy -s 4096 -e trace=%file,%network,setsid,setpgid,unshare,setns,clone,clone3,prctl,wait4,waitid,kill /usr/sbin/chroot --userspec="$u:$g" "$root" /guardian /libbox64.so /runtime "$mode" > "$d/evidence/$log.txt" 2> "$d/trace/$log.txt"
             }
             run pe64 pe64
             run cmd cmd
