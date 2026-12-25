@@ -186,7 +186,10 @@ class DeltaPfd394Test {
         assertEquals("59da0783d96dc729e6f98555d6868b026ad5b203ba7a7f9869dc72ec9fa03038", h.sourceSha)
         assertEquals(1_342_023_575L, h.targetBytes)
         assertEquals("a502a5a2851d43cd60ce0683b1647c34735fe17010477b37211c0ad0024b7a99", h.targetSha)
-        val result = out("real-verified.apk")
+        // CI may retain exactly one reconstructed APK for independent apksigner verification.
+        // Production code is not involved in this test-only output path.
+        val retained = System.getenv("PF394_DELTA_OUTPUT")
+        val result = if (retained.isNullOrBlank()) out("real-verified.apk") else File(retained)
         DeltaPfd394.apply(apk, delta, result, h)
         val md = MessageDigest.getInstance("SHA-256")
         result.inputStream().use { i ->
@@ -199,6 +202,6 @@ class DeltaPfd394Test {
         }
         assertEquals(h.targetSha, hex(md.digest()))
         assertEquals(h.targetBytes, result.length())
-        assertTrue(result.delete())
+        if (retained.isNullOrBlank()) assertTrue(result.delete())
     }
 }
