@@ -75,7 +75,7 @@ public final class ProbeActivity extends Activity {
         checkCancel();int slash=name.lastIndexOf('/');require(slash>0,"asset path");
         File dir=mkdir(root,name.substring(0,slash));String leaf=name.substring(slash+1);
         require(leaf.matches("[A-Za-z0-9_.-]+")&&!leaf.equals(".")&&!leaf.equals(".."),"asset leaf");
-        File f=new File(dir,leaf);require(f.getCanonicalFile().equals(f.getAbsoluteFile()),"asset canonical");
+        File f=StageTarget399.checkedTarget(root,name);require(f.getParentFile().equals(dir),"asset canonical parent");
         try(InputStream in=getAssets().open("payload/"+name);OutputStream dst=Files.newOutputStream(f.toPath(),StandardOpenOption.CREATE_NEW,StandardOpenOption.WRITE)){
             byte[] b=new byte[32768];long n=0;for(int r;(r=in.read(b))!=-1;){checkCancel();n+=r;require(n<=size,"asset exceeds pin");dst.write(b,0,r);}require(n==size,"asset size");
         }
@@ -110,18 +110,21 @@ public final class ProbeActivity extends Activity {
             active.compareAndSet(process,null);reader.join(3000);if(reader.isAlive()){process.getInputStream().close();reader.join(1000);}
         }
         require(!process.isAlive()&&!reader.isAlive(),"bounded process termination");
-        String raw=data.toString("UTF-8");int matches=0,wait=0,signal=0;
+        String raw=data.toString("UTF-8");int matches=0,wait=0,signal=0;boolean unwind=false,lzma=false;
         for(String line:raw.split("\\r?\\n")){
             String q=line.trim();if(q.equals(expected))matches++;
             if(q.equals("PF399_SUPERVISOR_CHILD_EXIT=0"))wait++;
             if(q.startsWith("PF399_SUPERVISOR_CHILD_SIGNAL="))signal++;
+            if(q.contains("Using emulated ")&&q.endsWith("libunwind.so.8"))unwind=true;
+            if(q.contains("Using emulated ")&&q.endsWith("liblzma.so.5"))lzma=true;
             // No paths, account info or credentials in public report. Staging is synthetic only.
             q=q.replace(root.getPath(),"<workspace>").replace(box.getParent(),"<native>");
             if(!q.isEmpty())add(q.length()<=1024?q:q.substring(0,1024));
         }
         add("PF399_"+name.toUpperCase(Locale.ROOT)+"_EXIT="+exit+" expected_lines="+matches+" normal_exit_lines="+wait+" signals="+signal+" elapsed_ms="+(SystemClock.elapsedRealtime()-started));
+        if(name.equals("wine"))add("PF399_WINE_GUEST_PROVIDERS unwind="+unwind+" lzma="+lzma);
         checkCancel();
-        return done&&exit==0&&matches==1&&wait==1&&signal==0&&!overflow.get()&&!readFail.get();
+        return (!name.equals("wine")||(unwind&&lzma))&&done&&exit==0&&matches==1&&wait==1&&signal==0&&!overflow.get()&&!readFail.get();
     }
     private void run(){
         File root=null;boolean passed=false,clean=false;try{
@@ -136,6 +139,7 @@ public final class ProbeActivity extends Activity {
             ArrayList<File> staged=new ArrayList<>();
             for(int i=0;i<Pins399.PATH.length;i++)staged.add(stage(root,Pins399.PATH[i],Pins399.SIZE[i],Pins399.SHA[i]));
             require(!new File(home,"prefix").exists(),"unexpected prefix");
+            require(staged.size()==StageTarget399.ALLOWED.size(),"exact staging cardinality");
             add("PF399_EXACT_PRIVATE_VERSION_PAYLOAD_STAGED");
             boolean wine=runVersion(root,box,supervisor,home,tmp,"wine","wine-11.0");
             boolean server=runVersion(root,box,supervisor,home,tmp,"wineserver","Wine 11.0");
