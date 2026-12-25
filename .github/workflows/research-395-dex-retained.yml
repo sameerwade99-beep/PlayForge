@@ -36,7 +36,7 @@ jobs:
           python3 - "$d" <<'PY'
           import pathlib,json,sys
           d=pathlib.Path(sys.argv[1]); old=json.loads((d/'oldinv/dex-relocation-proof.json').read_text()); new=json.loads((d/'evidence/dex-relocation-proof.json').read_text())
-          assert not new['failures'],new['failures']
+          assert not new['failures'] and len(new['classes'])==612 and len(new['methods'])==1073,new['failures']
           assert all(x['exact'] for x in new['classes']+new['methods'])
           a=json.loads((d/'evidence/unmatched-old-collision-aliases.json').read_text())
           print("PF395_RETAINED_RELOCATION_EXACT_NO_REDISASSEMBLY",len(new['classes']),len(new['methods']),a)
