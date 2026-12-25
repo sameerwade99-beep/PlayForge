@@ -1,4 +1,4 @@
-name: PF360 retained-shell strict unsigned APK audit and repack (no compilation)
+name: PF360 final retained-shell exact unsigned APK audit and repack (no compilation)
 on:
   push:
     branches: [research-355-direct-game-storage]
