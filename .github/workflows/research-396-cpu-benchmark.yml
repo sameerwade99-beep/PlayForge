@@ -1,0 +1,88 @@
+name: PF396 ARM64 host deterministic x86-64 QEMU system TCG baseline
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-396-cpu-benchmark.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  benchmark:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install official Ubuntu ARM64 QEMU and x86-64 cross compiler
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y qemu-system-x86 qemu-user gcc-x86-64-linux-gnu libc6-dev-amd64-cross cpio
+          uname -m | grep -Fx aarch64
+      - name: Run fixed-work native ARM64 and actual x86-64 system TCG on same hosted machine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396cpu";mkdir -p "$d/evidence" "$d/initramfs/dev"
+          id=17850147259;size=96689597;sha=3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson size "$size" --arg sha "sha256:$sha" '.expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$d/compact.zip"
+          echo "$sha  $d/compact.zip" | sha256sum -c -
+          unzip -p "$d/compact.zip" bzImage > "$d/bzImage"
+          # Prior approved kernel only; no game or Wine disk is mounted.
+          sha256sum "$d/bzImage" > "$d/evidence/kernel.sha256"
+          r="$GITHUB_WORKSPACE/research/pf396-cpu-benchmark"
+          cat > "$d/init.c" <<'C'
+          #include <unistd.h>
+          #include <sys/wait.h>
+          #include <sys/reboot.h>
+          #include <stdio.h>
+          int main(void){
+              if(getpid()!=1)return 111;
+              pid_t child=fork();int st=0;
+              if(child==0){execl("/bench","bench",(char*)0);_exit(127);}
+              if(child<0||waitpid(child,&st,0)!=child||!WIFEXITED(st)||WEXITSTATUS(st)!=0){puts("PF396_CPU_GUEST_FAIL");fflush(stdout);sync();reboot(RB_POWER_OFF);return 1;}
+              puts("PF396_CPU_GUEST_COMPLETE");fflush(stdout);sync();reboot(RB_POWER_OFF);return 0;
+          }
+          C
+          gcc -O2 -fno-fast-math -ffp-contract=off -static "$r/bench.c" -o "$d/armbench"
+          x86_64-linux-gnu-gcc -O2 -march=x86-64 -fno-fast-math -ffp-contract=off -static "$r/bench.c" -o "$d/initramfs/bench"
+          x86_64-linux-gnu-gcc -O2 -static "$d/init.c" -o "$d/initramfs/init"
+          file "$d/armbench" "$d/initramfs/bench" "$d/initramfs/init" | tee "$d/evidence/elf.txt"
+          readelf -h "$d/initramfs/bench" | grep -F 'Advanced Micro Devices X86-64'
+          if readelf -l "$d/initramfs/bench" | grep -q 'INTERP';then exit 1;fi
+          sha256sum "$r/bench.c" "$d/armbench" "$d/initramfs/bench" "$d/initramfs/init" > "$d/evidence/workload.sha256"
+          sudo mknod "$d/initramfs/dev/console" c 5 1
+          sudo chmod 600 "$d/initramfs/dev/console"
+          (cd "$d/initramfs";find . -print0 | sudo cpio --null -o -H newc --owner=0:0 | gzip -n > "$d/initramfs.cpio.gz")
+          { uname -a;lscpu;qemu-system-x86_64 --version;qemu-x86_64 --version;gcc --version;x86_64-linux-gnu-gcc --version;dpkg-query -W qemu-system-x86 qemu-user gcc-x86-64-linux-gnu libc6-dev-amd64-cross; } > "$d/evidence/environment.txt"
+          timeout 90 "$d/armbench" | tee "$d/evidence/native-arm64.txt"
+          timeout 120 qemu-x86_64 "$d/initramfs/bench" | tee "$d/evidence/qemu-user-arm64.txt"
+          timeout 240 qemu-system-x86_64 -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 2 -m 512 -nodefaults -display none -monitor none -serial stdio -nic none -no-reboot -kernel "$d/bzImage" -initrd "$d/initramfs.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' > "$d/evidence/system-tcg.txt" 2>&1
+          grep -Fx PF396_CPU_GUEST_COMPLETE "$d/evidence/system-tcg.txt" || grep -F PF396_CPU_GUEST_COMPLETE "$d/evidence/system-tcg.txt"
+          python3 - "$d/evidence" <<'PY'
+          import json,pathlib,re,statistics,sys
+          d=pathlib.Path(sys.argv[1]); modes={}
+          pat=re.compile(r"^PF396_CPU round=([1-3]) hash=([0-9a-f]{16}) fp=([0-9]+) elapsed_ns=([1-9][0-9]*)$")
+          expected=None
+          for name in ("native-arm64","qemu-user-arm64","system-tcg"):
+              matches=[m.groups() for l in (d/(name+".txt")).read_text(errors="replace").splitlines() if (m:=pat.fullmatch(l.strip()))]
+              assert [x[0] for x in matches]==["1","2","3"],(name,matches)
+              result={(x[1],x[2]) for x in matches};assert len(result)==1
+              if expected is None:expected=result
+              assert expected==result,(name,result)
+              vals=[int(x[3]) for x in matches];modes[name]={"samples_ns":vals,"median_ns":statistics.median(vals)}
+          print("PF396_CPU_EXACT_DETERMINISTIC_OUTPUT_OK",expected)
+          print("PF396_CPU_ARM64_HOST_ONLY_NO_ANDROID_GAME_FPS",json.dumps(modes,sort_keys=True))
+          (d/"results.json").write_text(json.dumps(modes,indent=2,sort_keys=True)+"\n")
+          PY
+          echo PF396_CPU_REAL_SYSTEM_TCG_ARM64_HOST_BASELINE_PASS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf396-cpu-host-only-proof
+          path: ${{ runner.temp }}/pf396cpu/evidence/
+          if-no-files-found: warn
+          retention-days: 14
