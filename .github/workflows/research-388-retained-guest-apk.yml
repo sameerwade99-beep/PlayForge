@@ -1,0 +1,127 @@
+name: PF388 exact retained standalone APK shell, launch-only repair
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-388-retained-guest-apk.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Authenticate prior exact shell, actual crash symbols and host raw boot proof; recompile Java only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf388repack";mkdir -p "$p"/{proof,signproof,sourceproof,hostproof,classes,dex,evidence}
+          src=research/pf388-guest-storage
+          fetch() {
+            local run="$1" id="$2" size="$3" sha="$4" out="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$size" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$size"
+            echo "$sha  $out" | sha256sum -c -
+          }
+          fetch 51790480433 17849674224 122177646 d82423e2825223b2c198715a302b3eb63bcf15667f27ac81d8382a6b0b6525c9 "$p/prior.apk"
+          fetch 51790480433 17851205019 1561903 fb86d2a11ac0f23a65d9254b43151e13a583cff9f37ea970ac1a4cebc525218b "$p/proof.zip"
+          fetch 51790634636 17850711178 34687 c3a5f665898fb6c0bbcf61a27b93362719b7ecaa48b20e968c3b2d95bcb42bf6 "$p/signproof.zip"
+          fetch 51791127818 17850063021 578659 779738f6859b86eafb7fbe66c7e05390b65ea228f11384155407f56a3c61c33f "$p/sourceproof.zip"
+          fetch 51791343329 17850821734 61251 fc6b9ab59f15137c8ed8a0740ab8c76197eba4cc9ba22316a83e584289c092e7 "$p/hostproof.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51791343329" | jq -e '.conclusion=="success" and .head_sha=="06a884dcbb8f937bd3bc39ca28b0b79dcb343dde"'
+          unzip -q "$p/proof.zip" -d "$p/proof"
+          unzip -q "$p/signproof.zip" -d "$p/signproof"
+          unzip -q "$p/sourceproof.zip" -d "$p/sourceproof"
+          unzip -q "$p/hostproof.zip" -d "$p/hostproof"
+          grep -F 'thread_pool_completion_bh' "$p/sourceproof/crash-nearest-symbol.txt"
+          grep -F 'qemu_coroutine_switch' "$p/sourceproof/crash-nearest-symbol.txt"
+          grep -F 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/signproof/signer.txt"
+          cmp "$p/proof/entries.json" "$p/signproof/entries.json"
+          grep -R -F 'PF386_SYNTHETIC_GUEST_PASS' "$p/hostproof"
+          grep -R -F 'PF386_GLX_DRAW_PASS' "$p/hostproof"
+          grep -R -F 'PF386_GUEST_ROOT_READ_ONLY' "$p/hostproof"
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          jar="$ANDROID_HOME/platforms/android-36/android.jar"
+          if ! test -f "$jar";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" >/dev/null;fi
+          sha256sum "$src"/* > "$p/evidence/sources.sha256"
+          python3 - "$p" <<'PY'
+          import pathlib,zipfile,hashlib,json,sys
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/'prior.apk') as z:
+              entries={i.filename:{'bytes':i.file_size,'sha256':hashlib.sha256(z.read(i)).hexdigest(),'compression':i.compress_type} for i in z.infolist() if not i.is_dir()}
+          assert entries==json.loads((p/'proof/entries.json').read_text()) and len(entries)==420
+          d=json.loads((p/'proof/pins.json').read_text())
+          root=[a for a in d['assets'] if a[1]=='root.ext4'];assert len(root)==1 and root[0][2:] == ['335544320','6ff191bb8713bd4cb1b4b8723050d8a63bb5ccf77992742fc0fd52376c4e98a2','gzip']
+          (p/'Pins.java').write_text('package com.playforge.diagnostics.guest387; final class Pins { static final long MIN_FREE=2L*1024*1024*1024; static final String ROOT_SHA='+json.dumps(root[0][3])+'; static final String[][] NATIVE={'+','.join('{'+json.dumps(n)+','+json.dumps(h)+'}' for n,h in sorted(d['native'].items()))+'}; static final String[][] ASSETS={'+','.join('{'+','.join(map(json.dumps,a))+'}' for a in d['assets'])+'}; static final String[] REQUIRED={'+','.join(map(json.dumps,d['required']))+'}; }\n')
+          (p/'evidence/pins.json').write_text(json.dumps(d,indent=2))
+          print('PF388_EXACT_PRIOR_420_ENTRY_SHELL_AND_NATIVE_GUEST_PINS_OK')
+          PY
+          # Audit source diff against exact prior committed source, not a broad change.
+          git diff --no-index research/pf387-guest-glx/MainActivity.java "$src/MainActivity.java" > "$p/evidence/java-launch-only.diff" || test "$?" = 1
+          git diff --no-index research/pf387-guest-glx/AndroidManifest.xml "$src/AndroidManifest.xml" > "$p/evidence/manifest-version-only.diff" || test "$?" = 1
+          grep -F 'PLAYFORGE_FIXED_SYNC_IO","1"' "$src/MainActivity.java"
+          grep -F 'PLAYFORGE_DATA_DISK_BYTES","335544320"' "$src/MainActivity.java"
+          grep -F 'PLAYFORGE_312_DATA_SYNC_IO_ACTIVE' "$src/MainActivity.java"
+          grep -F 'PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED' "$src/MainActivity.java"
+          ! grep -F 'snapshot=on' "$src/MainActivity.java"
+          javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$p/classes" "$src/MainActivity.java" "$p/Pins.java"
+          "$sdk/d8" --lib "$jar" --min-api 34 --output "$p/dex" $(find "$p/classes" -name '*.class' | sort)
+          "$sdk/aapt2" link --manifest "$src/AndroidManifest.xml" --min-sdk-version 34 --target-sdk-version 36 -I "$jar" -o "$p/manifest.apk"
+          python3 - "$p" <<'PY'
+          import pathlib,zipfile,hashlib,json,sys
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/'prior.apk') as old,zipfile.ZipFile(p/'manifest.apk') as m,zipfile.ZipFile(p/'repack.apk','w') as new:
+              assert m.read('resources.arsc')==old.read('resources.arsc')
+              changes={'AndroidManifest.xml':m.read('AndroidManifest.xml'),'classes.dex':(p/'dex/classes.dex').read_bytes()}
+              for i in old.infolist():new.writestr(i,changes[i.filename] if i.filename in changes else old.read(i))
+          print('PF388_ONLY_DEX_AND_MANIFEST_REPLACED_NO_NATIVE_OR_GUEST_BUILD')
+          PY
+          "$sdk/zipalign" -P 16 -f 4 "$p/repack.apk" "$p/PF388-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/PF388-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$p/PF388-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.guest387' versionCode='388'" "$p/evidence/badging.txt"
+          "$sdk/aapt" dump permissions "$p/PF388-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/permissions.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$p/PF388-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$p/PF388-UNSIGNED-DO-NOT-INSTALL.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$p" <<'PY'
+          import pathlib,zipfile,hashlib,json,sys
+          p=pathlib.Path(sys.argv[1]);old=json.loads((p/'proof/entries.json').read_text())
+          with zipfile.ZipFile(p/'PF388-UNSIGNED-DO-NOT-INSTALL.apk') as z:
+              infos=[i for i in z.infolist() if not i.is_dir()]
+              new={i.filename:{'bytes':i.file_size,'sha256':hashlib.sha256(z.read(i)).hexdigest(),'compression':i.compress_type} for i in infos}
+          assert len(new)==len(infos)==len(old)==420 and new.keys()==old.keys()
+          changed={k for k in old if new[k]!=old[k]}
+          assert changed=={'AndroidManifest.xml','classes.dex'},changed
+          assert all(new[k]['compression']==old[k]['compression'] for k in old)
+          (p/'evidence/entries.json').write_text(json.dumps(new,indent=2,sort_keys=True)+'\n')
+          print('PF388_EXACT_418_RETAINED_ENTRIES_ONLY_TWO_CHANGED',changed)
+          print('PF388_APK_BYTES',(p/'PF388-UNSIGNED-DO-NOT-INSTALL.apk').stat().st_size)
+          PY
+          (cd "$p";sha256sum PF388-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned.sha256)
+          cp "$p/proof/ndk.txt" "$p/evidence/"
+          echo PF388_UNSIGNED_STORAGE_LAUNCH_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf388-launch-repair-proof
+          path: ${{ runner.temp }}/pf388repack/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf388repack/PF388-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
