@@ -1,0 +1,54 @@
+name: PF390 exact PF389 synthetic diagnostic timeout/UI source audit (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-390-synthetic-timeout-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Authenticate actual approved compiler source and retained Flutter UI source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf390";mkdir -p "$p/evidence"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 159149 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17851690675/zip" -o "$p/source.zip"
+          echo '7d082d6a6f0cae0e2f2ba7858fca0b02cf94851cbbfa142aff3c081f1563b231  '"$p/source.zip" | sha256sum -c -
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 159678 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17802607384/zip" -o "$p/flutter.zip"
+          echo '77f38d2b966024c033ed9eac02e532b43f8cb4a3adee74acfb240e4396b1dc47  '"$p/flutter.zip" | sha256sum -c -
+          unzip -q "$p/source.zip" -d "$p/source"
+          unzip -p "$p/flutter.zip" game_library_screen.dart > "$p/evidence/game_library_screen.dart"
+          python3 - "$p" <<'PY'
+          import pathlib,sys,re,hashlib,shutil
+          p=pathlib.Path(sys.argv[1]);s=p/'source/generated-kotlin';e=p/'evidence'
+          def show(f,ranges,patterns):
+              t=f.read_text();lines=t.splitlines();print('PF390_EXACT_FILE',f.name,hashlib.sha256(f.read_bytes()).hexdigest(),len(lines))
+              spans=list(ranges)
+              for i,line in enumerate(lines):
+                  if any(re.search(x,line,re.I) for x in patterns):spans.append((max(1,i-8),min(len(lines),i+12)))
+              merged=[]
+              for a,b in sorted(spans):
+                  if merged and a<=merged[-1][1]+1:merged[-1]=(merged[-1][0],max(b,merged[-1][1]))
+                  else:merged.append((a,b))
+              for a,b in merged:
+                  for j in range(a,b+1):print(f'{j}: {lines[j-1]}')
+          for f in ('MainActivity.kt','FixedSession315.kt','GameLibrary301.kt','ZinkModule389.kt'):
+              shutil.copyfile(s/f,e/f)
+          show(s/'MainActivity.kt',[(2220,2310)],['stop.*session','cancel.*session','linuxBootForeground','linuxBootProcess','stopLive','cancelLive','fun onStop','fun onPause'])
+          show(s/'FixedSession315.kt',[(108,445)],['checkDeadline','waitFor','deadline','reader','join','destroy','MAX_OUTPUT'])
+          show(s/'GameLibrary301.kt',[(225,285)],['private fun work','fun handle','stop.*session','cancel.*session','live.*session','enumerate.*document','busy'])
+          show(e/'game_library_screen.dart',[],['Waiting for first guest image','Waiting for guest','Stop session','stop.*session','Direct folder launch','launchDirectGame355','Experimental Wine preview','_run.*session'])
+          PY
+          echo PF390_EXACT_TIMEOUT_AND_PREVIEW_SOURCE_AUDIT_ONLY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf390-synthetic-timeout-source-audit
+          path: ${{ runner.temp }}/pf390/evidence/
+          if-no-files-found: warn
+          retention-days: 14
