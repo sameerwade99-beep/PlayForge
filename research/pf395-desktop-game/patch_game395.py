@@ -21,16 +21,75 @@ def library(s):
     s=replace(s,'val graphicsOnly=choices.checkedRadioButtonId!=normal.id','val graphicsOnly=choices.checkedRadioButtonId!=normal.id && choices.checkedRadioButtonId!=desktopGame.id')
     s=replace(s,'val desktopOnly=choices.checkedRadioButtonId==desktop.id','val desktopOnly=choices.checkedRadioButtonId==desktop.id || choices.checkedRadioButtonId==desktopGame.id')
     s=replace(s,'runDirectGame355(grant,docs,entry,false,false,false)','runDirectGame355(grant,docs,entry,false,false,desktopOnly)')
+    s=replace(s,'val synthetic=if(graphicsOnly)try{SyntheticSession390.begin(activity)}catch(e:Exception){busy=false;result.error("LIBRARY_ERROR",e.message?:"Synthetic session unavailable",null);return@setPositiveButton} else null',
+'''val synthetic=if(graphicsOnly)try{SyntheticSession390.begin(activity)}catch(e:Exception){busy=false;result.error("LIBRARY_ERROR",e.message?:"Synthetic session unavailable",null);return@setPositiveButton} else null
+                                val selected395=if(!graphicsOnly&&desktopOnly)try{SelectedDesktopSession395.begin(activity)}catch(e:Exception){busy=false;result.error("LIBRARY_ERROR",e.message?:"Desktop session unavailable",null);return@setPositiveButton} else null''')
+    s=replace(s,'                                    val grant=Uri.parse(row.getString("grant"))\n                                    check(checkGrant(grant))',
+'''                                    try {
+                                    selected395?.check()
+                                    val grant=Uri.parse(row.getString("grant"))
+                                    check(checkGrant(grant))''')
+    s=replace(s,'val candidates=stageCandidates(grant)\n                                    check(candidates.count{it.uri==selected&&it.path==entry}==1)',
+        'val candidates=if(selected395!=null)stageCandidates(grant){selected395.check()} else stageCandidates(grant)\n                                    check(candidates.count{it.uri==selected&&it.path==entry}==1)')
+    s=replace(s,'val docs=candidates.map{c->\n                                        val path=GameStage306.relative(c.path)',
+        'val docs=candidates.map{c->\n                                        selected395?.check()\n                                        val path=GameStage306.relative(c.path)')
+    s=replace(s,'                                    runDirectGame355(grant,docs,entry,false,false,desktopOnly)\n                                    }',
+'''                                    val outcome=runDirectGame355(grant,docs,entry,false,false,desktopOnly)
+                                    selected395?.phase(if(outcome["status"]=="library_session_complete")SelectedDesktopSession395.Phase.COMPLETE else SelectedDesktopSession395.Phase.FAILED)
+                                    selected395?.report(outcome)?:outcome
+                                    }catch(e:Exception){
+                                        if(selected395==null)throw e
+                                        selected395.phase(SelectedDesktopSession395.Phase.FAILED)
+                                        selected395.failure(e)
+                                    }finally{if(selected395!=null)SelectedDesktopSession395.end(selected395)}
+                                    }''')
+    start=s.index("    private fun stageCandidates(")
+    end=s.index("    private fun inspect(",start)
+    part=s[start:end]
+    part=replace(part,'private fun stageCandidates(tree: Uri): List<Candidate> {','private fun stageCandidates(tree: Uri,checkStop:()->Unit={}): List<Candidate> {')
+    part=replace(part,'while (queue.isNotEmpty()) {\n            val (id, prefix, depth) = queue.removeFirst()','while (queue.isNotEmpty()) {\n            checkStop()\n            val (id, prefix, depth) = queue.removeFirst()')
+    part=replace(part,'while (it.moveToNext()) {\n                    check(++count <= MAX_FILES)','while (it.moveToNext()) {\n                    checkStop()\n                    check(++count <= MAX_FILES)')
+    s=s[:start]+part+s[end:]
     return s
 def main(s):
     s=replace(s,'check(!(zink389 && desktop393) && (!(zink389||desktop393)||synthetic390!=null)) {"Unreviewed Zink profile"}',
-        'DesktopGameRoute395.requireSelection(graphicsDiagnostic360,zink389,desktop393,grant.scheme=="content" && documents.isNotEmpty())')
+        'DesktopGameRoute395.requireSelection(graphicsDiagnostic360,zink389,desktop393,grant.scheme=="content" && documents.isNotEmpty())\n            check(!desktop393||graphicsDiagnostic360||selected395!=null) {"Selected desktop preflight unavailable"}')
+    s=replace(s,'val synthetic390=if(graphicsDiagnostic360)SyntheticSession390.active() else null',
+        'val synthetic390=if(graphicsDiagnostic360)SyntheticSession390.active() else null\n        val selected395=if(desktop393&&!graphicsDiagnostic360)SelectedDesktopSession395.active() else null')
+    s=replace(s,'            val source=raw338Source()\n            check(source.exists()) { "Import the reviewed reconstructed Wine root first" }',
+        '            selected395?.phase(SelectedDesktopSession395.Phase.ROOT)\n            val source=raw338Source()\n            check(source.exists()) { "Import the reviewed reconstructed Wine root first" }')
+    s=replace(s,'val scanDeadline=synthetic390?.capDeadline(SyntheticSession390.PREP_MS) ?: (android.os.SystemClock.elapsedRealtime()+3600000L)',
+        'val scanDeadline=synthetic390?.capDeadline(SyntheticSession390.PREP_MS) ?: selected395?.capDeadline(3600000L) ?: (android.os.SystemClock.elapsedRealtime()+3600000L)')
+    s=replace(s,'synthetic390?.check()\n                check(android.os.SystemClock.elapsedRealtime()<scanDeadline)',
+        'synthetic390?.check();selected395?.check()\n                check(android.os.SystemClock.elapsedRealtime()<scanDeadline)')
+    s=replace(s,'guard()\n            if(synthetic390!=null)verifySyntheticRaw338Source390(source,guard) else verifyRaw338Source(source)',
+'''guard()
+            if(selected395!=null){
+                selected395.phase(SelectedDesktopSession395.Phase.MODULE)
+                DesktopModule393.verify(this){guard()}
+                selected395.phase(SelectedDesktopSession395.Phase.ROOT)
+            }
+            if(synthetic390!=null||selected395!=null)verifySyntheticRaw338Source390(source,guard) else verifyRaw338Source(source)''')
+    s=replace(s,'synthetic390?.phase(SyntheticSession390.Phase.CONTROL)','synthetic390?.phase(SyntheticSession390.Phase.CONTROL)\n            selected395?.phase(SelectedDesktopSession395.Phase.CONTROL)')
+    s=replace(s,'if(synthetic390!=null)verifySyntheticRaw338Source390(source){synthetic390.check()} else verifyRaw338Source(source)',
+        'if(synthetic390!=null||selected395!=null)verifySyntheticRaw338Source390(source){synthetic390?.check();selected395?.check()} else verifyRaw338Source(source)')
+    s=replace(s,'&& synthetic390?.live?.stopRequested!=true}','&& synthetic390?.live?.stopRequested!=true && selected395?.live?.stopRequested!=true}')
+    s=replace(s,'synthetic390?.phase(SyntheticSession390.Phase.CLEANUP)','synthetic390?.phase(SyntheticSession390.Phase.CLEANUP)\n                selected395?.phase(SelectedDesktopSession395.Phase.CLEANUP)')
     # Existing synthetic boundary and source pinning remain exact; desktop actual
     # still uses ordinary SAF/fingerprints/DirectControl and resource guards.
     return s
 def fixed(s):
     s=replace(s,'check(!(zink389 && desktop393) && (!(zink389||desktop393) || graphicsDiagnostic360)) { "Zink backend is synthetic diagnostics only" }',
         'if(zink389||desktop393)DesktopGameRoute395.requireSelection(graphicsDiagnostic360,zink389,desktop393,direct355!=null&&!graphicsDiagnostic360)')
+    s=replace(s,'if(graphicsDiagnostic360)SyntheticSession390.require().check()','if(graphicsDiagnostic360)SyntheticSession390.require().check()\n        if(desktop393&&!graphicsDiagnostic360)SelectedDesktopSession395.require().check()')
+    s=replace(s,'val synthetic390=if(graphicsDiagnostic360)SyntheticSession390.require() else null',
+        'val synthetic390=if(graphicsDiagnostic360)SyntheticSession390.require() else null\n            val selected395=if(desktop393&&!graphicsDiagnostic360)SelectedDesktopSession395.require() else null')
+    for label in ("MODULE","STAGE","BOOT","VERIFY"):
+        needle="synthetic390?.phase(SyntheticSession390.Phase."+label+")"
+        s=replace(s,needle,needle+"\n            selected395?.phase(SelectedDesktopSession395.Phase."+label+")")
+    s=replace(s,'if(desktopModule!=null)DesktopModule393.requireCurrent(activity,desktopModule)\n            val process = start(builder)','if(desktopModule!=null)DesktopModule393.requireCurrent(activity,desktopModule)\n            selected395?.check()\n            val process = start(builder)')
+    s=replace(s,'else if(synthetic390!=null)synthetic390.live else LibraryLive328.attach()',
+        'else if(synthetic390!=null)synthetic390.live else if(selected395!=null)selected395.live else LibraryLive328.attach()')
     s=replace(s,'check(GraphicsInventory360.report(serial).startsWith("PF360_GRAPHICS_INVENTORY status=COMPLETE "))',
         'check(GraphicsInventory360.report(serial,desktop393).startsWith("PF360_GRAPHICS_INVENTORY status=COMPLETE "))')
     s=replace(s,'if(desktop393)DesktopRoute393.requireRoute(serial) else LibraryVirgl353.requireRoute(routeSerial391)',
@@ -45,8 +104,8 @@ def fixed(s):
         'GraphicsInventory360.report(rawLog,desktop393) + "\\n\\n" + originalLog360 else if(desktop393)DesktopCallbackEvidence394.report(rawLog)+"\\n\\n"+originalLog360 else originalLog360')
     return s
 edit("GameLibrary301.kt","8c15e0ab03c4cbbf020c49ed71de03d8143e4568aff97939373942e5a5e94eed",library)
-# PF395 social bridge patches MainActivity after this one; explicit source pin before either.
-edit("MainActivity.kt","969ebe7751a2086ccff09d8d95ae01aceeac5204703b1a63505bce0653a01589",main)
+# PF395 social bridge is applied first; exact post-UI MainActivity pin.
+edit("MainActivity.kt","fa89953a0de81eb1c6d36e5bd07d0e697c6d490c554ba1275d3fed34ac6dfde7",main)
 edit("FixedSession315.kt","0b6254f7ed1db71b55f1998176d3c0f3bd891f052b5d024415909feb733586cc",fixed)
 edit("DesktopRoute393.kt","4b73491d584fce58463f2ea8cd4d001b6b4e24ef15d7ff2758bbcaa2b7076996",
      lambda s:replace(s,"GraphicsInventory360.report(serial)","GraphicsInventory360.report(serial,true)"))
