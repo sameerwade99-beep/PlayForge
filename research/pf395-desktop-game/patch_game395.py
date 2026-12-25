@@ -32,9 +32,11 @@ def library(s):
                                     val grant=Uri.parse(row.getString("grant"))
                                     check(checkGrant(grant))''')
     s=replace(s,'val candidates=stageCandidates(grant)\n                                    check(candidates.count{it.uri==selected&&it.path==entry}==1)',
-        'val candidates=if(selected395!=null)stageCandidates(grant){selected395.check()} else stageCandidates(grant)\n                                    check(candidates.count{it.uri==selected&&it.path==entry}==1)')
+        'val candidates=if(selected395!=null)stageCandidates(grant,selected395.signal){selected395.check()} else stageCandidates(grant)\n                                    check(candidates.count{it.uri==selected&&it.path==entry}==1)')
     s=replace(s,'val docs=candidates.map{c->\n                                        val path=GameStage306.relative(c.path)',
         'val docs=candidates.map{c->\n                                        selected395?.check()\n                                        val path=GameStage306.relative(c.path)')
+    s=replace(s,'val bytes=resolver.query(c.uri,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null)?.use { cursor ->',
+        'val bytes=(if(selected395==null)resolver.query(c.uri,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null) else resolver.query(c.uri,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null,selected395.signal))?.use { cursor ->')
     s=replace(s,'                                    runDirectGame355(grant,docs,entry,false,false,desktopOnly)\n                                    }',
 '''                                    val outcome=runDirectGame355(grant,docs,entry,false,false,desktopOnly)
                                     selected395?.phase(if(outcome["status"]=="library_session_complete")SelectedDesktopSession395.Phase.COMPLETE else SelectedDesktopSession395.Phase.FAILED)
@@ -48,8 +50,9 @@ def library(s):
     start=s.index("    private fun stageCandidates(")
     end=s.index("    private fun inspect(",start)
     part=s[start:end]
-    part=replace(part,'private fun stageCandidates(tree: Uri): List<Candidate> {','private fun stageCandidates(tree: Uri,checkStop:()->Unit={}): List<Candidate> {')
+    part=replace(part,'private fun stageCandidates(tree: Uri): List<Candidate> {','private fun stageCandidates(tree: Uri,signal:android.os.CancellationSignal?=null,checkStop:()->Unit={}): List<Candidate> {')
     part=replace(part,'while (queue.isNotEmpty()) {\n            val (id, prefix, depth) = queue.removeFirst()','while (queue.isNotEmpty()) {\n            checkStop()\n            val (id, prefix, depth) = queue.removeFirst()')
+    part=replace(part,'val cursor = resolver.query(children, columns, null, null, null) ?: error("Cannot read game folder")','val cursor = (if(signal==null)resolver.query(children, columns, null, null, null) else resolver.query(children, columns, null, null, null,signal)) ?: error("Cannot read game folder")')
     part=replace(part,'while (it.moveToNext()) {\n                    check(++count <= MAX_FILES)','while (it.moveToNext()) {\n                    checkStop()\n                    check(++count <= MAX_FILES)')
     s=s[:start]+part+s[end:]
     return s
@@ -71,6 +74,7 @@ def main(s):
         'if(synthetic390!=null||selected395!=null)verifySyntheticRaw338Source390(source){synthetic390?.check();selected395?.check()} else verifyRaw338Source(source)')
     s=replace(s,'&& synthetic390?.live?.stopRequested!=true}','&& synthetic390?.live?.stopRequested!=true && selected395?.live?.stopRequested!=true}')
     s=replace(s,'synthetic390?.phase(SyntheticSession390.Phase.CLEANUP)','synthetic390?.phase(SyntheticSession390.Phase.CLEANUP)\n                selected395?.phase(SelectedDesktopSession395.Phase.CLEANUP)')
+    s=replace(s,'override fun onStop() {\n        liveFrameSession?.cancelled = true','override fun onStop() {\n        SelectedDesktopSession395.stopActiveOnBackground()\n        liveFrameSession?.cancelled = true')
     # Existing synthetic boundary and source pinning remain exact; desktop actual
     # still uses ordinary SAF/fingerprints/DirectControl and resource guards.
     return s
