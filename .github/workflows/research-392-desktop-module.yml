@@ -1,0 +1,181 @@
+name: PF392 small standalone desktop Android module using verified installed PF388 public compact guest
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-392-desktop-module.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  module:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Authenticate exact new desktop engine, private libs, verified tiny boot and previous public PF388
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf392-module";mkdir -p "$p"/{native,guest,notices,evidence,classes,dex}
+          fetch() {
+            run="$1" id="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$size" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51813858327" | jq -e '.conclusion=="success"'
+          fetch 51813858327 17859049391 179317093 81c4cf82ed4937f2e74dff099ff117614ca1ff425fd17113a3b2f9f74f0ae7e6 "$p/engine.zip"
+          fetch 51785044547 17848820095 5700686 24056b4ee6d0236f544c6bf6e60217212fab14dacf01073f2343f4aab924d5c5 "$p/module.zip"
+          fetch 51573860830 17762563554 691653 2b1c7c510f7602321705d191c56f23327962904f5e7572adb6f2583ae3a8d617 "$p/renderer.zip"
+          fetch 51814107106 17858374662 1181764 f4a28ac649b4b3585291ff762e48fe78312644a7cedcb3954914fd9e7ef8982b "$p/boot.zip"
+          fetch 51814107106 17858748609 79613 53205b92aab468128aa4b1061193994e78fb2ccf8f42c6f6e143543d24c42b6b "$p/bootproof.zip"
+          fetch 51791625704 17851016056 122184612 39efb55f8363a42fbe6795919ccc6155b6f46a29477550d86a2df454e23d6c74 "$p/pf388.apk"
+          sdk="$ANDROID_HOME/build-tools/37.0.0";if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          "$sdk/apksigner" verify --verbose --print-certs "$p/pf388.apk" > "$p/evidence/pf388-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/pf388-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/pf388-signer.txt"
+          "$sdk/aapt" dump badging "$p/pf388.apk" | grep -E "^package: name='com.playforge.diagnostics.guest387' versionCode='388'"
+          python3 - "$p" <<'PY'
+          import hashlib,pathlib,sys,zipfile,json,gzip,io
+          p=pathlib.Path(sys.argv[1]);native={
+              "libplayforge_qemu_desktop392.so":"123c95f8365b72db94e89921daf51a0f5fa917154b866cb51ea21b4e11118733",
+              "libPFE.so":"86642d4305e941f2b694ce3ec297f4a89fa7c58a9798159e630d32299005b501",
+              "libPFGLES.so":"9cbe2d60c52bfc7269c58c68f52897e073b944510a7c74224beacd4c89b3b588",
+              "libgallium-25.2.8.so":"02b8f91a4edfdd82f085a71a47eac10503523757cd6482f1c7b63d33cf90809b",
+              "libepoxy.so":"ff56198535c874bfc62dc6df83642983578a551bc2216d39814bfd832cdddcf0",
+              "libvirglrende256.so":"d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9"}
+          sha=lambda b:hashlib.sha256(b).hexdigest()
+          with zipfile.ZipFile(p/'engine.zip') as e,zipfile.ZipFile(p/'module.zip') as m,zipfile.ZipFile(p/'renderer.zip') as r:
+              eng=e.read('libplayforge_qemu_desktop392.so');assert sha(eng)==native['libplayforge_qemu_desktop392.so']
+              manifest=json.loads(e.read('manifest.json'));assert manifest['sha256']==sha(eng) and manifest['protected_previous_files_changed']==0
+              delta=json.loads(e.read('source-delta392.json'));assert set(delta['changed'])=={'ui/egl-headless.c','hw/display/virtio-gpu-virgl.c'}
+              (p/'evidence/engine-manifest.json').write_text(json.dumps(manifest,indent=2));(p/'evidence/source-delta392.json').write_text(json.dumps(delta,indent=2))
+              for name,digest in native.items():
+                  data=eng if name.startswith('libplayforge_') else r.read(name) if name=='libvirglrende256.so' else m.read('lib/'+name)
+                  assert sha(data)==digest,name;(p/'native'/name).write_bytes(data)
+          root_sha='6ff191bb8713bd4cb1b4b8723050d8a63bb5ccf77992742fc0fd52376c4e98a2'
+          assets=[
+              ['guest/kernel','kernel','15124872','83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd','raw','public'],
+              ['guest/firmware/bios-256k.bin','firmware/bios-256k.bin','262144','ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650','raw','public'],
+              ['guest/firmware/linuxboot.bin','firmware/linuxboot.bin','1024','1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce','raw','public'],
+              ['guest/firmware/linuxboot_dma.bin','firmware/linuxboot_dma.bin','1536','9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950','raw','public'],
+              ['guest/firmware/vgabios-virtio.bin','firmware/vgabios-virtio.bin','39424','02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee','raw','public'],
+              ['guest/root.ext4.gz','root.ext4','335544320',root_sha,'gzip','public'],
+              ['guest/boot.cpio.gz','boot.cpio.gz','1183902','0607c506e0521561d73a7035af7d7a2934cc3efd6cebfa53c3742647544646cf','raw','own']]
+          with zipfile.ZipFile(p/'pf388.apk') as z:
+              assert len(z.namelist())==len(set(z.namelist()))
+              for path,_,size,h,fmt,who in assets:
+                  if who=='own':continue
+                  raw=z.read('assets/'+path)
+                  if fmt=='gzip':
+                      assert len(raw)==80083811 and sha(raw)=='99d0a0860dda95b2aa04be4a5e9489f33443d7e50beb21d4512663f856d00764'
+                      with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:
+                          d=hashlib.sha256();n=0
+                          while b:=f.read(1048576):
+                              n+=len(b);assert n<=int(size);d.update(b)
+                          assert n==int(size) and d.hexdigest()==h
+                  else:assert len(raw)==int(size) and sha(raw)==h,path
+              for n in z.namelist():
+                  if n.startswith('assets/opensource/') and not n.endswith('/'):
+                      rel=pathlib.PurePosixPath(n).relative_to('assets/opensource')
+                      assert '..' not in rel.parts and z.getinfo(n).file_size<2000000
+                      dst=p/'notices'/rel;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(z.read(n))
+          with zipfile.ZipFile(p/'boot.zip') as z:
+              boot=z.read('minimal-boot.cpio.gz')
+              assert len(boot)==1183902 and sha(boot)==assets[-1][3]
+              assert sha(boot[:1175850])=='8d44d8cce3dbdff37da250f4fab3e8fe5069cf14931b33a30293aac119e0f3a6'
+              (p/'guest'/'boot.cpio.gz').write_bytes(boot)
+          with zipfile.ZipFile(p/'bootproof.zip') as z:
+              proof=b'\n'.join(z.read(n) for n in z.namelist() if not n.endswith('/') and z.getinfo(n).file_size<10000000)
+              for marker in (b'PF391_FINE_COARSE_DERIVATIVE_PASS',b'PF392_BOOT_AUGMENTATION_PASS',b'PF391_PIXEL tag=fine-coarse-nonlinear green=196 red=0 other=0 expected=196 glerror=0x0'):
+                  assert marker in proof,marker
+          required=['PF386_GUEST_ROOT_READ_ONLY','PF353_NATIVE_X11_REFERENCE_PASS','PF392_VOLATILE_FIXTURE_READY',
+                    'PF391_DERIVATIVE_CAP advertised=1','PF391_PIXEL tag=standard green=256 red=0 other=0 expected=256 glerror=0x0',
+                    'PF391_PIXEL tag=fine-coarse-linear green=256 red=0 other=0 expected=256 glerror=0x0','PF391_PIXEL tag=fine-coarse-nonlinear green=196 red=0 other=0 expected=196 glerror=0x0',
+                    'PF391_FINE_COARSE_DERIVATIVE_PASS','PF391_DERIVATIVE_SESSION_COMPLETE','PF392_BOOT_AUGMENTATION_PASS','PF386_SYNTHETIC_GUEST_PASS']
+          (p/'Pins.java').write_text('package com.playforge.diagnostics.desktop392; final class Pins { static final long MIN_FREE=2L*1024*1024*1024; static final String ROOT_SHA='+json.dumps(root_sha)+'; static final String GUEST_RENDERER_PREFIX="PF391_DERIVATIVE_CAP advertised=1 renderer="; static final String[][] NATIVE={'+','.join('{'+json.dumps(n)+','+json.dumps(h)+'}' for n,h in sorted(native.items()))+'}; static final String[][] ASSETS={'+','.join('{'+','.join(map(json.dumps,a))+'}' for a in assets)+'}; static final String[] REQUIRED={'+','.join(map(json.dumps,required))+'}; }\n')
+          (p/'evidence/pins.json').write_text(json.dumps({'native':native,'assets':assets,'required':required},indent=2))
+          (p/'notices'/'PF392-DESKTOP-SOURCE.txt').write_text('Separate desktop engine corresponding modified source: https://github.com/sameerwade99-beep/PlayForge/actions/runs/51813858327/artifacts/17859049391\nHost derivative/Wine proof: https://github.com/sameerwade99-beep/PlayForge/actions/runs/51813261694/artifacts/17859591542\nNo guest root copied in this APK; exact approved installed PF388 public APK provides read-only original inputs at runtime. New boot source https://github.com/sameerwade99-beep/PlayForge/actions/runs/51814107106. Other original notices retained.\n')
+          print("PF392_EXACT_NATIVE_AND_BOOT_PINS_EXISTING_PUBLIC_PF388_NO_GUEST_REDOWLOAD",native)
+          PY
+          rm "$p/pf388.apk"
+      - name: Audit native 16K and public dependency closure; compile only standalone Java module
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf392-module";src=research/pf392-desktop-module
+          sdk="$ANDROID_HOME/build-tools/37.0.0";jar="$ANDROID_HOME/platforms/android-36/android.jar"
+          if ! test -f "$jar";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" >/dev/null;fi
+          bin="$ANDROID_HOME/ndk/30.0.16248370/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          for f in "$p/native/"*.so;do "$bin/llvm-readelf" -h -l -d -Ws "$f" > "$p/evidence/$(basename "$f").readelf.txt";done
+          python3 - "$p" <<'PY'
+          import pathlib,sys,re,json
+          p=pathlib.Path(sys.argv[1]);n=json.loads((p/'evidence/pins.json').read_text())['native'];public={'libc.so','libdl.so','libm.so','liblog.so','libandroid.so','libz.so','libvulkan.so','libsync.so','libnativewindow.so'}
+          for name in n:
+              txt=(p/'evidence'/(name+'.readelf.txt')).read_text()
+              need=set(re.findall(r'\(NEEDED\).*?\[([^]]+)\]',txt))
+              align=[int(l.split()[-1],16) for l in txt.splitlines() if l.lstrip().startswith('LOAD ')]
+              assert 'AArch64' in txt and align and min(align)>=16384 and need<=public|set(n),(name,need,align)
+              assert not re.search(r'\((RPATH|RUNPATH|TEXTREL)\)',txt)
+              assert not ({'libEGL.so','libGLESv2.so'}&need)
+          print('PF392_NATIVE_DEPENDENCY_AND_16K_VERIFIED_NO_SYSTEM_EGL_SHADOWING')
+          PY
+          javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$p/classes" "$src/MainActivity.java" "$p/Pins.java"
+          "$sdk/d8" --lib "$jar" --min-api 34 --output "$p/dex" $(find "$p/classes" -name '*.class' | sort)
+          "$sdk/aapt2" link --manifest "$src/AndroidManifest.xml" --min-sdk-version 34 --target-sdk-version 36 -I "$jar" -o "$p/base.apk"
+          python3 - "$p" <<'PY'
+          import pathlib,sys,zipfile
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/'base.apk','a') as z:
+              z.write(p/'dex/classes.dex','classes.dex',compress_type=zipfile.ZIP_DEFLATED)
+              for f in sorted((p/'native').iterdir()):z.write(f,'lib/arm64-v8a/'+f.name,compress_type=zipfile.ZIP_DEFLATED)
+              z.write(p/'guest/boot.cpio.gz','assets/guest/boot.cpio.gz',compress_type=zipfile.ZIP_STORED)
+              for f in sorted((p/'notices').rglob('*')):
+                  if f.is_file():z.write(f,'assets/opensource/'+str(f.relative_to(p/'notices')),compress_type=zipfile.ZIP_DEFLATED)
+          PY
+          "$sdk/zipalign" -P 16 -f 4 "$p/base.apk" "$p/PF392-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/PF392-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$p/PF392-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.desktop392' versionCode='392'" "$p/evidence/badging.txt"
+          "$sdk/aapt" dump permissions "$p/PF392-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/permissions.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$p/PF392-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/manifest.txt"
+          grep -F 'com.playforge.diagnostics.guest387' "$p/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$p/PF392-UNSIGNED-DO-NOT-INSTALL.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$p" <<'PY'
+          import pathlib,sys,zipfile,json,hashlib
+          p=pathlib.Path(sys.argv[1]);pins=json.loads((p/'evidence/pins.json').read_text())
+          with zipfile.ZipFile(p/'PF392-UNSIGNED-DO-NOT-INSTALL.apk') as z:
+              infos=[i for i in z.infolist() if not i.is_dir()]
+              entries={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in infos}
+          assert len(infos)==len(entries)
+          for n,h in pins['native'].items():assert entries['lib/arm64-v8a/'+n]['sha256']==h,n
+          assert {k for k in entries if k.startswith('lib/')}=={'lib/arm64-v8a/'+n for n in pins['native']}
+          assert {k for k in entries if k.startswith('assets/guest/')}=={'assets/guest/boot.cpio.gz'}
+          assert entries['assets/guest/boot.cpio.gz']['sha256']=='0607c506e0521561d73a7035af7d7a2934cc3efd6cebfa53c3742647544646cf'
+          assert {k for k in entries if not k.startswith(('assets/','lib/'))}=={'AndroidManifest.xml','resources.arsc','classes.dex'}
+          (p/'evidence/entries.json').write_text(json.dumps(entries,indent=2,sort_keys=True)+'\n')
+          print('PF392_EXACT_NEW_ENGINE_AND_BOOT_ONLY_ZERO_PERMISSIONS_NO_DUPLICATE_ROOT')
+          PY
+          (cd "$p";sha256sum PF392-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF392_UNSIGNED_MODULE_BYTES %s' "$p/PF392-UNSIGNED-DO-NOT-INSTALL.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf392-small-desktop-module-proof
+          path: ${{ runner.temp }}/pf392-module/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf392-module/PF392-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
