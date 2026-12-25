@@ -107,8 +107,16 @@ jobs:
           grep -F 'destroy_gl_context' "$vr/virglrenderer.h"
           grep -F 'make_current' "$vr/virglrenderer.h"
           grep -F 'virgl_renderer_init' "$vr/virglrenderer.c"
-          grep -F 'eglGetCurrentContext' "$p/prior-source/qemu-11.1.4/ui/egl-context.c"
-          grep -F 'eglCreateContext' "$p/prior-source/qemu-11.1.4/ui/egl-context.c"
+          cat "$p/evidence/exact-virgl-qemu-callback-source.txt"
+          # QEMU 11.1.4 now takes an explicit shared context parameter,
+          # rather than 10.2's implicit eglGetCurrentContext() lookup.
+          grep -F 'EGLContext share_context' "$p/prior-source/qemu-11.1.4/ui/egl-context.c"
+          grep -F 'eglCreateContext(qemu_egl_display, qemu_egl_config, share_context' "$p/prior-source/qemu-11.1.4/ui/egl-context.c"
+          grep -F 'eglMakeCurrent(qemu_egl_display' "$p/prior-source/qemu-11.1.4/ui/egl-context.c"
+          grep -F 'qemu_egl_create_context(dgc, params, qemu_egl_rn_ctx)' "$p/prior-source/qemu-11.1.4/ui/egl-headless.c"
+          grep -F 'qparams.major_ver = params->major_ver' "$p/prior-source/qemu-11.1.4/hw/display/virtio-gpu-virgl.c"
+          grep -F 'EGLContext share=s->base' "$src/virgl_probe.c"
+          echo PF381_EXACT_QEMU_11_1_4_EXPLICIT_SHARED_EGL_CALLBACK_SOURCE_OK
           for f in "$p/priorlib/"*.so;do "$bin/llvm-readelf" -h -l -d -Ws "$f" > "$p/evidence/$(basename "$f").readelf.txt";done
           # JNI process only: no native executable or global LD_LIBRARY_PATH,
           # no repeat direct Vulkan raw query. Explicit private context callbacks.
