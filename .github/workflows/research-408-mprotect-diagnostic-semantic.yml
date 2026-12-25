@@ -1,4 +1,4 @@
-name: PF408 diagnostic-only source and host semantics for CODESET and real failed mprotect logging
+name: PF408 diagnostic-only host semantics (fortified write result accounted)
 on:
   push:
     branches: [research-355-direct-game-storage]
