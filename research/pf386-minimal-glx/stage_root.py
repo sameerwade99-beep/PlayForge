@@ -112,7 +112,7 @@ while pending:
 # New native fixture is independently reviewed and pure C GLX. Exact root
 # libraries already included via glxinfo/Xorg. No host libraries are copied.
 o=dst/"pf386-glx-draw";shutil.copyfile(fixture,o);o.chmod(0o555)
-for p in ("dev","proc","sys","tmp","run","var/log","home/pfprobe","root","etc","usr/bin","usr/lib","bin","lib","lib64"):
+for p in ("dev","proc","sys","tmp","run","var/log","var/lib/xkb","home/pfprobe","root","etc","usr/bin","usr/lib","bin","lib","lib64"):
     (dst/p).mkdir(parents=True,exist_ok=True)
 # Package manifest from authenticated source root, not a new package download.
 status=(src/"var/lib/dpkg/status").read_text()
