@@ -1,0 +1,62 @@
+name: PF386 retained boot overlay inventory only (no root download)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-386-overlay-inventory.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Read exact PF360 boot file inventory and overlay copy commands
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386-list"; mkdir -p "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51715493500" | jq -e '.conclusion=="success" and .head_sha=="88167d3f9356d07bcdf820c0debb439125df4574"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17821191673" | jq -e '.workflow_run.id==51715493500 and .size_in_bytes==37215057 and .digest=="sha256:f688596078cf4d81587c3977a7d961ca4cd091538d83fe7dfd7e44ceeb592e58" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 37215057 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17821191673/zip" -o "$d/guest.zip"
+          echo "f688596078cf4d81587c3977a7d961ca4cd091538d83fe7dfd7e44ceeb592e58  $d/guest.zip" | sha256sum -c -
+          unzip -p "$d/guest.zip" trusted-graphics.bin > "$d/trusted.bin"
+          echo "f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb  $d/trusted.bin" | sha256sum -c -
+          unzip -p "$d/guest.zip" init > "$d/init"
+          unzip -p "$d/guest.zip" init-guest > "$d/init-guest"
+          cat "$d/init"
+          sed -n '1,180p' "$d/init-guest"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zlib,hashlib,tarfile,io
+          sys.path.insert(0,"research/pf342-guest")
+          from build import parse
+          d=pathlib.Path(sys.argv[1]);raw=(d/"trusted.bin").read_bytes()
+          allrows=[];i=0
+          while raw:
+              dec=zlib.decompressobj(31);b=dec.decompress(raw)+dec.flush();assert dec.eof
+              for n,h,data in parse(b):
+                  allrows.append(f"{i}\t{h[1]:o}\t{len(data)}\t{hashlib.sha256(data).hexdigest()}\t{n}")
+                  if any(x in n.lower() for x in ('tar','overlay','glxinfo','virgl','xorg','pf353-x11')):
+                      print("PF386_BOOT_ENTRY",i,n,len(data))
+                      if n.endswith(('.tar','.tar.gz','.tgz')):
+                          with tarfile.open(fileobj=io.BytesIO(data),mode='r:*') as t:
+                              rows=[f"{x.size}\t{x.name}\t{x.linkname}" for x in t.getmembers()]
+                              out=d/(n.rsplit("/",1)[-1]+".list")
+                              out.write_text("\n".join(rows)+"\n")
+                              for r in rows:
+                                  if any(x in r for x in ("glxinfo","Xorg","virtio_gpu_dri","xorg.conf","libGLX","libEGL","pf353-x11")):print("PF386_OVERLAY_MEMBER",r)
+              raw=dec.unused_data;i+=1
+          (d/"boot-files.tsv").write_text("\n".join(allrows)+"\n")
+          PY
+          rm "$d/guest.zip" "$d/trusted.bin"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf386-overlay-inventory
+          path: ${{ runner.temp }}/pf386-list/
+          retention-days: 14
+          if-no-files-found: error
