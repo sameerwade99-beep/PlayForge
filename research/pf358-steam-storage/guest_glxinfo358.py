@@ -13,6 +13,8 @@ old=next(b for n,h,b in entries if n=="init-guest").decode()
 anchor='  echo PF353_GAME_ACCELERATED_READY\n'
 assert old.count(anchor)==1
 probe=r'''
+  test -z "${MESA_GL_VERSION_OVERRIDE:-}"
+  test -z "${MESA_GLSL_VERSION_OVERRIDE:-}"
   echo PF358_GLXINFO_B_BEGIN
   DISPLAY=:99 GALLIUM_DRIVER=virgl timeout 25 glxinfo -B
   echo PF358_GLXINFO_B_END
