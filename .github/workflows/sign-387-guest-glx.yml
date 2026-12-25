@@ -1,0 +1,121 @@
+name: PF387 sign exact standalone guest graphics diagnostic only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-387-guest-glx.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Authenticate exact unsigned standalone package and proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf387sign";mkdir -p "$p"/{evidence,proof,approved}
+          fetch() {
+            id="$1" size="$2" sha="$3" dst="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==51790480433 and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51790480433" | jq -e '.head_sha=="477de8d90ee5d02ecf803750e61273e28cf7a065" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/160110435659" | jq -e '.run_id==51790480433 and .conclusion=="success"'
+          fetch 17849674224 122177646 d82423e2825223b2c198715a302b3eb63bcf15667f27ac81d8382a6b0b6525c9 "$p/unsigned.apk"
+          fetch 17851205019 1561903 fb86d2a11ac0f23a65d9254b43151e13a583cff9f37ea970ac1a4cebc525218b "$p/proof.zip"
+          unzip -q "$p/proof.zip" -d "$p/proof"
+          grep -Fx 'd82423e2825223b2c198715a302b3eb63bcf15667f27ac81d8382a6b0b6525c9  PF387-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned.sha256"
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          echo "PF387_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/unsigned.apk" > "$p/evidence/unsigned-alignment.txt"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -E "^package: name='com.playforge.diagnostics.guest387' versionCode='387'"
+          "$sdk/aapt" dump permissions "$p/unsigned.apk" | tee "$p/evidence/unsigned-permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/unsigned-permissions.txt"
+          if "$sdk/apksigner" verify "$p/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          cat > "$p/check.py" <<'PY'
+          import pathlib,sys,json,zipfile,hashlib
+          p=pathlib.Path(sys.argv[1]);mode=sys.argv[2]
+          def rec(f):
+              with zipfile.ZipFile(f) as z:
+                  infos=[i for i in z.infolist() if not i.is_dir()]
+                  out={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in infos}
+                  assert len(out)==len(infos)
+                  return out
+          candidate=rec(p/'unsigned.apk');assert candidate==json.loads((p/'proof/entries.json').read_text())
+          modules={'libPFE.so':'86642d4305e941f2b694ce3ec297f4a89fa7c58a9798159e630d32299005b501','libPFGLES.so':'9cbe2d60c52bfc7269c58c68f52897e073b944510a7c74224beacd4c89b3b588','libgallium-25.2.8.so':'02b8f91a4edfdd82f085a71a47eac10503523757cd6482f1c7b63d33cf90809b','libepoxy.so':'ff56198535c874bfc62dc6df83642983578a551bc2216d39814bfd832cdddcf0','libplayforge_qemu_game353.so':'812dfb56efbd876f5ca95b971557013a7bc0209c60805369ec7a57b7d737520f','libvirglrende256.so':'d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9'}
+          pins=json.loads((p/'proof/pins.json').read_text());assert pins['native']==modules
+          assert {k for k in candidate if k.startswith('lib/')}=={'lib/arm64-v8a/'+n for n in modules}
+          assert all(candidate['lib/arm64-v8a/'+n]['sha256']==h for n,h in modules.items())
+          g={'assets/guest/root.ext4.gz':'99d0a0860dda95b2aa04be4a5e9489f33443d7e50beb21d4512663f856d00764','assets/guest/boot.cpio.gz':'8d44d8cce3dbdff37da250f4fab3e8fe5069cf14931b33a30293aac119e0f3a6','assets/guest/kernel':'83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd','assets/guest/firmware/bios-256k.bin':'ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650','assets/guest/firmware/linuxboot.bin':'1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce','assets/guest/firmware/linuxboot_dma.bin':'9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950','assets/guest/firmware/vgabios-virtio.bin':'02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee'}
+          assert {k for k in candidate if k.startswith('assets/guest/')}==set(g)
+          assert all(candidate[k]['sha256']==h for k,h in g.items())
+          assert {k for k in candidate if not k.startswith(('assets/','lib/'))}=={'AndroidManifest.xml','resources.arsc','classes.dex'}
+          assert 'assets/opensource/CORRESPONDING-SOURCE.txt' in candidate
+          if mode=='signed':assert rec(p/'signed.apk')==candidate
+          print('PF387_'+mode.upper()+'_EXACT_ALL_ENTRIES_AND_PROTECTED_NATIVE_GUEST_OK')
+          PY
+          python3 -B "$p/check.py" "$p" unsigned
+          cp "$p/proof/"{sources.sha256,ndk.txt,pins.json,entries.json} "$p/evidence/"
+      - name: Original authorized key only, independent package
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf387sign"
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf387-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF387_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/signed.apk" "$p/unsigned.apk"
+          mkdir -p "$p/quarantine"
+          cp "$p/signed.apk" "$p/quarantine/PF387-SIGNED-UNVERIFIED-DO-NOT-INSTALL.apk"
+          (cd "$p/quarantine";sha256sum PF387-SIGNED-UNVERIFIED-DO-NOT-INSTALL.apk > SHA256SUMS)
+      - name: Verify same original signer, independent ID, zero permissions and exact content, no compile
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf387sign"
+          "$PF387_SDK/apksigner" verify --verbose --print-certs "$p/signed.apk" | tee "$p/evidence/signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/signer.txt"
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$p/evidence/signer.txt"
+          "$PF387_SDK/aapt" dump badging "$p/signed.apk" | tee "$p/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.guest387' versionCode='387'" "$p/evidence/badging.txt"
+          "$PF387_SDK/aapt" dump permissions "$p/signed.apk" | tee "$p/evidence/permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/permissions.txt"
+          "$PF387_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$p/signed.apk" > "$p/evidence/private-process-manifest.txt"
+          cmp "$p/proof/manifest.txt" "$p/evidence/private-process-manifest.txt"
+          "$PF387_SDK/zipalign" -c -P 16 -v 4 "$p/signed.apk" > "$p/evidence/alignment.txt"
+          python3 -B "$p/check.py" "$p" signed
+          mv "$p/signed.apk" "$p/approved/PlayForge-Guest-GLX-387.apk"
+          (cd "$p/approved";sha256sum PlayForge-Guest-GLX-387.apk | tee "$p/evidence/apk.sha256")
+          echo PF387_APPROVED_STANDALONE_GUEST_GLX_PROBE_NO_GAME_CERTIFICATION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf387-original-signature-verification
+          path: ${{ runner.temp }}/pf387sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf387sign/approved/PlayForge-Guest-GLX-387.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pf387-signed-quarantine-not-installable
+          path: ${{ runner.temp }}/pf387sign/quarantine/
+          if-no-files-found: ignore
+          retention-days: 2
