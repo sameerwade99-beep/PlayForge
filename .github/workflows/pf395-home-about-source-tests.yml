@@ -59,7 +59,7 @@ jobs:
           # Retain exact changed source only, no APK, runtime or signing material.
           cp fixture/lib/features/home/presentation/home_screen.dart fixture/lib/features/settings/presentation/settings_screen.dart fixture/lib/features/library/presentation/game_library_screen.dart fixture/test/pf395_home_about_test.dart "$proof/"
           cp fixture/android/app/src/main/kotlin/com/playforge/playforge/{MainActivity,DeveloperLinks395}.kt fixture/android/app/src/test/kotlin/com/playforge/playforge/DeveloperLinks395Test.kt "$proof/"
-      - name: Flutter targeted analyzer and widget regressions
+      - name: Flutter targeted analyzer and widget regressions (all handler braces corrected)
         working-directory: fixture
         run: |
           set -euo pipefail
