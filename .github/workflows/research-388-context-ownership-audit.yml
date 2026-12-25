@@ -1,0 +1,75 @@
+name: PF388 exact crash symbolization and guarded disk-path source audit (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-388-context-ownership-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Authenticate exact engine and corresponding source; map actual tablet return addresses
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf388";mkdir -p "$d"/{evidence,source}
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 179266461 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17776377904/zip" -o "$d/engine.zip"
+          echo 'f767678deccc594eeda065137c64d9169326fd7ed1732e67fcd0a982532484d5  '"$d/engine.zip" | sha256sum -c -
+          unzip -p "$d/engine.zip" libplayforge_qemu_game353.so > "$d/engine.so"
+          echo '812dfb56efbd876f5ca95b971557013a7bc0209c60805369ec7a57b7d737520f  '"$d/engine.so" | sha256sum -c -
+          unzip -p "$d/engine.zip" corresponding-source.tar.xz > "$d/source.tar.xz"
+          tar -xJf "$d/source.tar.xz" -C "$d/source" qemu-11.1.4
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if ! test -d "$ndk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null;fi
+          b="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$b/llvm-readelf" -h -l -SW "$d/engine.so" > "$d/evidence/elf-layout.txt"
+          "$b/llvm-nm" -an -S "$d/engine.so" > "$d/evidence/symbols.txt"
+          offsets=(0x8901a4 0x890078 0x88feec 0x88e7f8 0x890eb0 0x88c9d4 0x874d24 0x88d76c 0x91f758 0x91f5ec 0x88e0f0 0x656230 0x7d972c 0x7d9708)
+          "$b/llvm-addr2line" -a -f -C -i -e "$d/engine.so" "${offsets[@]}" | tee "$d/evidence/crash-addr2line.txt"
+          python3 - "$d/evidence/symbols.txt" <<'PY' | tee "$d/evidence/crash-nearest-symbol.txt"
+          import sys,re,bisect,pathlib
+          p=pathlib.Path(sys.argv[1])
+          symbols=[]
+          for l in p.read_text().splitlines():
+              m=re.match(r'^([0-9a-f]+)\s+([0-9a-f]+)\s+([tTwW])\s+(.+)$',l)
+              if m:
+                  a,n,k,name=m.groups();symbols.append((int(a,16),int(n,16),name))
+          symbols.sort();keys=[s[0] for s in symbols]
+          assert symbols,'symbol table unavailable'
+          for s in '8901a4 890078 88feec 88e7f8 890eb0 88c9d4 874d24 88d76c 91f758 91f5ec 88e0f0 656230 7d972c 7d9708'.split():
+              a=int(s,16);i=bisect.bisect_right(keys,a)-1
+              base,size,name=symbols[i]
+              print(hex(a),name,'offset',hex(a-base),'within_size',a<base+size,'symbol_bytes',size)
+          PY
+          for pc in "${offsets[@]}";do
+            a=$((pc-64));z=$((pc+32))
+            "$b/llvm-objdump" --disassemble --start-address="$a" --stop-address="$z" "$d/engine.so" >> "$d/evidence/crash-disassembly.txt"
+          done
+          s="$d/source/qemu-11.1.4"
+          grep -R -n --include='*.c' --include='*.h' -E 'PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED|PLAYFORGE_FIXED_SYNC_IO|PLAYFORGE_LARGE_DISK_PATH|PLAYFORGE_DATA_DISK_PATH|PLAYFORGE_SCRATCH_DISK_PATH' "$s" | tee "$d/evidence/guarded-path-source-index.txt"
+          python3 - "$s" "$d/evidence" <<'PY'
+          import pathlib,sys,re,hashlib,shutil
+          s,e=map(pathlib.Path,sys.argv[1:]);markers=('PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED','PLAYFORGE_FIXED_SYNC_IO','PLAYFORGE_LARGE_DISK_PATH','PLAYFORGE_DATA_DISK_PATH','PLAYFORGE_SCRATCH_DISK_PATH')
+          for p in sorted(s.rglob('*')):
+              if p.is_file() and p.suffix in ('.c','.h'):
+                  data=p.read_text(errors='replace');lines=data.splitlines()
+                  if any(m in data for m in markers):
+                      rel=p.relative_to(s);dest=e/'exact-source'/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(p,dest)
+                      print('PF388_SOURCE_SHA256',rel,hashlib.sha256(p.read_bytes()).hexdigest())
+                      for i,l in enumerate(lines):
+                          if any(m in l for m in markers):
+                              print('---',rel,i+1)
+                              for j in range(max(0,i-30),min(len(lines),i+50)):print(f'{j+1}: {lines[j]}')
+          PY
+          echo PF388_EXACT_ENGINE_SYMBOLS_SOURCE_AUDIT_ONLY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf388-context-rejection-source-symbol-evidence
+          path: ${{ runner.temp }}/pf388/evidence/
+          if-no-files-found: warn
+          retention-days: 14
