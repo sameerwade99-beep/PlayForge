@@ -7,19 +7,13 @@ $BB mount -t proc proc /proc
 $BB mount -t sysfs sysfs /sys
 $BB mount -t devtmpfs devtmpfs /dev
 $BB mkdir -p /mnt/pf386
-# Kernel device nodes are guest-local; no tablet host devices are altered.
-# Exact original bootstrap supplies kernel modules if modular.
-if ! test -e /dev/dri/card0; then
-    $BB modprobe virtio_gpu || true
-fi
+# Device modules are the exact PF360 reviewed loader+module files inside
+# the read-only root and run there before Xorg. Wait only for synthetic disk.
 for i in $($BB seq 1 30); do
-    test -e /dev/dri/card0 && test -b /dev/sda && break
+    test -b /dev/sda && break
     $BB sleep 1
 done
-test -e /dev/dri/card0 && test -b /dev/sda
-for f in /dev/dri/card* /dev/dri/renderD*; do
-    test ! -e "$f" || $BB chmod 0666 "$f"
-done
+test -b /dev/sda
 $BB mount -t ext4 -o ro,noload /dev/sda /mnt/pf386
 $BB grep -E ' /mnt/pf386 ext4 ro[, ]' /proc/mounts
 echo PF386_GUEST_ROOT_READ_ONLY
