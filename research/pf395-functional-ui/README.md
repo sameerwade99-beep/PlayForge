@@ -20,3 +20,24 @@ About renders installed package metadata (name/code) rather than hardcoded 301. 
 ## Tests
 
 New widget test cases cover landscape constrained header, last-added order and long name, reused folder selection cancellation, narrow Arabic RTL and BUSY, About version, explicit link and update actions. Native whitelist unit test rejects arbitrary URL, injections and invalid argument types. Existing tests must be retained; if responsive tests find a genuine UI issue correct only that source. Python source AST valid, exact authenticated anchors checked, no tests executed with Dart/Kotlin yet.
+
+
+## Verified source-only results (2026-12-25)
+
+Current scope: generated PF355 game-library source (unchanged Flutter payload retained through PF394), exact PF301 Home shell and Settings replay, original 61769 branded dashboard overlay, PF330 live Dart source, exact PF394 generated Android MainActivity from authenticated compiler artifact 17863322364 run 51824299346 SHA-256 3892e0fef344d94bf89297f08803aa2cee9326fd1f61063924f96c172ba93028. MainActivity input SHA-256 verified 969ebe7751a2086ccff09d8d95ae01aceeac5204703b1a63505bce0653a01589.
+
+- Run 51829128477 / artifact 17865720676 SHA-256 88b024689941103588c3c41cf2eba55eb4ea30537368ed0a471237755f5a4aae: exact source preflight and application passed, Flutter analyzer **0 issues**, new Home/About widget tests **3/3**, existing Settings tests **3/3**, native whitelist JUnit **2/2**. Historical Home shell regression failed because its original PF305 mock was omitted from the reconstructed test fixture, leaving a 10-second list timeout pending (not a new production change).
+- Retry only the failed historical test: run 51829400467 / artifact 17865687516 SHA-256 8e9b0cbf6d023f3e3248b0ff004f4b73708cfda56e10f524851877d17b509b60, original library-305.sh empty-library mock restored in fixture only. **1/1 PASS**, marker PF395_HISTORICAL_HOME_SHELL_REGRESSION_OK. All seven generated source/test output SHA-256 values exactly identical between the two runs.
+
+Combined scoped proof: 7 passing Flutter widget tests plus 2 native whitelist tests. No source candidate modification between primary and successful retry, no native runtime or APK build/signing.
+
+Output source SHA-256:
+- home_screen.dart: f8111d302153cef9284bb0c4722e9eba16a375bf2e356f3bdc85df85165fd78f
+- settings_screen.dart: f0e82ef4e4770a1a07d34c66b8b4d4fa4403f4ad4672f3766201742dd90405fb
+- game_library_screen.dart: 53601f00919434cc10dcc416b764f884b3db00e4a297cee658b4e03edebe0725
+- MainActivity.kt: fa89953a0de81eb1c6d36e5bd07d0e697c6d490c554ba1275d3fed34ac6dfde7
+- DeveloperLinks395.kt: 467a880c017f8c5a8db65ea4eee23c4b01e5aa9ab92d7001a7a0c31bafe0e1af
+- DeveloperLinks395Test.kt: a719166bed710795238ebaf9b06d47324435892e7e290a71475b1f10ddd32124
+- pf395_home_about_test.dart: f617d8e8e784c7d677fccc1f6651533d37d02eb92e2ffccadbe4dd27e7cbfbb7
+
+This is an isolated historical Flutter fixture using exact changed component inputs and authenticated PF394 native source, not full production Android MainActivity compiler/device proof. MainActivity inserted channel still needs full Android compilation, and full deployed Flutter source replay/gate before consolidated release. Existing real gameplay, runtime, per-game profiles and previous About/update path must be preserved.
