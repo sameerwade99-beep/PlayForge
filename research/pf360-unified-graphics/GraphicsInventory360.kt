@@ -20,7 +20,7 @@ internal object GraphicsInventory360 {
         "OpenGL ES profile version string: ","OpenGL ES profile shading language version string: ","OpenGL ES profile extensions:")
     // Explicit known capability warnings only; not general Wine/shader log forwarding.
     private val graphicsWarning=Regex("""PF354_GRAPHICS_ERROR: *[0-9]+\.[0-9]+:[0-9a-fA-F]+:(?:warn|err):(?:wgl|d3d):(?:egldrv_context_create Context creation failed \(error 0x[0-9a-fA-F]+\)\.|context_create_wgl_attribs Failed to create a WGL context with wglCreateContextAttribsARB, last error 0x[0-9a-fA-F]+\.|wined3d_adapter_gl_init Couldn't create an OpenGL [0-9]+\.[0-9]+ context, trying fallback to a lower version\.|wined3d_adapter_init_(?:gl_caps|limits) Disabling [A-Z]+_[a-zA-Z0-9_]+(?: because [A-Z]+_[a-zA-Z0-9_]+ is not supported)?\.)""")
-    private fun asciiSafe(s:String):Boolean=s.length<=320 && s.all { it in ' '..'~' } &&
+    private fun asciiSafe(s:String,limit:Int=320):Boolean=s.length<=limit && s.all { it in ' '..'~' } &&
         !s.contains("/data/") && !s.contains("/home/") && !s.contains("/mnt/") && !s.contains("\\")
     private fun digest(text:String):String=MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -45,7 +45,8 @@ internal object GraphicsInventory360 {
             val read=m.groupValues[5].toLong(16);val green=m.groupValues[6].toInt()
             if(green !in 0..16)return@all false
             when {
-                hr>=0x80000000L -> stage=="C" && read==0L && green==0 && actual=="0000"
+                hr>=0x80000000L -> stage=="C" && read==0L && green==0
+                hr==0L && stage=="F" && actual!=req -> read==0L && green==0
                 hr==0L && actual==req -> if(stage=="R") read==0L else stage in listOf("T","V","S","M") && read>=0x80000000L && green==0
                 else -> false
             }
@@ -59,10 +60,10 @@ internal object GraphicsInventory360 {
         val e=region(lines,"GL_EXTENSIONS",1024,65536)
         val m=region(lines,"D3D_MATRIX",1,512)
         val reasons=mutableListOf<String>()
-        val basicOk=b!=null && b.lines.all { it.isEmpty() || (asciiSafe(it)&&basicPrefixes.any(it::startsWith)) } &&
+        val basicOk=b!=null && b.lines.all { it.isEmpty() || (asciiSafe(it)&&basicPrefixes.any { prefix -> it.startsWith(prefix) }) } &&
             b.lines.any { it.startsWith("OpenGL renderer string: virgl") } && b.lines.any { it.startsWith("OpenGL version string: ") }
         if(!basicOk)reasons.add("GLX_BASIC")
-        val glslOk=g!=null && g.lines.isNotEmpty() && g.lines.all { asciiSafe(it)&&glslPrefixes.any(it::startsWith) }
+        val glslOk=g!=null && g.lines.isNotEmpty() && g.lines.all { asciiSafe(it)&&glslPrefixes.any { prefix -> it.startsWith(prefix) } }
         if(!glslOk)reasons.add("GLSL_GLES")
         val metas=lines.filter { it.startsWith("PF360_GL_EXTENSIONS_META ") }
         val meta=metas.singleOrNull()?.let(extMeta::matchEntire)
@@ -79,7 +80,7 @@ internal object GraphicsInventory360 {
         if(!fixed)reasons.add("SYNTHETIC_ENTRY")
         val nativeRaw=lines.filter { it.startsWith("PF348_LINK ") }
         val matched=nativeRaw.mapNotNull { line ->
-            if(!asciiSafe(line))null else link.matchEntire(line)
+            if(!asciiSafe(line,420))null else link.matchEntire(line)
         }
         val nativeComplete=nativeRaw.isNotEmpty() && nativeRaw.size<=48 && matched.size==nativeRaw.size &&
             matched.map { it.groupValues[1] }.distinct().size==matched.size
