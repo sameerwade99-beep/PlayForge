@@ -1,0 +1,88 @@
+name: PF394 bounded batch DEX and retained-payload audit inventory (not approval)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-394-dex-inventory.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Authenticate exact retained PF393 signed APK, PF394 shell and proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf394-inventory";mkdir -p "$d"/{proof,oldproof,evidence,work}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17860383883 51817416159 124790917 28058240c36494f41cbb2b9fe838d0b493beae6caea2612262a9103ca18f6d5c "$d/old.apk"
+          fetch 17860809642 51819515263 41211 f889f8dd2403ce9db82d9596300d13093b69c3bc246661ac6d9f549d25ab8ba8 "$d/oldproof.zip"
+          fetch 17864311466 51824895833 124818365 4aff4c15a6108d28a78b463cf3d402d44cfc64130922da8409ee5d172e688a05 "$d/shell.apk"
+          fetch 17864520606 51824895833 397930 856ad67a16bcf0b2c7b006a62bea737c97e3928b17f2f3aa67d31a878d0b41d9 "$d/proof.zip"
+          unzip -q "$d/proof.zip" -d "$d/proof";unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          grep -Fx '4aff4c15a6108d28a78b463cf3d402d44cfc64130922da8409ee5d172e688a05  PF394-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk' "$d/proof/shell.sha256"
+          grep -F 'BUILD SUCCESSFUL' "$d/proof/android-shell-build.log"
+          ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$d/proof/android-shell-build.log"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cp "$d/oldproof/final-signer.txt" "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          if "$sdk/apksigner" verify "$d/shell.apk" >/dev/null 2>&1;then exit 1;fi
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='394'"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/old.apk" > "$d/evidence/old-manifest.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/shell.apk" > "$d/evidence/new-manifest.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile,hashlib,json,re
+          d=pathlib.Path(sys.argv[1]);e=d/'evidence'
+          pins=json.loads((d/'oldproof/all-entry-pins.json').read_text())
+          with zipfile.ZipFile(d/'old.apk') as old:
+              code=[n for n in old.namelist() if re.fullmatch(r'classes(?:[0-9]+)?\.dex',n) or n=='AndroidManifest.xml']
+              assert set(code)=={n for n in pins if re.fullmatch(r'classes(?:[0-9]+)?\.dex',n) or n=='AndroidManifest.xml'}
+              for n in code:
+                  assert hashlib.sha256(old.read(n)).hexdigest()==pins[n]['sha256'] and old.getinfo(n).file_size==pins[n]['bytes']
+              print('PF394_RETAINED_OLD_SHELL_DEX_EXACT_PRIOR_SIGNED_PINS_NO_LARGE_DOWNLOAD',len(code))
+          with zipfile.ZipFile(d/'old.apk') as a,zipfile.ZipFile(d/'shell.apk') as b:
+              old={n for n in a.namelist() if n=='resources.arsc' or n.startswith("res/") and not n.endswith("/")}
+              new={n for n in b.namelist() if n=='resources.arsc' or n.startswith("res/") and not n.endswith("/")}
+              assert old==new and len(old)==58 and all(a.read(n)==b.read(n) for n in old)
+              n='assets/library360/trusted-graphics.bin';assert hashlib.sha256(a.read(n)).hexdigest()==hashlib.sha256(b.read(n)).hexdigest()=='f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb'
+          print('PF394_EXACT_PRIOR_SIGNED_RESOURCE_58_AND_GUEST_ASSET_OK')
+          PY
+      - name: Batch symbolic DEX class and exact source debug relocation inventory
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf394-inventory"
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libsmali-java
+          dpkg-query -W libsmali-java > "$d/evidence/baksmali-version.txt"
+          python3 -B research/pf394-desktop-main/inventory394.py "$d/old.apk" "$d/shell.apk" "$d/work" "$d/evidence" "$d/proof/old-kotlin" "$d/proof/new-kotlin" '/usr/share/java/*' | tee "$d/evidence/inventory.log"
+      - name: Retain all source-scope and disassembly differences, not an approved APK
+        if: always()
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf394-inventory"
+          if test -d "$d/work/old-dex" && test -d "$d/work/new-dex";then
+            tar -czf "$d/evidence/disassembly-for-proof.tar.gz" -C "$d/work" old-dex new-dex
+            (cd "$d/evidence";sha256sum disassembly-for-proof.tar.gz > disassembly-for-proof.sha256)
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf394-batch-dex-inventory-proof-not-approval
+          path: ${{ runner.temp }}/pf394-inventory/evidence/
+          if-no-files-found: warn
+          retention-days: 14
