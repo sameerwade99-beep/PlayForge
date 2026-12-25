@@ -92,6 +92,15 @@ jobs:
           (cd "$d";sha256sum PF360-UNSIGNED-DO-NOT-INSTALL.apk > evidence/unsigned-apk.sha256)
           printf '%s\n' 'Unsigned private candidate only, no signing, no native or Flutter compilation; source/asset exact comparisons.' > "$d/evidence/SCOPE.txt"
           echo PF360_UNSIGNED_APP_ONLY_REPACK_VERIFIED
+      - name: Preserve disassembly for further proof-only diagnosis if gate fails
+        if: failure()
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf360-audit"
+          if test -d "$d/work/old-dex" && test -d "$d/work/new-dex"; then
+            tar -czf "$d/evidence/disassembly-for-proof.tar.gz" -C "$d/work" old-dex new-dex
+            (cd "$d/evidence";sha256sum disassembly-for-proof.tar.gz > disassembly-for-proof.sha256)
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
