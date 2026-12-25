@@ -1,0 +1,197 @@
+name: PF387 standalone actual Android guest GLX diagnostic
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-387-android-guest-glx.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Authenticate exact isolated module and successful compact guest; only compile standalone Java UI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf387"; mkdir -p "$p"/{classes,dex,evidence,native,guest,notices}
+          src=research/pf387-guest-glx
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if ! test -d "$ndk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null;fi
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          jar="$ANDROID_HOME/platforms/android-36/android.jar"
+          if ! test -f "$jar";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" >/dev/null;fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cp "$ndk/source.properties" "$p/evidence/ndk.txt"
+          sha256sum "$src"/* > "$p/evidence/sources.sha256"
+          fetch() {
+            local run="$1" id="$2" size="$3" sha="$4" out="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$size" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$size"
+            echo "$sha  $out" | sha256sum -c -
+          }
+          fetch 51785044547 17848820095 5700686 24056b4ee6d0236f544c6bf6e60217212fab14dacf01073f2343f4aab924d5c5 "$p/module.zip"
+          fetch 51788984131 17850147259 96689597 3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08 "$p/guest.zip"
+          fetch 51789643685 17849294753 1173728 e10bde75f3afc5755d4ada3eb06dd37722afc44cd566f3b9941a8313fe831ba4 "$p/bootpatch.zip"
+          fetch 51789643685 17850470904 59773 1ae106218030660bae5826c41f57804492b7dcb26aba1d646b7a57b8740cb0b5 "$p/guestproof.zip"
+          fetch 51606258154 17776377904 179266461 f767678deccc594eeda065137c64d9169326fd7ed1732e67fcd0a982532484d5 "$p/qemu.zip"
+          fetch 51573860830 17762563554 691653 2b1c7c510f7602321705d191c56f23327962904f5e7572adb6f2583ae3a8d617 "$p/renderer.zip"
+          fetch 51788442587 17848554468 179619721 148afb22badb2f437d16adf06dccf58d6db5bb6137bfdc3ffa5c09e1cd1062bb "$p/linux-source-cache.zip"
+          python3 - "$p" <<'PY'
+          import pathlib,zipfile,hashlib,sys,gzip,tarfile,io,shutil,json,re
+          p=pathlib.Path(sys.argv[1]);sha=lambda b:hashlib.sha256(b).hexdigest()
+          def exact(z,name):
+              names=[n for n in z.namelist() if n==name or n.endswith('/'+name)]
+              assert len(names)==1,(name,names)
+              return z.read(names[0])
+          def verify(raw,h,nb=None):
+              assert sha(raw)==h and (nb is None or len(raw)==nb),(h,len(raw),sha(raw))
+              return raw
+          native={
+              'libPFE.so':'86642d4305e941f2b694ce3ec297f4a89fa7c58a9798159e630d32299005b501',
+              'libPFGLES.so':'9cbe2d60c52bfc7269c58c68f52897e073b944510a7c74224beacd4c89b3b588',
+              'libgallium-25.2.8.so':'02b8f91a4edfdd82f085a71a47eac10503523757cd6482f1c7b63d33cf90809b',
+              'libepoxy.so':'ff56198535c874bfc62dc6df83642983578a551bc2216d39814bfd832cdddcf0',
+              'libplayforge_qemu_game353.so':'812dfb56efbd876f5ca95b971557013a7bc0209c60805369ec7a57b7d737520f',
+              'libvirglrende256.so':'d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9'}
+          with zipfile.ZipFile(p/'module.zip') as z:
+              for n,h in list(native.items())[:4]:
+                  (p/'native'/n).write_bytes(verify(exact(z,'lib/'+n),h))
+              for n in z.namelist():
+                  q=pathlib.PurePosixPath(n)
+                  assert not q.is_absolute() and '..' not in q.parts
+                  if not n.endswith('/') and not n.startswith('lib/'):
+                      dest=p/'notices'/'mesa-epoxy'/n;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(z.read(n))
+          with zipfile.ZipFile(p/'renderer.zip') as z:
+              n='libvirglrende256.so';(p/'native'/n).write_bytes(verify(exact(z,n),native[n],576752))
+          with zipfile.ZipFile(p/'qemu.zip') as z:
+              n='libplayforge_qemu_game353.so';(p/'native'/n).write_bytes(verify(exact(z,n),native[n],68308488))
+              with tarfile.open(fileobj=io.BytesIO(exact(z,'corresponding-source.tar.xz')),mode='r:xz') as t:
+                  for m in t:
+                      if not m.isfile():continue
+                      q=pathlib.PurePosixPath(m.name)
+                      assert not q.is_absolute() and '..' not in q.parts
+                      if m.size<=5000000 and any(s in q.name.lower() for s in ('copying','license','copyright','notice')):
+                          dest=p/'notices'/'qemu-source'/m.name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(t.extractfile(m).read())
+          # Exact source cache contains original Debian copyright metadata; copy only notices,
+          # not the full Linux root or unrelated files.
+          with zipfile.ZipFile(p/'linux-source-cache.zip') as z:
+              for n in ('exact-overlay-packages.tsv','base-dri-packages.tsv','exact-overlay-members.tsv'):
+                  (p/'notices'/n).write_bytes(exact(z,n))
+              with z.open('exact-linux-source.tar.gz') as raw, tarfile.open(fileobj=raw,mode='r|gz') as t:
+                  for m in t:
+                      q=pathlib.PurePosixPath(m.name)
+                      if m.isfile() and len(q.parts)>=4 and q.parts[:3]==('usr','share','doc') and q.name in ('copyright','LICENSE','COPYING') and m.size<=1000000:
+                          dest=p/'notices'/'debian'/m.name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(t.extractfile(m).read())
+          assert len(list((p/'notices'/'debian').rglob('copyright')))>10
+          root_sha='6ff191bb8713bd4cb1b4b8723050d8a63bb5ccf77992742fc0fd52376c4e98a2'
+          source={
+              'bzImage':('kernel',15124872,'83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd'),
+              'firmware/bios-256k.bin':('firmware/bios-256k.bin',262144,'ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650'),
+              'firmware/linuxboot.bin':('firmware/linuxboot.bin',1024,'1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce'),
+              'firmware/linuxboot_dma.bin':('firmware/linuxboot_dma.bin',1536,'9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950'),
+              'firmware/vgabios-virtio.bin':('firmware/vgabios-virtio.bin',39424,'02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee')}
+          assets=[]
+          with zipfile.ZipFile(p/'guest.zip') as z:
+              assert {n for n in z.namelist() if not n.endswith('/')}==set(source)|{'minimal.ext4.gz','minimal-boot.cpio.gz'}
+              for n,(dest,nb,h) in source.items():
+                  data=verify(z.read(n),h,nb);path=p/'guest'/dest;path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(data)
+                  assets.append(['guest/'+dest,dest,str(nb),h,'raw'])
+              raw=verify(z.read('minimal.ext4.gz'),'99d0a0860dda95b2aa04be4a5e9489f33443d7e50beb21d4512663f856d00764',80083811)
+              root=gzip.decompress(raw);verify(root,root_sha,335544320);del root
+              (p/'guest'/'root.ext4.gz').write_bytes(raw)
+              assets.append(['guest/root.ext4.gz','root.ext4','335544320',root_sha,'gzip'])
+          with zipfile.ZipFile(p/'bootpatch.zip') as z:
+              boot=verify(exact(z,'minimal-boot.cpio.gz'),'8d44d8cce3dbdff37da250f4fab3e8fe5069cf14931b33a30293aac119e0f3a6',1175850)
+              (p/'guest'/'boot.cpio.gz').write_bytes(boot)
+              assets.append(['guest/boot.cpio.gz','boot.cpio.gz',str(len(boot)),sha(boot),'raw'])
+          with zipfile.ZipFile(p/'guestproof.zip') as z:
+              proof=b'\n'.join(z.read(n) for n in z.namelist() if not n.endswith('/') and z.getinfo(n).file_size<20000000)
+              for marker in (b'PF386_SYNTHETIC_GUEST_PASS',b'PF386_GLX_DRAW_PASS',b'PF386_GUEST_ROOT_READ_ONLY'):
+                  assert marker in proof,marker
+          (p/'notices'/'CORRESPONDING-SOURCE.txt').write_text('Exact retained QEMU source: https://github.com/sameerwade99-beep/PlayForge/actions/runs/51606258154/artifacts/17776377904\nMesa and epoxy source provenance in mesa-epoxy/SOURCE-PROVENANCE.txt and resolver patch. Linux Mesa22.3.6, Xorg21.1.7 and Debian package manifest in included TSV; upstream source packages via https://snapshot.debian.org/ and original root provenance https://github.com/sameerwade99-beep/PlayForge/actions/runs/50873659116/artifacts/17469877392. Compact test source and patches in repository. No Wine or game files.\n')
+          required=['PF386_GUEST_ROOT_READ_ONLY','PF353_NATIVE_X11_REFERENCE_PASS','PF386_GLX_DRAW_PIXELS red=736 green=288 other=0 center=0,255,0 corner=255,0,0','PF386_GLX_DRAW_PASS','PF386_X11_AND_GLX_DRAW_PASS','PF386_SYNTHETIC_GUEST_PASS']
+          (p/'Pins.java').write_text('package com.playforge.diagnostics.guest387; final class Pins { static final long MIN_FREE=2L*1024*1024*1024; static final String ROOT_SHA='+json.dumps(root_sha)+'; static final String[][] NATIVE={'+','.join('{'+json.dumps(n)+','+json.dumps(h)+'}' for n,h in sorted(native.items()))+'}; static final String[][] ASSETS={'+','.join('{'+','.join(map(json.dumps,a))+'}' for a in assets)+'}; static final String[] REQUIRED={'+','.join(map(json.dumps,required))+'}; }\n')
+          (p/'evidence/pins.json').write_text(json.dumps({'native':native,'assets':assets,'required':required},indent=2))
+          print('PF387_EXACT_PROVEN_GUEST_AND_NATIVE_STAGED',native,assets)
+          PY
+          for f in "$p/native/"*.so;do "$bin/llvm-readelf" -h -l -d -Ws "$f" > "$p/evidence/$(basename "$f").readelf.txt";done
+          python3 - "$p" <<'PY'
+          import pathlib,sys,re,json
+          p=pathlib.Path(sys.argv[1]);n=json.loads((p/'evidence/pins.json').read_text())['native'];public={'libc.so','libdl.so','libm.so','liblog.so','libandroid.so','libz.so','libvulkan.so','libsync.so','libnativewindow.so'}
+          for name in n:
+              txt=(p/'evidence'/(name+'.readelf.txt')).read_text()
+              need=set(re.findall(r'\(NEEDED\).*?\[([^]]+)\]',txt))
+              align=[int(l.split()[-1],16) for l in txt.splitlines() if l.lstrip().startswith('LOAD ')]
+              assert 'AArch64' in txt and align and min(align)>=16384 and need<=public|set(n),(name,need,align)
+              assert not re.search(r'\((RPATH|RUNPATH|TEXTREL)\)',txt)
+              assert not ({'libEGL.so','libGLESv2.so'}&need)
+          print('PF387_NATIVE_DEPENDENCY_AND_16K_VERIFIED_NO_SYSTEM_EGL_SHADOWING')
+          PY
+          javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$p/classes" "$src/MainActivity.java" "$p/Pins.java"
+          "$sdk/d8" --lib "$jar" --min-api 34 --output "$p/dex" $(find "$p/classes" -name '*.class' | sort)
+          "$sdk/aapt2" link --manifest "$src/AndroidManifest.xml" --min-sdk-version 34 --target-sdk-version 36 -I "$jar" -o "$p/base.apk"
+          python3 - "$p" <<'PY'
+          import pathlib,sys,zipfile
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/'base.apk','a') as z:
+              z.write(p/'dex/classes.dex','classes.dex',compress_type=zipfile.ZIP_DEFLATED)
+              # extractNativeLibs=true: compress exact native objects; Android extracts them
+              # into app nativeLibraryDir. ELF segments independently verified 16KiB.
+              for f in sorted((p/'native').iterdir()):z.write(f,'lib/arm64-v8a/'+f.name,compress_type=zipfile.ZIP_DEFLATED)
+              for f in sorted((p/'guest').rglob('*')):
+                  if f.is_file():z.write(f,'assets/guest/'+str(f.relative_to(p/'guest')),compress_type=zipfile.ZIP_STORED if f.suffix=='.gz' else zipfile.ZIP_DEFLATED)
+              for f in sorted((p/'notices').rglob('*')):
+                  if f.is_file():z.write(f,'assets/opensource/'+str(f.relative_to(p/'notices')),compress_type=zipfile.ZIP_DEFLATED)
+          PY
+          "$sdk/zipalign" -P 16 -f 4 "$p/base.apk" "$p/PF387-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/PF387-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$p/PF387-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.guest387' versionCode='387'" "$p/evidence/badging.txt"
+          "$sdk/aapt" dump permissions "$p/PF387-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/permissions.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$p/PF387-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$p/PF387-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/sign-check.txt" 2>&1;then exit 1;fi
+          python3 - "$p" <<'PY'
+          import pathlib,sys,zipfile,hashlib,json
+          p=pathlib.Path(sys.argv[1]);z=zipfile.ZipFile(p/'PF387-UNSIGNED-DO-NOT-INSTALL.apk');pins=json.loads((p/'evidence/pins.json').read_text())
+          entries={i.filename:{'bytes':i.file_size,'sha256':hashlib.sha256(z.read(i)).hexdigest(),'compression':i.compress_type} for i in z.infolist() if not i.is_dir()}
+          assert len(entries)==len([i for i in z.infolist() if not i.is_dir()])
+          assert {k for k in entries if k.startswith('lib/')}=={'lib/arm64-v8a/'+n for n in pins['native']}
+          for n,h in pins['native'].items():assert entries['lib/arm64-v8a/'+n]['sha256']==h
+          for f,d,size,h,mode in pins['assets']:
+              expected='99d0a0860dda95b2aa04be4a5e9489f33443d7e50beb21d4512663f856d00764' if mode=='gzip' else h
+              assert entries['assets/'+f]['sha256']==expected
+          assert {k for k in entries if k.startswith('assets/guest/')}=={'assets/'+a[0] for a in pins['assets']}
+          assert {k for k in entries if not k.startswith(('assets/','lib/'))}=={'AndroidManifest.xml','resources.arsc','classes.dex'}
+          (p/'evidence/entries.json').write_text(json.dumps(entries,indent=2,sort_keys=True)+'\n')
+          print('PF387_EXACT_APK_ENTRIES_AND_ZERO_PERMISSIONS_VERIFIED',len(entries))
+          print('PF387_APK_BYTES', (p/'PF387-UNSIGNED-DO-NOT-INSTALL.apk').stat().st_size)
+          PY
+          (cd "$p";sha256sum PF387-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned.sha256)
+          echo PF387_UNSIGNED_STANDALONE_GUEST_DEVICE_PROBE_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf387-guest-device-probe-evidence
+          path: ${{ runner.temp }}/pf387/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf387/PF387-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
