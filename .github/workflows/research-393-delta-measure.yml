@@ -1,0 +1,62 @@
+name: PF393 exact signed APK binary delta measurement (host only, no installer)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-393-delta-measure.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate both approved signed APKs and reconstruct exact new bytes from measured delta
+        id: measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf393delta";mkdir -p "$p/evidence" "$p/delta"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17857228994 51809638347 1342011287 59da0783d96dc729e6f98555d6868b026ad5b203ba7a7f9869dc72ec9fa03038 "$p/old.apk"
+          fetch 17861671986 51819515263 1342023575 a502a5a2851d43cd60ce0683b1647c34735fe17010477b37211c0ad0024b7a99 "$p/new.apk"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          for name in old new;do
+            "$sdk/apksigner" verify --verbose --print-certs "$p/$name.apk" > "$p/evidence/$name-signer.txt"
+            grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/$name-signer.txt"
+            grep -Fx 'Number of signers: 1' "$p/evidence/$name-signer.txt"
+          done
+          "$sdk/aapt" dump badging "$p/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='390'"
+          "$sdk/aapt" dump badging "$p/new.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='393'"
+          python3 -B research/pf390-synthetic-direct/measure_delta390.py "$p/old.apk" "$p/new.apk" "$p/delta/PF390-to-PF393.pfd" | tee "$p/evidence/delta-measurement.txt"
+          cmp "$p/new.apk" "$p/delta/PF390-to-PF393.reconstructed.apk"
+          "$sdk/apksigner" verify --verbose --print-certs "$p/delta/PF390-to-PF393.reconstructed.apk" | tee "$p/evidence/reconstructed-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/reconstructed-signer.txt"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/delta/PF390-to-PF393.reconstructed.apk" > "$p/evidence/reconstructed-alignment.txt"
+          rm "$p/delta/PF390-to-PF393.reconstructed.apk"
+          sz=$(stat -c %s "$p/delta/PF390-to-PF393.pfd")
+          if test "$sz" -le 104857600;then echo "small=true" >> "$GITHUB_OUTPUT";else echo "small=false" >> "$GITHUB_OUTPUT";fi
+          echo PF393_HOST_DELTA_EXACT_SIGNED_RECONSTRUCTION_VERIFIED_NOT_INSTALLER
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf393-binary-delta-measurement-proof
+          path: ${{ runner.temp }}/pf393delta/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success() && steps.measure.outputs.small == 'true'
+        with:
+          name: pf393-private-measured-binary-delta-not-an-installer
+          path: ${{ runner.temp }}/pf393delta/delta/
+          if-no-files-found: error
+          retention-days: 14
