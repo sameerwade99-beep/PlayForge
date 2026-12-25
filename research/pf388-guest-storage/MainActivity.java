@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
             // Existing protected engine fixed-sync predicate checks size, euid, link count and inode.
             Os.chmod(root.getAbsolutePath(),0600);
             StructStat st=Os.lstat(root.getAbsolutePath());
-            check(OsConstants.S_ISREG(st.st_mode)&&st.st_uid==android.os.Process.myUid()&&st.st_nlink==1&&st.st_size==335544320L&&root.getCanonicalPath().equals(root.getAbsolutePath()),"private data inode guard");
+            check(OsConstants.S_ISREG(st.st_mode)&&st.st_uid==android.os.Process.myUid()&&st.st_nlink==1&&st.st_size==335544320L&&root.getCanonicalFile().getParentFile().equals(work.getCanonicalFile()),"private data inode guard");
             check(hash(root).equals(Pins.ROOT_SHA),"root pre-run SHA");
             emit("PF388_PRIVATE_DISPOSABLE_DATA_INODE_OK");
             emit("PF388_COMPACT_ROOT_PIN_OK bytes="+root.length()+"; guest RAM=4096 MiB; offline synthetic");
