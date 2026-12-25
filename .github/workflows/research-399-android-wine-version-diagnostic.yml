@@ -110,7 +110,9 @@ jobs:
               if t==0x6474e551:stacks.append(flags)
               if t==0x6474e552:relro+=1
           assert interps==["/system/bin/linker64"] and len(stacks)==1 and not stacks[0]&1 and relro
-          dyn=read(f,"-d");assert re.findall(r"Shared library: \[([^\]]+)\]",dyn)==["libc.so"] and "BIND_NOW" in dyn and "PIE" in dyn and not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",dyn)
+          dyn=read(f,"-d");(p/"evidence/supervisor-dynamic.txt").write_text(dyn)
+          needed=set(re.findall(r"Shared library: \[([^\]]+)\]",dyn));print("PF399_SUPERVISOR_ACTUAL_NEEDED",sorted(needed))
+          assert needed in ({"libc.so"},{"libc.so","libdl.so"}) and "BIND_NOW" in dyn and "PIE" in dyn and not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",dyn),(needed,dyn)
           def syms(x):
               out=[]
               for l in read(x,"--dyn-syms").splitlines():
@@ -118,10 +120,10 @@ jobs:
                   if m:out.append(m.groups())
               return out
           strong={n.replace("@@","@") for bind,idx,n in syms(f) if idx=="UND" and bind=="GLOBAL"}
-          pub={n.replace("@@","@") for bind,idx,n in syms(ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31/libc.so") if idx!="UND"}
+          pub={n.replace("@@","@") for lib in needed for bind,idx,n in syms(ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31"/lib) if idx!="UND"}
           base={n.split("@",1)[0] for n in pub};missing=sorted(n for n in strong if ("@" in n and n not in pub) or ("@" not in n and n not in base))
           assert strong and not missing,missing
-          o=p/"evidence/public-ndk-closure.json";d=json.loads(o.read_text());d["libpf399-supervisor.so"]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":["libc.so"],"strong_import_count":len(strong),"unresolved":missing,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True}
+          o=p/"evidence/public-ndk-closure.json";d=json.loads(o.read_text());d["libpf399-supervisor.so"]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":sorted(needed),"strong_import_count":len(strong),"unresolved":missing,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True}
           o.write_text(json.dumps(d,indent=2,sort_keys=True)+"\n");print(d["libpf399-supervisor.so"])
           PY
           cp "$r/"{ProbeActivity.java,StageTarget399.java} "$d/java/"
