@@ -1,0 +1,40 @@
+#!/bin/busybox sh
+set -eu
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+BB=/bin/busybox
+trap 'rc=$?; echo "PF386_BOOT_STOP rc=$rc"; $BB poweroff -f; while :; do $BB sleep 5; done' EXIT
+$BB mkdir -p /proc /sys /dev /mnt/pf386
+$BB mount -t proc proc /proc
+$BB mount -t sysfs sysfs /sys
+$BB mount -t devtmpfs devtmpfs /dev
+$BB mkdir -p /mnt/pf386
+# Device modules are the exact PF360 reviewed loader+module files inside
+# the read-only root and run there before Xorg. Wait only for synthetic disk.
+for i in $($BB seq 1 30); do
+    test -b /dev/sda && break
+    $BB sleep 1
+done
+test -b /dev/sda
+$BB mount -t ext4 -o ro,noload /dev/sda /mnt/pf386
+$BB grep -E ' /mnt/pf386 ext4 ro[, ]' /proc/mounts
+echo PF386_GUEST_ROOT_READ_ONLY
+for f in proc sys dev; do
+    $BB mount --bind "/$f" "/mnt/pf386/$f"
+done
+for f in tmp run var/log var/lib/xkb home/pfprobe; do
+    $BB mount -t tmpfs -o size=32m tmpfs "/mnt/pf386/$f"
+done
+$BB chmod 1777 /mnt/pf386/tmp
+$BB mkdir -p /mnt/pf386/tmp/.X11-unix
+$BB chmod 1777 /mnt/pf386/tmp/.X11-unix
+$BB chown 1000:1000 /mnt/pf386/home/pfprobe
+# Stage only pinned initramfs files in volatile tmpfs, never modify root.
+$BB cp /pf392-derivatives /mnt/pf386/tmp/pf392-derivatives
+$BB cp /pf392-run /mnt/pf386/tmp/pf392-run
+$BB chmod 0555 /mnt/pf386/tmp/pf392-derivatives /mnt/pf386/tmp/pf392-run
+echo PF392_VOLATILE_FIXTURE_READY
+$BB chroot /mnt/pf386 /bin/sh /tmp/pf392-run
+echo PF392_BOOT_AUGMENTATION_PASS
+echo PF386_SYNTHETIC_GUEST_PASS
+$BB poweroff -f
+while :; do $BB sleep 5; done
