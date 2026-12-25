@@ -1,0 +1,85 @@
+name: PF394 exact desktop version-policy and real host EGL callback differential
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-394-host-callback.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  callback:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Host loader and EGL dependencies only
+        run: |
+          set -euo pipefail
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libepoxy-dev libegl-dev libgl-dev libgbm1 libdrm2 libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Authenticate exact retained host renderer and extract exact policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf394";mkdir -p "$d/host" "$d/evidence";mkdir -m 700 "$d/xdg"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51592723140" | jq -e '.conclusion=="success" and .head_sha=="1a49c820c405ad76e1274ae198cd373fb48e4f36"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17771895305" | jq -e '.workflow_run.id==51592723140 and .size_in_bytes==28645658 and .digest=="sha256:a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 20 --max-time 180 --max-filesize 28645658 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17771895305/zip" -o "$d/host.zip"
+          echo "a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11  $d/host.zip" | sha256sum -c -
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host";sha256sum -c SHA256SUMS)
+          cp "$d/host/SHA256SUMS" "$d/evidence/host-engine.sha256"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/libvirglrenderer.so.1" | tee "$d/evidence/renderer-ldd.txt"
+          ! grep -F 'not found' "$d/evidence/renderer-ldd.txt"
+          git show 244525f37ae7128a1a14d01d965759536f13e46d:research/pf394-desktop-callback/patch_callback394.py > "$d/patch_callback394.py"
+          python3 - "$d" <<'PY'
+          import ast,re,pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/'patch_callback394.py').read_text()
+          values=[x.value for x in ast.walk(ast.parse(s)) if isinstance(x,ast.Constant) and isinstance(x.value,str)]
+          candidates=[x for x in values if 'static bool pf394_desktop_version_allowed' in x]
+          assert len(candidates)==1
+          desktop=re.search(r'static bool pf394_desktop_version_allowed\(.*?\n\}',candidates[0],re.S).group(0)
+          old=[x for x in values if x.startswith('#ifdef __ANDROID__\n    if (params->major_ver < 2') and 'return qemu_egl_create_context' in x]
+          assert len(old)==1
+          predicate=re.search(r'if \((.*?)\) \{\n        return NULL;',old[0],re.S).group(1).replace('params->major_ver','major').replace('params->minor_ver','minor')
+          (d/'predicate.h').write_text(desktop+'\nstatic bool old_gles_version_allowed(int major,int minor){return !('+predicate+');}\n')
+          # Confirm corrected patch has exact original GLES gate and bounded null/current guards.
+          assert old[0].split('    if (params->')[1].split('#endif')[0] in s
+          assert 'pf394_desktop_initializing && !qctx' in s and 'pf394_desktop_initializing && ret' in s
+          print((d/'predicate.h').read_text())
+          PY
+          cp "$d/predicate.h" "$d/evidence/"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -I"$d" research/pf394-desktop-callback/host_callback394.c -o "$d/probe" -L"$d/host" -Wl,-rpath,"$d/host" -l:libvirglrenderer.so.1 -lepoxy -pthread
+          sha256sum "$d/patch_callback394.py" "$d/predicate.h" research/pf394-desktop-callback/host_callback394.c "$d/probe" > "$d/evidence/fixture.sha256"
+      - name: Exercise exact old policy and corrected negotiation with actual retained renderer
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf394"
+          icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          for mode in old corrected fallback direct gles wrong-thread wrong-api failed-bind null-init; do
+            rc=0
+            timeout -k 3 40 xvfb-run -a env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" "$d/probe" "$mode" > "$d/evidence/$mode.log" 2>&1 || rc=$?
+            echo "PF394_HOST_CASE mode=$mode exit=$rc" | tee -a "$d/evidence/cases.txt"
+            cat "$d/evidence/$mode.log"
+            case "$mode" in
+              old) grep -F 'major=4 minor=6 shared=0 compat=0 allowed=0' "$d/evidence/$mode.log";grep -F 'major=3 minor=2' "$d/evidence/$mode.log";test "$rc" = 0 || test "$rc" = 64;;
+              corrected) test "$rc" = 0;grep -F 'ret=0 first=4.6 accepted=4.6' "$d/evidence/$mode.log";grep -Fx PF394_HOST_RENDERER_PASS "$d/evidence/$mode.log";;
+              fallback) test "$rc" = 0;grep -F 'ret=0 first=4.6 accepted=4.5' "$d/evidence/$mode.log";grep -Fx PF394_HOST_RENDERER_PASS "$d/evidence/$mode.log";;
+              direct) test "$rc" = 0;grep -Fx PF394_HOST_DIRECT_33_INVALID_PASS "$d/evidence/$mode.log";;
+              gles) test "$rc" = 0;grep -F 'ret=0 first=4.6 accepted=3.2' "$d/evidence/$mode.log";grep -Fx PF394_HOST_RENDERER_PASS "$d/evidence/$mode.log";;
+              wrong-thread|wrong-api) test "$rc" = 64;grep -Fx 'PF394_HOST_REJECT stage=owner_or_api epoxy_count=0' "$d/evidence/$mode.log";;
+              failed-bind) test "$rc" = 64;grep -Fx 'PF394_HOST_REJECT stage=make_current epoxy_count=0' "$d/evidence/$mode.log";;
+              null-init) test "$rc" = 64;grep -Fx 'PF394_HOST_REJECT stage=init_no_valid_context epoxy_count=0' "$d/evidence/$mode.log";;
+            esac
+          done
+          echo PF394_HOST_CALLBACK_DIFFERENTIAL_PASS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf394-host-callback-differential
+          path: ${{ runner.temp }}/pf394/evidence/
+          if-no-files-found: error
+          retention-days: 14
