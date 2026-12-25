@@ -1,0 +1,184 @@
+name: PF407 retained PF405 Wine diagnostic integrate exact device-proven PF406 Box64
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-407-retained-wine-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact signed PF405 and PF406 plus original unsigned/proofs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf407apk";mkdir -p "$d"/{evidence,prior,ctype,abi,changes/lib/arm64-v8a,changes/assets,java,classes,dex,test}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17877522143 51859793849 92118516 388268022d470508d7725a045fcde242880b7e15bec496b717037fd5ce5b95ae "$d/prior-unsigned.apk"
+          fetch 17877149285 51859907500 92125187 2c790c4f8d8fdc0ea84cb9a2e0f8ca6e32531c4b6154dc64d9fcdb89d7a34c82 "$d/prior-signed.apk"
+          fetch 17877506913 51859907500 33310 b1b29c9f67a5d408aada61fa2930cdd2b1ebc7615cc1bc35d22b8e6197e45d6d "$d/prior.zip"
+          fetch 17878555277 51861919440 14927199 f9ba97abf0ca89bb61564fe7b0862e70b39871559bbe7024592b900c70e95b3f "$d/ctype-signed.apk"
+          fetch 17876904651 51861919440 5042 d44453362586ecc1b88eb7981a0c1b76a27da68edb5225d238768b95e69ff2ed "$d/ctype.zip"
+          fetch 17878217194 51861264640 68546 fe143d6a10beb692dbccd3a86e135fab76e2e423908c83176677b6ae44336c65 "$d/abi.zip"
+          for n in prior ctype abi;do unzip -q "$d/$n.zip" -d "$d/$n";done
+          jq -e '."libbox64.so".sha256=="53391471c5db00258c2f96924c9695947940f022dbafc6c96977e5a734eed466" and ."libbox64.so".bytes==69186768 and ."libbox64.so".strong_import_count==358 and ."libbox64.so".unresolved==[] and ."libbox64.so".alignment==16384' "$d/abi/public-ndk-closure.json"
+          jq -e '.added_exports==["my_setlocale"] and .removed_exports==[] and .changed_strong_imports==["__ctype_get_mb_cur_max@LIBC"]' "$d/abi/exact-prior-abi-delta.json"
+          cp "$d/abi/"{public-ndk-closure.json,exact-prior-abi-delta.json} "$d/evidence/"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          for n in prior ctype;do
+            "$sdk/apksigner" verify --verbose --print-certs "$d/$n-signed.apk" | tee "$d/evidence/$n-signer.txt"
+            grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/$n-signer.txt"
+            grep -Fx 'Number of signers: 1' "$d/evidence/$n-signer.txt"
+            grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$d/evidence/$n-signer.txt"
+            "$sdk/zipalign" -c -P 16 -v 4 "$d/$n-signed.apk" > "$d/evidence/$n-alignment.txt"
+            "$sdk/aapt" dump badging "$d/$n-signed.apk" > "$d/evidence/$n-badging.txt"
+            if grep -q '^uses-permission:' "$d/evidence/$n-badging.txt";then exit 1;fi
+          done
+          grep -E "^package: name='com.playforge.diagnostics.wine404' versionCode='405'" "$d/evidence/prior-badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.ctype406' versionCode='406'" "$d/evidence/ctype-badging.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/prior-signed.apk" > "$d/evidence/old-manifest.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,hashlib,json,zipfile
+          d=pathlib.Path(sys.argv[1]);prior=json.loads((d/"prior/all-entry-pins.json").read_text());ctype=json.loads((d/"ctype/all-entry-pins.json").read_text())
+          def records(apk,p):
+              with zipfile.ZipFile(apk) as z:
+                  infos=[i for i in z.infolist() if not i.is_dir()];assert len(infos)==len(p) and {i.filename for i in infos}==set(p)
+                  return {i.filename:{"bytes":len(z.read(i)),"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in infos}
+          assert len(prior)==239 and len(ctype)==15
+          assert records(d/"prior-unsigned.apk",prior)==prior==records(d/"prior-signed.apk",prior)
+          assert records(d/"ctype-signed.apk",ctype)==ctype
+          with zipfile.ZipFile(d/"prior-unsigned.apk") as z,zipfile.ZipFile(d/"ctype-signed.apk") as n:
+              assert prior["lib/arm64-v8a/libbox64.so"]["sha256"]=="e068db85a7aa78c379263760039bea91a23a536c2c31659e75e8753c5a007624"
+              assert prior["lib/arm64-v8a/libpf404-guardian.so"]["sha256"]=="8a4548fde5f632777e0f24fff7d65360831e4028aa59fbe4dc53dba497441d96"
+              assert ctype["lib/arm64-v8a/libbox64.so"]["sha256"]=="53391471c5db00258c2f96924c9695947940f022dbafc6c96977e5a734eed466"
+              m=json.loads(z.read("assets/payload/manifest.json"));assert len(m["files"])==264 and m["total_bytes"]==352262838
+              pin=m["files"]["prefix/system.reg"];assert pin["sha256"]=="424e4210c8f9743b940f6f79a5f8af34434640a4b881b0bd5bbd0a9f962c815a"
+              (d/"system.reg").write_bytes(z.read("assets/payload/blobs/"+pin["sha256"]))
+              for leaf in ("ctype399_tables.h","ctype403_upper_table.h","glibc_compat399.h","LICENSE-box64"):
+                  assert z.read("assets/"+leaf)==n.read("assets/"+leaf),leaf
+              for path in ("lib/arm64-v8a/libbox64.so","assets/Box64-reviewed.patch","assets/pf399_glibc_compat_impl.c","assets/pf403_ctype_upper_impl.c","assets/pf406_locale.h"):
+                  b=n.read(path);assert hashlib.sha256(b).hexdigest()==ctype[path]["sha256"]
+                  (d/"changes"/path).write_bytes(b)
+              old=z.read("assets/SOURCE.txt");(d/"changes/assets/SOURCE.txt").write_bytes(old+b"PF407 reuses exact PF406 device-proven C/POSIX Box64 native and source: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf406-c-locale\n")
+              pins="package com.playforge.diagnostics.wine404;\nfinal class Pins404 {\n"
+              for key,path in (("BOX","lib/arm64-v8a/libbox64.so"),("GUARD","lib/arm64-v8a/libpf404-guardian.so"),("MANIFEST","assets/payload/manifest.json"),("PROFILE","assets/payload/headless-profile.json")):
+                  b=n.read(path) if key=="BOX" else z.read(path)
+                  pins+=f'    static final long {key}_BYTES={len(b)}L;\n    static final String {key}_SHA="{hashlib.sha256(b).hexdigest()}";\n'
+              (d/"java/Pins404.java").write_text(pins+"}\n")
+          print("PF407_EXACT_SIGNED_PRIOR_AND_DEVICE_PROVEN_BOX64_NATIVE_NO_REBUILD")
+          PY
+      - name: Compile only retained diagnostic Java and version, preserve all other compressed entry streams
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf407apk";r=research/pf407-device-wine-c-locale
+          javac -d "$d/test" research/pf405-bounded-group/{HeadlessMenu405.java,HeadlessMenu405Test.java} research/pf404-device-headless/{StageTarget404.java,StageTarget404Test.java}
+          java -cp "$d/test" com.playforge.diagnostics.wine404.HeadlessMenu405Test "$d/system.reg" | tee "$d/evidence/menu-java-tests.txt"
+          java -cp "$d/test" com.playforge.diagnostics.wine404.StageTarget404Test | tee "$d/evidence/stage-tests.txt"
+          grep -Fx PF405_EXACT_SYNTHETIC_MENU_JAVA_SOURCE_DERIVED_NEGATIVES_OK "$d/evidence/menu-java-tests.txt"
+          grep -Fx PF404_STAGING_EXACT_MODE_AND_FRESH_PATH_NEGATIVES_OK "$d/evidence/stage-tests.txt"
+          cp "$r/ProbeActivity.java" research/pf405-bounded-group/HeadlessMenu405.java research/pf404-device-headless/StageTarget404.java "$d/java/"
+          cp "$d/java/Pins404.java" "$d/evidence/";sha256sum "$d/java/"*.java > "$d/evidence/java-source.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$d/java/"*.java
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          cp "$d/dex/classes.dex" "$d/changes/classes.dex"
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.wine404" android:versionCode="407" android:versionName="407">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <application android:label="PlayForge Windows PE64 407" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/manifest.apk"
+          unzip -p "$d/manifest.apk" AndroidManifest.xml > "$d/changes/AndroidManifest.xml"
+          cp "$d/prior-unsigned.apk" "$d/repack.apk"
+          zip -qd "$d/repack.apk" AndroidManifest.xml classes.dex assets/SOURCE.txt lib/arm64-v8a/libbox64.so assets/Box64-reviewed.patch assets/pf399_glibc_compat_impl.c assets/pf403_ctype_upper_impl.c
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,subprocess
+          d=pathlib.Path(sys.argv[1]);p=json.loads((d/"prior/all-entry-pins.json").read_text());c=json.loads((d/"ctype/all-entry-pins.json").read_text())
+          for n in ("AndroidManifest.xml","classes.dex","assets/SOURCE.txt","lib/arm64-v8a/libbox64.so","assets/Box64-reviewed.patch","assets/pf399_glibc_compat_impl.c","assets/pf403_ctype_upper_impl.c","assets/pf406_locale.h"):
+              comp=c[n]["compression"] if n in c and n not in ("AndroidManifest.xml","classes.dex","assets/SOURCE.txt") else p[n]["compression"]
+              assert comp in (0,8)
+              subprocess.run(["zip","-q","-0" if comp==0 else "-9",str(d/"repack.apk"),n],cwd=d/"changes",check=True)
+          PY
+          "$sdk/zipalign" -P 16 -f 4 "$d/repack.apk" "$d/PlayForge-Windows-PE64-407-UNSIGNED.apk"
+          apk="$d/PlayForge-Windows-PE64-407-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.wine404' versionCode='407'" "$d/evidence/badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$d" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile,struct
+          d=pathlib.Path(sys.argv[1]);o=d/"evidence";p=json.loads((d/"prior/all-entry-pins.json").read_text());c=json.loads((d/"ctype/all-entry-pins.json").read_text())
+          apk=d/"PlayForge-Windows-PE64-407-UNSIGNED.apk"
+          allowed={"AndroidManifest.xml","classes.dex","assets/SOURCE.txt","lib/arm64-v8a/libbox64.so","assets/Box64-reviewed.patch","assets/pf399_glibc_compat_impl.c","assets/pf403_ctype_upper_impl.c"};added={"assets/pf406_locale.h"}
+          with zipfile.ZipFile(apk) as z:
+              infos=[i for i in z.infolist() if not i.is_dir()];assert len(infos)==240 and {i.filename for i in infos}==set(p)|added
+              r={i.filename:{"bytes":len(z.read(i)),"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in infos}
+              changed={n for n in p if r[n]!=p[n]};assert changed==allowed,changed
+              for n in allowed|added:assert z.read(n)==(d/"changes"/n).read_bytes()
+              assert r["lib/arm64-v8a/libbox64.so"]==c["lib/arm64-v8a/libbox64.so"]
+              assert r["lib/arm64-v8a/libpf404-guardian.so"]==p["lib/arm64-v8a/libpf404-guardian.so"]
+              assert all(r[n]==p[n] for n in p if n.startswith("assets/payload/"))
+              (o/"all-entry-pins.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+              (o/"entry-delta.json").write_text(json.dumps({"unchanged":232,"changed":sorted(changed),"added":sorted(added)},indent=2)+"\n")
+          def compressed(a):
+              b=a.read_bytes()
+              with zipfile.ZipFile(a) as z:
+                  out={}
+                  for i in z.infolist():
+                      if i.is_dir():continue
+                      h=i.header_offset;assert b[h:h+4]==b"PK\x03\x04"
+                      nl,xl=struct.unpack_from("<HH",b,h+26);start=h+30+nl+xl
+                      out[i.filename]=hashlib.sha256(b[start:start+i.compress_size]).hexdigest()
+                  return out
+          base=compressed(d/"prior-unsigned.apk");target=compressed(apk);second=compressed(d/"ctype-signed.apk")
+          assert all(base[n]==target[n] for n in p if n not in allowed)
+          assert target["lib/arm64-v8a/libbox64.so"]==second["lib/arm64-v8a/libbox64.so"],"exact installed PF406 compressed native stream mismatch"
+          (o/"compressed-retention.txt").write_text("PF407_232_UNCHANGED_COMPRESSED_ENTRY_STREAMS_EXACT\nPF407_EXACT_PF406_COMPRESSED_BOX64_STREAM_REUSED\n")
+          old=(o/"old-manifest.txt").read_text().splitlines();new=(o/"manifest.txt").read_text().splitlines();assert len(old)==len(new)
+          diff=[(a,b) for a,b in zip(old,new) if a!=b];assert len(diff)==3,diff
+          assert all(any(k in a and k in b for k in ("android:versionCode","android:versionName","android:label")) for a,b in diff),diff
+          (o/"exact-manifest-delta.json").write_text(json.dumps(diff,indent=2)+"\n")
+          print("PF407_RETAINED_232_EXACT_7_INTENTIONAL_CHANGES_ONE_SOURCE_ADDITION_NATIVE_COMPRESSED_IDENTICAL")
+          PY
+          (cd "$d";sha256sum PlayForge-Windows-PE64-407-UNSIGNED.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF407_UNSIGNED_DIAGNOSTIC_BYTES %s' "$apk"
+          echo PF407_UNSIGNED_RETAINED_WINE_DIAGNOSTIC_EXACT_DEVICE_PROVEN_BOX64_NO_ENGINE_REBUILD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf407-retained-wine-diagnostic-proof
+          path: ${{ runner.temp }}/pf407apk/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf407apk/PlayForge-Windows-PE64-407-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf407apk/PlayForge-Windows-PE64-407-UNSIGNED.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
