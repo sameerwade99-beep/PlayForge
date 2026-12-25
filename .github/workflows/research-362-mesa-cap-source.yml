@@ -1,0 +1,71 @@
+name: PF362 official Mesa graphics capability source differential (no builds)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-362-mesa-cap-source.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact upstream release sources and trace capabilities
+        run: |
+          set -euo pipefail
+          mkdir -p evidence sources
+          fetch() {
+            version="$1";sha="$2";major="${version%%.*}"
+            out="sources/mesa-$version.tar.xz"
+            for url in "https://archive.mesa3d.org/mesa-$version.tar.xz" "https://archive.mesa3d.org/older-versions/$major.x/mesa-$version.tar.xz"; do
+              if curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 100000000 "$url" -o "$out";then break;fi
+            done
+            echo "$sha  $out" | sha256sum -c -
+          }
+          fetch 22.3.6 4ec8ec65dbdb1ee9444dba72970890128a19543a58cf05931bd6f54f124e117f
+          fetch 25.2.8 097842f3e49d996868b38688db87b006f7d4541e93ce86d2f341d8b3e7be7c93
+          python3 - <<'PY'
+          import tarfile,pathlib,re,difflib,hashlib
+          p=pathlib.Path('evidence')
+          files=['src/mesa/main/version.c','src/mesa/state_tracker/st_extensions.c','src/gallium/drivers/virgl/virgl_screen.c']
+          bodies={}
+          for v in ('22.3.6','25.2.8'):
+              with tarfile.open('sources/mesa-'+v+'.tar.xz') as t:
+                  for f in files:
+                      m=t.getmember('mesa-'+v+'/'+f)
+                      assert m.isfile() and m.size<1000000
+                      body=t.extractfile(m).read().decode()
+                      name=pathlib.Path(f).name
+                      (p/(v+'-'+name)).write_text(body)
+                      bodies[v,name]=body
+                      print('PF362_SOURCE',v,f,hashlib.sha256(body.encode()).hexdigest())
+          for name in ['version.c','st_extensions.c','virgl_screen.c']:
+              a,b=(bodies[v,name] for v in ('22.3.6','25.2.8'))
+              (p/(name+'.diff')).write_text(''.join(difflib.unified_diff(a.splitlines(True),b.splitlines(True),fromfile='22.3.6',tofile='25.2.8')))
+              for v,body in [('22.3.6',a),('25.2.8',b)]:
+                  lines=body.splitlines()
+                  if name=='version.c':
+                      pat=r'ver_3_0|version_3_0|ver_3_1|version_3_1|GLSLVersion|glsl_version|GLSL_VERSION'
+                      radius=35
+                  elif name=='st_extensions.c':
+                      pat=r'glsl_feature_level|GLSL_FEATURE_LEVEL|GLSLVersion|ARB_color_buffer_float|ARB_depth_buffer_float|ARB_framebuffer_object|EXT_transform_feedback|EXT_texture_integer|EXT_draw_buffers2|EXT_texture_array'
+                      radius=3
+                  else:
+                      pat=r'glsl_level|GLSL_FEATURE_LEVEL|INDEP_BLEND|TEXTURE_FLOAT|BASE_INSTANCE|CLIP|TGSI|FP64'
+                      radius=3
+                  selected=set()
+                  for i,line in enumerate(lines):
+                      if re.search(pat,line,re.I):selected.update(range(max(0,i-radius),min(len(lines),i+radius+1)))
+                  out='\n'.join(f'{i+1}: {lines[i]}' for i in sorted(selected))
+                  (p/(v+'-'+name+'.key.txt')).write_text(out+'\n')
+                  print('PF362_CAP_SOURCE_BEGIN',v,name);print(out[:35000]);print('PF362_CAP_SOURCE_END')
+          print('PF362_PINNED_SOURCE_DIFFERENTIAL_COMPLETE_NO_BUILD_NO_DEVICE_CERTIFICATION')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf362-official-mesa-cap-source-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
