@@ -41,9 +41,10 @@ static virgl_renderer_gl_context create_cb(void *opaque,int scanout,struct virgl
     if(!p||scanout!=0||p->major_ver<1||p->major_ver>5||p->minor_ver<0||p->minor_ver>9){s->failed++;return NULL;}
     unsigned i;for(i=0;i<32&&s->ctx[i];i++){}if(i==32){s->failed++;return NULL;}
     /* QEMU callback-style EGL context: pass actual requested version,
-     * share with actual current context, no version clamp or capability lie. */
+     * share with the verified fixed base context (QEMU 11.1.4 rn_ctx),
+     * no version clamp or capability lie. */
     EGLint attr[]={EGL_CONTEXT_CLIENT_VERSION,p->major_ver,EGL_CONTEXT_MINOR_VERSION_KHR,p->minor_ver,EGL_NONE};
-    EGLContext share=s->get_current();if(share!=EGL_NO_CONTEXT&&!known(s,share)){s->failed++;return NULL;}
+    EGLContext share=s->base;if(share==EGL_NO_CONTEXT||!known(s,share)){s->failed++;return NULL;}
     EGLContext c=s->create(s->d,s->cfg,share,attr);
     emit("PF381_VIRGL_CREATE_CONTEXT requested=%d.%d shared=%d result=%s error=0x%x\n",p->major_ver,p->minor_ver,p->shared,c==EGL_NO_CONTEXT?"unsupported":"created",s->error());
     if(c==EGL_NO_CONTEXT)return NULL; /* normal renderer version negotiation */
