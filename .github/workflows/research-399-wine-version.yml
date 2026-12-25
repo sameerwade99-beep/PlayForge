@@ -1,0 +1,108 @@
+name: PF399 exact Wine11 loader/server version-only payload and x86 dependency closure
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-399-wine-version.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact retained official Wine11 and original Debian provider packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf399wine";mkdir -p "$d"/{evidence,wine,prior,libs,supplement,debroot,payload}
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$repo/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 15897288366 47436828733 464008718 bbfaebb02514e822e658874e2b7e01d30a01b20ce9d96f79cb6d166c4fc204d6 "$d/wine.zip"
+          fetch 15897204440 47442722494 19606 8e2e8d8146a83009c1cc32e86c8ee360e4258fd3a5b8ede3e9b454cd0a5a1a12 "$d/prior.zip"
+          unzip -q "$d/wine.zip" -d "$d/wine";unzip -q "$d/prior.zip" -d "$d/prior"
+          (cd "$d/wine";sha256sum -c SHA256SUMS)
+          cmp "$d/wine/SHA256SUMS" "$d/prior/SHA256SUMS"
+          grep -Fx db11d0fe6a169c457e23d007e20404643d067aa8 "$d/wine/WINE_SOURCE_COMMIT"
+          grep -Fx 50da984f1445908a92de56e2bee93ef6148464d2 "$d/prior/box64-source.log"
+          grep -Fx wine-11.0 "$d/prior/wine11-version.log"
+          grep -Fx PLAYFORGE_PE_32_OK "$d/prior/arm64-pe32.log"
+          grep -Fx PLAYFORGE_PE_64_OK "$d/prior/arm64-pe64.log"
+          cp "$d/wine/SHA256SUMS" "$d/evidence/WINE-archive-SHA256SUMS"
+          cp "$d/wine/WINE_SOURCE_COMMIT" "$d/evidence/"
+          rm "$d/wine.zip" "$d/prior.zip"
+          fetch 15899965056 47444051858 68936801 429f8c3997693214a35e66f390a84098b5da47946da30d32eb1ca87944cd4fa4 "$d/libs.zip"
+          fetch 15906573485 47459323704 13849088 d2b3a6053d5edeb1ac66108830336ed438b0296b46092b772cdedc93849b437e "$d/supplement.zip"
+          unzip -q "$d/libs.zip" -d "$d/libs";unzip -q "$d/supplement.zip" -d "$d/supplement"
+          (cd "$d/libs";sha256sum -c SHA256SUMS)
+          (cd "$d/supplement";sha256sum -c SHA256SUMS)
+          for spec in "$d/libs/debs/libunwind8_1.6.2-3_amd64.deb" "$d/supplement/debs/liblzma5_5.4.1-1+deb12u2_amd64.deb" "$d/supplement/debs/libgcc-s1_12.2.0-14+deb12u1_amd64.deb";do
+            test -s "$spec";pkg=$(dpkg-deb -f "$spec" Package)
+            test "$(dpkg-deb -f "$spec" Architecture)" = amd64
+            mkdir "$d/debroot/$pkg";dpkg-deb -x "$spec" "$d/debroot/$pkg"
+            dpkg-deb -f "$spec" Package Version Architecture >> "$d/evidence/debian-provider-versions.txt"
+            sha256sum "$spec" >> "$d/evidence/debian-provider-debs.sha256"
+          done
+      - name: Extract only fixed Wine version executables and exact x86 provider dependency closure
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf399wine"
+          python3 -B research/pf399-wine-version/prepare399.py "$d/wine/wine-bookworm.tar.gz" "$d/debroot" "$d/payload" "$d/evidence" | tee "$d/evidence/extract-scope.txt"
+          mkdir -p "$d/payload/licenses"
+          for item in COPYING.LIB LICENSE AUTHORS;do
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 "https://raw.githubusercontent.com/wine-mirror/wine/db11d0fe6a169c457e23d007e20404643d067aa8/$item" -o "$d/payload/licenses/Wine-$item"
+          done
+          (cd "$d/payload/licenses";sha256sum -c <<'SH'
+          e237fa56668030e928551ddd60f05df5fe957f75eab874bbd017e085ed722e7c  Wine-COPYING.LIB
+          ae025f125a5d639f0f7abe5146efa1e3d7453cc10b744b2910806fa3f46626ef  Wine-LICENSE
+          4e2f062fd9c658b60ba7c0000f88f08d2b8f1333fa7b1c37ec27859ecb2de59d  Wine-AUTHORS
+          SH
+          )
+          cp "$d/evidence/WINE_SOURCE_COMMIT" "$d/payload/licenses/"
+          printf '%s\n' 'Wine source: https://github.com/wine-mirror/wine/tree/db11d0fe6a169c457e23d007e20404643d067aa8 ; exact retained Wine11 build of Debian Bookworm. Guest provider packages from prior authenticated Debian package artifacts. Version-only host test; no PE/prefix/Android proof.' > "$d/payload/licenses/SOURCE.txt"
+          (cd "$d/payload";find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/all-payload.sha256")
+      - name: Execute actual minimal Wine loader and server version on isolated x86-64 host
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf399wine";mkdir "$d/version-home"
+          uid=$(id -u);gid=$(id -g)
+          sudo unshare --net -- bash -euo pipefail -c '
+            d="$1";u="$2";g="$3"
+            test -z "$(ip -4 route show)"
+            ip -o link show > "$d/evidence/namespace-links.txt"
+            ip -4 route show > "$d/evidence/namespace-routes.txt"
+            test "$(ip -o link show|wc -l)" = 1
+            p="$d/payload";h="$d/version-home"
+            setpriv --reuid="$u" --regid="$g" --clear-groups env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$h" USER=pf399 LOGNAME=pf399 WINEPREFIX="$h/prefix" LD_LIBRARY_PATH="$p/guest-libs" timeout 20 "$p/wine-wow64/lib/wine/x86_64-unix/wine" --version > "$d/evidence/wine-version.txt" 2>&1
+            setpriv --reuid="$u" --regid="$g" --clear-groups env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$h" USER=pf399 LOGNAME=pf399 WINEPREFIX="$h/prefix" LD_LIBRARY_PATH="$p/guest-libs" timeout 20 "$p/wine-wow64/bin/wineserver" --version > "$d/evidence/wineserver-version.txt" 2>&1
+            test ! -e "$h/prefix"
+          ' sh "$d" "$uid" "$gid"
+          grep -Fx wine-11.0 "$d/evidence/wine-version.txt"
+          grep -Fx wine-11.0 "$d/evidence/wineserver-version.txt"
+          (cd "$d/payload";sha256sum -c "$d/evidence/all-payload.sha256")
+          du -sb "$d/payload" | tee "$d/evidence/payload-bytes.txt"
+          echo PF399_EXACT_MINIMAL_WINE_AND_SERVER_VERSION_HOST_PASS_NO_ANDROID_PE_PREFIX
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf399-wine-version-minimal-host-proof
+          path: ${{ runner.temp }}/pf399wine/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf399-exact-minimal-wine-version-inputs-not-android-tested
+          path: ${{ runner.temp }}/pf399wine/payload/
+          if-no-files-found: error
+          retention-days: 14
