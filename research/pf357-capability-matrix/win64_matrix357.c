@@ -59,11 +59,16 @@ done:
     fflush(stdout);
 }
 int main(void) {
+    char output[MAX_PATH]; DWORD n=GetTempPathA(MAX_PATH,output);
+    if(!n || n>=MAX_PATH-20)return 21;
+    lstrcpyA(output+n,"pf357-matrix.txt");
+    if(!freopen(output,"w",stdout))return 22;
     int rc=pf355_source_test();
     if(rc)return rc;
     puts("PF357_D3D_MATRIX_BEGIN");fflush(stdout);
     const D3D_FEATURE_LEVEL requested[]={D3D_FEATURE_LEVEL_11_0,D3D_FEATURE_LEVEL_10_1,D3D_FEATURE_LEVEL_10_0,D3D_FEATURE_LEVEL_9_3};
     for(unsigned i=0;i<sizeof(requested)/sizeof(requested[0]);++i)probe(requested[i]);
     puts("PF357_D3D_MATRIX_COMPLETE");fflush(stdout);
+    if(fclose(stdout)!=0)return 23;
     return 0;
 }
