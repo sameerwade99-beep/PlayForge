@@ -87,13 +87,27 @@ static inline int pf408_path_prefix(const char*p,size_t pn,const char*q,size_t q
     if(!pn||!qn||qn>pn||memcmp(p,q,qn))return 0;
     return qn==1&&q[0]=='/' ? 1 : pn==qn||p[qn]=='/';
 }
+/* Capture only the already validated fixed diagnostic prefix at libc
+ * initialization, never use getenv or copy environment data while protecting. */
+static char pf408_prefix[1024];
+static size_t pf408_prefix_len;
+static inline void pf408_capture_prefix(void){
+    if(__atomic_load_n(&pf408_prefix_len,__ATOMIC_ACQUIRE))return;
+    const char*q=getenv("WINEPREFIX");if(!q||q[0]!='/')return;
+    size_t n=strnlen(q,sizeof(pf408_prefix));if(n<2||n>=sizeof(pf408_prefix))return;
+    for(size_t i=0;i<n;i++)if((unsigned char)q[i]<33||(unsigned char)q[i]>126||q[i]=='\\')return;
+    memcpy(pf408_prefix,q,n);pf408_prefix[n]=0;
+    __atomic_store_n(&pf408_prefix_len,n,__ATOMIC_RELEASE);
+}
 static inline int pf408_private_path(const char*p){
-    const char*q=getenv("WINEPREFIX");if(!q||q[0]!='/'||p[0]!='/')return 0;
-    size_t qn=strnlen(q,1024),pn=strnlen(p,1024);
-    if(qn<2||qn>=1024||pn>=1024||!pf408_path_prefix(p,pn,q,qn))return 0;
-    /* No escape ambiguity, deleted/special path or traversal. Never print it. */
+    size_t qn=__atomic_load_n(&pf408_prefix_len,__ATOMIC_ACQUIRE);
+    if(!qn||p[0]!='/')return 0;
+    size_t pn=strnlen(p,1024);
+    if(pn>=1024||!pf408_path_prefix(p,pn,pf408_prefix,qn))return 0;
+    /* Reject path ambiguity and whitespace/escapes rather than guessing
+     * mountpoint decoding. Never print this path. */
     if(strstr(p," (deleted)")||strstr(p,"/../")||strstr(p,"/./"))return 0;
-    for(size_t i=0;i<pn;i++)if((unsigned char)p[i]<32||(unsigned char)p[i]>126||p[i]=='\\')return 0;
+    for(size_t i=0;i<pn;i++)if((unsigned char)p[i]<33||(unsigned char)p[i]>126||p[i]=='\\')return 0;
     return 1;
 }
 struct pf408_tok {const char*p;size_t n;};
