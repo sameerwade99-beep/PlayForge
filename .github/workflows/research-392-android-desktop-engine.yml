@@ -1,0 +1,439 @@
+name: PF392 separate reviewed Android desktop OpenGL 4.6 Zink engine (no app build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-392-android-desktop-engine.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact PF353 source and approved private renderer module; apply only two-file desktop variant
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP"
+          mkdir "$d/report" "$d/native-original" "$d/pf353" "$d/private-module" "$d/host-proof"
+          fetch() {
+            local repo="$1" run="$2" commit="$3" id="$4" bytes="$5" hash="$6" out="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" '.head_sha==$c and .conclusion=="success"'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$hash" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 600 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$bytes";echo "$hash  $out" | sha256sum -c -
+          }
+          fetch "$GITHUB_REPOSITORY" 51606258154 6975b9dff0b974ce7c74f74b45a9dbeb3fb490e2 17776377904 179266461 f767678deccc594eeda065137c64d9169326fd7ed1732e67fcd0a982532484d5 "$d/pf353.zip"
+          fetch "$GITHUB_REPOSITORY" 51785044547 bd50bffa7854b3a38541f27f6c03f7a104526b3a 17848820095 5700686 24056b4ee6d0236f544c6bf6e60217212fab14dacf01073f2343f4aab924d5c5 "$d/private-module.zip"
+          fetch "$GITHUB_REPOSITORY" 51573860830 9e467689e0a8382b33cb34f3275688fcd0e95c6e 17762563554 691653 2b1c7c510f7602321705d191c56f23327962904f5e7572adb6f2583ae3a8d617 "$d/renderer351.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51813261694" | jq -e '.conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17859591542" | jq -e '.workflow_run.id==51813261694 and .expired==false and .size_in_bytes==4253 and .digest=="sha256:c75176a246a38305f62cbadd4e07d5887a2d6a337540659175ecbf6d9f86c0f3"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 4253 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17859591542/zip" -o "$d/host-proof.zip"
+          echo "c75176a246a38305f62cbadd4e07d5887a2d6a337540659175ecbf6d9f86c0f3  $d/host-proof.zip" | sha256sum -c -
+          unzip -q "$d/host-proof.zip" -d "$d/host-proof";cp -a "$d/host-proof/." "$d/report/"
+          unzip -q "$d/pf353.zip" -d "$d/pf353";(cd "$d/pf353";sha256sum -c SHA256SUMS)
+          tar -xJf "$d/pf353/corresponding-source.tar.xz" -C "$d" qemu-11.1.4 libffi glib-source graphics250d/src
+          echo "812dfb56efbd876f5ca95b971557013a7bc0209c60805369ec7a57b7d737520f  $d/pf353/libplayforge_qemu_game353.so" | sha256sum -c -
+          unzip -q "$d/private-module.zip" -d "$d/private-module"
+          cp "$d/private-module/lib/libepoxy.so" "$d/native-original/libepoxy.so"
+          cp "$d/pf353/libvirglrende256.so" "$d/native-original/libvirglrende256.so"
+          unzip -p "$d/renderer351.zip" libvirglrenderer.so > "$d/native-original/libvirglrenderer351.so"
+          (cd "$d/native-original"; printf '%s\n' 'ff56198535c874bfc62dc6df83642983578a551bc2216d39814bfd832cdddcf0  libepoxy.so' '35047189d279990c1282c8bd91f8fa35e4f5ea2651c0e28a2bf22f239082a4fa  libvirglrenderer351.so' 'd5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9  libvirglrende256.so' | sha256sum -c -)
+          test -x "$d/libffi/configure"
+          test -f "$d/glib-source/subprojects/gvdb/meson.build"
+          test "$(cat "$d/qemu-11.1.4/VERSION")" = 11.1.4
+          mkdir -p "$d/qemu-android-build"
+          python3 -B research/pf392-desktop-engine/patch_desktop392.py "$d/qemu-11.1.4" "$d/report"
+          echo PF392_EXACT_PRIOR_PF353_SOURCE_PROTECTED_GUARDS_AND_ORIGINAL_ENGINE_UNCHANGED
+      - name: Prepare Android NDK and host build tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool texinfo make gcc pkg-config ninja-build python3-venv gettext cmake nasm bison flex binutils
+          mkdir -p "$RUNNER_TEMP/report"
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          grep -Fx 'Pkg.Revision = 30.0.16248370' "$ndk/source.properties"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$bin/aarch64-linux-android34-clang"
+          cat "$ndk/source.properties" | tee "$RUNNER_TEMP/report/ndk.txt"
+          echo "FFI_NDK_BIN=$bin" >> "$GITHUB_ENV"
+      - name: Verify native statx declaration and link at API 34
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > statx-probe.c <<'C'
+          #define _GNU_SOURCE
+          #include <sys/stat.h>
+          #include <fcntl.h>
+          #if !defined(__ANDROID_API__) || __ANDROID_API__ != 34
+          #error Incorrect Android API
+          #endif
+          int main(void) {
+              struct statx st = {0};
+              return statx(AT_FDCWD, ".", 0, STATX_BASIC_STATS, &st);
+          }
+          C
+          "$FFI_NDK_BIN/aarch64-linux-android34-clang" -Werror -fPIE -pie -Wl,-z,max-page-size=16384 statx-probe.c -o statx-probe
+          readelf -Ws statx-probe > report/statx-api34-symbols.txt
+          grep -E 'UND.*statx' report/statx-api34-symbols.txt
+          echo PLAYFORGE_ANDROID_API34_STATX_LINK_OK
+          rm statx-probe statx-probe.c
+      - name: Verify API34 diagnostic stack unwinding link before expensive build
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > unwind-probe.c <<'C'
+          #define _GNU_SOURCE
+          #include <execinfo.h>
+          #include <dlfcn.h>
+          #include <stdint.h>
+          int main(void) {
+              void *frames[16];
+              int n = backtrace(frames, 16);
+              Dl_info info;
+              if (n > 0 && dladdr(frames[0], &info)) {
+                  volatile uintptr_t offset = (uintptr_t)frames[0] - (uintptr_t)info.dli_fbase;
+                  (void)offset;
+              }
+              return 0;
+          }
+          C
+          "$FFI_NDK_BIN/aarch64-linux-android34-clang" -Wall -Wextra -Werror -fPIE -pie unwind-probe.c -ldl -o unwind-probe
+          readelf -Ws unwind-probe > report/unwind-api34-symbols.txt
+          grep -E 'UND.*backtrace' report/unwind-api34-symbols.txt
+          grep -E 'UND.*dladdr' report/unwind-api34-symbols.txt
+          rm unwind-probe unwind-probe.c
+          echo PLAYFORGE_177_UNWIND_LINK_OK
+      - name: Build native Android ARM64 static libffi
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ffi-android"
+          cd "$RUNNER_TEMP/ffi-android"
+          CC="$FFI_NDK_BIN/aarch64-linux-android34-clang" \
+          AR="$FFI_NDK_BIN/llvm-ar" RANLIB="$FFI_NDK_BIN/llvm-ranlib" \
+          STRIP="$FFI_NDK_BIN/llvm-strip" \
+          "$RUNNER_TEMP/libffi/configure" --host=aarch64-linux-android --disable-shared --enable-static --with-pic --prefix="$RUNNER_TEMP/ffi-install" \
+            2>&1 | tee "$RUNNER_TEMP/report/configure.log"
+          make -j2 > "$RUNNER_TEMP/report/build.log" 2>&1 || { tail -100 "$RUNNER_TEMP/report/build.log"; exit 1; }
+          make install > "$RUNNER_TEMP/report/install.log" 2>&1
+          echo PLAYFORGE_TCG_ANDROID_LIBFFI_BUILD_OK
+      - name: Acquire pinned GLib and configure Android cross compilation
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          python3 -m venv meson-env
+          meson-env/bin/pip install 'meson==1.8.5'
+          echo "$RUNNER_TEMP/meson-env/bin" >> "$GITHUB_PATH"
+          test -f glib-source/subprojects/gvdb/meson.build
+          printf '%s\n' 'Exact PF256B archive GLib 41eca60845d3fc309af361f5e7f801ba339099aa; no source download allowed' > report/glib-source.txt
+          ffipc=$(find "$RUNNER_TEMP/ffi-install" -name libffi.pc -type f -print -quit)
+          test -n "$ffipc"
+          pcdir=$(dirname "$ffipc")
+          # No host pkg-config search paths; use the Android libffi just built.
+          export PKG_CONFIG_LIBDIR="$pcdir"
+          export PKG_CONFIG_PATH=
+          pkg-config --modversion libffi | tee report/ffi-version.txt
+          cat > android-cross.ini <<EOF
+          [binaries]
+          c = '$FFI_NDK_BIN/aarch64-linux-android34-clang'
+          cpp = '$FFI_NDK_BIN/aarch64-linux-android34-clang++'
+          ar = '$FFI_NDK_BIN/llvm-ar'
+          strip = '$FFI_NDK_BIN/llvm-strip'
+          pkg-config = '/usr/bin/pkg-config'
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'aarch64'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          pkg_config_libdir = ['$pcdir']
+          [built-in options]
+          default_library = 'static'
+          c_args = ['-fPIC']
+          EOF
+          cp android-cross.ini report/
+          # PCRE2 and zlib use the hashes in GLib's pinned upstream wrap files;
+          # proxy-libintl and gvdb use the commits in their wrap files.
+          meson-env/bin/meson setup glib-build glib-source --wrap-mode=nodownload --cross-file android-cross.ini \
+            --prefix="$RUNNER_TEMP/glib-install" --libdir=lib \
+            --buildtype=release -Dtests=false -Dinstalled_tests=false \
+            -Dintrospection=disabled -Ddocumentation=false -Dman-pages=disabled \
+            -Dnls=disabled -Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled \
+            -Dsysprof=disabled -Ddtrace=disabled -Dsystemtap=disabled \
+            2>&1 | tee report/glib-configure.log
+          echo PLAYFORGE_TCG_ANDROID_GLIB_CONFIG_OK
+      - name: Build and install Android GLib static libraries
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          ninja -C glib-build -j2 > report/glib-build.log 2>&1 || { tail -n 100 report/glib-build.log; exit 1; }
+          meson install -C glib-build --no-rebuild > report/glib-install.log 2>&1 || { tail -n 100 report/glib-install.log; exit 1; }
+          test -s glib-install/lib/libglib-2.0.a
+          test -s glib-install/lib/libgobject-2.0.a
+          echo PLAYFORGE_TCG_ANDROID_GLIB_BUILD_OK
+      - name: Cross-link fixed GLib and GObject ABI fixture
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          ffipc=$(find ffi-install -name libffi.pc -type f -print -quit)
+          test -n "$ffipc"
+          export PKG_CONFIG_LIBDIR="$RUNNER_TEMP/glib-install/lib/pkgconfig:$RUNNER_TEMP/$(dirname "$ffipc")"
+          export PKG_CONFIG_PATH=
+          pkg-config --modversion glib-2.0 gobject-2.0 | tee report/glib-version.txt
+          cat > glib-probe.c <<'C'
+          #include <glib.h>
+          #include <glib-object.h>
+          int main(void) {
+              GArray *a = g_array_new(FALSE, FALSE, sizeof(gint));
+              gint x = 6, y = 7;
+              g_array_append_val(a, x);
+              g_array_append_val(a, y);
+              GObject *o = g_object_new(G_TYPE_OBJECT, NULL);
+              gint result = g_array_index(a, gint, 0) * g_array_index(a, gint, 1);
+              g_object_unref(o);
+              g_array_unref(a);
+              return result == 42 ? 0 : 1;
+          }
+          C
+          "$FFI_NDK_BIN/aarch64-linux-android34-clang" -Wall -Wextra -Werror -fPIE -pie \
+            -Wl,-z,max-page-size=16384 glib-probe.c \
+            $(pkg-config --static --cflags --libs gobject-2.0 glib-2.0) -o glib-probe
+          readelf -W -h -l -d glib-probe | tee report/glib-probe-elf.txt
+          grep -q AArch64 report/glib-probe-elf.txt
+          grep -q '/system/bin/linker64' report/glib-probe-elf.txt
+          ! grep -Eq 'libc\.so\.6|ld-linux-aarch64\.so\.1' report/glib-probe-elf.txt
+          sha256sum glib-install/lib/libglib-2.0.a glib-install/lib/libgobject-2.0.a glib-probe | tee report/glib-hashes.txt
+          echo PLAYFORGE_TCG_ANDROID_GLIB_ABI_OK
+          echo "Build and link only. Android runtime execution, QEMU integration and Windows compatibility not verified."
+      - name: Prepare NDK and isolated Android cross-toolchain
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends meson ninja-build pkg-config dpkg-dev binutils chrpath python3-mako python3-packaging
+          mkdir -p "$RUNNER_TEMP/report" "$RUNNER_TEMP/graphics250d"/{src,prefix,empty-pc}
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          grep -Fx 'Pkg.Revision = 30.0.16248370' "$ndk/source.properties"
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "$bin/aarch64-linux-android34-clang"
+          cat "$ndk/source.properties" | tee "$RUNNER_TEMP/report/ndk.txt"
+          echo "PF250D_NDK=$bin" >> "$GITHUB_ENV"
+          d="$RUNNER_TEMP/graphics250d"
+          cat > "$d/cross.ini" <<CROSS
+          [binaries]
+          c = '$bin/aarch64-linux-android34-clang'
+          cpp = '$bin/aarch64-linux-android34-clang++'
+          ar = '$bin/llvm-ar'
+          strip = '$bin/llvm-strip'
+          pkg-config = '/usr/bin/pkg-config'
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'armv8-a'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          pkg_config_libdir = ['$d/prefix/lib/pkgconfig', '$d/empty-pc']
+          [built-in options]
+          c_link_args = ['-Wl,-z,max-page-size=16384']
+          cpp_link_args = ['-Wl,-z,max-page-size=16384']
+          CROSS
+          cp "$d/cross.ini" "$RUNNER_TEMP/report/"
+      - name: Generate only exact epoxy public headers and pkgconfig; reuse private ABI-verified epoxy binary
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/graphics250d";ep="$d/src/libepoxy-1.5.10"
+          export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$d/prefix/lib/pkgconfig:$d/empty-pc"
+          meson setup "$d/epoxy-build" "$ep" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release -Dglx=no -Degl=yes -Dx11=false -Dtests=false > "$RUNNER_TEMP/report/epoxy-configure.log"
+          ninja -C "$d/epoxy-build" -t targets all > "$RUNNER_TEMP/report/epoxy-targets.txt"
+          mapfile -t targets < <(sed 's/: .*//' "$RUNNER_TEMP/report/epoxy-targets.txt" | grep -E '(^|/)(gl|egl)_generated.h$')
+          test "${#targets[@]}" = 2
+          ninja -C "$d/epoxy-build" "${targets[@]}" > "$RUNNER_TEMP/report/epoxy-generated-headers.log"
+          mkdir -p "$d/prefix/include/epoxy" "$d/prefix/lib/pkgconfig"
+          cp "$ep/include/epoxy/"*.h "$d/prefix/include/epoxy/"
+          for n in gl_generated.h egl_generated.h;do
+            hdr=$(find "$d/epoxy-build" -type f -name "$n" -print -quit);test -s "$hdr";cp "$hdr" "$d/prefix/include/epoxy/"
+          done
+          pc="$d/epoxy-build/meson-private/epoxy.pc";test -s "$pc";cp "$pc" "$d/prefix/lib/pkgconfig/"
+          cp "$RUNNER_TEMP/native-original/libepoxy.so" "$d/prefix/lib/libepoxy.so"
+          echo "ff56198535c874bfc62dc6df83642983578a551bc2216d39814bfd832cdddcf0  $d/prefix/lib/libepoxy.so" | sha256sum -c -
+          pkg-config --modversion epoxy
+          test "$(pkg-config --variable=epoxy_has_egl epoxy)" = 1
+          test "$(pkg-config --variable=epoxy_has_glx epoxy)" = 0
+          echo PF392_EXACT_PRIVATE_EPOXY_LIBRARY_REUSED_NO_COMPILE
+      - name: Prepare exact VirGL public header/pkgconfig and previously approved library (no renderer build)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/graphics250d";src="$d/src/virglrenderer-1.0.0"
+          export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$d/prefix/lib/pkgconfig:$d/empty-pc"
+          meson setup "$d/virgl-build" "$src" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release -Dplatforms=egl -Ddrm=disabled -Dvenus=false -Dvideo=false -Dtests=false > "$RUNNER_TEMP/report/virgl-configure.log"
+          mkdir -p "$d/prefix/include/virgl"
+          cp "$src/src/virglrenderer.h" "$d/prefix/include/virgl/"
+          pc="$d/virgl-build/meson-private/virglrenderer.pc";test -s "$pc";cp "$pc" "$d/prefix/lib/pkgconfig/"
+          cp "$RUNNER_TEMP/native-original/libvirglrenderer351.so" "$d/prefix/lib/libvirglrenderer.so"
+          echo "35047189d279990c1282c8bd91f8fa35e4f5ea2651c0e28a2bf22f239082a4fa  $d/prefix/lib/libvirglrenderer.so" | sha256sum -c -
+          pkg-config --modversion virglrenderer
+          echo PF392_EXACT_APPROVED_VIRGL_LIBRARY_REUSED_NO_COMPILE
+      - name: Build exact Android Pixman from reviewed archive
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/graphics250d"
+          export PKG_CONFIG_PATH=
+          export PKG_CONFIG_LIBDIR="$d/prefix/lib/pkgconfig:$d/empty-pc"
+          pixman=$(find "$d/src" -mindepth 1 -maxdepth 1 -type d -name 'pixman-*' -print -quit)
+          test -n "$pixman"
+          test "$(basename "$pixman")" = pixman-0.42.2
+          cp "$pixman/meson_options.txt" "$RUNNER_TEMP/report/pixman-meson-options.txt"
+          # Disable only incompatible legacy A64 assembly and upstream demo/test OpenMP.
+          # The generic Pixman implementation and all PlayForge verification gates remain enabled.
+          meson setup "$d/pixman-build" "$pixman" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release -Ddefault_library=static -Da64-neon=disabled -Dopenmp=disabled -Dtests=disabled 2>&1 | tee "$RUNNER_TEMP/report/pixman-configure.log"
+          meson configure "$d/pixman-build" > "$RUNNER_TEMP/report/pixman-effective-options.txt"
+          ! grep -F pixman-arma64-neon-asm.S "$d/pixman-build/compile_commands.json"
+          ninja -C "$d/pixman-build" -j2 > "$RUNNER_TEMP/report/pixman-build.log" 2>&1 || { tail -n 80 "$RUNNER_TEMP/report/pixman-build.log"; exit 1; }
+          ninja -C "$d/pixman-build" install
+          pkg-config --modversion pixman-1
+          test -s "$d/prefix/lib/libpixman-1.a"
+          cat > "$d/pixman-link-probe.c" <<'C'
+          #include <pixman.h>
+          #include <stdint.h>
+          int main(void) {
+              uint32_t src[1] = { 0xff00ff00 }, dst[1] = { 0 };
+              pixman_image_t *a = pixman_image_create_bits(PIXMAN_a8r8g8b8, 1, 1, src, 4);
+              pixman_image_t *b = pixman_image_create_bits(PIXMAN_a8r8g8b8, 1, 1, dst, 4);
+              if (!a || !b) return 1;
+              pixman_image_composite32(PIXMAN_OP_SRC, a, 0, b, 0, 0, 0, 0, 0, 0, 1, 1);
+              pixman_image_unref(a);
+              pixman_image_unref(b);
+              return dst[0] != src[0];
+          }
+          C
+          "$FFI_NDK_BIN/aarch64-linux-android34-clang" -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 "$d/pixman-link-probe.c" $(pkg-config --static --cflags --libs pixman-1) -o "$d/pixman-link-probe"
+          "$FFI_NDK_BIN/llvm-readelf" -h -l -d "$d/pixman-link-probe" > "$RUNNER_TEMP/report/pixman-link-probe.elf.txt"
+          grep -q AArch64 "$RUNNER_TEMP/report/pixman-link-probe.elf.txt"
+          grep -F /system/bin/linker64 "$RUNNER_TEMP/report/pixman-link-probe.elf.txt"
+          ! grep -Eq 'libomp|libc\.so\.6|ld-linux' "$RUNNER_TEMP/report/pixman-link-probe.elf.txt"
+          sha256sum "$d/prefix/lib/libpixman-1.a" "$d/pixman-link-probe" > "$RUNNER_TEMP/report/pixman.sha256"
+          cp "$d/pixman-link-probe.c" "$RUNNER_TEMP/report/"
+          echo PLAYFORGE_251A_PIXMAN_GENERIC_LINK_OK
+      - name: Configure separate Android Bionic emulator with explicit reviewed desktop route, exact old safeguards
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          ffipc=$(find "$RUNNER_TEMP/ffi-install" -name libffi.pc -type f -print -quit)
+          test -n "$ffipc"
+          export PKG_CONFIG_LIBDIR="$RUNNER_TEMP/glib-install/lib/pkgconfig:$(dirname "$ffipc"):$RUNNER_TEMP/graphics250d/prefix/lib/pkgconfig"
+          export PKG_CONFIG_PATH=
+          # Use the NDK's public zlib ABI if GLib did not install zlib.pc.
+          if ! pkg-config --exists zlib; then
+            mkdir -p "$RUNNER_TEMP/ndk-pc"
+            zver=$(printf '#include <zlib.h>\n' | "$FFI_NDK_BIN/aarch64-linux-android34-clang" -dM -E -x c - | sed -n 's/^#define ZLIB_VERSION "\(.*\)"/\1/p')
+            test -n "$zver"
+            printf '#include <zlib.h>\nint main(void){return zlibVersion()==0;}\n' > zlib-probe.c
+            "$FFI_NDK_BIN/aarch64-linux-android34-clang" zlib-probe.c -lz -o zlib-probe
+            printf 'Name: zlib\nDescription: Android NDK public zlib ABI\nVersion: %s\nLibs: -lz\n' "$zver" > "$RUNNER_TEMP/ndk-pc/zlib.pc"
+            export PKG_CONFIG_LIBDIR="$PKG_CONFIG_LIBDIR:$RUNNER_TEMP/ndk-pc"
+          fi
+          pkg-config --modversion glib-2.0 gobject-2.0 libffi zlib | tee report/qemu-dependency-versions.txt
+          # Dependencies were built as static archives; resolve private link deps
+          # while preserving a dynamically linked Bionic host executable.
+          cat > "$RUNNER_TEMP/android-pkg-config" <<'SH'
+          #!/bin/sh
+          exec /usr/bin/pkg-config --static "$@"
+          SH
+          chmod 755 "$RUNNER_TEMP/android-pkg-config"
+          export PKG_CONFIG="$RUNNER_TEMP/android-pkg-config"
+          export AR="$FFI_NDK_BIN/llvm-ar" NM="$FFI_NDK_BIN/llvm-nm" RANLIB="$FFI_NDK_BIN/llvm-ranlib" STRIP="$FFI_NDK_BIN/llvm-strip" READELF="$FFI_NDK_BIN/llvm-readelf"
+          cd qemu-android-build
+          "$RUNNER_TEMP/qemu-11.1.4/configure" \
+            --cc="$FFI_NDK_BIN/aarch64-linux-android34-clang" \
+            --cxx="$FFI_NDK_BIN/aarch64-linux-android34-clang++" \
+            --host-cc=gcc --cpu=aarch64 \
+            --cross-prefix="$FFI_NDK_BIN/aarch64-linux-android34-" \
+            --target-list=x86_64-softmmu --without-default-features \
+            --enable-tcg --disable-tcg-interpreter --disable-kvm \
+            --with-coroutine=sigaltstack --disable-coroutine-pool \
+            --enable-pixman --enable-opengl --enable-virglrenderer --disable-gtk --disable-sdl --disable-vnc \
+            --disable-slirp --disable-docs --disable-werror \
+            --extra-ldflags="-Wl,-z,max-page-size=16384" \
+            2>&1 | tee "$RUNNER_TEMP/report/qemu-configure.log"
+          ! grep -Eq '^#define CONFIG_TCG_INTERPRETER( 1)?$' config-host.h
+          ! grep -Eq '^#define CONFIG_KVM( 1)?$' config-host.h
+          ! grep -Eq '^#define CONFIG_COROUTINE_POOL( 1)?$' config-host.h
+          grep -F 'coroutine-sigaltstack.c' compile_commands.json >/dev/null
+          printf '%s\n' 'Native TCG comparison candidate plus Android-only saved-context ownership diagnostic. Invalid or cross-thread saved contexts abort with explicit marker before restoration. No change to Bionic authentication, platform policy or jmp_buf contents. Android execution not established.' > "$RUNNER_TEMP/report/pac-isolation.txt"
+          echo PLAYFORGE_QEMU_11_1_4_ANDROID_API34_TCG_CONFIG_OK
+      - name: Build and statically review Android ARM64 host emulator
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/qemu-android-build"
+          ninja -j2 libsystem.a.p/ui_egl-headless.c.o > "$RUNNER_TEMP/report/251-egl-compile.log" 2>&1 || { tail -n 100 "$RUNNER_TEMP/report/251-egl-compile.log"; exit 1; }
+          echo PLAYFORGE_251A_ANDROID_EGL_COMPILE_OK
+          ninja -j2 qemu-system-x86_64 > "$RUNNER_TEMP/report/qemu-build.log" 2>&1 || { tail -n 120 "$RUNNER_TEMP/report/qemu-build.log"; exit 1; }
+          grep -F 'tcg/tcg.c' compile_commands.json >/dev/null
+          grep -F 'egl-headless.c' compile_commands.json >/dev/null
+          grep -F 'virtio-gpu-virgl.c' compile_commands.json >/dev/null
+          grep -F 'virtio-vga-gl.c' compile_commands.json >/dev/null
+          strings qemu-system-x86_64 | grep -F PF251_ANDROID_QEMU_EGL_PIXEL_OK > "$RUNNER_TEMP/report/251-renderer-marker.txt"
+          strings qemu-system-x86_64 | grep -F PF251_ANDROID_VIRGL_REQUIRES_GLES >> "$RUNNER_TEMP/report/251-renderer-marker.txt"
+          for marker in PF392_ANDROID_DESKTOP_GL_VERIFIED PF392_ANDROID_DESKTOP_DERIVATIVE_PIXEL_OK PF392_ANDROID_VIRGL_DESKTOP_CALLBACK_SELECTED PLAYFORGE_312_DATA_SYNC_IO_ACTIVE;do strings qemu-system-x86_64 | grep -F "$marker";done
+          strings qemu-system-x86_64 | grep -F PF251C_VIRGL_CALLBACK_INIT_RESULT >> "$RUNNER_TEMP/report/251-renderer-marker.txt"
+          strings qemu-system-x86_64 | grep -F PF256B_NATIVE_CAPABILITY_POLICY > "$RUNNER_TEMP/report/256b-renderer-marker.txt"
+          strings qemu-system-x86_64 | grep -F 'PLAYFORGE_CONTEXT_OWNERSHIP_REJECTED' > "$RUNNER_TEMP/report/provenance-marker.txt"
+          strings qemu-system-x86_64 | grep -F 'PLAYFORGE_CONTEXT_PROVENANCE' >> "$RUNNER_TEMP/report/provenance-marker.txt"
+          strings qemu-system-x86_64 | grep -F 'PLAYFORGE_177_REJECT_STACK' > "$RUNNER_TEMP/report/trace-177-markers.txt"
+          strings qemu-system-x86_64 | grep -F 'PLAYFORGE_177_RAW_POOL_FALLBACK' >> "$RUNNER_TEMP/report/trace-177-markers.txt"
+          strings qemu-system-x86_64 | grep -F 'PLAYFORGE_183_RAW_REQUEST' >> "$RUNNER_TEMP/report/trace-177-markers.txt"
+          strings qemu-system-x86_64 | grep -F 'PLAYFORGE_FIXED_SYNC_IO_ACTIVE' > "$RUNNER_TEMP/report/fixed-sync-marker.txt"
+          strings qemu-system-x86_64 | grep -F 'PLAYFORGE_LARGE_BASE_SYNC_IO_ACTIVE' >> "$RUNNER_TEMP/report/fixed-sync-marker.txt"
+          readelf -Ws qemu-system-x86_64 > "$RUNNER_TEMP/report/owner-symbols.txt"
+          grep -E 'UND.*siglongjmp' "$RUNNER_TEMP/report/owner-symbols.txt"
+          grep -E 'UND.*sigsetjmp' "$RUNNER_TEMP/report/owner-symbols.txt"
+          ! grep -F 'tcg/tci.c' compile_commands.json >/dev/null
+          readelf -W -h -l -d qemu-system-x86_64 > "$RUNNER_TEMP/report/qemu-android-elf.txt"
+          grep -q AArch64 "$RUNNER_TEMP/report/qemu-android-elf.txt"
+          grep -q '/system/bin/linker64' "$RUNNER_TEMP/report/qemu-android-elf.txt"
+          ! grep -Eq 'libc\.so\.6|ld-linux-aarch64\.so\.1' "$RUNNER_TEMP/report/qemu-android-elf.txt"
+          sha256sum qemu-system-x86_64 | tee "$RUNNER_TEMP/report/qemu-android.sha256"
+          strings qemu-system-x86_64 | grep -F "PLAYFORGE_184_FIXED_MAX_TRANSFER" > "$RUNNER_TEMP/report/fragment-184-markers.txt"
+          ! grep -F "PLAYFORGE_HOST_FRAGMENT_TEST" compile_commands.json
+          ! grep -F "PLAYFORGE_184_HOST_RAW" "$RUNNER_TEMP/report/fragment-184-markers.txt"
+          echo PLAYFORGE_TCG_ANDROID_SYSTEM_BUILD_OK
+          printf '%s\n' 'Headless cross-build and ELF inspection only; no Android or guest execution.' 'No graphics, network, Windows boot, performance or Android policy compatibility claim.' > "$RUNNER_TEMP/report/qemu-scope.txt"
+      - name: Stage only new ARM64 engine with exact dynamic dependency isolation
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP"
+          mkdir "$d/candidate"
+          cp "$d/qemu-android-build/qemu-system-x86_64" "$d/candidate/engine-before-runpath"
+          cp "$d/candidate/engine-before-runpath" "$d/candidate/engine-original"
+          chrpath -d "$d/candidate/engine-original"
+          python3 research/pf392-desktop-engine/stage_desktop392.py "$d/candidate/engine-before-runpath" "$d/candidate/engine-original" "$d/native-original/libvirglrende256.so" "$d/native-original/libepoxy.so" "$d/candidate"
+          rm "$d/candidate/engine-before-runpath" "$d/candidate/engine-original"
+          cp "$d/report/source-delta392.json" "$d/candidate/"
+          echo '812dfb56efbd876f5ca95b971557013a7bc0209c60805369ec7a57b7d737520f  '"$d/pf353/libplayforge_qemu_game353.so" | sha256sum -c -
+          cp "$GITHUB_WORKSPACE/research/pf392-desktop-engine/patch_desktop392.py" "$d/candidate/"
+          cp "$d/report/qemu-configure.log" "$d/report/qemu-android-elf.txt" "$d/candidate/"
+          cp "$GITHUB_WORKSPACE/.github/workflows/research-392-android-desktop-engine.yml" "$d/candidate/build-recipe.yml"
+          cd "$d"
+          tar --exclude=.git -cJf candidate/corresponding-source.tar.xz qemu-11.1.4 libffi glib-source graphics250d/src
+          (cd candidate; find . -maxdepth 1 -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS; sha256sum -c SHA256SUMS)
+          echo PF392_ANDROID_DESKTOP_VARIANT_STATIC_ABI_SOURCE_OK_NO_DEVICE_CLAIM
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf392-android-desktop-engine-candidate
+          path: ${{ runner.temp }}/candidate/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf392-android-desktop-engine-build-evidence
+          path: ${{ runner.temp }}/report/
+          if-no-files-found: warn
+          retention-days: 14
