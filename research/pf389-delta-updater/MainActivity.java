@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private static final long FREE_REQUIRED=4L*1024*1024*1024;
     private TextView status;
     private Button prepare,install,cancel;
-    private volatile boolean foreground,working,prepared,installerActive;
+    private volatile boolean foreground,working,prepared,installerActive,alreadyUpdated;
     private final AtomicBoolean stopped=new AtomicBoolean(false);
     private volatile long deadline;
     private File verifiedSource;
@@ -52,10 +52,10 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStart(){super.onStart();foreground=true;}
     @Override protected void onStop(){foreground=false;if(working)stopped.set(true);super.onStop();}
-    @Override protected void onResume(){super.onResume();if(!working&&isTargetInstalled()){try{clearPrivate();prepared=false;installerActive=false;show("PF389 is already installed and verified. Temporary update cleared.");}catch(Exception ex){show("PF389 installed; temporary cleanup needs retry.");}buttons();}}
+    @Override protected void onResume(){super.onResume();if(!working&&isTargetInstalled()){alreadyUpdated=true;try{clearPrivate();prepared=false;installerActive=false;show("PF389 is already installed and verified. Temporary update cleared.");}catch(Exception ex){show("PF389 installed; temporary cleanup needs retry.");}buttons();}}
     @Override protected void onDestroy(){stopped.set(true);super.onDestroy();}
     private void show(String message){runOnUiThread(()->{if(!isFinishing())status.setText(message);});}
-    private void buttons(){runOnUiThread(()->{if(isFinishing())return;prepare.setEnabled(!working&&!installerActive);install.setEnabled(!working&&prepared&&!installerActive);cancel.setEnabled(!installerActive);});}
+    private void buttons(){runOnUiThread(()->{if(isFinishing())return;prepare.setEnabled(!working&&!installerActive&&!alreadyUpdated);install.setEnabled(!working&&prepared&&!installerActive);cancel.setEnabled(!installerActive);});}
     private void guard()throws IOException {Delta389.require(!stopped.get()&&foreground&&SystemClock.elapsedRealtime()<deadline,"Cancelled, backgrounded, or timed out");}
     private boolean signer(PackageInfo info)throws Exception {
         if(info==null||!PKG.equals(info.packageName)||info.signingInfo==null||info.signingInfo.hasMultipleSigners())return false;
@@ -79,7 +79,7 @@ public final class MainActivity extends Activity {
         PackageInfo i=getPackageManager().getPackageArchiveInfo(f.getAbsolutePath(),PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES));
         Delta389.require(i!=null&&i.getLongVersionCode()==389&&signer(i),"Target package, version or signer rejected");
     }
-    private File temp(){return new File(VerifiedApkProvider.folder(this),"reconstruct.tmp");}
+    private File temp(){return new File(VerifiedApkProvider.folder(this),"reconstruct.partial.apk");}
     private File sealTemp(){return new File(VerifiedApkProvider.folder(this),"seal.tmp");}
     private void clearPrivate()throws IOException {
         File root=VerifiedApkProvider.folder(this);
@@ -135,7 +135,7 @@ public final class MainActivity extends Activity {
                 show("PF389 verified: exact SHA, original signer and version.\nReady for Android installation. Tap Install verified PF389. No main app data changed.");
             }catch(Throwable ex){show("Update not prepared: "+safe(ex)+"\nIf source differs, use the full approved PF389 APK. Do not uninstall PlayForge.");}
             finally{
-                if(!success){prepared=false;try{clearPrivate();}catch(Exception ignored){}}
+                if(!success){prepared=false;try{clearPrivate();}catch(Exception cleanup){show("Verification failed; temporary cleanup needs retry. Tap Clear temporary update. Main app untouched.");}}
                 finishWork();
             }
         },"verify-and-reconstruct").start();
@@ -177,7 +177,7 @@ public final class MainActivity extends Activity {
         if(request==INSTALL_REQUEST){
             installerActive=false;
             revokeUriPermission(VerifiedApkProvider.URI,Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if(isTargetInstalled()){try{clearPrivate();prepared=false;show("PF389 installed and original signer verified. Temporary files cleared.");}catch(Exception ex){show("PF389 installed; cleanup can be retried.");}}
+            if(isTargetInstalled()){alreadyUpdated=true;try{clearPrivate();prepared=false;show("PF389 installed and original signer verified. Temporary files cleared.");}catch(Exception ex){show("PF389 installed; cleanup can be retried.");}}
             else show("Installation not confirmed. Original PlayForge remains available. You can retry installation or clear the temporary update.");
             buttons();
         }
