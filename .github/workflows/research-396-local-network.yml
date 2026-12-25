@@ -57,7 +57,7 @@ jobs:
           $B ip link set eth0 up || fail eth0
           $B ip addr add 10.0.2.15/24 dev eth0 || fail addr
           $B ip route add default via 10.0.2.2 || fail route
-          response=$(printf 'PF396_LOCAL_SYNTHETIC_REQUEST\n' | $B timeout 10 $B nc 10.0.2.100 7000) || fail local-forward
+          response=$((printf 'PF396_LOCAL_SYNTHETIC_REQUEST\n'; $B sleep 2) | $B timeout 20 $B nc 10.0.2.100 7000) || fail local-forward
           [ "$response" = PF396_LOCAL_SYNTHETIC_RESPONSE ] || fail response
           echo PF396_LOCAL_NET_EXPLICIT_LOCAL_FORWARD_OK
           if printf 'MUST_NOT_REACH_DIRECT_HOST\n' | $B timeout 3 $B nc 10.0.2.2 17000;then fail restricted-direct-host;fi
@@ -84,7 +84,10 @@ jobs:
               print("READY",flush=True)
               c,_=s.accept()
               with c:
-                  c.settimeout(5);data=c.recv(128);assert data==b"PF396_LOCAL_SYNTHETIC_REQUEST\n",data
+                  c.settimeout(60);data=b""
+                  while len(data)<128 and not data.endswith(b"\n"):
+                      b=c.recv(128-len(data));assert b;data+=b
+                  assert data==b"PF396_LOCAL_SYNTHETIC_REQUEST\n",data
                   c.sendall(b"PF396_LOCAL_SYNTHETIC_RESPONSE\n");print("PF396_LOCAL_NET_HOST_NONCE_OK",flush=True)
               s.settimeout(10)
               try:
