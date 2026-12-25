@@ -1,0 +1,84 @@
+name: PF356 verify retained unsigned Android shell only (no compilation)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-356-retained-shell-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Authenticate exact signed PF355 input and already-compiled unsigned PF356 shell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";p="$d/package";mkdir -p "$p/evidence" "$p/work"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51694659335" | jq -e '.conclusion=="success" and .head_sha=="07062a364cdfc9b327e533e92cdf26d9d4db2cfa"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51699955025" | jq -e '.conclusion=="success" and .head_sha=="31045f5e39b2758c55a8b6e31983f1afd1733aa3"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51701514982" | jq -e '.conclusion=="failure" and .head_sha=="12b89656b238eb79aa3fcc07cbbbc487709d1fc3"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159823790260" | jq -e '.run_id==51701514982 and .conclusion=="failure" and any(.steps[];.number==9 and .conclusion=="success") and any(.steps[];.number==11 and .conclusion=="success") and any(.steps[];.number==12 and .conclusion=="failure")'
+          fetch 17815428382 51701514982 11622 9a9c2b1f82c0a7fa554469385a6d137508d7ed4d3d88270f32b2b037feeec6ce "$p/evidence/prior-shell-run-evidence.zip"
+          unzip -p "$p/evidence/prior-shell-run-evidence.zip" android-shell-build.log > "$p/evidence/android-shell-build.log"
+          grep -F 'BUILD SUCCESSFUL' "$p/evidence/android-shell-build.log"
+          ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$p/evidence/android-shell-build.log"
+          fetch 17815292401 51701514982 87647305 1bfa5111574e0a17ea9004b0452ab59d37d16ab274766b8c5d39d2852458478d "$p/shell.apk"
+          unzip -p "$p/evidence/prior-shell-run-evidence.zip" shell.sha256 | grep -F '1bfa5111574e0a17ea9004b0452ab59d37d16ab274766b8c5d39d2852458478d'
+          fetch 17812633065 51694659335 1304869448 2c40ce86e35b3d39975dfbd194c5c16703caee793e356d325eb25ecfdcc158e6 "$p/old.apk"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$p/old.apk" | tee "$p/evidence/old-signer.txt"
+          grep -F '6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$p/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='355'"
+          "$sdk/aapt" dump badging "$p/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='356'"
+          if "$sdk/apksigner" verify "$p/shell.apk" > "$p/evidence/shell-signing-check.txt" 2>&1; then echo "Unexpected signed shell";exit 1;fi
+          echo PF356_RETAINED_EXACT_ALREADY_COMPILED_UNSIGNED_SHELL_NO_REBUILD
+      - name: Prove exact resource linkage and allowlisted DEX classes then retain verified non-code bytes
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";p="$d/package"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsmali-java
+          dpkg-query -W libsmali-java > "$p/evidence/baksmali-version.txt"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          python3 -B research/pf356-socket-wait/repack_unsigned356.py repack "$p/old.apk" "$p/shell.apk" "$p/unaligned.apk" "$p/evidence" "$p/work" "$sdk/aapt2" '/usr/share/java/*' | tee "$p/evidence/repack.log"
+          "$sdk/zipalign" -P 16 -f 4 "$p/unaligned.apk" "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/zipalign.txt"
+          rm "$p/unaligned.apk"
+          python3 -B research/pf356-socket-wait/repack_unsigned356.py verify "$p/old.apk" "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk" "$p/evidence" "$p/shell.apk" | tee "$p/evidence/aligned-verification.log"
+          "$sdk/aapt" dump badging "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/new-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='356'" "$p/evidence/new-badging.txt"
+          if "$sdk/apksigner" verify "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/unsigned-check.txt" 2>&1; then echo "Unexpected signed candidate";exit 1;fi
+          (cd "$p"; sha256sum PF356-UNSIGNED-DO-NOT-INSTALL.apk > evidence/unsigned-apk.sha256)
+          printf '%s\n' 'Unsigned APK for private verification only. Not installable or approved. No native or Flutter rebuild. Original signed input remains unchanged.' > "$p/evidence/SCOPE.txt"
+          echo PF356_UNSIGNED_APP_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf356-retained-shell-proof-evidence
+          path: ${{ runner.temp }}/pf356-kotlin-replay/package/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf356-kotlin-replay/package/PF356-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
