@@ -32,10 +32,10 @@ jobs:
           }
           fetch 17864311466 51824895833 124818365 4aff4c15a6108d28a78b463cf3d402d44cfc64130922da8409ee5d172e688a05 "$d/old.apk"
           fetch 17864711950 51826896163 41212 3ee7dee8f42c56f6ccad3c4aa708d3afcdf149a5e7f91098f48198ab3364d9d4 "$d/oldproof.zip"
-          fetch 17867085655 51831175065 124828617 5dd6a3af6b1f620bb3b0c524209718910ff060a958224877c3fb53bfd69dc7c3 "$d/shell.apk"
-          fetch 17866058881 51831175065 641131 65064afb36c9b964458f221eca6b8eb2123ba509a9c541b71ded78493eb4cb11 "$d/proof.zip"
+          fetch 17867261874 51833808035 124829161 394b7978d5e28c620f8386b6c13b04e4c53351556fe83674f35bf4302a79d9df "$d/shell.apk"
+          fetch 17867680712 51833808035 641484 87d3fd1f0c0ce19c946cf1fd07ac8f99f1a08642458a168c78212bcdab86b708 "$d/proof.zip"
           unzip -q "$d/proof.zip" -d "$d/proof";unzip -q "$d/oldproof.zip" -d "$d/oldproof"
-          grep -Fx '5dd6a3af6b1f620bb3b0c524209718910ff060a958224877c3fb53bfd69dc7c3  PF395-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk' "$d/proof/shell.sha256"
+          grep -Fx '394b7978d5e28c620f8386b6c13b04e4c53351556fe83674f35bf4302a79d9df  PF395-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk' "$d/proof/shell.sha256"
           grep -F 'BUILD SUCCESSFUL' "$d/proof/android-shell-build.log"
           ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$d/proof/android-shell-build.log"
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
