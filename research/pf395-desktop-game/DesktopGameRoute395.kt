@@ -48,6 +48,13 @@ internal object DesktopGameRoute395 {
             check(region.filter{it.startsWith(prefix)}==listOf(prefix+value)) {"Unverified desktop guest field: $prefix"}
             check(lines.filter{it.startsWith(prefix)}==listOf(prefix+value)) {"Conflicting desktop guest field: $prefix"}
         }
+        val rawLines=raw.replace("\r","").lines()
+        val rawExec=rawLines.indexOf(EXEC)
+        check(rawExec>0 && rawLines.count{it==EXEC}==1) {"Desktop callback pre-execution boundary"}
+        for(prefix in listOf("PF394_DESKTOP_OWNER_BOUND","PF394_DESKTOP_VIRGL_INIT_BEGIN","PF394_DESKTOP_VIRGL_INIT_RETURN")) {
+            val indices=rawLines.indices.filter{rawLines[it].startsWith(prefix)}
+            check(indices.size==1 && indices.single()<rawExec) {"Desktop callback marker outside trusted pre-execution boundary"}
+        }
         DesktopCallbackEvidence394.requireProof(raw)
     }
 }
