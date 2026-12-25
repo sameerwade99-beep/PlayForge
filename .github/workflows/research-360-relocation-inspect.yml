@@ -1,4 +1,4 @@
-name: PF360 retained relocation and legacy defaults proof
+name: PF360 exact retained scope and legacy default proof
 on:
   push:
     branches: [research-355-direct-game-storage]
