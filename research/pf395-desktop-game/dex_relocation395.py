@@ -58,8 +58,8 @@ def prove(a,b,maps,width,evidence,strict=True):
     def mref(key):return "L"+PKG+key[0]+";->"+key[1]
     # Exact observed D8 shared AtomicReference backport moved to the new
     # SelectedDesktopSession395 owner; retain identical implementation proof.
-    oldback=PKG+"SyntheticSession390$ExternalSyntheticBackportWithForwarding0.smali"
-    newback=PKG+"SelectedDesktopSession395$ExternalSyntheticBackportWithForwarding0.smali"
+    oldback=PKG+"SyntheticSession390$$ExternalSyntheticBackportWithForwarding0.smali"
+    newback=PKG+"SelectedDesktopSession395$$ExternalSyntheticBackportWithForwarding0.smali"
     assert oldback in a and newback in b and oldback not in b and newback not in a
     ac[oldback]=a[oldback].read_text();bc[newback]=b[newback].read_text()
     assert width(ac[oldback].replace(clsref(oldback),clsref(newback)))==width(bc[newback])
