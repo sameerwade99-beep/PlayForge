@@ -83,7 +83,7 @@ internal object GraphicsInventory360 {
             if(!asciiSafe(line,420))null else link.matchEntire(line)
         }
         val nativeComplete=nativeRaw.isNotEmpty() && nativeRaw.size<=48 && matched.size==nativeRaw.size &&
-            matched.all { it.groupValues[1].toIntOrNull() in 0..23 } &&
+            matched.all { (it.groupValues[1].toIntOrNull() ?: -1) in 0..23 } &&
             matched.map { it.groupValues[2]+":"+it.groupValues[1] }.distinct().size==matched.size &&
             matched.groupBy { it.groupValues[2] }.values.all { it.size<=24 }
         val errors=lines.count { it.startsWith("PF351_LINK_ERROR") }
