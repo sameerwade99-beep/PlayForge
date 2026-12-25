@@ -81,7 +81,16 @@ def prove(a,b,maps,width,evidence,strict=True):
         return member_owner(key),digest(normalized)
     # Match identical executable lambdas by exact mapped source debug sites first.
     # Never guess a pair where full source metadata is ambiguous.
+    # The two identical prepared-launch dialog callbacks have distinct original
+    # positive/neutral source call sites. Explicit map from actual line evidence.
+    proto="(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Lorg/json/JSONObject;Landroid/content/DialogInterface;I)V"
+    for oo,nn in ((9,10),(10,11)):
+        x=("GameLibrary301","handle$lambda$"+str(oo)+proto);y=("GameLibrary301","handle$lambda$"+str(nn)+proto)
+        assert x in am and y in bm
+        # Complete body including all referenced synthetic classes compared later.
+        mm[x]=y;refs[mref(x)]=mref(y)
     for x,old in am.items():
+        if x in mm or x[1].startswith("$r8$lambda$"):continue
         m=maps.get(x[0]+".kt")
         if m is None:continue
         matches=[]
@@ -94,7 +103,68 @@ def prove(a,b,maps,width,evidence,strict=True):
             y=matches[0];mm[x]=y;refs[mref(x)]=mref(y)
     for iteration in range(24):
         added=0
-        for x,y in pair_groups(am,bm,mm,method_fp):
+        # GameLibrary wrapper mapping follows its verified target; don't
+        # compare same-named R8 stubs before the actual callee relocation.
+        ready={k:v for k,v in am.items() if k[0]!="GameLibrary301" or not k[1].startswith("$r8$lambda$") or all(ref in refs for ref in re.findall(r"(Lcom/playforge/playforge/[^;\n]+;->[^ \n,]*\$lambda\$[^ \n,]*)",v))}
+        for x,y in pair_groups(ready,bm,mm,method_fp):
+            mm[x]=y;refs[mref(x)]=mref(y);added+=1
+        for x,y in pair_groups(ac,bc,cm,class_fp):
+            cm[x]=y;refs[clsref(x)]=clsref(y);added+=1
+        print("PF390_RELOCATION_ITERATION",iteration,added,len(cm),len(mm))
+        if not added:break
+    assert len(set(cm.values()))==len(cm) and len(set(mm.values()))==len(mm)
+    proof={"classes":[],"methods":[],"unmatched_old_classes":sorted(set(ac)-set(cm)),
+           "unmatched_new_classes":sorted(set(bc)-set(cm.values())),
+           "unmatched_old_methods":[list(k) for k in sorted(set(am)-set(mm))],
+           "unmatched_new_methods":[list(k) for k in sorted(set(bm)-set(mm.values()))],
+           "failures":[]}
+    for x,y in sorted(cm.items()):
+        before=width(ref_replace(relocate_annotation(ac[x],refs),refs));after=width(bc[y])
+        if before!=after:proof["failures"].append(("class",x,y))
+        proof["classes"].append({"old":x,"new":y,"normalized_full_sha256":digest(after),"exact":before==after})
+    for x,y in sorted(mm.items()):
+        before=rename_declaration(am[x],x[1],y[1]);before=ref_replace(before,refs);after=bm[y]
+        if width(before)!=width(after):
+            m=maps.get(x[0]+".kt")
+            if m is not None:
+                try:before=debug_shift(before,m)
+                except ValueError:pass
+        # Exact named source-local debug ordinal relocation only; no instructions removed.
+        if x[0]=="GameLibrary301":
+            names=(method_name(x[1]),method_name(y[1]))
+            ordinals={("handle$lambda$1","handle$lambda$2"):(1,2,6,2),
+                      ("handle$lambda$2","handle$lambda$3"):(2,3,8,0),
+                      ("handle$lambda$24","handle$lambda$25"):(20,21,4,0)}
+            if names in ordinals:
+                one,two,count,receiver=ordinals[names]
+                before,n=re.subn(r'(?m)^([ \t]*\.(?:local|end local|restart local)[^\n]*"\$i\$a\$-[^"\n]*?GameLibrary301\$handle\$)'+str(one)+r'(\$[^"\n]*")',lambda m:m[1]+str(two)+m[2],before)
+                assert n==count,(names,n,count)
+                if receiver:
+                    before,n=re.subn(r'(?m)^([ \t]*\.(?:local|end local|restart local)[^\n]*"\$this\$handle_u24lambda_u24)1(_u242[^"\n]*")',r'\g<1>2\2',before)
+                    assert n==receiver,(names,n,receiver)
+        ok=width(before)==width(after)
+        if not ok:
+            import difflib
+            print("PF390_EXACT_METHOD_RELOCATION_DIFF",x,y,"\n"+"".join(difflib.unified_diff(width(before).splitlines(True),width(after).splitlines(True))))
+            proof["failures"].append(("method",list(x),list(y)))
+        proof["methods"].append({"old":list(x),"new":list(y),"normalized_full_sha256":digest(width(after)),"exact":ok})
+    (evidence/"dex-relocation-proof.json").write_text(json.dumps(proof,indent=2,sort_keys=True)+"\n")
+    print("PF390_RELOCATION_AUDIT_COUNTS",json.dumps({k:len(v) for k,v in proof.items()},sort_keys=True))
+    if strict: assert not proof["failures"],proof["failures"]
+    def remap(name,text):
+        text=ref_replace(relocate_annotation(text,refs),refs)
+        if name.startswith(PKG) and name.endswith(".smali"):
+            owner=name.removeprefix(PKG).removesuffix(".smali")
+            if owner in ROOTS:
+                def replace(m):
+                    sig=m[1].split()[-1];key=(owner,sig)
+                    if key not in mm:return m.group(0)
+                    return rename_declaration(m.group(0),sig,mm[key][1])
+                text=METHOD.sub(replace,text)
+        return text
+    return cm,mm,remap,proof
+) or all(ref in refs for ref in re.findall(r'Lcom/playforge/playforge/[^;]+;->[^\s,(]*\$lambda\$[^\s,(]*\([^\n ]*',v))}
+        for x,y in pair_groups(ready,bm,mm,method_fp):
             mm[x]=y;refs[mref(x)]=mref(y);added+=1
         for x,y in pair_groups(ac,bc,cm,class_fp):
             cm[x]=y;refs[clsref(x)]=clsref(y);added+=1
