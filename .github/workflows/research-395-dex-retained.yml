@@ -1,0 +1,50 @@
+name: PF395 retained disassembly audit after exact synthetic collision correction
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-395-dex-retained.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Reuse exact retained disassembly and compiled source only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-retained";mkdir -p "$d"/{oldinv,proof,evidence,work}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17866408144 51832262337 35330056 87b9ab5dad10fdb5d3f2225818f8ec7d0a7e04e42eb30fcf13da00f91922c4a7 "$d/oldinv.zip"
+          fetch 17866058881 51831175065 641131 65064afb36c9b964458f221eca6b8eb2123ba509a9c541b71ded78493eb4cb11 "$d/proof.zip"
+          unzip -q "$d/oldinv.zip" -d "$d/oldinv";unzip -q "$d/proof.zip" -d "$d/proof"
+          (cd "$d/oldinv";sha256sum -c disassembly-for-proof.sha256)
+          tar -xzf "$d/oldinv/disassembly-for-proof.tar.gz" -C "$d/work"
+          cp "$d/oldinv/old-manifest.txt" "$d/oldinv/new-manifest.txt" "$d/evidence/"
+          python3 -B research/pf395-desktop-game/inventory395.py "$d/unused-old.apk" "$d/unused-new.apk" "$d/work" "$d/evidence" "$d/proof/old-kotlin" "$d/proof/new-kotlin" retained | tee "$d/evidence/inventory.log"
+          python3 - "$d" <<'PY'
+          import pathlib,json,sys
+          d=pathlib.Path(sys.argv[1]); old=json.loads((d/'oldinv/dex-relocation-proof.json').read_text()); new=json.loads((d/'evidence/dex-relocation-proof.json').read_text())
+          assert not new['failures'],new['failures']
+          assert all(x['exact'] for x in new['classes']+new['methods'])
+          a=json.loads((d/'evidence/unmatched-old-collision-aliases.json').read_text())
+          print("PF395_RETAINED_RELOCATION_EXACT_NO_REDISASSEMBLY",len(new['classes']),len(new['methods']),a)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf395-retained-dex-inventory-proof-not-approval
+          path: ${{ runner.temp }}/pf395-retained/evidence/
+          if-no-files-found: warn
+          retention-days: 14
