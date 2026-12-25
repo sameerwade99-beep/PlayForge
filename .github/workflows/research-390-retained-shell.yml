@@ -225,7 +225,7 @@ jobs:
             echo "$sha  $dst" | sha256sum -c -
           }
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51806138098" | jq -e '.conclusion=="success" and .head_sha=="38e14b54d4e75f648709bdcd97491efff17d1164"'
-          fetch 17851690675 51792530795 159149 7d082d6a6f0cae0e2f2ba7858fca0b02cf94851cbbfa142aff3c081f1563b231 "$p/compiler.zip"
+          fetch 17857290511 51806138098 169455 d1528d02ac027fa2526eb5887e97f3e418b083ff96e5adebfa432df31f7faeef "$p/compiler.zip"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51805867363" | jq -e '.conclusion=="success"'
           fetch 17857235740 51805867363 39811 ee1501fd6ba20888881345853b6d80f9250452718885ea63b1553bcfb1fcf854 "$p/host390.zip"
           unzip -q "$p/compiler.zip" -d "$p/compiler"
