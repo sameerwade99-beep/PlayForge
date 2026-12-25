@@ -6,6 +6,7 @@
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <sched.h>
+#include <signal.h>
 int pf405_filter(void);
 static int reject(void){
     errno=0;if(setsid()!=-1||errno!=EPERM)return 0;
