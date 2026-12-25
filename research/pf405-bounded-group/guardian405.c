@@ -150,7 +150,7 @@ int main(int argc,char**argv){
        !fixed(prefix,1,1,0)||!fixed(wine,1,0,1)||!fixed(ws,1,0,1)||!fixed(home,1,1,0)||!fixed(tmp,1,1,0)){puts("PF404_FIXED_LAYOUT_REJECTED");return 125;}
     int n=snprintf(search,sizeof(search),"%s:%s",libs,unixlib);
     if(n<=0||(size_t)n>=sizeof(search)||!env_eq("WINEPREFIX",prefix)||!env_eq("HOME",home)||!env_eq("TMPDIR",tmp)||!env_eq("BOX64_LD_LIBRARY_PATH",search)||!env_eq("LC_ALL","C")||
-       !env_eq("WINEDLLOVERRIDES","mscoree,mshtml=;dnsapi=;winex11.drv=")){puts("PF404_FIXED_ENV_REJECTED");return 125;}
+       !env_eq("WINEDLLOVERRIDES","mscoree,mshtml=;dnsapi=;winex11.drv=;winemenubuilder.exe=")){puts("PF404_FIXED_ENV_REJECTED");return 125;}
     struct stat pre;if(lstat(prefix,&pre)||!append(base,sizeof(base),prefix,".wineserver")){puts("PF404_PREFIX_REJECTED");return 125;}
     n=snprintf(dir,sizeof(dir),"%s/server-%llx-%llx",base,(unsigned long long)pre.st_dev,(unsigned long long)pre.st_ino);
     if(n<=0||(size_t)n>=sizeof(dir)||!append(sock,sizeof(sock),dir,"socket")||socket_ready(base,dir,sock)!=0){puts("PF404_PREEXISTING_SOCKET_REJECTED");return 125;}
