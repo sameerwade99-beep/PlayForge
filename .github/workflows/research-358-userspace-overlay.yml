@@ -117,7 +117,14 @@ jobs:
           d="$RUNNER_TEMP/pf355-fuse"
           java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost357Kt "$d/fixtures" "$d/private.sock" "$d/control" "$d/control.exe" > "$d/evidence/host.log" 2>&1 &
           server=$!
-          trap 'kill "$server" 2>/dev/null || true' EXIT
+          cleanup() {
+            rc=$?
+            kill "$server" 2>/dev/null || true
+            (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256") > "$d/evidence/final-source-after-any-outcome.txt" || rc=1
+            echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - > "$d/evidence/final-root-after-any-outcome.txt" || rc=1
+            exit "$rc"
+          }
+          trap cleanup EXIT
           for i in $(seq 1 120); do
             if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"; then break; fi
             kill -0 "$server"; sleep 1
@@ -129,7 +136,7 @@ jobs:
           cat "$d/synthetic-overlay.bin" "$d/control/direct-config.cpio.gz" > "$d/boot.cpio.gz"
           truncate -s 3221225472 "$scratch"
           rc=0
-          timeout -k 10 850 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 < /dev/null > "$d/evidence/guest.raw" 2>&1 || rc=$?
+          timeout -k 10 450 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 < /dev/null > "$d/evidence/guest.raw" 2>&1 || rc=$?
           tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
           tail -110 "$d/evidence/guest.log"
           test "$rc" = 0
