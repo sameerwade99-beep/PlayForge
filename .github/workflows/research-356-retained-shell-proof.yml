@@ -18,7 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Authenticate exact signed PF355 input and retained shell including Kotlin SMAP source
+      - name: Authenticate exact signed input and retained shell including Kotlin inline local source map
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
