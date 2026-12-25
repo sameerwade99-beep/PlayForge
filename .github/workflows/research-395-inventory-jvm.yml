@@ -1,0 +1,26 @@
+name: PF395 focused pure Kotlin desktop inventory regression diagnosis
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-395-inventory-jvm.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile and run only pure report parsers and exact fixture
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends junit4
+          cp=/usr/share/java/junit4.jar:/usr/share/java/hamcrest-core.jar
+          p=research/pf395-desktop-game
+          k=research/pf391-structured-route
+          command -v kotlinc;kotlinc -version
+          kotlinc "$p/GraphicsInventory360.kt" "$k/GraphicsRoute391.kt" "$p/DesktopInventory395Test.kt" research/pf360-unified-graphics/GraphicsInventory360Test.kt -cp "$cp" -include-runtime -d "$RUNNER_TEMP/pf395-inventory.jar"
+          java -cp "$RUNNER_TEMP/pf395-inventory.jar:$cp" org.junit.runner.JUnitCore com.playforge.playforge.DesktopInventory395Test com.playforge.playforge.GraphicsInventory360Test
