@@ -61,6 +61,22 @@ jobs:
           assert (root/"prefix/dosdevices/c:").resolve()==(root/"prefix/drive_c").resolve()
           print("PF403_EXACT_RETAINED_HEADLESS_CANDIDATE_NO_REBUILD")
           PY
+          python3 - "$d" <<'PY'
+          import pathlib,sys,hashlib,re
+          d=pathlib.Path(sys.argv[1]);q=d/"chroot/runtime/prefix/system.reg";raw=q.read_bytes()
+          assert len(raw)==3214158 and hashlib.sha256(raw).hexdigest()=="424e4210c8f9743b940f6f79a5f8af34434640a4b881b0bd5bbd0a9f962c815a"
+          line=b'"winemenubuilder"="C:'+bytes([92,92])+b'windows'+bytes([92,92])+b'system32'+bytes([92,92])+b'winemenubuilder.exe -a -r"\n'
+          # Exact known RunServices section only; no other registry edits.
+          section=b'[Software'+bytes([92,92])+b'Microsoft'+bytes([92,92])+b'Windows'+bytes([92,92])+b'CurrentVersion'+bytes([92,92])+b'RunServices]'
+          assert len(line)==69 and raw.count(line)==1 and raw.count(section)==1
+          at=raw.index(line);assert raw.rfind(b"\n[",0,at)==raw.index(section)-1
+          out=raw[:at]+raw[at+len(line):]
+          assert len(out)==3214089 and hashlib.sha256(out).hexdigest()=="685356335f8f4d0a26edda234cc9e0154693b278a5ee2ca4d568f9fd4fd2b386"
+          assert out[:at]+line+out[at:]==raw
+          assert not q.is_symlink() and q.is_file() and q.stat().st_mode&0o777==0o600
+          q.write_bytes(out)
+          (d/"evidence/headless-menu-derived.txt").write_text("PF405_PRIVATE_SYNTHETIC_ONLY_ONE_RUNSERVICES_VALUE_REMOVED\nsource 424e4210c8f9743b940f6f79a5f8af34434640a4b881b0bd5bbd0a9f962c815a\nderived 685356335f8f4d0a26edda234cc9e0154693b278a5ee2ca4d568f9fd4fd2b386\n")
+          PY
           root="$d/chroot";mkdir -p "$root"/{lib/x86_64-linux-gnu,lib64,etc,proc,dev/shm,sys,tmp,home/pf401,private-tmp}
           # Only actual host glibc-family libraries, never system optional DSOs.
           for n in libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2 libutil.so.1 ld-linux-x86-64.so.2;do
@@ -105,6 +121,7 @@ jobs:
             test "$(grep -Fxc PF405_INHERITED_SCOPE_ACTIVE "$d/evidence/$n.txt")" = 3
           done
           (cd "$d/candidate";sha256sum -c "$d/evidence/candidate.sha256" > "$d/evidence/candidate-recheck.txt")
+          if grep -F 'execve("' "$d/trace/"*.txt | grep -F 'winemenubuilder.exe -a -r';then echo "Unexpected menu helper launched";exit 1;fi
           echo PF405_REAL_HOST_WINE_PE64_CMD_PRIVATE_ANCHOR_SCOPE_AND_KERNEL_REAP_PASS_NOT_ANDROID
       - name: Compile only guardian with public NDK API31 and exact ELF closure
         run: |
