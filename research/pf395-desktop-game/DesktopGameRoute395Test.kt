@@ -60,5 +60,6 @@ OpenGL shading language version string: 4.30
         reject(good.replace("    Accelerated: yes\n","")+"    Accelerated: yes\n")
         reject(good+"PF360_ONLY_FIXED_SYNTHETIC_EXECUTABLE\n")
         reject(good+"PF360_D3D_MATRIX_BEGIN\n")
+        reject(good.replace(callback,"")+callback)
     }
 }
