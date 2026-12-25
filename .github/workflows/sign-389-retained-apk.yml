@@ -1,0 +1,116 @@
+name: PF389 original key signing only after exact retained proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-389-retained-apk.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Authenticate exact prior signed entry pins and unsigned reviewed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf389sign";mkdir -p "$p"/{evidence,proof,oldproof,approved,quarantine}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51794312607" | jq -e '.conclusion=="success" and .head_sha=="13f5c42263a63722ed89d0a7d277a1ed8828e723"'
+          fetch 17851344416 51794312607 1341992873 7fc22519ca9c01dd214b07d180c53da8e623b1aa887513415b9c5d7f0146ac30 "$p/unsigned.apk"
+          fetch 17852141769 51794312607 129401 4f8370970034e2d4337b48ab45dcb56d7f7c351c5be3676c857a8e6d51623a23 "$p/proof.zip"
+          fetch 17822988303 51721700462 40798 0bb910f558b5a7aae346b9b3b7f9b07a85fb918efb800d4245ce704295541433 "$p/oldproof.zip"
+          unzip -q "$p/proof.zip" -d "$p/proof";unzip -q "$p/oldproof.zip" -d "$p/oldproof"
+          grep -Fx '7fc22519ca9c01dd214b07d180c53da8e623b1aa887513415b9c5d7f0146ac30  PF389-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned-apk.sha256"
+          grep -F 'PF389_STRICT_DEX_SOURCE_SCOPE_AND_LEGACY_DEFAULT_FALSE_OK' "$p/proof/strict-review.log"
+          jq -e '.failures==[] and (.classes|length)==570 and (.methods|length)==1017' "$p/proof/dex-relocation-proof.json"
+          jq -e '.legacy_default_failures==[] and (.reviewed|length)==16 and (.exact_debug_remaps|length)==27' "$p/proof/review389.json"
+          jq -e '.retained_noncode==543 and .protected==297 and .native==62 and .flutter==12 and .code_entries==7' "$p/proof/retained-payload-proof.json"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          echo "PF389_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/unsigned.apk" > "$p/evidence/unsigned-alignment.txt"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='389'"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/oldproof/final-signer.txt"
+          if "$sdk/apksigner" verify "$p/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          cat > "$p/verify.py" <<'PY'
+          import hashlib,json,pathlib,re,sys,zipfile
+          p=pathlib.Path(sys.argv[1]);mode=sys.argv[2]
+          def records(path):
+              with zipfile.ZipFile(path) as z:
+                  infos=[i for i in z.infolist() if not i.is_dir()];assert len(infos)==len({i.filename for i in infos})
+                  out={}
+                  for i in infos:
+                      with z.open(i) as f:h=hashlib.file_digest(f,"sha256").hexdigest()
+                      out[i.filename]={"bytes":i.file_size,"sha256":h,"compression":i.compress_type}
+                  return out
+          old=json.loads((p/"oldproof/all-entry-pins.json").read_text());candidate=records(p/"unsigned.apk")
+          assert candidate==json.loads((p/"proof/all-entry-pins.json").read_text())
+          noncode=lambda n:n!="AndroidManifest.xml" and not re.fullmatch(r"classes(?:[0-9]+)?\.dex",n)
+          retain={n for n in old if noncode(n)};assert len(retain)==543 and old.keys()==candidate.keys()
+          assert all(old[n]==candidate[n] for n in retain)
+          assert candidate["assets/library360/trusted-graphics.bin"]["sha256"]=="f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb"
+          assert sum(n.startswith("lib/") for n in retain)==62 and sum(n.startswith("assets/flutter_assets/") for n in retain)==12
+          if mode=="signed":
+              signed=records(p/"quarantine/PF389-SIGNED-DO-NOT-INSTALL.apk");assert signed==candidate
+              (p/"evidence/all-entry-pins.json").write_text(json.dumps(signed,indent=2,sort_keys=True)+"\n")
+          print("PF389_"+mode.upper()+"_EXACT_ALL_550_ENTRIES_543_RETAINED_NONCODE_OK")
+          PY
+          python3 -B "$p/verify.py" "$p" unsigned
+      - name: Original authorized signing key only (no compile)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf389sign";umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf389-key.XXXXXX");trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF389_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/quarantine/PF389-SIGNED-DO-NOT-INSTALL.apk" "$p/unsigned.apk"
+      - name: Verify final exact signer, package, manifest, alignment and all entries
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf389sign";signed="$p/quarantine/PF389-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF389_SDK/apksigner" verify --verbose --print-certs "$signed" | tee "$p/evidence/final-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/final-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/final-signer.txt"
+          diff <(grep '^Verified using v' "$p/oldproof/final-signer.txt") <(grep '^Verified using v' "$p/evidence/final-signer.txt")
+          "$PF389_SDK/aapt" dump badging "$signed" > "$p/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='389'" "$p/evidence/final-badging.txt"
+          "$PF389_SDK/zipalign" -c -P 16 -v 4 "$signed" > "$p/evidence/final-alignment.txt"
+          "$PF389_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$signed" > "$p/evidence/final-manifest.txt"
+          cmp "$p/proof/new-manifest.txt" "$p/evidence/final-manifest.txt"
+          python3 -B "$p/verify.py" "$p" signed
+          mv "$signed" "$p/approved/PlayForge-preview-389.apk"
+          (cd "$p/approved";sha256sum PlayForge-preview-389.apk | tee "$p/evidence/final-apk.sha256")
+          stat -c 'PF389_SIGNED_APK_BYTES %s' "$p/approved/PlayForge-preview-389.apk"
+          echo PF389_SIGNED_RETAINED_OPTIONAL_WINE_ZINK_APPROVED_NO_GAME_CERTIFICATION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf389-original-signer-and-retained-payload-proof
+          path: ${{ runner.temp }}/pf389sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf389sign/approved/PlayForge-preview-389.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf389sign/quarantine/PF389-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
