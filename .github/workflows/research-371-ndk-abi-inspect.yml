@@ -1,0 +1,67 @@
+name: PF371 retained ELF private dependency and upstream source path inspection (no rebuild)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-371-ndk-abi-inspect.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Review retained exact ELF symbols and authentic upstream implementation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17843526432" | jq -e '.workflow_run.id==51771465320 and .size_in_bytes==601456 and .digest=="sha256:f42728275ca18cd60a84f86f3714570564e862159fa4956ef9c1defcdb90b7a6"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17843526432/zip" > elf-evidence.zip
+          echo 'f42728275ca18cd60a84f86f3714570564e862159fa4956ef9c1defcdb90b7a6  elf-evidence.zip' | sha256sum -c -
+          unzip -q elf-evidence.zip -d evidence/original-elf-proof
+          for url in https://archive.mesa3d.org/mesa-25.2.8.tar.xz https://archive.mesa3d.org/older-versions/25.x/mesa-25.2.8.tar.xz;do
+            if curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 100000000 "$url" -o mesa.tar.xz;then break;fi
+          done
+          echo '097842f3e49d996868b38688db87b006f7d4541e93ce86d2f341d8b3e7be7c93  mesa.tar.xz' | sha256sum -c -
+          python3 - <<'PY'
+          import pathlib,re,tarfile,hashlib,json
+          p=pathlib.Path('evidence');q=p/'original-elf-proof'
+          for f in sorted(q.glob('*.readelf.txt')):
+              s=f.read_text()
+              und=sorted(set(m[1] for m in re.finditer(r'(?m)^\s*\d+:\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+UND\s+([^\s@]+)',s) if m[1]))
+              private=[n for n in und if re.search(r'property_|hw_get_|sync_|native_handle|gralloc|u_gralloc|android_',n)]
+              print('PF371_ELF_UNDEFINED',f.name,len(und),json.dumps(private))
+              (p/(f.name+'.undefined.json')).write_text(json.dumps(und,indent=2)+'\n')
+          keys=['meson.build','src/egl/meson.build','src/util/meson.build','src/util/os_misc.c','src/util/os_misc.h','src/gallium/targets/dri/meson.build','src/gallium/drivers/zink/meson.build','src/egl/drivers/dri2/platform_surfaceless.c','src/egl/drivers/dri2/platform_android.c']
+          pat=r'cutils|libhardware|hw_get_module|property_get|property_set|__system_property_get|HAVE_ANDROID_PLATFORM|DETECT_OS_ANDROID|dep_android|with_platform_android|HAVE_SURFACELESS_PLATFORM|with_egl|android_stub|libsync'
+          full=[]
+          with tarfile.open('mesa.tar.xz') as t:
+              for m in t:
+                  if not m.isfile() or m.size>2000000 or not m.name.startswith('mesa-25.2.8/'):continue
+                  f=m.name.split('/',1)[1]
+                  if f not in keys and not f.endswith(('.c','.h','.cc','.cpp')):continue
+                  raw=t.extractfile(m).read();s=raw.decode(errors='replace')
+                  if f not in keys and not re.search(r'\b(property_get|property_set|hw_get_module|__system_property_get)\s*\(|#include\s+[<"](cutils/|hardware/)',s):continue
+                  if f in keys or re.search(r'\b(property_get|property_set|hw_get_module|__system_property_get)\s*\(|#include\s+[<"](cutils/|hardware/)',s):
+                      rows=s.splitlines();ix=set()
+                      for i,line in enumerate(rows):
+                          if re.search(pat,line,re.I):ix.update(range(max(0,i-5),min(i+6,len(rows))))
+                      out='\n'.join(f'{i+1}: {rows[i]}' for i in sorted(ix))
+                      if out:
+                          dst=p/'source'/f;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(raw)
+                          if f in keys:
+                              print('PF371_SOURCE_BEGIN',f,hashlib.sha256(raw).hexdigest());print(out[:35000]);print('PF371_SOURCE_END')
+                          else:full.append(f+'\n'+out)
+          (p/'private-android-import-calls.txt').write_text('\n'.join(full)+'\n')
+          print('PF371_REMAINING_SOURCE_CALL_SITES',len(full))
+          print('PF371_EXACT_PRIVATE_DEPENDENCY_SOURCE_INSPECTION_COMPLETE')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf371-exact-elf-private-dependency-source-proof
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
