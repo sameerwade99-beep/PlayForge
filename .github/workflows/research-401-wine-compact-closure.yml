@@ -62,10 +62,11 @@ jobs:
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf401compact";mkdir -p "$d"/{full,home,private-tmp,trace}
-          if ! command -v x86_64-w64-mingw32-gcc >/dev/null || ! command -v strace >/dev/null;then
-            sudo apt-get update -qq
-            sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 strace
-          fi
+          command -v strace
+          command -v clang
+          command -v lld-link
+          if command -v llvm-dlltool >/dev/null;then dlltool=$(command -v llvm-dlltool);else dlltool=$(find /usr/bin -maxdepth 1 -name 'llvm-dlltool-*' | sort -V | tail -1);fi
+          test -x "$dlltool";clang --version | head -1
           python3 - "$d/wine/wine-bookworm.tar.gz" "$d/full" <<'PY'
           import pathlib,sys,tarfile,hashlib
           archive,root=map(pathlib.Path,sys.argv[1:]);assert hashlib.sha256(archive.read_bytes()).hexdigest()=="1950fb73589be98a499cd27518e4c5b514a19cc12628e5be21f388e60c66425a"
@@ -77,8 +78,12 @@ jobs:
           test -x "$w/bin/wine" && test -x "$w/bin/wineserver"
           echo "ffff8a1f19814c2de522b36229c288022eb40604aa1cbb5367abf7226816459a  $w/bin/wine" | sha256sum -c -
           echo "7504b0d47b1f885dcf11dd06a5856bf58fa45c96b9e06e3e78ab5f12f5336d68  $w/lib/wine/x86_64-unix/ntdll.so" | sha256sum -c -
-          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -nostdlib -fno-stack-protector -Wl,--entry,mainCRTStartup,--subsystem,console research/pf401-wine-pe-closure/fixed_pe64.c -lkernel32 -o "$d/fixed-pe64.exe"
-          x86_64-w64-mingw32-objdump -p "$d/fixed-pe64.exe" > "$d/evidence/fixture-imports.txt"
+          python3 -B research/pf401-wine-pe-closure/prepare_coff401.py research/pf401-wine-pe-closure/fixed_pe64.c "$d/fixed-pe64.c" | tee "$d/evidence/fixture-source-scope.txt"
+          printf '%s\n' 'LIBRARY KERNEL32.dll' 'EXPORTS' 'GetStdHandle' 'WriteFile' 'ExitProcess' > "$d/kernel32.def"
+          "$dlltool" -m i386:x86-64 -d "$d/kernel32.def" -l "$d/kernel32.lib"
+          clang --target=x86_64-pc-windows-msvc -O2 -Wall -Wextra -Werror -fno-stack-protector -c "$d/fixed-pe64.c" -o "$d/fixed-pe64.obj"
+          lld-link /entry:mainCRTStartup /subsystem:console /machine:x64 /nodefaultlib /timestamp:0 "/out:$d/fixed-pe64.exe" "$d/fixed-pe64.obj" "$d/kernel32.lib"
+          objdump -p "$d/fixed-pe64.exe" > "$d/evidence/fixture-imports.txt"
           grep -F 'DLL Name: KERNEL32.dll' "$d/evidence/fixture-imports.txt"
           test "$(grep -c 'DLL Name:' "$d/evidence/fixture-imports.txt")" = 1
           sha256sum "$d/fixed-pe64.exe" > "$d/evidence/fixture.sha256"
