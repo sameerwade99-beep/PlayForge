@@ -50,4 +50,6 @@ edit("MainActivity.kt","969ebe7751a2086ccff09d8d95ae01aceeac5204703b1a63505bce06
 edit("FixedSession315.kt","0b6254f7ed1db71b55f1998176d3c0f3bd891f052b5d024415909feb733586cc",fixed)
 edit("DesktopRoute393.kt","4b73491d584fce58463f2ea8cd4d001b6b4e24ef15d7ff2758bbcaa2b7076996",
      lambda s:replace(s,"GraphicsInventory360.report(serial)","GraphicsInventory360.report(serial,true)"))
+edit("DirectChoiceStyle394.kt","e99dad9a0dbc101e151642fca5cee2bdd555f8fabc1459adf55d1329807ce5c1",
+     lambda s:replace(s,"check(buttons.size==4 && buttons.all{it.parent===group})","check(buttons.size in 4..5 && buttons.all{it.parent===group} && buttons.map{it.id}.distinct().size==buttons.size)"))
 print("PF395_EXPLICIT_DESKTOP_SELECTED_GAME_AND_REPORT_SOURCE_ONLY")
