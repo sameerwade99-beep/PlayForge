@@ -1,0 +1,149 @@
+name: PF360 original key sign retained validated APK only (no compilation)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-360-retained-apk.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf360-retained-original-key-sign
+  cancel-in-progress: false
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Authenticate approved predecessor and exact unsigned candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf360-sign";mkdir -p "$p/evidence" "$p/proof" "$p/approved" "$p/quarantine"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51704499285" | jq -e '.conclusion=="success" and .head_sha=="0d53807e97c202a4d7ae49948437c0acea28b8fb"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51721190181" | jq -e '.conclusion=="success" and .head_sha=="e7222b1c83e1034e2302af83f3956fa17895adf9"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/159887998782" | jq -e '.run_id==51721190181 and .conclusion=="success"'
+          fetch 17816601295 51704499285 1304295235 6cd5f9fe94e82a74bc803b650481e44a48e38f9768382409f8b9fb0f77323045 "$p/old.apk"
+          fetch 17822913102 51721190181 1341984967 4b45a2a55367744ebac5f3bba35c0c7c1dee4bfa802fec60d77f8ff5b0f17784 "$p/unsigned.apk"
+          fetch 17823019135 51721190181 326462 f295522c02612865755ceff0cf954522508f3193c8a30c30ebf2f16b9950d496 "$p/proof.zip"
+          unzip -q "$p/proof.zip" -d "$p/proof"
+          grep -Fx '4b45a2a55367744ebac5f3bba35c0c7c1dee4bfa802fec60d77f8ff5b0f17784  PF360-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned-apk.sha256"
+          jq -e '.unexpected=={} and .exact_relocated_synthetic_classes==569 and .exact_relocated_synthetic_methods==1016' "$p/proof/dex-class-delta.json"
+          jq -e '.failures==[] and (.classes|length)==569 and (.methods|length)==1016' "$p/proof/dex-relocation-proof.json"
+          grep -F 'PF360_STRICT_SCOPED_DEX_DELTA_OK' "$p/proof/repack.log"
+          grep -F 'PF360_LEGACY_FIXED_SESSION_DEFAULT_FALSE_EXACT' "$p/proof/repack.log"
+          grep -F 'PF360_RESOURCE_LINKAGE_58_EXACT' "$p/proof/repack.log"
+          grep -F 'PF360_MANIFEST_ONLY_VERSION_356_TO_360_OK' "$p/proof/repack.log"
+          grep -F 'PF360_ALL_RETAINED_BYTES_AND_ONE_ADDITIVE_GUEST_OK' "$p/proof/aligned-verification.log"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          echo "PF360_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/apksigner" verify --verbose --print-certs "$p/old.apk" | tee "$p/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/old-signer.txt"
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$p/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$p/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='356'"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='360'"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/unsigned.apk" > "$p/evidence/unsigned-alignment.txt"
+          if "$sdk/apksigner" verify "$p/unsigned.apk" > "$p/evidence/unsigned-sign-status.txt" 2>&1; then echo Unexpected signed input; exit 1; fi
+          # Independent replay of all retained entry pins; no source or compiler needed.
+          cat > "$p/verify.py" <<'PY'
+          import hashlib, json, pathlib, re, sys, zipfile
+          p=pathlib.Path(sys.argv[1]); mode=sys.argv[2]
+          def records(path):
+              with zipfile.ZipFile(path) as z:
+                  infos=[i for i in z.infolist() if not i.is_dir()]
+                  assert len(infos)==len({i.filename for i in infos}),("duplicate ZIP entries",path)
+                  out={}
+                  for i in infos:
+                      h=hashlib.sha256()
+                      with z.open(i) as f:
+                          for b in iter(lambda:f.read(1024*1024),b""):h.update(b)
+                      out[i.filename]={"bytes":i.file_size,"sha256":h.hexdigest(),"compression":i.compress_type}
+                  return out
+          old=records(p/"old.apk")
+          candidate=records(p/"unsigned.apk")
+          proof=json.loads((p/"proof/retained-payload-proof.json").read_text())
+          retained=proof["retained"]
+          assert len(retained)==proof["unchanged_noncode_entries"]==542
+          assert proof["unchanged_protected_count"]==296
+          assert sum(n.startswith("lib/") for n in retained)==proof["unchanged_native_libraries"]==62
+          assert sum(n.startswith("assets/flutter_assets/") for n in retained)==proof["unchanged_flutter_assets"]==12
+          noncode=lambda n:n!="AndroidManifest.xml" and not re.fullmatch(r"classes(?:[0-9]+)?\.dex",n)
+          added="assets/library360/trusted-graphics.bin"
+          assert set(retained)|{added}=={n for n in candidate if noncode(n)}
+          assert set(retained)=={n for n in old if noncode(n)}
+          assert added not in old and proof["new_asset"]["name"]==added
+          expected={"bytes":37094690,"sha256":"f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb","compression":proof["new_asset"]["compression"]}
+          assert candidate[added]==expected
+          assert {n for n in candidate if not noncode(n)}=={n for n in old if not noncode(n)}
+          for n,expected in retained.items():assert old[n]==candidate[n]==expected,("changed retained entry",n)
+          assert retained["assets/library355/trusted-direct.bin"]["sha256"]=="d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586"
+          report={"retained":len(retained),"protected":296,"new_diagnostic_asset":1,"native":62,"flutter":12,"total_candidate":len(candidate)}
+          if mode=="signed":
+              signed=records(p/"quarantine/PF360-SIGNED-DO-NOT-INSTALL.apk")
+              assert signed==candidate,("signed ZIP entry inventory or bytes/compression differ",sorted(set(signed)^set(candidate)),[n for n in set(signed)&set(candidate) if signed[n]!=candidate[n]])
+              report["signed_entries_exact"]=len(signed)
+              report["signed_dex_entries"]=sum(bool(re.fullmatch(r"classes(?:[0-9]+)?\.dex",n)) for n in signed)
+              (p/"evidence/all-entry-pins.json").write_text(json.dumps(signed,indent=2,sort_keys=True)+"\n")
+          print("PF360_"+mode.upper()+"_ALL_ENTRY_PROOF",json.dumps(report,sort_keys=True))
+          (p/"evidence"/(mode+"-proof.json")).write_text(json.dumps(report,indent=2)+"\n")
+          PY
+          python3 -B "$p/verify.py" "$p" unsigned
+      - name: Sign only with original approved key (no build)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf360-sign"
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf360-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge > /dev/null
+          "$PF360_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/quarantine/PF360-SIGNED-DO-NOT-INSTALL.apk" "$p/unsigned.apk"
+          echo PF360_SIGNED_ORIGINAL_KEY_NO_COMPILATION
+      - name: Verify signature, package version, alignment and all entry fingerprints before approval
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf360-sign"; signed="$p/quarantine/PF360-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF360_SDK/apksigner" verify --verbose --print-certs "$signed" | tee "$p/evidence/final-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/final-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/final-signer.txt"
+          diff <(grep '^Verified using v' "$p/evidence/old-signer.txt") <(grep '^Verified using v' "$p/evidence/final-signer.txt")
+          "$PF360_SDK/aapt" dump badging "$signed" > "$p/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='360'" "$p/evidence/final-badging.txt"
+          "$PF360_SDK/zipalign" -c -P 16 -v 4 "$signed" > "$p/evidence/final-alignment.txt"
+          python3 -B "$p/verify.py" "$p" signed
+          mv "$signed" "$p/approved/PlayForge-preview-360.apk"
+          (cd "$p/approved"; sha256sum PlayForge-preview-360.apk | tee "$p/evidence/final-apk.sha256")
+          echo PF360_SIGNED_RETAINED_APP_ONLY_APPROVED | tee "$p/evidence/result.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf360-original-key-sign-verification
+          path: ${{ runner.temp }}/pf360-sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf360-sign/approved/PlayForge-preview-360.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf360-sign/quarantine/PF360-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
