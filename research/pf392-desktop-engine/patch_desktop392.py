@@ -201,6 +201,8 @@ new_branch='''    if (opts->u.egl_headless.rendernode) {
     }'''
 s=once(s,old_branch,new_branch);p.write_text(s)
 p=q/"hw/display/virtio-gpu-virgl.c";s=p.read_text()
+if '#include <epoxy/gl.h>' not in s:
+    s=once(s,'#include "qemu/osdep.h"','#include "qemu/osdep.h"\n#ifdef __ANDROID__\n#include <epoxy/gl.h>\n#endif')
 a='''    if (qemu_egl_mode != DISPLAY_GL_MODE_ES) {
         error_report("PF251_ANDROID_VIRGL_REQUIRES_GLES");
         return -EINVAL;
