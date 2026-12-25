@@ -1,0 +1,113 @@
+name: PF377 sign verified independent native graphics probe only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-377-zink-native-probe.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Authenticate exact unsigned standalone package and proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf377sign";mkdir -p "$p"/{evidence,proof,approved}
+          fetch() {
+            id="$1" size="$2" sha="$3" dst="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==51777127511 and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51777127511" | jq -e '.head_sha=="d0a5d33b3607ae2af406a5dbc86c7cbf117740c5" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/160067765084" | jq -e '.run_id==51777127511 and .conclusion=="success"'
+          fetch 17844328772 19863938 90452a1654a46757ff08da71fee1644a4c1161d48c1585e8751214f3bba85488 "$p/unsigned.apk"
+          fetch 17844538194 572885 6b89d29d7af916bb8c02aae3994e70c78319b9e4ae73fcca1e08c0728fe55d73 "$p/proof.zip"
+          unzip -q "$p/proof.zip" -d "$p/proof"
+          grep -Fx '90452a1654a46757ff08da71fee1644a4c1161d48c1585e8751214f3bba85488  PF377-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned.sha256"
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          echo "PF377_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/unsigned.apk" > "$p/evidence/unsigned-alignment.txt"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -E "^package: name='com.playforge.diagnostics.graphics377' versionCode='377'"
+          "$sdk/aapt" dump permissions "$p/unsigned.apk" | tee "$p/evidence/unsigned-permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/unsigned-permissions.txt"
+          if "$sdk/apksigner" verify "$p/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          cat > "$p/check.py" <<'PY'
+          import pathlib,sys,json,zipfile,hashlib
+          p=pathlib.Path(sys.argv[1]);mode=sys.argv[2]
+          def rec(f):
+              z=zipfile.ZipFile(f);infos=[i for i in z.infolist() if not i.is_dir()]
+              out={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in infos}
+              assert len(out)==len(infos)
+              return out
+          candidate=rec(p/'unsigned.apk')
+          pins=json.loads((p/'proof/entries.json').read_text())
+          assert candidate==pins
+          modules={'libEGL.so':'432cdc9aea42b759b1c4cf3849c9d08440ee17c86f5709308ab742ff412a9c38','libGLESv2.so':'101606eab54496f911c52640c6db8ecb3d0677568139335be2197e3362fd1a34','libgallium-25.2.8.so':'02b8f91a4edfdd82f085a71a47eac10503523757cd6482f1c7b63d33cf90809b'}
+          assert json.loads((p/'proof/module-pins.json').read_text())==modules
+          lib={'lib/arm64-v8a/'+n for n in set(modules)|{'libpf377probe.so'}}
+          assert {k for k in candidate if k.startswith('lib/')}==lib
+          assert {k for k in candidate if not k.startswith('assets/opensource/')}==lib|{'AndroidManifest.xml','resources.arsc','classes.dex'}
+          assert all(candidate['lib/arm64-v8a/'+n]['sha256']==h for n,h in modules.items())
+          assert all(candidate[n]['compression']==0 for n in lib)
+          assert {'assets/opensource/MESA-LICENSE.rst','assets/opensource/LIBDRM-LICENSE','assets/opensource/CORRESPONDING-SOURCE.txt'}<=candidate.keys()
+          if mode=='signed':
+              assert rec(p/'signed.apk')==candidate
+          print('PF377_'+mode.upper()+'_EXACT_ALL_ENTRIES_AND_PF376_MODULE_OK')
+          PY
+          python3 -B "$p/check.py" "$p" unsigned
+          cp "$p/proof/sources.sha256" "$p/evidence/"
+          cp "$p/proof/ndk.txt" "$p/evidence/"
+          cp "$p/proof/module-pins.json" "$p/evidence/"
+          cp "$p/proof/entries.json" "$p/evidence/"
+      - name: Original authorized key only, independent package
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf377sign"
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf377-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF377_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/signed.apk" "$p/unsigned.apk"
+      - name: Verify same original signer, independent ID, zero permissions and exact content, no compile
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf377sign"
+          "$PF377_SDK/apksigner" verify --verbose --print-certs "$p/signed.apk" | tee "$p/evidence/signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/signer.txt"
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$p/evidence/signer.txt"
+          "$PF377_SDK/aapt" dump badging "$p/signed.apk" | tee "$p/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.graphics377' versionCode='377'" "$p/evidence/badging.txt"
+          "$PF377_SDK/aapt" dump permissions "$p/signed.apk" | tee "$p/evidence/permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/permissions.txt"
+          "$PF377_SDK/zipalign" -c -P 16 -v 4 "$p/signed.apk" > "$p/evidence/alignment.txt"
+          python3 -B "$p/check.py" "$p" signed
+          mv "$p/signed.apk" "$p/approved/PlayForge-Zink-Adreno-probe-377.apk"
+          (cd "$p/approved";sha256sum PlayForge-native-graphics-probe-377.apk | tee "$p/evidence/apk.sha256")
+          echo PF377_APPROVED_INDEPENDENT_PRIVATE_ZINK_DEVICE_PROBE_NO_GAME_CERTIFICATION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf377-original-signature-verification
+          path: ${{ runner.temp }}/pf377sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf377sign/approved/PlayForge-native-graphics-probe-377.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
