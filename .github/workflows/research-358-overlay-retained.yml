@@ -1,0 +1,42 @@
+name: PF358 inspect retained overlay cap result and source/root hashes only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-358-overlay-retained.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Authenticate exact failed research evidence; retain verified final hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf358-retained";mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51714358216" | jq -e '.head_sha=="48cb219639c2446db1114f0bd1c1f187737cc189" and .conclusion=="failure"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17821200852" | jq -e '.workflow_run.id==51714358216 and .size_in_bytes==35423 and .digest=="sha256:e9fa28887bbc3d2eb47b650f8fd27c6fcda5ca6498d89800fcbb4b2ec4fcc443" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 35423 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17821200852/zip" -o "$d/evidence.zip"
+          echo "e9fa28887bbc3d2eb47b650f8fd27c6fcda5ca6498d89800fcbb4b2ec4fcc443  $d/evidence.zip" | sha256sum -c -
+          unzip -p "$d/evidence.zip" final-source-after-any-outcome.txt | tee "$d/final-source.txt"
+          unzip -p "$d/evidence.zip" final-root-after-any-outcome.txt | tee "$d/final-root.txt"
+          for f in DirectRead355.exe data/large.rpf data/empty.rpf data/loss.rpf; do grep -Fx "$f: OK" "$d/final-source.txt"; done
+          grep -E 'root.ext4: OK$' "$d/final-root.txt"
+          unzip -p "$d/evidence.zip" guest.log > "$d/guest.log"
+          grep -E 'PF35[78]_OVERLAY|No space left on device|PLAYFORGE_VM_WINE_FAILED' "$d/guest.log" | tee "$d/overlay-observed.txt"
+          grep -Fx PF357_OVERLAY_COPY_UP_ORIGINAL_UNCHANGED "$d/guest.log"
+          grep -Fx PF357_OVERLAY_RENAME_WHITEOUT_SOURCE_UNCHANGED "$d/guest.log"
+          grep -F 'No space left on device' "$d/guest.log"
+          ! grep -Fx PF357_OVERLAY_RESEARCH_COMPLETE "$d/guest.log"
+          echo PF358_RETAINED_SOURCE_ROOT_UNCHANGED_AND_ACTUAL_ENOSPC_OBSERVED_NOT_FULL_PASS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf358-retained-final-source-root-and-cap-evidence
+          path: |
+            ${{ runner.temp }}/pf358-retained/final-source.txt
+            ${{ runner.temp }}/pf358-retained/final-root.txt
+            ${{ runner.temp }}/pf358-retained/overlay-observed.txt
+          retention-days: 14
