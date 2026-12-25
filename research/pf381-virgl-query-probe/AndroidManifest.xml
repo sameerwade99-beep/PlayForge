@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.graphics381" android:versionCode="381" android:versionName="0.1.0-381">
+ <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36"/>
+ <application android:label="PlayForge VirGL Query Probe" android:allowBackup="false" android:debuggable="false" android:hardwareAccelerated="false" android:extractNativeLibs="true" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+  <activity android:name=".MainActivity" android:exported="true">
+   <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+  </activity>
+  <service android:name=".ProbeService$Default" android:exported="false" android:process=":default_query"/>
+  <service android:name=".ProbeService$Norp" android:exported="false" android:process=":norp_query"/>
+  <service android:name=".ProbeService$Noreorder" android:exported="false" android:process=":noreorder_query"/>
+  <service android:name=".ProbeService$Sync" android:exported="false" android:process=":sync_query"/>
+ </application>
+</manifest>
