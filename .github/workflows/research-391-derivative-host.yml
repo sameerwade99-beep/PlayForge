@@ -1,0 +1,166 @@
+name: PF391 truthful derivative-control desktop vs GLES QEMU guest probe (host only)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-391-derivative-host.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  derivatives:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      desktop_route: ${{ steps.routes.outputs.desktop_route }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install host runtime dependencies including observed missing libsndio
+        run: |
+          set -euo pipefail
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl-dev libx11-dev
+      - name: Authenticate retained exact candidate, previous evidence and pinned QEMU
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386"; mkdir -p "$d/evidence" "$d/old-evidence" "$d/host" "$d/boots" "$d/candidate"
+          fetch() {
+            run="$1" commit="$2" conclusion="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" --arg result "$conclusion" '.conclusion==$result and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51788984131 ee340d1400f74581f84425daddd1ca4190e4c722 failure 17850147259 96689597 3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08 "$d/candidate.zip"
+          fetch 51788984131 ee340d1400f74581f84425daddd1ca4190e4c722 failure 17850210961 43811 85160303f0a7bf054197f471176d64c544135e5ed12f973c8d6c869fc81afe49 "$d/evidence.zip"
+          unzip -q "$d/candidate.zip" -d "$d/candidate"
+          unzip -q "$d/evidence.zip" -d "$d/old-evidence"
+          (cd "$d/candidate"; sha256sum -c "$d/old-evidence/compact-package.sha256")
+          grep -F 'libshared' "$d/old-evidence/guest.log" || grep -F 'libsndio.so.7' "$d/old-evidence/guest.log"
+          cp "$d/candidate/bzImage" "$d/boots/"
+          cp -r "$d/candidate/firmware" "$d/boots/"
+          cp "$d/candidate/minimal-boot.cpio.gz" "$d/minimal-boot.cpio.gz"
+          gzip -dc "$d/candidate/minimal.ext4.gz" | dd of="$d/minimal.ext4" bs=4M conv=sparse status=none
+          # Compare raw image and new boot image to previous qualification input.
+          awk '{gsub(/^.*\//,"",$2);print $1"  "$2}' "$d/old-evidence/minimal-images.sha256" > "$d/evidence/minimal-images.sha256"
+          (cd "$d"; sha256sum -c "$d/evidence/minimal-images.sha256")
+          echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $d/boots/bzImage" | sha256sum -c -
+          cp "$d/old-evidence/"{compact-package.sha256,compact-package.bytes,graphics-packages.tsv,selected-original.sha256,boot-range.log} "$d/evidence/"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 success 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          cmp "$d/host/SHA256SUMS" "$d/old-evidence/host-engine.sha256"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/qemu-system-x86_64" | tee "$d/evidence/host-ldd.txt"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/libvirglrenderer.so.1" | tee -a "$d/evidence/host-ldd.txt"
+          ! grep -F 'not found' "$d/evidence/host-ldd.txt"
+          env LD_LIBRARY_PATH="$d/host" "$d/host/qemu-system-x86_64" --version | tee "$d/evidence/host-qemu-version.txt"
+          fetch 51789643685 54e6f3054fa811e34a9254f36d8f2b2a47b4d16f success 17849294753 1173728 e10bde75f3afc5755d4ada3eb06dd37722afc44cd566f3b9941a8313fe831ba4 "$d/bootpatch.zip"
+          fetch 51789643685 54e6f3054fa811e34a9254f36d8f2b2a47b4d16f success 17850470904 59773 1ae106218030660bae5826c41f57804492b7dcb26aba1d646b7a57b8740cb0b5 "$d/passed-proof.zip"
+          mkdir "$d/bootpatch" "$d/passed-proof"
+          unzip -q "$d/bootpatch.zip" -d "$d/bootpatch"
+          unzip -q "$d/passed-proof.zip" -d "$d/passed-proof"
+          (cd "$d/bootpatch"; sha256sum -c "$d/passed-proof/boot-patch.sha256")
+          test "$(stat -c %s "$d/bootpatch/minimal-boot.cpio.gz")" = 1175850
+          echo "8d44d8cce3dbdff37da250f4fab3e8fe5069cf14931b33a30293aac119e0f3a6  $d/bootpatch/minimal-boot.cpio.gz" | sha256sum -c -
+          grep -Fx PF386_SYNTHETIC_GUEST_PASS "$d/passed-proof/guest.log"
+          grep -Fx PF386_GUEST_ROOT_READ_ONLY "$d/passed-proof/guest.log"
+          grep -Fx PF386_GLX_DRAW_PASS "$d/passed-proof/guest.log"
+          # Exact immutable compressed asset and raw reference. The fresh
+          # disposable file is a separate private inode, mode0600, no snapshot.
+          cp --reflink=never --sparse=always "$d/minimal.ext4" "$d/disposable.ext4"
+          chmod 0600 "$d/disposable.ext4"
+          chmod 0400 "$d/minimal.ext4" "$d/candidate/minimal.ext4.gz"
+          test "$(stat -c %s "$d/disposable.ext4")" = 335544320
+          test "$(stat -c %u "$d/disposable.ext4")" = "$(id -u)"
+          test "$(stat -c %h "$d/disposable.ext4")" = 1
+          test "$(stat -c %i "$d/disposable.ext4")" != "$(stat -c %i "$d/minimal.ext4")"
+          printf '%s\n' '99d0a0860dda95b2aa04be4a5e9489f33443d7e50beb21d4512663f856d00764  candidate/minimal.ext4.gz' '6ff191bb8713bd4cb1b4b8723050d8a63bb5ccf77992742fc0fd52376c4e98a2  minimal.ext4' '6ff191bb8713bd4cb1b4b8723050d8a63bb5ccf77992742fc0fd52376c4e98a2  disposable.ext4' '8d44d8cce3dbdff37da250f4fab3e8fe5069cf14931b33a30293aac119e0f3a6  bootpatch/minimal-boot.cpio.gz' > "$d/evidence/direct-raw-inputs.sha256"
+          (cd "$d"; sha256sum -c "$d/evidence/direct-raw-inputs.sha256")
+          stat -c 'bytes=%s inode=%i uid=%u links=%h mode=%a' "$d/disposable.ext4" | tee "$d/evidence/direct-raw-identity.before.txt"
+          cp "$d/passed-proof/boot-patch.sha256" "$d/evidence/"
+          echo PF388_PRIVATE_DISPOSABLE_RAW_READY
+          echo PF386_EXACT_RETAINED_CANDIDATE_HOST_LOADER_READY
+      - name: Stage only derivative fixture into separate disposable guest copy
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386"; s=research/pf391-derivatives
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$s/derivatives.c" -o "$d/derivatives" -lGL -lX11
+          sha256sum "$s/derivatives.c" "$d/derivatives" > "$d/evidence/derivative-fixture.sha256"
+          cp --reflink=never --sparse=always "$d/disposable.ext4" "$d/derivative.ext4"
+          mkdir "$d/mnt"
+          sudo mount -o loop "$d/derivative.ext4" "$d/mnt"
+          trap 'sudo umount "$d/mnt"' EXIT
+          cp "$d/mnt/pf386-run" "$d/evidence/original-pf386-run"
+          expected=$(grep -E 'research/pf386-minimal-glx/run$' "$d/old-evidence/research-source.sha256" | awk '{print $1}')
+          test -n "$expected"
+          echo "$expected  $d/evidence/original-pf386-run" | sha256sum -c -
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);old=(d/"evidence/original-pf386-run").read_text()
+          anchor='test -r /usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so'
+          assert old.count(anchor)==1
+          # Retain original DRM module loading, Xorg and bounded readiness.
+          # Replace only broad old GLX/reference body with focused synthetic derivative test.
+          new=old[:old.index(anchor)]+'''test -r /usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so
+          timeout -k 3 40 setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 GALLIUM_DRIVER=virgl /pf391-derivatives
+          echo PF391_DERIVATIVE_SESSION_COMPLETE
+          '''
+          (d/"derivative-run").write_text(new)
+          PY
+          sh -n "$d/derivative-run"
+          sudo install -m 0555 "$d/derivatives" "$d/mnt/pf391-derivatives"
+          sudo install -m 0555 "$d/derivative-run" "$d/mnt/pf386-run"
+          sudo umount "$d/mnt";trap - EXIT
+          (cd "$d";sha256sum -c "$d/evidence/direct-raw-inputs.sha256")
+          sha256sum "$d/derivative.ext4" "$d/derivative-run" > "$d/evidence/derivative-guest.sha256"
+      - name: Compare actual GLES and desktop QEMU contexts, no cap/version overrides
+        id: routes
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386";mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          desktop=''
+          for route in sdl,gl=es sdl,gl=core egl-headless,gl=on; do
+            tag=$(printf %s "$route" | tr ',=' '__')
+            rc=0
+            timeout -k 5 180 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PLAYFORGE_PF348_TRACE=1 "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display "$route" -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/bootpatch/minimal-boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/derivative.ext4,format=raw,if=ide,index=0,snapshot=on" < /dev/null > "$d/evidence/$tag.raw" 2>&1 || rc=$?
+            tr -d '\r' < "$d/evidence/$tag.raw" > "$d/evidence/$tag.log"
+            echo "PF391_ROUTE route=$route exit=$rc"
+            grep -E 'PF391_|PF386_GUEST_ROOT_READ_ONLY|PF386_SYNTHETIC_GUEST_PASS|PF348_LINK|egl.*failed|error:|rendernode' "$d/evidence/$tag.log" | tail -50 || true
+            sha256sum -c "$d/evidence/derivative-guest.sha256"
+            (cd "$d";sha256sum -c "$d/evidence/direct-raw-inputs.sha256")
+            if test "$route" = sdl,gl=es; then
+              test "$rc" = 0
+              grep -Fx PF386_GUEST_ROOT_READ_ONLY "$d/evidence/$tag.log"
+              grep -F 'PF391_PIXEL tag=standard green=256 red=0 other=0 expected=256 glerror=0x0' "$d/evidence/$tag.log"
+              grep -F 'PF391_DERIVATIVE_CAP advertised=0' "$d/evidence/$tag.log"
+              grep -Fx PF391_FINE_UNSUPPORTED_CONFIRMED "$d/evidence/$tag.log"
+              grep -Fx PF391_DERIVATIVE_SESSION_COMPLETE "$d/evidence/$tag.log"
+              grep -Fx PF386_SYNTHETIC_GUEST_PASS "$d/evidence/$tag.log"
+            elif test "$rc" = 0 && grep -Fxq PF391_FINE_COARSE_DERIVATIVE_PASS "$d/evidence/$tag.log"; then
+              grep -Fx PF386_GUEST_ROOT_READ_ONLY "$d/evidence/$tag.log"
+              grep -F 'PF391_DERIVATIVE_CAP advertised=1' "$d/evidence/$tag.log"
+              grep -F 'PF391_PIXEL tag=fine-coarse-linear green=256 red=0 other=0 expected=256 glerror=0x0' "$d/evidence/$tag.log"
+              grep -F 'PF391_PIXEL tag=fine-coarse-nonlinear green=196 red=0 other=0 expected=196 glerror=0x0' "$d/evidence/$tag.log"
+              grep -Fx PF391_DERIVATIVE_SESSION_COMPLETE "$d/evidence/$tag.log"
+              grep -Fx PF386_SYNTHETIC_GUEST_PASS "$d/evidence/$tag.log"
+              desktop="$route"
+            else
+              echo "PF391_DESKTOP_ROUTE_NOT_QUALIFIED route=$route"
+            fi
+          done
+          printf '%s\n' "$desktop" > "$d/evidence/qualified-desktop-route.txt"
+          echo "desktop_route=$desktop" >> "$GITHUB_OUTPUT"
+          if test -n "$desktop"; then echo "PF391_HOST_DESKTOP_DERIVATIVE_QUALIFIED route=$desktop"; else echo PF391_NO_DESKTOP_ROUTE_QUALIFIED;fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf391-derivative-host-evidence
+          path: ${{ runner.temp }}/pf386/evidence/
+          retention-days: 14
+          if-no-files-found: error
