@@ -14,6 +14,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Refresh stale repository indexes and install only host runtime/fixture dependencies
+        run: |
+          set -euo pipefail
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl-dev libx11-dev cpio
       - name: Authenticate prior exact root, kernel, guest boot, host QEMU and firmware
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,7 +70,6 @@ jobs:
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf386"; s=research/pf386-minimal-glx
-          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-dev libpixman-1-dev libfdt-dev libffi-dev zlib1g-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev libsdl2-dev xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers vulkan-tools libgl-dev libx11-dev cpio
           gcc -O2 -Wall -Wextra -Werror "$s/glx_draw.c" -o "$d/glx-draw" -lGL -lX11
           sha256sum "$s/"{glx_draw.c,stage_root.py,init,run} "$d/glx-draw" > "$d/evidence/research-source.sha256"
           sudo mount -o ro,noload,loop "$d/root.ext4" "$d/srcroot"
@@ -89,6 +93,17 @@ jobs:
           cat "$d/boots/root-bootstrap.cpio.gz" "$d/init-delta.cpio.gz" > "$d/minimal-boot.cpio.gz"
           sha256sum "$d/minimal.ext4" "$d/minimal-boot.cpio.gz" > "$d/evidence/minimal-images.sha256"
           stat -c '%n %s' "$d/minimal.ext4" "$d/minimal-boot.cpio.gz" > "$d/evidence/minimal-images.bytes"
+          cp "$d/boots/bzImage" "$d/minimal-boot.cpio.gz" "$d/artifact/"
+          cp -r "$d/boots/firmware" "$d/artifact/"
+          gzip -n -9 -c "$d/minimal.ext4" > "$d/artifact/minimal.ext4.gz"
+          (cd "$d/artifact"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/compact-package.sha256"; find . -type f -printf '%p %s\n' > "$d/evidence/compact-package.bytes")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf386-compact-guest-candidate-unqualified-until-host-proof
+          path: ${{ runner.temp }}/pf386/artifact/
+          retention-days: 21
+          compression-level: 0
+          if-no-files-found: error
       - name: Boot exact guest kernel and perform actual GLX pixel proof via hosted Zink GLES VirGL
         run: |
           set -euo pipefail
@@ -118,10 +133,6 @@ jobs:
           (p.parent/"extensions.txt").write_text("\n".join(ext)+"\n")
           print("PF386_HOST_GUEST_EXACT_MESA_SYNTHETIC_PASS",len(ext))
           PY
-          cp "$d/boots/bzImage" "$d/minimal-boot.cpio.gz" "$d/artifact/"
-          cp -r "$d/boots/firmware" "$d/artifact/"
-          gzip -n -9 -c "$d/minimal.ext4" > "$d/artifact/minimal.ext4.gz"
-          (cd "$d/artifact"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/compact-package.sha256"; find . -type f -printf '%p %s\n' > "$d/evidence/compact-package.bytes")
           printf '%s\n' 'Synthetic standalone Linux GLX guest only; host Zink over llvmpipe/Lavapipe CPU. No Android device proof, no Wine, no game data. Exact original root verified unchanged.' > "$d/evidence/SCOPE.txt"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -129,12 +140,4 @@ jobs:
           name: pf386-minimal-guest-evidence
           path: ${{ runner.temp }}/pf386/evidence/
           retention-days: 14
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: success()
-        with:
-          name: pf386-reviewed-compact-guest
-          path: ${{ runner.temp }}/pf386/artifact/
-          retention-days: 21
-          compression-level: 0
           if-no-files-found: error
