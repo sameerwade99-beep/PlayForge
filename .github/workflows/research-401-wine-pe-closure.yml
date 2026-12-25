@@ -1,0 +1,142 @@
+name: PF401 authentic Wine11 prepared prefix and fixed PE64/CMD closure host evidence
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-401-wine-pe-closure.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate retained Wine11 archive and prior translated PE proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf401wine";mkdir -p "$d"/{evidence,wine,prior,libs,supplement,debroot,payload}
+          repo=sameerwade99-beep/PlayForge-Runtimes
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$repo/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 15897288366 47436828733 464008718 bbfaebb02514e822e658874e2b7e01d30a01b20ce9d96f79cb6d166c4fc204d6 "$d/wine.zip"
+          fetch 15897204440 47442722494 19606 8e2e8d8146a83009c1cc32e86c8ee360e4258fd3a5b8ede3e9b454cd0a5a1a12 "$d/prior.zip"
+          unzip -q "$d/wine.zip" -d "$d/wine";unzip -q "$d/prior.zip" -d "$d/prior"
+          (cd "$d/wine";sha256sum -c SHA256SUMS)
+          cmp "$d/wine/SHA256SUMS" "$d/prior/SHA256SUMS"
+          grep -Fx db11d0fe6a169c457e23d007e20404643d067aa8 "$d/wine/WINE_SOURCE_COMMIT"
+          grep -Fx 50da984f1445908a92de56e2bee93ef6148464d2 "$d/prior/box64-source.log"
+          grep -Fx wine-11.0 "$d/prior/wine11-version.log"
+          grep -Fx PLAYFORGE_PE_32_OK "$d/prior/arm64-pe32.log"
+          grep -Fx PLAYFORGE_PE_64_OK "$d/prior/arm64-pe64.log"
+          cp "$d/wine/SHA256SUMS" "$d/evidence/WINE-archive-SHA256SUMS"
+          cp "$d/wine/WINE_SOURCE_COMMIT" "$d/evidence/"
+          rm "$d/wine.zip" "$d/prior.zip"
+          fetch 15899965056 47444051858 68936801 429f8c3997693214a35e66f390a84098b5da47946da30d32eb1ca87944cd4fa4 "$d/libs.zip"
+          fetch 15906573485 47459323704 13849088 d2b3a6053d5edeb1ac66108830336ed438b0296b46092b772cdedc93849b437e "$d/supplement.zip"
+          unzip -q "$d/libs.zip" -d "$d/libs";unzip -q "$d/supplement.zip" -d "$d/supplement"
+          (cd "$d/libs";sha256sum -c SHA256SUMS)
+          (cd "$d/supplement";sha256sum -c SHA256SUMS)
+          for spec in "$d/libs/debs/libunwind8_1.6.2-3_amd64.deb" "$d/supplement/debs/liblzma5_5.4.1-1+deb12u2_amd64.deb" "$d/supplement/debs/libgcc-s1_12.2.0-14+deb12u1_amd64.deb";do
+            test -s "$spec";pkg=$(dpkg-deb -f "$spec" Package)
+            test "$(dpkg-deb -f "$spec" Architecture)" = amd64
+            mkdir "$d/debroot/$pkg";dpkg-deb -x "$spec" "$d/debroot/$pkg"
+            dpkg-deb -f "$spec" Package Version Architecture >> "$d/evidence/debian-provider-versions.txt"
+            sha256sum "$spec" >> "$d/evidence/debian-provider-debs.sha256"
+          done
+      - name: Prepare immutable exact Wine runtime and deterministic PE64 console fixture
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf401wine";mkdir -p "$d"/{full,home,private-tmp,trace}
+          if ! command -v x86_64-w64-mingw32-gcc >/dev/null || ! command -v strace >/dev/null;then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 strace
+          fi
+          python3 - "$d/wine/wine-bookworm.tar.gz" "$d/full" <<'PY'
+          import pathlib,sys,tarfile,hashlib
+          archive,root=map(pathlib.Path,sys.argv[1:]);assert hashlib.sha256(archive.read_bytes()).hexdigest()=="1950fb73589be98a499cd27518e4c5b514a19cc12628e5be21f388e60c66425a"
+          with tarfile.open(archive,"r:gz") as t:
+              assert all(m.isfile() or m.isdir() or m.issym() or m.islnk() for m in t.getmembers())
+              t.extractall(root,filter="data")
+          PY
+          w="$d/full/wine-wow64"
+          test -x "$w/bin/wine" && test -x "$w/bin/wineserver"
+          echo "ffff8a1f19814c2de522b36229c288022eb40604aa1cbb5367abf7226816459a  $w/bin/wine" | sha256sum -c -
+          echo "7504b0d47b1f885dcf11dd06a5856bf58fa45c96b9e06e3e78ab5f12f5336d68  $w/lib/wine/x86_64-unix/ntdll.so" | sha256sum -c -
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -nostdlib -fno-stack-protector -Wl,--entry,mainCRTStartup,--subsystem,console research/pf401-wine-pe-closure/fixed_pe64.c -lkernel32 -o "$d/fixed-pe64.exe"
+          x86_64-w64-mingw32-objdump -p "$d/fixed-pe64.exe" > "$d/evidence/fixture-imports.txt"
+          grep -F 'DLL Name: KERNEL32.dll' "$d/evidence/fixture-imports.txt"
+          test "$(grep -c 'DLL Name:' "$d/evidence/fixture-imports.txt")" = 1
+          sha256sum "$d/fixed-pe64.exe" > "$d/evidence/fixture.sha256"
+          chmod 700 "$d/home" "$d/private-tmp"
+          (cd "$w";find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/runtime-full.sha256")
+      - name: Prepare genuine private Wine prefix, then trace fixed CMD and PE64 in isolated namespace
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf401wine"
+          sudo unshare --net --mount -- bash -euo pipefail -c '
+            d="$1";u="$2";g="$3"
+            mount --make-rprivate /
+            mount --bind "$d/private-tmp" /tmp
+            test -z "$(ip -4 route show)";test "$(ip -o link show|wc -l)" = 1
+            ip -o link show > "$d/evidence/namespaces.txt"
+            p="$d/home/prefix";w="$d/full/wine-wow64"
+            lib="$d/debroot/libunwind8/usr/lib/x86_64-linux-gnu:$d/debroot/liblzma5/usr/lib/x86_64-linux-gnu:$d/debroot/liblzma5/lib/x86_64-linux-gnu"
+            run(){ setpriv --reuid="$u" --regid="$g" --clear-groups env -i PATH="$w/bin:/usr/bin:/bin" LC_ALL=C HOME="$d/home" TMPDIR=/tmp USER=pf401 LOGNAME=pf401 WINEPREFIX="$p" WINEARCH=win64 WINEDLLOVERRIDES="mscoree,mshtml=" LD_LIBRARY_PATH="$lib" "$@"; }
+            run timeout --kill-after=10 180 "$w/bin/wine" wineboot --init > "$d/evidence/prefix-init.txt" 2>&1
+            run timeout 30 "$w/bin/wineserver" -w > "$d/evidence/prefix-drain.txt" 2>&1
+            test -s "$p/system.reg" && test -s "$p/user.reg" && test -s "$p/userdef.reg"
+            test -d "$p/drive_c/windows/system32"
+            if test -L "$p/dosdevices/z:";then rm "$p/dosdevices/z:";fi
+            test -L "$p/dosdevices/c:";test "$(readlink "$p/dosdevices/c:")" = "../drive_c"
+            install -o "$u" -g "$g" -m 600 "$d/fixed-pe64.exe" "$p/drive_c/pf401.exe"
+            run timeout --kill-after=10 90 strace -f -yy -s 4096 -e trace=%file -o "$d/trace/cmd.txt" "$w/bin/wine" "C:\windows\system32\cmd.exe" /d /c echo PF401_WINDOWS_CMD_OK > "$d/evidence/cmd.txt" 2>&1
+            run timeout 30 "$w/bin/wineserver" -w
+            run timeout --kill-after=10 90 strace -f -yy -s 4096 -e trace=%file -o "$d/trace/pe64.txt" "$w/bin/wine" "C:\pf401.exe" > "$d/evidence/pe64.txt" 2>&1
+            run timeout 30 "$w/bin/wineserver" -w
+            test ! -L "$p/dosdevices/z:" && test ! -e "$p/dosdevices/z:"
+          ' sh "$d" "$(id -u)" "$(id -g)"
+          tr -d '\r' < "$d/evidence/cmd.txt" | grep -Fx PF401_WINDOWS_CMD_OK
+          tr -d '\r' < "$d/evidence/pe64.txt" | grep -Fx PF401_PE64_FIXED_ARITHMETIC_OK
+          (cd "$d/full/wine-wow64";sha256sum -c "$d/evidence/runtime-full.sha256" > "$d/evidence/runtime-recheck.txt")
+          du -sb "$d/home/prefix" "$d/full/wine-wow64" | tee "$d/evidence/full-sizes.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,re
+          d=pathlib.Path(sys.argv[1]);roots={"runtime":d/"full/wine-wow64","prefix":d/"home/prefix"};hits={k:set() for k in roots}
+          for log in (d/"trace").glob("*.txt"):
+              for l in log.read_text(errors="replace").splitlines():
+                  # A successful pathname syscall, not an absent-path probe.
+                  if re.search(r"=\s+-1(?:\s|$)",l):continue
+                  for k,r in roots.items():
+                      for m in re.finditer(re.escape(str(r))+r'(/[^"<> ,)\]\n]*)?',l):
+                          sub=(m.group(1) or "").lstrip("/")
+                          if not sub:continue
+                          p=r/sub
+                          if p.is_file() or p.is_symlink():hits[k].add(sub)
+          lists={k:sorted(v) for k,v in hits.items()}
+          (d/"evidence/observed-file-paths.json").write_text(json.dumps(lists,indent=2,sort_keys=True)+"\n")
+          print("PF401_HOST_TRACE_PATH_COUNTS", {k:len(v) for k,v in hits.items()})
+          assert all(hits.values())
+          PY
+          echo PF401_FULL_AUTHENTIC_RUNTIME_HOST_CMD_AND_PE64_PASS_TRACE_ONLY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf401-wine-host-prefix-pe64-trace-proof
+          path: ${{ runner.temp }}/pf401wine/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf401-private-synthetic-host-file-access-trace
+          path: ${{ runner.temp }}/pf401wine/trace/
+          retention-days: 7
