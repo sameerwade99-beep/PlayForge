@@ -43,6 +43,43 @@ jobs:
             fi
           done < "$d/evidence/e1000-deps.txt"
           touch "$d/initramfs/etc/modules-list"
+          cat > "$d/client.c" <<'C'
+          #include <arpa/inet.h>
+          #include <errno.h>
+          #include <fcntl.h>
+          #include <poll.h>
+          #include <stdio.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <sys/socket.h>
+          #include <unistd.h>
+          static int conn(const char *ip,int port,int ms) {
+              int fd=socket(AF_INET,SOCK_STREAM|SOCK_CLOEXEC,0);if(fd<0)return -1;
+              struct sockaddr_in a={.sin_family=AF_INET,.sin_port=htons(port)};
+              if(inet_pton(AF_INET,ip,&a.sin_addr)!=1||fcntl(fd,F_SETFL,O_NONBLOCK)<0){close(fd);return -1;}
+              int r=connect(fd,(void*)&a,sizeof(a));if(r<0&&errno!=EINPROGRESS){close(fd);return -1;}
+              if(r<0){struct pollfd p={fd,POLLOUT,0};int e=0;socklen_t n=sizeof(e);
+                  if(poll(&p,1,ms)!=1||getsockopt(fd,SOL_SOCKET,SO_ERROR,&e,&n)<0||e){close(fd);return -1;}}
+              if(fcntl(fd,F_SETFL,0)<0){close(fd);return -1;}
+              struct timeval t={.tv_sec=8};setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&t,sizeof(t));setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&t,sizeof(t));
+              return fd;
+          }
+          int main(void) {
+              const char *req="PF396_LOCAL_SYNTHETIC_REQUEST\\n",*expect="PF396_LOCAL_SYNTHETIC_RESPONSE\\n";
+              int fd=conn("10.0.2.100",7000,15000);if(fd<0){perror("local connect");return 1;}
+              if(send(fd,req,strlen(req),0)!=(ssize_t)strlen(req)){perror("local send");return 2;}
+              char b[128]={0};size_t n=0;
+              while(n<sizeof(b)-1){ssize_t z=recv(fd,b+n,1,0);if(z!=1){perror("local receive");return 3;}if(b[n++]=='\\n')break;}
+              close(fd);if(strcmp(b,expect)){fprintf(stderr,"unexpected response length=%zu\\n",n);return 4;}
+              puts("PF396_LOCAL_NET_EXPLICIT_LOCAL_FORWARD_OK");fflush(stdout);
+              fd=conn("10.0.2.2",17000,3000);if(fd>=0){close(fd);return 5;}
+              puts("PF396_LOCAL_NET_RESTRICTED_DIRECT_HOST_DENIED");
+              fd=conn("192.0.2.1",80,3000);if(fd>=0){close(fd);return 6;}
+              puts("PF396_LOCAL_NET_TEST_NET_DESTINATION_DENIED");return 0;
+          }
+          C
+          gcc -O2 -Wall -Wextra -Werror -static "$d/client.c" -o "$d/initramfs/client"
+          sha256sum "$d/client.c" "$d/initramfs/client" > "$d/evidence/client.sha256"
           cat > "$d/initramfs/init" <<'SH'
           #!/bin/busybox sh
           B=/bin/busybox
@@ -57,13 +94,7 @@ jobs:
           $B ip link set eth0 up || fail eth0
           $B ip addr add 10.0.2.15/24 dev eth0 || fail addr
           $B ip route add default via 10.0.2.2 || fail route
-          response=$( (printf 'PF396_LOCAL_SYNTHETIC_REQUEST\n'; $B sleep 2) | $B timeout 20 $B nc 10.0.2.100 7000) || fail local-forward
-          [ "$response" = PF396_LOCAL_SYNTHETIC_RESPONSE ] || fail response
-          echo PF396_LOCAL_NET_EXPLICIT_LOCAL_FORWARD_OK
-          if printf 'MUST_NOT_REACH_DIRECT_HOST\n' | $B timeout 3 $B nc 10.0.2.2 17000;then fail restricted-direct-host;fi
-          echo PF396_LOCAL_NET_RESTRICTED_DIRECT_HOST_DENIED
-          if printf 'MUST_NOT_REACH_EXTERNAL\n' | $B timeout 3 $B nc 192.0.2.1 80;then fail external;fi
-          echo PF396_LOCAL_NET_TEST_NET_DESTINATION_DENIED
+          /client || fail native-client
           echo PF396_LOCAL_NET_GUEST_COMPLETE
           $B poweroff -f
           SH
