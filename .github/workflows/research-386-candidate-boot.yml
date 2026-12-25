@@ -11,11 +11,14 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Install host runtime dependencies including observed missing libsndio
         run: |
           set -euo pipefail
           timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
-          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers cpio
       - name: Authenticate retained exact candidate, previous evidence and pinned QEMU
         env:
           GH_TOKEN: ${{ github.token }}
@@ -55,6 +58,31 @@ jobs:
           ! grep -F 'not found' "$d/evidence/host-ldd.txt"
           env LD_LIBRARY_PATH="$d/host" "$d/host/qemu-system-x86_64" --version | tee "$d/evidence/host-qemu-version.txt"
           echo PF386_EXACT_RETAINED_CANDIDATE_HOST_LOADER_READY
+      - name: Patch only additive initramfs mountpoints; retain old root unchanged
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386"
+          python3 - "$d" <<'PY'
+          import pathlib,zlib,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);raw=(d/"minimal-boot.cpio.gz").read_bytes()
+          dec=zlib.decompressobj(31);dec.decompress(raw);assert dec.eof and dec.unused_data
+          prefix=raw[:len(raw)-len(dec.unused_data)]
+          assert hashlib.sha256(prefix).hexdigest()=="eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26"
+          (d/"pinned-prefix.cpio.gz").write_bytes(prefix)
+          PY
+          mkdir "$d/bootpatch" "$d/init-delta"
+          install -m 0555 research/pf386-minimal-glx/init "$d/init-delta/init"
+          (cd "$d/init-delta"; printf 'init\n' | cpio --quiet -o -H newc | gzip -n -9) > "$d/init-delta.cpio.gz"
+          cat "$d/pinned-prefix.cpio.gz" "$d/init-delta.cpio.gz" > "$d/bootpatch/minimal-boot.cpio.gz"
+          (cd "$d"; sha256sum -c "$d/evidence/minimal-images.sha256")
+          (cd "$d/bootpatch"; sha256sum minimal-boot.cpio.gz > "$d/evidence/boot-patch.sha256")
+          sha256sum research/pf386-minimal-glx/init > "$d/evidence/boot-patch-source.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf386-init-mountpoints-boot-patch-unqualified
+          path: ${{ runner.temp }}/pf386/bootpatch/
+          retention-days: 21
+          if-no-files-found: error
       - name: Boot exact retained candidate using disposable QEMU snapshot and mandatory guest ro mount
         run: |
           set -euo pipefail
@@ -62,10 +90,11 @@ jobs:
           icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1)
           test -n "$icd"
           rc=0
-          timeout -k 10 500 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/minimal-boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/minimal.ext4,format=raw,if=ide,index=0,snapshot=on" < /dev/null > "$d/evidence/guest.raw" 2>&1 || rc=$?
+          timeout -k 10 500 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/bootpatch/minimal-boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/minimal.ext4,format=raw,if=ide,index=0,snapshot=on" < /dev/null > "$d/evidence/guest.raw" 2>&1 || rc=$?
           tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
           tail -100 "$d/evidence/guest.log"
           (cd "$d"; sha256sum -c "$d/evidence/minimal-images.sha256")
+          (cd "$d/bootpatch"; sha256sum -c "$d/evidence/boot-patch.sha256")
           test "$rc" = 0
           for m in PF386_GUEST_ROOT_READ_ONLY PF353_NATIVE_X11_REFERENCE_PASS PF386_GLX_DRAW_PASS PF386_X11_AND_GLX_DRAW_PASS PF386_SYNTHETIC_GUEST_PASS; do grep -Fx "$m" "$d/evidence/guest.log"; done
           python3 - "$d/evidence/guest.log" <<'PY'
