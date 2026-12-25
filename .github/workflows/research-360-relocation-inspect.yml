@@ -1,0 +1,40 @@
+name: PF360 retained relocation inspection
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-360-relocation-inspect.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Inspect exact retained evidence only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          r="$GITHUB_REPOSITORY"
+          gh api "repos/$r/actions/artifacts/17822131688" > meta.json
+          jq -e '.workflow_run.id==51718437829 and .workflow_run.head_sha=="a2917d0c214b87d468959fb0e531dbf2bd58dedf" and .size_in_bytes==32161487 and .digest=="sha256:36c1a12d1f680ef26b123e3f50f5c2c2a48ea70668ebbb3470464edba16a0b97"' meta.json
+          gh api "repos/$r/actions/artifacts/17822131688/zip" > evidence.zip
+          echo '36c1a12d1f680ef26b123e3f50f5c2c2a48ea70668ebbb3470464edba16a0b97  evidence.zip' | sha256sum -c -
+          unzip -q evidence.zip -d evidence
+          python3 - <<'PY'
+          import pathlib, json, tarfile, re, difflib
+          p=pathlib.Path('evidence')
+          proof=json.loads(next(p.rglob('dex-relocation-proof.json')).read_text())
+          for k,v in proof.items():
+              if k.startswith('unmatched') or k=='failures': print(k,json.dumps(v))
+          t=tarfile.open(next(p.rglob('disassembly-for-proof.tar.gz')))
+          names=[n for n in t.getnames() if n.endswith('/com/playforge/playforge/FixedSession315.smali')]
+          print(names)
+          def method(n,s):
+              text=t.extractfile(n).read().decode()
+              return next(m.group() for m in re.finditer(r'(?ms)^\.method ([^\n]+)\n(.*?)^\.end method[ \t]*$',text) if m[1].endswith(s))
+          a=method(next(n for n in names if 'old-dex/' in n),'run$lambda$17$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;')
+          b=method(next(n for n in names if 'new-dex/' in n),'run$lambda$18$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;')
+          print(''.join(difflib.unified_diff(a.splitlines(True),b.splitlines(True))))
+          PY
