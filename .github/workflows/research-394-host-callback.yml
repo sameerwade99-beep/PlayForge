@@ -60,15 +60,16 @@ jobs:
           set -euo pipefail
           d="$RUNNER_TEMP/pf394"
           icd=$(find /usr/share/vulkan/icd.d -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
-          for mode in old corrected fallback direct gles wrong-thread wrong-api failed-bind null-init; do
+          for mode in old corrected fallback persistent-refusal direct gles wrong-thread wrong-api failed-bind null-init; do
             rc=0
             timeout -k 3 40 xvfb-run -a env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" "$d/probe" "$mode" > "$d/evidence/$mode.log" 2>&1 || rc=$?
             echo "PF394_HOST_CASE mode=$mode exit=$rc" | tee -a "$d/evidence/cases.txt"
             cat "$d/evidence/$mode.log"
             case "$mode" in
-              old) grep -F 'major=4 minor=6 shared=0 compat=0 allowed=0' "$d/evidence/$mode.log";grep -F 'major=3 minor=2' "$d/evidence/$mode.log";test "$rc" = 0 || test "$rc" = 64;;
+              old) grep -F 'major=4 minor=6 shared=0 compat=0 allowed=0' "$d/evidence/$mode.log";grep -F 'major=3 minor=2' "$d/evidence/$mode.log";test "$rc" = 64;grep -Fx 'PF394_HOST_REJECT stage=init_no_valid_context epoxy_count=1' "$d/evidence/$mode.log";;
               corrected) test "$rc" = 0;grep -F 'ret=0 first=4.6 accepted=4.6' "$d/evidence/$mode.log";grep -Fx PF394_HOST_RENDERER_PASS "$d/evidence/$mode.log";;
               fallback) test "$rc" = 0;grep -F 'ret=0 first=4.6 accepted=4.5' "$d/evidence/$mode.log";grep -Fx PF394_HOST_RENDERER_PASS "$d/evidence/$mode.log";;
+              persistent-refusal) test "$rc" = 64;grep -Fx 'PF394_HOST_REJECT stage=init_no_valid_context epoxy_count=1' "$d/evidence/$mode.log";;
               direct) test "$rc" = 0;grep -Fx PF394_HOST_DIRECT_33_INVALID_PASS "$d/evidence/$mode.log";;
               gles) test "$rc" = 0;grep -F 'ret=0 first=4.6 accepted=3.2' "$d/evidence/$mode.log";grep -Fx PF394_HOST_RENDERER_PASS "$d/evidence/$mode.log";;
               wrong-thread|wrong-api) test "$rc" = 64;grep -Fx 'PF394_HOST_REJECT stage=owner_or_api epoxy_count=0' "$d/evidence/$mode.log";;
