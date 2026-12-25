@@ -70,12 +70,21 @@ jobs:
           pkg-config --modversion libdrm | tee "$d/evidence/drm-version.txt"
           # Configure unmodified upstream Mesa only; hardware acceleration remains untested.
           src="$d/src/mesa-25.2.8"
-          cp "$src/meson_options.txt" "$d/evidence/mesa-options.txt"
-          opts=()
-          for pair in 'gallium-va:disabled' 'gallium-vdpau:disabled' 'gallium-xa:disabled' 'gallium-nine:false' 'video-codecs:' 'libunwind:disabled' 'xmlconfig:disabled' 'valgrind:disabled' 'build-tests:false' 'zstd:disabled';do
-            key="${pair%%:*}";val="${pair#*:}"
-            if grep -q "option('$key'" "$src/meson_options.txt";then opts+=("-D$key=$val");fi
-          done
+          # Mesa 25.2.8 uses the modern meson.options filename.
+          test -f "$src/meson.options"
+          cp "$src/meson.options" "$d/evidence/mesa-options.txt"
+          python3 - "$src/meson.options" > "$d/mesa-disable-args.txt" <<'PYOPT'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text()
+          options={m[1]:m[2] for m in re.finditer(r"option\(\s*'([^']+)'\s*,\s*type\s*:\s*'([^']+)'",s,re.S)}
+          for key in ('gallium-va','gallium-vdpau','gallium-xa','gallium-nine','video-codecs','libunwind','xmlconfig','valgrind','build-tests','zstd'):
+              if key in options:
+                  val={'feature':'disabled','boolean':'false','array':''}.get(options[key])
+                  assert val is not None,(key,options[key])
+                  print('-D'+key+'='+val)
+          PYOPT
+          mapfile -t opts < "$d/mesa-disable-args.txt"
+          cp "$d/mesa-disable-args.txt" "$d/evidence/"
           meson setup "$d/mesa-build" "$src" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release --wrap-mode=nofallback -Dplatforms=android -Degl-native-platform=surfaceless -Dplatform-sdk-version=34 -Dandroid-stub=true -Dandroid-libbacktrace=disabled -Degl=enabled -Dopengl=true -Dgles1=disabled -Dgles2=enabled -Dgallium-drivers=zink -Dvulkan-drivers= -Dglx=disabled -Dgbm=disabled -Dllvm=disabled -Dallow-kcmp=disabled "${opts[@]}" | tee "$d/evidence/mesa-configure.log"
           test -f "$d/mesa-build/build.ninja"
           meson configure "$d/mesa-build" > "$d/evidence/mesa-config-options.txt"
