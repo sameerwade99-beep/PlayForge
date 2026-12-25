@@ -1,0 +1,415 @@
+name: PF394 retained Android-only shell - no Flutter native or guest rebuild
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-394-retained-shell.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1cd98f30c77cfd172a65c05d96cae4649c8488f0
+          path: branding-input
+          sparse-checkout: playforge-branding-152.zip
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+      - name: Recover exact signed PF356 compiler sources and verified synthetic diagnostic capsule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";mkdir "$d" "$d/source" "$d/base" "$d/evidence"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51694659335" | jq -e '.conclusion=="success" and .head_sha=="07062a364cdfc9b327e533e92cdf26d9d4db2cfa"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51688934205" | jq -e '.conclusion=="failure" and .head_sha=="e13caf29592f0a538c320c12bdd104e1dc8a796f"'
+          fetch 17811291750 51688934205 909773 1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea "$d/source.zip"
+          fetch 17805243145 51678200775 1079 afb71e84ca5a6658329fea0cecfc3e5f5ee0626f293d23933afee7ff048e33a4 "$d/wrapper.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51704499285" | jq -e '.conclusion=="success" and .head_sha=="0d53807e97c202a4d7ae49948437c0acea28b8fb"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51699955025" | jq -e '.conclusion=="success" and .head_sha=="31045f5e39b2758c55a8b6e31983f1afd1733aa3"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51715493500" | jq -e '.conclusion=="success" and .head_sha=="88167d3f9356d07bcdf820c0debb439125df4574"'
+          fetch 17814946352 51699955025 4245 9f52af7b45c603bb10f27a6af57e62819ad5e5690e7a46292af45883a23afedc "$d/pf356-compiler.zip"
+          fetch 17821191673 51715493500 37215057 f688596078cf4d81587c3977a7d961ca4cd091538d83fe7dfd7e44ceeb592e58 "$d/diagnostic-guest.zip"
+          fetch 17821017174 51715493500 52804 1be155bc96ede73b9cbae964e08ba322df4c6883e900a9f2d475c02012816221 "$d/host-evidence.zip"
+          mkdir "$d/capsule" "$d/host-evidence" "$d/old-compiler"
+          unzip -q "$d/diagnostic-guest.zip" -d "$d/capsule"
+          unzip -q "$d/host-evidence.zip" -d "$d/host-evidence"
+          unzip -q "$d/pf356-compiler.zip" -d "$d/old-compiler"
+          (cd "$d/capsule"; sha256sum -c SHA256SUMS)
+          test "$(stat -c %s "$d/capsule/trusted-graphics.bin")" = 37094690
+          echo "f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb  $d/capsule/trusted-graphics.bin" | sha256sum -c -
+          grep -Fx PF360_ONLY_FIXED_SYNTHETIC_EXECUTABLE "$d/host-evidence/guest.log"
+          ! grep -F PF360_FORBIDDEN_SELECTED_EXEC "$d/host-evidence/guest.log"
+          cp "$d/capsule/manifest.json" "$d/evidence/pf360-manifest.json"
+
+          unzip -q "$d/source.zip" -d "$d/source"
+          k="$d/source/android/app/src/main/kotlin/com/playforge/playforge"
+          src=research/pf355-direct-storage
+          patch=research/pf356-socket-wait
+          test "$(git hash-object "$src/GuestRead355.kt")" = 39e4a68bbd2816878a5b6b773b612e4efd2cb657
+          test "$(git hash-object "$src/AndroidDirectBridge355.kt")" = bc6540b16ed777e926a363469d9a8af5c2b8c05f
+          cmp "$k/GuestRead355.kt" "$src/GuestRead355.kt"
+          cmp "$k/AndroidDirectBridge355.kt" "$src/AndroidDirectBridge355.kt"
+          cp "$patch/GuestRead355.kt" "$patch/AndroidDirectBridge355.kt" "$k/"
+          python3 -B "$patch/patch_fixed356.py" "$k/FixedSession315.kt"
+          cp "$patch/DirectHeaderWait356Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
+          echo PF356_EXACT_PF355_SOURCE_REPLAY_NO_OTHER_SOURCE_CHANGE
+          (cd "$d/source/android"; sha256sum -c "$d/old-compiler/compiled-sources.sha256")
+          python3 - "$d" <<'PYBEFORE'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android"
+          (d/"before.json").write_text(json.dumps({str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()},sort_keys=True))
+          PYBEFORE
+          s360=research/pf360-unified-graphics
+          python3 -B "$s360/patch_optin360.py" "$k" "$d/capsule/manifest.json"
+          cp "$s360/GraphicsInventory360.kt" "$k/"
+          for f in GraphicsInventory360Test.kt GraphicsInventory360HostTest.kt; do cp "$s360/$f" "$d/source/android/app/src/test/java/com/playforge/playforge/"; done
+          python3 - "$d" <<'PYAFTER'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android";old=json.loads((d/"before.json").read_text())
+          new={str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()}
+          root="app/src/main/kotlin/com/playforge/playforge/";test="app/src/test/java/com/playforge/playforge/"
+          changed={n for n in old if old[n]!=new.get(n)}
+          added=set(new)-set(old)
+          assert changed=={root+n for n in ("FixedSession315.kt","MainActivity.kt","GameLibrary301.kt")},changed
+          assert added=={root+"GraphicsInventory360.kt",test+"GraphicsInventory360Test.kt",test+"GraphicsInventory360HostTest.kt"},added
+          report={"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)}
+          (d/"evidence/source-delta.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("PF360_EXACT_OPTIN_ONLY_SOURCE_DELTA",json.dumps(report))
+          PYAFTER
+          echo PF360_EXACT_PF356_SOURCE_REPLAY_PROTECTED_OTHER_SOURCES_UNCHANGED
+          fetch 17821139292 51716273461 152706 711d870a53b737525ede9ebe00ea698954b35aae9877b75bd959697bb93c8e46 "$d/pf360-source.zip"
+          mkdir "$d/pf360-proof";unzip -q "$d/pf360-source.zip" -d "$d/pf360-proof"
+          for n in FixedSession315.kt MainActivity.kt GameLibrary301.kt GraphicsInventory360.kt;do cmp "$k/$n" "$d/pf360-proof/generated-kotlin/$n";done
+          python3 - "$d" <<'PYPRE389'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android"
+          (d/"before389.json").write_text(json.dumps({str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()},sort_keys=True))
+          PYPRE389
+          s389=research/pf389-wine-zink
+          python3 -B "$s389/patch_optin389.py" "$k" "$d/source/android/app/src/main/AndroidManifest.xml"
+          cp "$s389/ZinkModule389.kt" "$k/"
+          cp "$s389/ZinkModule389Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
+          python3 - "$d" <<'PYAFTER389'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android";old=json.loads((d/"before389.json").read_text())
+          new={str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()}
+          root="app/src/main/kotlin/com/playforge/playforge/";test="app/src/test/java/com/playforge/playforge/"
+          changed={n for n in old if old[n]!=new.get(n)};added=set(new)-set(old)
+          assert changed=={root+n for n in ("FixedSession315.kt","MainActivity.kt","GameLibrary301.kt")}|{"app/src/main/AndroidManifest.xml"},changed
+          assert added=={root+"ZinkModule389.kt",test+"ZinkModule389Test.kt"},added
+          report={"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)}
+          (d/"evidence/source-delta389.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("PF389_EXACT_OPTIN_ONLY_SOURCE_DELTA",json.dumps(report))
+          PYAFTER389
+          fetch 17851690675 51792530795 159149 7d082d6a6f0cae0e2f2ba7858fca0b02cf94851cbbfa142aff3c081f1563b231 "$d/pf389-source.zip"
+          mkdir "$d/pf389-proof";unzip -q "$d/pf389-source.zip" -d "$d/pf389-proof"
+          (cd "$d/source/android";sha256sum -c "$d/pf389-proof/compiled-sources.sha256")
+          for n in FixedSession315.kt MainActivity.kt GameLibrary301.kt GraphicsInventory360.kt ZinkModule389.kt;do cmp "$k/$n" "$d/pf389-proof/generated-kotlin/$n";done
+          cmp "$d/source/android/app/src/main/AndroidManifest.xml" "$d/pf389-proof/AndroidManifest.xml"
+          python3 - "$d" <<'PYPRE390'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android"
+          (d/"before390.json").write_text(json.dumps({str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()},sort_keys=True))
+          PYPRE390
+          s390=research/pf390-synthetic-direct
+          python3 -B "$s390/patch_synthetic390.py" "$k" "$d/pf389-proof/compiled-sources.sha256"
+          cp "$s390/"{SyntheticFixture390.kt,SyntheticSession390.kt} "$k/"
+          cp "$s390/SyntheticFixture390Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
+          python3 - "$d" <<'PYAFTER390'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android";old=json.loads((d/"before390.json").read_text())
+          new={str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()}
+          root="app/src/main/kotlin/com/playforge/playforge/";test="app/src/test/java/com/playforge/playforge/"
+          changed={n for n in old if old[n]!=new.get(n)};added=set(new)-set(old)
+          assert changed=={root+n for n in ("FixedSession315.kt","MainActivity.kt","GameLibrary301.kt","AndroidDirectBridge355.kt")},changed
+          assert added=={root+"SyntheticFixture390.kt",root+"SyntheticSession390.kt",test+"SyntheticFixture390Test.kt"},added
+          report={"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)}
+          (d/"evidence/source-delta390.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("PF390_EXACT_SYNTHETIC_ONLY_SOURCE_DELTA",json.dumps(report))
+          PYAFTER390
+          fetch 17777233582 51608436831 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/fixed-fixture.zip"
+          unzip -p "$d/fixed-fixture.zip" fixture.exe > "$d/fixture.exe"
+          test "$(stat -c %s "$d/fixture.exe")" = 486518
+          echo 'a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  '"$d/fixture.exe" | sha256sum -c -
+          echo PF390_EXACT_REVIEWED_FIXED_ASSET_FOR_TESTS
+          fetch 17857290511 51806138098 169455 d1528d02ac027fa2526eb5887e97f3e418b083ff96e5adebfa432df31f7faeef "$d/pf390-source.zip"
+          mkdir "$d/pf390-proof";unzip -q "$d/pf390-source.zip" -d "$d/pf390-proof"
+          (cd "$d/source/android";sha256sum -c "$d/pf390-proof/compiled-sources.sha256")
+          for n in FixedSession315.kt MainActivity.kt GameLibrary301.kt GraphicsInventory360.kt ZinkModule389.kt AndroidDirectBridge355.kt SyntheticFixture390.kt SyntheticSession390.kt;do cmp "$k/$n" "$d/pf390-proof/generated-kotlin/$n";done
+          cmp "$d/source/android/app/src/main/AndroidManifest.xml" "$d/pf390-proof/AndroidManifest.xml"
+          python3 - "$d" <<'PYPRE391'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android"
+          (d/"before391.json").write_text(json.dumps({str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()},sort_keys=True))
+          PYPRE391
+          s391=research/pf391-structured-route
+          python3 -B "$s391/patch_route391.py" "$k"
+          cp "$s391/GraphicsRoute391.kt" "$k/"
+          cp "$s391/GraphicsRoute391Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
+          python3 - "$d" <<'PYAFTER391'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android";old=json.loads((d/"before391.json").read_text())
+          new={str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()}
+          root="app/src/main/kotlin/com/playforge/playforge/";test="app/src/test/java/com/playforge/playforge/"
+          changed={n for n in old if old[n]!=new.get(n)};added=set(new)-set(old)
+          assert changed=={root+"FixedSession315.kt"},changed
+          assert added=={root+"GraphicsRoute391.kt",test+"GraphicsRoute391Test.kt"},added
+          report={"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)}
+          (d/"evidence/source-delta391.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("PF391_EXACT_SYNTHETIC_ROUTE_ONLY_SOURCE_DELTA",json.dumps(report))
+          PYAFTER391
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51811683595" | jq -e '.conclusion=="success"'
+          fetch 17857899782 51811683595 174393 b4df86584271455622db512830140fb0c986d5f3af6ca261b4639ce366fc4bb1 "$d/pf391-source.zip"
+          mkdir "$d/pf391-proof";unzip -q "$d/pf391-source.zip" -d "$d/pf391-proof"
+          (cd "$d/source/android";sha256sum -c "$d/pf391-proof/compiled-sources.sha256")
+          for n in FixedSession315.kt MainActivity.kt GameLibrary301.kt GraphicsRoute391.kt;do cmp "$k/$n" "$d/pf391-proof/generated-kotlin/$n";done
+          cmp "$d/source/android/app/src/main/AndroidManifest.xml" "$d/pf391-proof/AndroidManifest.xml"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51813261694" | jq -e '.conclusion=="success"'
+          fetch 17859591542 51813261694 4253 c75176a246a38305f62cbadd4e07d5887a2d6a337540659175ecbf6d9f86c0f3 "$d/host-desktop-proof.zip"
+          mkdir "$d/host-desktop-proof";unzip -q "$d/host-desktop-proof.zip" -d "$d/host-desktop-proof"
+          grep -Fx 'PF360_D3D_MATRIX b000:00000000/b000/R/00000000/16 a100:00000000/a100/R/00000000/16 a000:00000000/a000/R/00000000/16 9300:00000000/9300/R/00000000/16' "$d/host-desktop-proof/matrix.txt"
+          grep -Fx GL_ARB_derivative_control "$d/host-desktop-proof/extensions.txt"
+          grep -Fx 'PF390_TRANSPORT_CLEAN_EOF headers=0 bytes_served=0 rejected=0' "$d/host-desktop-proof/host-zero-read.txt"
+          cp "$d/host-desktop-proof/"{qualified.json,matrix.txt} "$d/evidence/"
+          python3 - "$d" <<'PYPRE393'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android"
+          (d/"before393.json").write_text(json.dumps({str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()},sort_keys=True))
+          PYPRE393
+          s393=research/pf393-desktop-wine
+          python3 -B "$s393/patch_desktop393.py" "$k" "$d/source/android/app/src/main/AndroidManifest.xml"
+          cp "$s393/"{DesktopModule393.kt,DesktopRoute393.kt} "$k/"
+          cp "$s393/DesktopRoute393Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
+          python3 - "$d" <<'PYAFTER393'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android";old=json.loads((d/"before393.json").read_text())
+          new={str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()}
+          root="app/src/main/kotlin/com/playforge/playforge/";test="app/src/test/java/com/playforge/playforge/"
+          changed={n for n in old if old[n]!=new.get(n)};added=set(new)-set(old)
+          assert changed=={root+n for n in ("FixedSession315.kt","MainActivity.kt","GameLibrary301.kt")}|{"app/src/main/AndroidManifest.xml"},changed
+          assert added=={root+"DesktopModule393.kt",root+"DesktopRoute393.kt",test+"DesktopRoute393Test.kt"},added
+          report={"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)}
+          (d/"evidence/source-delta393.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("PF393_EXACT_OPT_IN_DESKTOP_SOURCE_DELTA",json.dumps(report))
+          PYAFTER393
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51816940080" | jq -e '.conclusion=="success"'
+          fetch 17860823322 51816940080 183281 9353e3f690b9f6744a8ebb1bb6ef5722d5adad4df7760f21e25a8e251ce6f290 "$d/pf393-source.zip"
+          mkdir "$d/pf393-proof";unzip -q "$d/pf393-source.zip" -d "$d/pf393-proof"
+          (cd "$d/source/android";sha256sum -c "$d/pf393-proof/compiled-sources.sha256")
+          for n in FixedSession315.kt MainActivity.kt GameLibrary301.kt DesktopModule393.kt DesktopRoute393.kt GraphicsRoute391.kt;do cmp "$k/$n" "$d/pf393-proof/generated-kotlin/$n";done
+          cmp "$d/source/android/app/src/main/AndroidManifest.xml" "$d/pf393-proof/AndroidManifest.xml"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51823526811" | jq -e '.conclusion=="success"'
+          fetch 17862293722 51823526811 27103786 92713b8248910a096e02cb33bdba7a516ab005850c93382d3fb3ffe37f6764da "$d/pf394-module.apk"
+          sdk="$ANDROID_HOME/build-tools/37.0.0";if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          "$sdk/apksigner" verify --verbose --print-certs "$d/pf394-module.apk" > "$d/evidence/pf394-module-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/pf394-module-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/pf394-module-signer.txt"
+          "$sdk/aapt" dump badging "$d/pf394-module.apk" | grep -E "^package: name='com.playforge.diagnostics.desktop394' versionCode='394'"
+          unzip -p "$d/pf394-module.apk" lib/arm64-v8a/libplayforge_qemu_desktop394.so | sha256sum | grep -Fx 'dd11002cb60bbc17aaf05b42835960e0e529f94e5d275b345aa3a3eafcd6b663  -'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51822764121" | jq -e '.conclusion=="success"'
+          fetch 17863305533 51822764121 16497 966abc57645f46e3e40d1061e2b372747815c7325b6de9f7776950b88b8d5f65 "$d/delta-proof.zip"
+          mkdir "$d/delta-proof";unzip -q "$d/delta-proof.zip" -d "$d/delta-proof"
+          # Retain exact independent PFD test evidence; source identity verified below.
+          cp -a "$d/delta-proof" "$d/evidence/"
+          python3 - "$d" <<'PYPRE394'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android"
+          (d/"before394.json").write_text(json.dumps({str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()},sort_keys=True))
+          PYPRE394
+          style=research/pf394-dialog-contrast
+          s394=research/pf394-desktop-main
+          update=research/pf394-internal-delta
+          python3 -B "$style/patch_style394.py" "$k/GameLibrary301.kt"
+          python3 -B "$s394/patch_main394.py" "$k" "$d/source/android/app/src/main/AndroidManifest.xml"
+          cmp "$update/DeltaPfd394.kt" "$d/delta-proof/DeltaPfd394.kt"
+          cmp "$update/DeltaPfd394Test.kt" "$d/delta-proof/DeltaPfd394Test.kt"
+          mkdir "$d/evidence/old-kotlin" "$d/evidence/new-kotlin"
+          cp "$d/pf393-proof/generated-kotlin/"*.kt "$d/evidence/old-kotlin/"
+          cp "$k/UpdateCenterActivity.kt" "$k/ApprovedUpdatePolicy.kt" "$d/evidence/old-kotlin/"
+          python3 -B "$update/patch_update394.py" "$k/UpdateCenterActivity.kt"
+          cp "$style/DirectChoiceStyle394.kt" "$s394/DesktopCallbackEvidence394.kt" "$update/"{DeltaPfd394.kt,OfflineDelta394.kt} "$k/"
+          cp "$style/DirectChoiceStyle394Test.kt" "$s394/DesktopCallbackEvidence394Test.kt" "$update/DeltaPfd394Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
+          python3 - "$d" <<'PYAFTER394'
+          import pathlib,hashlib,json,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"source/android";old=json.loads((d/"before394.json").read_text())
+          new={str(f.relative_to(p)):hashlib.sha256(f.read_bytes()).hexdigest() for f in p.rglob("*") if f.is_file()}
+          root="app/src/main/kotlin/com/playforge/playforge/";test="app/src/test/java/com/playforge/playforge/"
+          changed={n for n in old if old[n]!=new.get(n)};added=set(new)-set(old)
+          assert changed=={root+n for n in ("FixedSession315.kt","GameLibrary301.kt","DesktopModule393.kt","UpdateCenterActivity.kt")}|{"app/src/main/AndroidManifest.xml"},changed
+          assert added=={root+n for n in ("DesktopCallbackEvidence394.kt","DirectChoiceStyle394.kt","DeltaPfd394.kt","OfflineDelta394.kt")}|{test+n for n in ("DesktopCallbackEvidence394Test.kt","DirectChoiceStyle394Test.kt","DeltaPfd394Test.kt")},added
+          report={"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)}
+          (d/"evidence/source-delta394.json").write_text(json.dumps(report,indent=2)+"\n")
+          print("PF394_EXACT_NATIVE_APP_UI_AND_OFFLINE_DELTA_SOURCE",json.dumps(report))
+          PYAFTER394
+          cp -a "$d/source/android/." app/android/
+          cp -a "$d/source/lib/." app/lib/
+          test -f branding-input/playforge-branding-152.zip
+          echo "1cfda9351c8b1b3a261ce656479cca5e591edc603f8b11b0c6db2cb6034b05bd  branding-input/playforge-branding-152.zip" | sha256sum -c -
+          sudo apt-get install -y --no-install-recommends python3-pil
+          /usr/bin/python3 - <<'PYRES'
+          import hashlib,io,zipfile
+          from pathlib import Path
+          from PIL import Image
+          specs={"icon.png":("bc541e0f9a2888305bc4637d6c179ef93bf7a8c2ed3dafc42b3604a965b0c40a",(512,512),372510),
+                 "cover.png":("72a1c0afec17ae2862dfc1c45ad48fa45d10ec0b89e244d2a9cc054a054c3d9d",(1024,512),801746)}
+          images={}
+          with zipfile.ZipFile("branding-input/playforge-branding-152.zip") as z:
+              assert len(z.infolist())==2 and set(z.namelist())==set(specs)
+              for name,(digest,size,length) in specs.items():
+                  assert z.getinfo(name).file_size==length
+                  raw=z.read(name)
+                  assert hashlib.sha256(raw).hexdigest()==digest
+                  im=Image.open(io.BytesIO(raw))
+                  assert im.format=="PNG" and im.size==size and im.mode=="RGB"
+                  im.load();images[name]=(raw,im)
+          res=Path("app/android/app/src/main/res")
+          icon=images["icon.png"][1]
+          for density,size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              dst=res/("mipmap-"+density)/"playforge_launcher.png"
+              dst.parent.mkdir(parents=True,exist_ok=True)
+              icon.resize((size,size),Image.Resampling.LANCZOS).save(dst)
+          fg=Image.new("RGBA",(432,432),(0,0,0,0))
+          fg.paste(icon.resize((264,264),Image.Resampling.LANCZOS),(84,84))
+          dst=res/"drawable-nodpi"/"playforge_launcher_foreground.png";dst.parent.mkdir(parents=True,exist_ok=True);fg.save(dst)
+          dst=res/"mipmap-anydpi-v26"/"playforge_launcher.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/playforge_launcher_background" />\n    <foreground android:drawable="@drawable/playforge_launcher_foreground" />\n</adaptive-icon>\n')
+          dst=res/"values"/"playforge_brand_colors.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<resources><color name="playforge_launcher_background">#071026</color></resources>\n')
+          dst=res/"xml"/"approved_update_paths.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <cache-path name="approved_update" path="approved-updates/" />\n</paths>\n')
+          # Keep the exact captured manifest, provider restriction and branding resources.
+          dst=Path("app/assets/branding/cover.png");dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(images["cover.png"][0])
+          PYRES
+          flutter create --no-pub --platforms=android --org=com.playforge --project-name=pf355_wrapper_probe "$d/scaffold"
+          install -m 755 "$d/scaffold/android/gradlew" app/android/gradlew
+          install -m 644 "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar" app/android/gradle/wrapper/gradle-wrapper.jar
+          unzip -p "$d/wrapper.zip" wrapper.sha256 > "$d/wrapper.sha256"
+          (cd app;sha256sum -c "$d/wrapper.sha256")
+          flutter_bin="$(readlink -f "$(command -v flutter)")"
+          flutter_root="$(dirname "$(dirname "$flutter_bin")")"
+          printf 'sdk.dir=%s\nflutter.sdk=%s\nflutter.versionCode=394\nflutter.versionName=0.1.0\n' "$ANDROID_HOME" "$flutter_root" > app/android/local.properties
+          (cd app;flutter pub get)
+      - name: Authenticate compiler proof and retained exact PF394 Android shell assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";p="$d/package";mkdir "$p" "$p/compiler"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51824299346" | jq -e '.conclusion=="success" and .head_sha=="a5b0fce1763a7778c7a1380a3b4783c56c3ae7f3"'
+          fetch 17863322364  51824299346 226263 3892e0fef344d94bf89297f08803aa2cee9326fd1f61063924f96c172ba93028 "$p/compiler.zip"
+          unzip -q "$p/compiler.zip" -d "$p/compiler"
+          (cd app/android;sha256sum -c "$p/compiler/compiled-sources.sha256")
+          for f in FixedSession315.kt MainActivity.kt GameLibrary301.kt GraphicsInventory360.kt ZinkModule389.kt AndroidDirectBridge355.kt SyntheticFixture390.kt SyntheticSession390.kt GraphicsRoute391.kt DesktopModule393.kt DesktopRoute393.kt UpdateCenterActivity.kt ApprovedUpdatePolicy.kt DesktopCallbackEvidence394.kt DirectChoiceStyle394.kt DeltaPfd394.kt OfflineDelta394.kt;do cmp "app/android/app/src/main/kotlin/com/playforge/playforge/$f" "$p/compiler/generated-kotlin/$f";done
+          cmp app/android/app/src/main/AndroidManifest.xml "$p/compiler/AndroidManifest.xml"
+          cp "$p/compiler/generated-kotlin/"*.kt "$d/evidence/new-kotlin/"
+          cmp "$d/evidence/source-delta394.json" "$p/compiler/source-delta394.json"
+          grep -F 'BUILD SUCCESSFUL' "$p/compiler/compile.log"
+          fetch 17860383883 51817416159 124790917 28058240c36494f41cbb2b9fe838d0b493beae6caea2612262a9103ca18f6d5c "$p/old-shell.apk"
+          fetch 17860354062 51817416159 340652 33a06aa8a562dbebd54a34d5f8d925f5ece3e4deb78dd209c6d082bb03584316 "$p/old-shell-proof.zip"
+          mkdir "$p/old-shell-proof";unzip -q "$p/old-shell-proof.zip" -d "$p/old-shell-proof"
+          grep -Fx '28058240c36494f41cbb2b9fe838d0b493beae6caea2612262a9103ca18f6d5c  PF393-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk' "$p/old-shell-proof/shell.sha256"
+          for f in FixedSession315.kt MainActivity.kt GameLibrary301.kt GraphicsInventory360.kt ZinkModule389.kt AndroidDirectBridge355.kt SyntheticFixture390.kt SyntheticSession390.kt GraphicsRoute391.kt DesktopModule393.kt DesktopRoute393.kt;do cmp "$d/pf393-proof/generated-kotlin/$f" "$p/old-shell-proof/new-kotlin/$f";done
+          mkdir -p app/android/app/src/main/assets/library360
+          install -m 644 "$d/capsule/trusted-graphics.bin" app/android/app/src/main/assets/library360/trusted-graphics.bin
+          echo "f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb  app/android/app/src/main/assets/library360/trusted-graphics.bin" | sha256sum -c -
+          echo PF394_EXACT_COMPILER_OLD_SHELL_AND_GUEST_ASSET_OK
+      - name: Assemble unsigned Android shell without native or Flutter rebuild
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";p="$d/package"
+          printf '\n// PF394 app-only shell: explicitly unsigned.\nandroid { buildTypes.getByName("debug").signingConfig = null }\n' >> app/android/app/build.gradle.kts
+          python3 -B research/pf356-socket-wait/repack_unsigned356.py stage-flutter "$p/old-shell.apk" app/build/app/intermediates/flutter/debug
+          python3 -B research/pf356-socket-wait/repack_unsigned356.py stage-flutter "$p/old-shell.apk" app/android/app/build/intermediates/flutter/debug
+          (cd app/android; bash ./gradlew :app:assembleDebug -x :app:compileFlutterBuildDebug --no-daemon --console=plain) 2>&1 | tee "$d/evidence/android-shell-build.log"
+          grep -F 'BUILD SUCCESSFUL' "$d/evidence/android-shell-build.log"
+          ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$d/evidence/android-shell-build.log"
+          python3 - "$p" <<'PY'
+          import pathlib,sys,shutil
+          p=pathlib.Path(sys.argv[1]);options=[]
+          for root in (pathlib.Path("app/build/app/outputs/apk/debug"),pathlib.Path("app/android/app/build/outputs/apk/debug")):
+              if root.is_dir():options.extend(x for x in root.glob("*.apk") if x.is_file())
+          assert len(options)==1,options
+          shutil.copyfile(options[0],p/"PF394-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk")
+          PY
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          if "$sdk/apksigner" verify "$p/PF394-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk" > "$d/evidence/shell-signing-check.txt" 2>&1;then exit 1;fi
+          "$sdk/aapt" dump badging "$p/PF394-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='394'"
+          (cd "$p";sha256sum PF394-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk > "$d/evidence/shell.sha256")
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf356-kotlin-replay/package/PF394-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
+      - name: Exact resource and version/package visibility preliminary audit
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";p="$d/package"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$p/old-shell.apk" > "$d/evidence/old-manifest.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$p/PF394-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk" > "$d/evidence/new-manifest.txt"
+          python3 - "$d" <<'PY'
+          import hashlib,pathlib,re,sys,zipfile
+          d=pathlib.Path(sys.argv[1]);p=d/'package';e=d/'evidence'
+          def scrub(path,v):
+              lines=path.read_text().splitlines()
+              rows=[re.sub(r' \(line=[0-9]+\)$','',x) for x in lines]
+              i=[i for i,l in enumerate(rows) if re.search(r'A:\s+(?:android:|http://schemas\.android\.com/apk/res/android:)versionCode\(0x0101021b\)=',l)]
+              assert len(i)==1 and re.search(r'(?:0x'+format(v,'x')+r'|\b'+str(v)+r')\s*$',rows[i[0]])
+              rows[i[0]]=re.sub(r'(?:0x'+format(v,'x')+r'|\b'+str(v)+r')\s*$','<VERSION>',rows[i[0]])
+              return rows
+          old=scrub(e/'old-manifest.txt',393);new=scrub(e/'new-manifest.txt',394)
+          attr='            A: http://schemas.android.com/apk/res/android:name(0x01010003)="com.playforge.diagnostics.desktop394" (Raw: "com.playforge.diagnostics.desktop394")'
+          assert new.count(attr)==1 and attr not in old
+          i=new.index(attr);assert new[i-1]=='          E: package' and new[i-2].endswith('(Raw: "com.playforge.diagnostics.desktop392")')
+          del new[i-1:i+1]
+          assert old==new
+          with zipfile.ZipFile(p/'old-shell.apk') as a,zipfile.ZipFile(p/'PF394-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk') as b:
+              resources=lambda z:{x for x in z.namelist() if x=='resources.arsc' or x.startswith('res/') and not x.endswith('/')}
+              old,new=resources(a),resources(b);assert old==new and len(old)==58
+              assert all(a.read(x)==b.read(x) for x in old)
+              n='assets/library360/trusted-graphics.bin';assert a.read(n)==b.read(n) and hashlib.sha256(b.read(n)).hexdigest()=='f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb'
+          print('PF394_RESOURCE_58_EXACT_MANIFEST_ONLY_VERSION_AND_EXPLICIT_QUERY_GUEST_UNCHANGED')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf394-retained-shell-evidence
+          path: ${{ runner.temp }}/pf356-kotlin-replay/evidence/
+          if-no-files-found: warn
+          retention-days: 14
