@@ -165,7 +165,7 @@ public final class ProbeActivity extends Activity {
     }
     private void auxStage(String n){add("PF404_SESSION_BEGIN="+n);}
     private void run(){
-        File root=null;boolean pe=false,cmd=false,clean=false;
+        File root=null;boolean pe=false,cmd=false,clean=false,verified=false;
         try{
             add("PF404_ANDROID_OFFLINE_HEADLESS_ONLY");verifyIdentity();
             File box=exactNative("libbox64.so",Pins404.BOX_BYTES,Pins404.BOX_SHA),guardian=exactNative("libpf404-guardian.so",Pins404.GUARD_BYTES,Pins404.GUARD_SHA);
@@ -177,19 +177,20 @@ public final class ProbeActivity extends Activity {
             if(pe&&!cancel.get()&&safeCleanup)cmd=session(root,box,guardian,home,tmp,files,"cmd","PF403_WINDOWS_CMD_OK");
             else add("PF404_CMD_NOT_ATTEMPTED_PE_GATE");
             if(safeCleanup){
-                Iterator<String> it=files.keys();int verified=0;while(it.hasNext()){String n=it.next();if(n.startsWith("prefix/")&&!n.equals("prefix/drive_c/pf401.exe"))continue;
-                    JSONObject pin=files.getJSONObject(n);File f=new File(root,n);require(sha(f).equals(pin.getString("sha256")),"runtime changed");verifyMode(f,pin.getInt("mode"),pin.getLong("mtime_ns"));verified++;
+                Iterator<String> it=files.keys();int checked=0;while(it.hasNext()){String n=it.next();if(n.startsWith("prefix/")&&!n.equals("prefix/drive_c/pf401.exe"))continue;
+                    JSONObject pin=files.getJSONObject(n);File f=new File(root,n);require(sha(f).equals(pin.getString("sha256")),"runtime changed");verifyMode(f,pin.getInt("mode"),pin.getLong("mtime_ns"));checked++;
                 }
                 require(sha(box).equals(Pins404.BOX_SHA)&&sha(guardian).equals(Pins404.GUARD_SHA),"native changed");
                 require(!Files.exists(new File(root,"prefix/dosdevices/z:").toPath(),LinkOption.NOFOLLOW_LINKS),"Z drive");
-                add("PF404_RUNTIME_AND_FIXTURE_UNCHANGED="+verified);
+                add("PF404_RUNTIME_AND_FIXTURE_UNCHANGED="+checked);
+                verified=true;
             }
-        }catch(Exception e){add("PF404_DIAGNOSTIC_STOP="+e.getClass().getSimpleName());}
+        }catch(Exception e){String reason=e.getMessage();if(reason==null||reason.contains("/")||reason.length()>100)reason="see stage";add("PF404_DIAGNOSTIC_STOP="+e.getClass().getSimpleName()+": "+reason);}
         finally{
             java.lang.Process p=active.getAndSet(null);if(p!=null){p.destroy();try{if(!p.waitFor(12,TimeUnit.SECONDS))p.destroyForcibly();}catch(InterruptedException ignored){}safeCleanup=false;}
             if(safeCleanup){try{clean=root==null||remove(root);}catch(Exception ignored){}}
             add("PF404_TEMP_CLEANUP="+clean);
-            add("PF404_ANDROID_OFFLINE_HEADLESS_RESULT="+(pe&&cmd&&clean?"PASS":"FAIL")+" NO_GAME_GRAPHICS_FPS_OR_NETWORK_CERTIFICATION");
+            add("PF404_ANDROID_OFFLINE_HEADLESS_RESULT="+(pe&&cmd&&clean&&verified&&!cancel.get()?"PASS":"FAIL")+" NO_GAME_GRAPHICS_FPS_OR_NETWORK_CERTIFICATION");
             busy.set(false);runOnUiThread(()->{start.setEnabled(safeCleanup);stop.setEnabled(false);});
         }
     }
