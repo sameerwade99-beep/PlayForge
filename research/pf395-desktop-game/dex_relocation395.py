@@ -56,6 +56,23 @@ def prove(a,b,maps,width,evidence,strict=True):
                 if synthetic_method(sig):bm[(owner,sig)]=text
     cm={};mm={};refs={}
     def mref(key):return "L"+PKG+key[0]+";->"+key[1]
+    # Exact observed D8 shared AtomicReference backport moved to the new
+    # SelectedDesktopSession395 owner; retain identical implementation proof.
+    oldback=PKG+"SyntheticSession390$ExternalSyntheticBackportWithForwarding0.smali"
+    newback=PKG+"SelectedDesktopSession395$ExternalSyntheticBackportWithForwarding0.smali"
+    assert oldback in a and newback in b and oldback not in b and newback not in a
+    ac[oldback]=a[oldback].read_text();bc[newback]=b[newback].read_text()
+    assert width(ac[oldback].replace(clsref(oldback),clsref(newback)))==width(bc[newback])
+    cm[oldback]=newback;refs[clsref(oldback)]=clsref(newback)
+    # Two otherwise structurally similar unchanged prepared-launch callbacks
+    # are distinguished by their exact unchanged original source line sites.
+    proto="(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Lorg/json/JSONObject;Landroid/content/DialogInterface;I)V"
+    for number,rows in ((10,[216,217,218]),(11,[220,221,222])):
+        k=("GameLibrary301","handle$lambda$"+str(number)+proto)
+        assert k in am and k in bm
+        assert [int(x) for x in re.findall(r"(?m)^\s*\.line (\d+)$",am[k])]==rows
+        assert [int(x) for x in re.findall(r"(?m)^\s*\.line (\d+)$",bm[k])]==rows
+        mm[k]=k;refs[mref(k)]=mref(k)
     def pair_groups(left,right,existing,fingerprint):
         used=set(existing.values());l=collections.defaultdict(list);r=collections.defaultdict(list)
         for key,text in left.items():
@@ -121,6 +138,14 @@ def prove(a,b,maps,width,evidence,strict=True):
             if m is not None:
                 try:before=debug_shift(before,m)
                 except ValueError:pass
+        # Exact compiler debug names only: the unchanged reader callback's
+        # lexical inline-lambda ordinal shifts 15 to 14. Full body still compared.
+        fixed_pairs={
+            ("run$lambda$22$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;","run$lambda$21$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;"),
+            ("run$lambda$22(Ljava/lang/Process;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;)V","run$lambda$21(Ljava/lang/Process;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;)V")
+        }
+        if x[0]==y[0]=="FixedSession315" and (x[1],y[1]) in fixed_pairs:
+            before=re.sub(r"(?m)^([ \t]*\.(?:local|end local|restart local)\b[^\n]*)$",lambda m:m[1].replace("FixedSession315$run$15$1","FixedSession315$run$14$1"),before)
         ok=width(before)==width(after)
         if not ok:
             import difflib
