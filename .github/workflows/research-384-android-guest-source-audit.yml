@@ -1,0 +1,71 @@
+name: PF384 exact Android guest command and signed asset source audit only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-384-android-guest-source-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify original source and approved package proofs, read command paths only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf384";mkdir -p "$d/evidence"
+          fetch(){
+            local id="$1" size="$2" sha="$3" out="$4"
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$size"
+            echo "$sha  $out" | sha256sum -c -
+          }
+          fetch 17802607384 159678 77f38d2b966024c033ed9eac02e532b43f8cb4a3adee74acfb240e4396b1dc47 "$d/pf355-source.zip"
+          fetch 17821139292 152706 711d870a53b737525ede9ebe00ea698954b35aae9877b75bd959697bb93c8e46 "$d/pf360-source.zip"
+          fetch 17822988303 40798 0bb910f558b5a7aae346b9b3b7f9b07a85fb918efb800d4245ce704295541433 "$d/pf360-proof.zip"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile,json,re,hashlib
+          d=pathlib.Path(sys.argv[1]);e=d/'evidence'
+          for name in ('pf355-source.zip','pf360-source.zip'):
+              with zipfile.ZipFile(d/name) as z:
+                  print('PF384_SOURCE_ARCHIVE',name,z.namelist())
+                  for member in z.namelist():
+                      if not member.endswith(('.kt','.java')):continue
+                      if not re.search(r'FixedSession|MainActivity|GameLibrary|AndroidDirectBridge|DirectConfig',member):continue
+                      data=z.read(member);text=data.decode()
+                      lines=text.splitlines();indices=set()
+                      for i,line in enumerate(lines):
+                          if re.search(r'egl-headless|virtio-vga-gl|qemuArgs\(|PLAYFORGE_FIXED_SYNC_IO|LD_LIBRARY_PATH|\.pid\(|expectedQemuPid|peerCredentials|processPid|nativeLibraryDir|trusted-graphics|trusted-direct|root.ext4|wine-root|firmware/bios|vgabios|bzImage|assets\.open|PF360_|thermal|availMem',line):
+                              indices.update(range(max(0,i-3),min(len(lines),i+4)))
+                      if not indices:continue
+                      out='\n'.join(str(i+1)+': '+lines[i] for i in sorted(indices))+'\n'
+                      (e/(name+'-'+pathlib.Path(member).name+'-audit.txt')).write_text(out)
+                      print('PF384_EXACT_SOURCE_EXCERPTS',name,member,hashlib.sha256(data).hexdigest(),'\n'+out)
+          with zipfile.ZipFile(d/'pf360-proof.zip') as z:
+              print('PF384_PF360_PROOF_MEMBERS',z.namelist())
+              paths={}
+              def visit(x):
+                  if isinstance(x,dict):
+                      for k,v in x.items():
+                          if isinstance(k,str) and k.startswith(('assets/','lib/arm64-v8a/')):
+                              paths[k]=v
+                          visit(v)
+                  elif isinstance(x,list):
+                      for v in x:visit(v)
+              for n in z.namelist():
+                  if n.endswith('.json'):visit(json.loads(z.read(n)))
+              (e/'pf360-resource-entry-pins.json').write_text(json.dumps(paths,indent=2,sort_keys=True)+'\n')
+              chosen={k:v for k,v in paths.items() if re.search(r'root|kernel|bzImage|bios|firmware|graphics|game353|virgl|epoxy|bootstrap',k,re.I)}
+              print('PF384_APPROVED_PUBLIC_RESOURCE_PINS',json.dumps(chosen,sort_keys=True))
+          print('PF384_RETAINED_SOURCE_RESOURCE_AUDIT_COMPLETED_NO_COMPILE')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf384-exact-android-source-and-resource-audit
+          path: ${{ runner.temp }}/pf384/evidence/
+          if-no-files-found: warn
+          retention-days: 14
