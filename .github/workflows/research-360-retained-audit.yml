@@ -1,0 +1,108 @@
+name: PF360 retained-shell strict unsigned APK audit and repack (no compilation)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-360-retained-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Authenticate exact completed unsigned shell, source replay and original signed PF356
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf360-audit";mkdir -p "$d/evidence" "$d/work" "$d/shell-proof" "$d/old-proof" "$d/new-proof"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51717016723" | jq -e '.head_sha=="56f46e430d867e45e34b0b3cbd7e9d100892cb96" and .conclusion=="success"'
+          fetch 17822230692 51717016723 124758029 dbbecdcf55d8a1ceda1e83ef5d7cbbb08bad9735101be5bb2629071c79ba5587 "$d/shell.apk"
+          fetch 17822385938 51717016723 294809 5ca59c759647eaaf59e1ebfb579b429ea2a15c7a8b7c087e4852986f2ce19633 "$d/shell-proof.zip"
+          unzip -q "$d/shell-proof.zip" -d "$d/shell-proof"
+          grep -Fx 'dbbecdcf55d8a1ceda1e83ef5d7cbbb08bad9735101be5bb2629071c79ba5587  PF360-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk' "$d/shell-proof/shell.sha256"
+          grep -F 'BUILD SUCCESSFUL' "$d/shell-proof/android-shell-build.log"
+          ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$d/shell-proof/android-shell-build.log"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51699955025" | jq -e '.conclusion=="success" and .head_sha=="31045f5e39b2758c55a8b6e31983f1afd1733aa3"'
+          fetch 17814946352 51699955025 4245 9f52af7b45c603bb10f27a6af57e62819ad5e5690e7a46292af45883a23afedc "$d/old-proof.zip"
+          unzip -q "$d/old-proof.zip" -d "$d/old-proof"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51716273461" | jq -e '.conclusion=="success" and .head_sha=="c082b5746424253e332df4323255311fb11c797c"'
+          fetch 17821139292 51716273461 152706 711d870a53b737525ede9ebe00ea698954b35aae9877b75bd959697bb93c8e46 "$d/new-proof.zip"
+          unzip -q "$d/new-proof.zip" -d "$d/new-proof"
+          cmp "$d/shell-proof/pf360-manifest.json" "$d/new-proof/pf360-manifest.json"
+          cmp "$d/shell-proof/source-delta.json" "$d/new-proof/source-delta.json"
+          python3 - "$d" <<'PYSOURCE'
+          import hashlib,pathlib,sys
+          d=pathlib.Path(sys.argv[1])
+          def pins(p):
+              return {pathlib.Path(l.split(maxsplit=1)[1]).name:l.split()[0] for l in p.read_text().splitlines()}
+          old=pins(d/"old-proof/compiled-sources.sha256");new=pins(d/"new-proof/compiled-sources.sha256")
+          for f in ("FixedSession315.kt","MainActivity.kt","GameLibrary301.kt"):
+              assert hashlib.sha256((d/"shell-proof"/"old-kotlin"/f).read_bytes()).hexdigest()==old[f]
+          for f in ("FixedSession315.kt","MainActivity.kt","GameLibrary301.kt","GraphicsInventory360.kt"):
+              b=(d/"shell-proof"/"new-kotlin"/f).read_bytes()
+              assert hashlib.sha256(b).hexdigest()==new[f] and b==(d/"new-proof"/"generated-kotlin"/f).read_bytes()
+          PYSOURCE
+          cp -a "$d/shell-proof/old-kotlin" "$d/replay"
+          python3 -B research/pf360-unified-graphics/patch_optin360.py "$d/replay" "$d/shell-proof/pf360-manifest.json"
+          for f in FixedSession315.kt MainActivity.kt GameLibrary301.kt; do cmp "$d/replay/$f" "$d/shell-proof/new-kotlin/$f"; done
+          cmp research/pf360-unified-graphics/GraphicsInventory360.kt "$d/shell-proof/new-kotlin/GraphicsInventory360.kt"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51704499285" | jq -e '.conclusion=="success" and .head_sha=="0d53807e97c202a4d7ae49948437c0acea28b8fb"'
+          fetch 17816601295 51704499285 1304295235 6cd5f9fe94e82a74bc803b650481e44a48e38f9768382409f8b9fb0f77323045 "$d/old.apk"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/old.apk" | tee "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$d/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='356'"
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='360'"
+          if "$sdk/apksigner" verify "$d/shell.apk" > "$d/evidence/shell-signing-check.txt" 2>&1; then echo Unexpected signed shell;exit 1;fi
+          cp "$d/shell-proof/source-delta.json" "$d/evidence/"
+          cp "$d/shell-proof/pf360-manifest.json" "$d/evidence/"
+          echo PF360_EXACT_RETAINED_SOURCE_AND_SHELL_AUTHENTICATED
+      - name: Audit all DEX classes and source debug mapping then repack exact protected/noncode assets
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf360-audit"
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libsmali-java
+          dpkg-query -W libsmali-java > "$d/evidence/baksmali-version.txt"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          python3 -B research/pf360-unified-graphics/repack_unsigned360.py repack "$d/old.apk" "$d/shell.apk" "$d/unaligned.apk" "$d/evidence" "$d/work" "$sdk/aapt2" '/usr/share/java/*' "$d/shell-proof/old-kotlin" "$d/shell-proof/new-kotlin" | tee "$d/evidence/repack.log"
+          "$sdk/zipalign" -P 16 -f 4 "$d/unaligned.apk" "$d/PF360-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/PF360-UNSIGNED-DO-NOT-INSTALL.apk" > "$d/evidence/zipalign.txt"
+          rm "$d/unaligned.apk"
+          python3 -B research/pf360-unified-graphics/repack_unsigned360.py verify "$d/old.apk" "$d/PF360-UNSIGNED-DO-NOT-INSTALL.apk" "$d/shell.apk" "$d/evidence" | tee "$d/evidence/aligned-verification.log"
+          "$sdk/aapt" dump badging "$d/PF360-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$d/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='360'" "$d/evidence/final-badging.txt"
+          if "$sdk/apksigner" verify "$d/PF360-UNSIGNED-DO-NOT-INSTALL.apk" > "$d/evidence/unsigned-check.txt" 2>&1; then echo Unexpected signed candidate; exit 1; fi
+          (cd "$d";sha256sum PF360-UNSIGNED-DO-NOT-INSTALL.apk > evidence/unsigned-apk.sha256)
+          printf '%s\n' 'Unsigned private candidate only, no signing, no native or Flutter compilation; source/asset exact comparisons.' > "$d/evidence/SCOPE.txt"
+          echo PF360_UNSIGNED_APP_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf360-retained-audit-evidence
+          path: ${{ runner.temp }}/pf360-audit/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf360-audit/PF360-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
