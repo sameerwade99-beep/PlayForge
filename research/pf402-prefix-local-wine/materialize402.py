@@ -41,7 +41,18 @@ for pkg in sorted(set(providers.values())):
     assert subprocess.check_output(["dpkg-deb","-f",str(deb),"Architecture"],text=True).strip()=="amd64"
     pkgroot=d/"debroot"/pkg;pkgroot.mkdir(parents=True)
     subprocess.check_call(["dpkg-deb","-x",str(deb),str(pkgroot)])
-    license=pkgroot/"usr/share/doc"/pkg/"copyright";assert license.is_file();shutil.copyfile(license,licenses/(pkg+".copyright"))
+    license=pkgroot/"usr/share/doc"/pkg/"copyright"
+    if pkg=="libgcc-s1":
+        # Debian package's doc directory is a relative symlink to gcc-12-base.
+        doc=license.parent;assert doc.is_symlink() and os.readlink(doc)=="gcc-12-base"
+        assert subprocess.check_output(["dpkg-deb","-f",str(deb),"Version"],text=True).strip()=="12.2.0-14+deb12u1"
+        official="https://metadata.ftp-master.debian.org/changelogs/main/g/gcc-12/gcc-12_12.2.0-14+deb12u1_copyright"
+        data=subprocess.check_output(["curl","-fsSL","--proto","=https","--proto-redir","=https","--max-time","40",official])
+        assert hashlib.sha256(data).hexdigest()=="da8191658b3452ce9caf31638ba61dab31a38c619fa39df119812e050f592fd3"
+        (licenses/(pkg+".copyright")).write_bytes(data)
+        shutil.copyfile("/usr/share/common-licenses/GPL-3",licenses/"GPL-3")
+    else:
+        assert license.is_file(),pkg;shutil.copyfile(license,licenses/(pkg+".copyright"))
     for soname,pname in providers.items():
         if pname!=pkg:continue
         found=[p for p in (pkgroot/"usr/lib/x86_64-linux-gnu"/soname,pkgroot/"lib/x86_64-linux-gnu"/soname) if p.is_file()]
