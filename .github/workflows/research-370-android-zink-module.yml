@@ -1,0 +1,162 @@
+name: PF370 isolated Android native Mesa Zink module build and ELF closure (no APK)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-370-android-zink-module.yml']
+permissions:
+  contents: read
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Pinned source and isolated cross-toolchain, no system Android driver change
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf369";mkdir -p "$d"/{src,prefix,empty,evidence}
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config flex bison python3-mako python3-packaging python3-yaml python3-venv
+          python3 -m venv --system-site-packages "$d/tool"
+          "$d/tool/bin/pip" install 'meson==1.8.5'
+          export PATH="$d/tool/bin:$PATH"
+          meson --version | tee "$d/evidence/meson-version.txt"
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if ! test -d "$ndk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null;fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cp "$ndk/source.properties" "$d/evidence/ndk.txt"
+          "$bin/aarch64-linux-android34-clang" --version | tee "$d/evidence/clang.txt"
+          cd "$d/src"
+          for url in https://archive.mesa3d.org/mesa-25.2.8.tar.xz https://archive.mesa3d.org/older-versions/25.x/mesa-25.2.8.tar.xz;do
+            if curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 100000000 "$url" -o mesa.tar.xz;then break;fi
+          done
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 5000000 https://dri.freedesktop.org/libdrm/libdrm-2.4.124.tar.xz -o libdrm.tar.xz
+          printf '%s\n' '097842f3e49d996868b38688db87b006f7d4541e93ce86d2f341d8b3e7be7c93  mesa.tar.xz' 'ac36293f61ca4aafaf4b16a2a7afff312aa4f5c37c9fbd797de9e3c0863ca379  libdrm.tar.xz' | tee "$d/evidence/sources.sha256" | sha256sum -c -
+          tar -xf mesa.tar.xz;tar -xf libdrm.tar.xz
+          cat > "$d/cross.ini" <<EOF
+          [binaries]
+          c = '$bin/aarch64-linux-android34-clang'
+          cpp = ['$bin/aarch64-linux-android34-clang++', '-fno-exceptions', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '--start-no-unused-arguments', '-static-libstdc++', '--end-no-unused-arguments']
+          ar = '$bin/llvm-ar'
+          strip = '$bin/llvm-strip'
+          pkg-config = '/usr/bin/pkg-config'
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'armv8'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          [built-in options]
+          c_args = ['-fPIC']
+          cpp_args = ['-fPIC']
+          c_link_args = ['-Wl,-z,max-page-size=16384']
+          cpp_link_args = ['-Wl,-z,max-page-size=16384']
+          pkg_config_path = ['$d/prefix/lib/pkgconfig']
+          EOF
+          cp "$d/cross.ini" "$d/evidence/"
+          export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$d/prefix/lib/pkgconfig:$d/empty"
+          # Build only the small audited dependency, not the graphics driver or APK.
+          args=()
+          for key in intel radeon amdgpu nouveau vmwgfx omap exynos freedreno tegra vc4 etnaviv;do
+            if grep -q "option('$key'" libdrm-2.4.124/meson_options.txt;then args+=("-D$key=disabled");fi
+          done
+          for key in tests cairo-tests man-pages valgrind udev;do
+            if grep -q "option('$key'" libdrm-2.4.124/meson_options.txt;then args+=("-D$key=disabled");fi
+          done
+          meson setup "$d/drm-build" libdrm-2.4.124 --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release -Ddefault_library=static "${args[@]}" | tee "$d/evidence/drm-config.log"
+          ninja -C "$d/drm-build" -j2 > "$d/evidence/drm-build.log" 2>&1 || { tail -100 "$d/evidence/drm-build.log";exit 1; }
+          ninja -C "$d/drm-build" install > "$d/evidence/drm-install.log"
+          test -s "$d/prefix/lib/libdrm.a"
+          pkg-config --modversion libdrm | tee "$d/evidence/drm-version.txt"
+          # Configure unmodified upstream Mesa only; hardware acceleration remains untested.
+          src="$d/src/mesa-25.2.8"
+          # Mesa 25.2.8 uses the modern meson.options filename.
+          test -f "$src/meson.options"
+          cp "$src/meson.options" "$d/evidence/mesa-options.txt"
+          python3 - "$src/meson.options" > "$d/mesa-disable-args.txt" <<'PYOPT'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text()
+          options={m[1]:m[2] for m in re.finditer(r"option\(\s*'([^']+)'\s*,\s*type\s*:\s*'([^']+)'",s,re.S)}
+          for key in ('gallium-va','gallium-vdpau','gallium-xa','gallium-nine','video-codecs','libunwind','xmlconfig','valgrind','build-tests','zstd'):
+              if key in options:
+                  val={'feature':'disabled','boolean':'false','array':''}.get(options[key])
+                  assert val is not None,(key,options[key])
+                  print('-D'+key+'='+val)
+          PYOPT
+          mapfile -t opts < "$d/mesa-disable-args.txt"
+          cp "$d/mesa-disable-args.txt" "$d/evidence/"
+          meson setup "$d/mesa-build" "$src" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release --wrap-mode=nofallback -Dplatforms=android -Degl-native-platform=surfaceless -Dplatform-sdk-version=34 -Dandroid-stub=true -Dandroid-libbacktrace=disabled -Degl=enabled -Dopengl=true -Dgles1=disabled -Dgles2=enabled -Dgallium-drivers=zink -Dvulkan-drivers= -Dglx=disabled -Dgbm=disabled -Dllvm=disabled -Dallow-kcmp=disabled "${opts[@]}" | tee "$d/evidence/mesa-configure.log"
+          test -f "$d/mesa-build/build.ninja"
+          meson configure "$d/mesa-build" > "$d/evidence/mesa-config-options.txt"
+          echo PF370_EXACT_PRIOR_ANDROID_ZINK_CONFIGURE_REPLAY_OK
+          # Retain exact loader paths before module compilation. No root, vendor,
+          # system EGL replacement, hardware claim, or capability overrides.
+          grep -R -n -E 'LIBGL_DRIVERS_PATH|libgallium_dri|VULKAN_LIB_NAME|libvulkan\.so|loader_open_driver_lib' "$src/src/loader" "$src/src/egl" "$src/src/gallium/drivers/zink" > "$d/evidence/loader-source-excerpts.txt" || true
+          grep -n -E 'os_get_option|__system_property_get|getenv' "$src/src/util/os_misc.c" > "$d/evidence/android-option-source.txt" || true
+          ninja -C "$d/mesa-build" -j4 > "$d/evidence/mesa-build.log" 2>&1 || { tail -150 "$d/evidence/mesa-build.log";exit 1; }
+          ninja -C "$d/mesa-build" install > "$d/evidence/mesa-install.log"
+          echo PF370_ANDROID_MESA_ZINK_MODULE_COMPILE_INSTALL_OK
+          mkdir -p "$d/module/lib"
+          python3 - "$d" "$bin" <<'PYELF'
+          import pathlib,sys,re,subprocess,hashlib,json,shutil
+          d=pathlib.Path(sys.argv[1]);bin=pathlib.Path(sys.argv[2]);prefix=d/'prefix/lib';out=d/'module';e=d/'evidence'
+          paths=[p for p in prefix.rglob('*') if p.is_file() and '.so' in p.name and p.resolve().is_file() and p.resolve().read_bytes()[:4]==b'\x7fELF']
+          assert paths, 'no installed shared ELF'
+          names={};pins={};aliases={};deps={};sonames={}
+          for p in sorted(paths):
+              raw=p.resolve().read_bytes();sha=hashlib.sha256(raw).hexdigest();rel=str(p.relative_to(prefix));aliases[rel]=sha
+              if sha in pins:continue
+              # Keep one immutable canonical copy; aliases are recorded separately.
+              base=p.resolve().name
+              assert '/' not in base and base not in names,base
+              dst=out/'lib'/base;shutil.copyfile(p.resolve(),dst)
+              h=subprocess.check_output([str(bin/'llvm-readelf'),'-h','-l','-d','-Ws',str(dst)],text=True)
+              (e/(base+'.readelf.txt')).write_text(h)
+              assert 'AArch64' in h and 'ELF64' in h and 'DYN (Shared object file)' in h,(base,'ELF identity')
+              align=[int(l.split()[-1],16) for l in h.splitlines() if l.lstrip().startswith('LOAD ')]
+              assert align and min(align)>=16384,(base,align)
+              need=re.findall(r'\(NEEDED\).*?\[([^]]+)\]',h)
+              sn=re.findall(r'\(SONAME\).*?\[([^]]+)\]',h)
+              assert len(sn)<=1,(base,sn)
+              assert not re.search(r'\((?:TEXTREL|RPATH|RUNPATH)\)',h),(base,'unexpected ELF loader flags')
+              pins[sha]={'file':base,'bytes':len(raw),'min_load_alignment':min(align),'needed':need,'soname':sn[0] if sn else None}
+              names[base]=sha;deps[base]=need
+              if sn:
+                  assert sn[0] not in sonames or sonames[sn[0]]==sha,sn
+                  sonames[sn[0]]=sha
+              print('PF370_MODULE_ELF',base,len(raw),sha,min(align),need,sn)
+          android={'libc.so','libdl.so','liblog.so','libm.so','libz.so','libvulkan.so','libandroid.so','libnativewindow.so','libsync.so','libc++_shared.so','libatomic.so'}
+          # libc++ shared is not assumed device-provided; fail unless actually bundled.
+          android.remove('libc++_shared.so')
+          private=set(names)|set(sonames)|{pathlib.Path(a).name for a in aliases}
+          for f,need in deps.items():
+              assert set(need)<=android|private,(f,'unresolved',sorted(set(need)-android-private))
+          assert not any(n.startswith('libvulkan') for n in names),'unexpected bundled Vulkan ICD/loader'
+          assert any('libEGL' in n for n in names),names
+          assert any('libGLESv2' in n for n in names),names
+          assert any('gallium' in n or 'zink' in n for n in names),names
+          assert len(pins)<=16 and sum(v['bytes'] for v in pins.values())<=100000000,pins
+          (out/'module-manifest.json').write_text(json.dumps({'scope':'Android ARM64 private Mesa Zink module candidate only; not tested on Adreno or integrated into PlayForge','elf':pins,'installed_aliases':aliases,'android_public_needed_allowlist':sorted(android)},indent=2,sort_keys=True)+'\n')
+          print('PF370_MESA_MODULE_ELF_CLOSURE_16K_OK',len(pins),sum(v['bytes'] for v in pins.values()))
+          PYELF
+          cp "$d/evidence/sources.sha256" "$d/module/"
+          cp "$d/evidence/ndk.txt" "$d/module/"
+          cp "$d/evidence/mesa-config-options.txt" "$d/module/"
+          cp "$src/docs/license.rst" "$d/module/MESA-LICENSE.rst"
+          cp "$d/src/libdrm-2.4.124/COPYING" "$d/module/LIBDRM-LICENSE"
+          (cd "$d/module";find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          echo PF370_ISOLATED_ANDROID_MODULE_COMPILED_AUDITED_NOT_DEVICE_TESTED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf370-android-zink-module-evidence
+          path: ${{ runner.temp }}/pf369/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf370-private-android-zink-module-candidate
+          path: ${{ runner.temp }}/pf369/module/
+          if-no-files-found: error
+          retention-days: 14
