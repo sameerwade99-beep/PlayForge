@@ -45,3 +45,37 @@ int pf405_filter(void){
     if(prctl(PR_GET_NO_NEW_PRIVS,0,0,0,0)!=1){errno=EPERM;return -1;}
     return prctl(PR_SET_SECCOMP,SECCOMP_MODE_FILTER,&p);
 }
+
+/* Protect anchor and guardian against directed or group-wide signaling by
+ * fixed guest children. Existing kernel policy remains fully in force. */
+#define CHECK_TARGET(n) \
+ BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,(n),0,8), \
+ BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,args[0])), \
+ BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,(uint32_t)anchor,4,0), \
+ BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,(uint32_t)guardian,3,0), \
+ BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,0,2,0), \
+ BPF_JUMP(BPF_JMP|BPF_JSET|BPF_K,0x80000000U,1,0), \
+ BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW), \
+ BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ERRNO|EPERM), \
+ BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_KILL_PROCESS)
+int pf405_protect(int anchor,int guardian){
+    if(anchor<=1||guardian<=1||anchor==guardian){errno=EINVAL;return -1;}
+    struct sock_filter b[]={
+       BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,arch)),
+       BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,PF_ARCH,1,0),
+       BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_KILL_PROCESS),
+       BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,nr)),
+#if defined(__x86_64__)
+       BPF_JUMP(BPF_JMP|BPF_JSET|BPF_K,0x40000000U,0,1),
+       BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_KILL_PROCESS),
+#endif
+       CHECK_TARGET(SYS_kill),CHECK_TARGET(SYS_tkill),CHECK_TARGET(SYS_tgkill),
+       CHECK_TARGET(SYS_rt_sigqueueinfo),CHECK_TARGET(SYS_rt_tgsigqueueinfo),
+#ifdef SYS_pidfd_send_signal
+       DENY(SYS_pidfd_send_signal,EPERM),
+#endif
+       BPF_STMT(BPF_RET|BPF_K,SECCOMP_RET_ALLOW),
+    };
+    struct sock_fprog p={.len=(unsigned short)(sizeof(b)/sizeof(*b)),.filter=b};
+    return prctl(PR_SET_SECCOMP,SECCOMP_MODE_FILTER,&p);
+}
