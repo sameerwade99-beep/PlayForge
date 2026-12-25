@@ -21,18 +21,12 @@ setup "$base/escaped"
 set +e;run "$base/escaped" pe64 PF404_MOCK_ESCAPED_CHILD=1 > "$out/escaped.txt" 2>&1;e=$?;set -e
 test "$e" = 1;grep -Fx PF404_CLIENT_NORMAL_EXIT=5 "$out/escaped.txt";grep -Fx PF404_CLEANUP_DESCENDANTS_ZERO=1 "$out/escaped.txt";grep -Fx PF404_CLEANUP_CHILD_SIGNAL=9 "$out/escaped.txt"
 setup "$base/cancel"
-run "$base/cancel" pe64 PF404_MOCK_HANG=1 > "$out/cancel.txt" 2>&1 & wrapper=$!
-# run() is a shell function; find the guardian only as the direct child of this
-# test-owned wrapper, never a process outside the fixture.
-pid=""
-for _ in $(seq 1 100);do
-    if grep -q '^PF404_PRIVATE_PREFIX_SOCKET_OWNER_MODE_OK$' "$out/cancel.txt";then
-      read -r pid rest < "/proc/$wrapper/task/$wrapper/children" || true
-      test -z "$pid" || break
-    fi
-    sleep .05
-done
-test -n "$pid";kill -TERM "$pid"
+r="$base/cancel"
+env -i HOME="$r/home" TMPDIR="$r/tmp" WINEPREFIX="$r/prefix" LC_ALL=C \
+  WINEDLLOVERRIDES='mscoree,mshtml=;dnsapi=;winex11.drv=' \
+  BOX64_LD_LIBRARY_PATH="$r/guest-libs:$r/wine-wow64/lib/wine/x86_64-unix" PF404_MOCK_HANG=1 "$g" "$box" "$r" pe64 > "$out/cancel.txt" 2>&1 & wrapper=$!
+for _ in $(seq 1 100);do grep -q '^PF404_PRIVATE_PREFIX_SOCKET_OWNER_MODE_OK$' "$out/cancel.txt" && break;sleep .05;done
+grep -q '^PF404_PRIVATE_PREFIX_SOCKET_OWNER_MODE_OK$' "$out/cancel.txt";kill -TERM "$wrapper"
 set +e;wait "$wrapper";e=$?;set -e
 test "$e" = 1;grep -Fx PF404_SESSION_FAILED_STAGE=cancelled "$out/cancel.txt";grep -Fx PF404_CLEANUP_DESCENDANTS_ZERO=1 "$out/cancel.txt"
 setup "$base/wrong-mode";chmod 600 "$base/wrong-mode/wine-wow64/bin/wine"
