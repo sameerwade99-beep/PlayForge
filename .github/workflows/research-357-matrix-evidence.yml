@@ -1,0 +1,33 @@
+name: PF357 inspect retained matrix evidence only (no guest rerun)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-357-matrix-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Authenticate retained matrix evidence and extract only relevant result lines
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf357"; mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51709735959" | jq -e '.head_sha=="9402d4ba9318c283646e54310edcf1948d4d535e" and .conclusion=="failure"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17818952264" | jq -e '.workflow_run.id==51709735959 and .size_in_bytes==42164 and .digest=="sha256:654a9ee80badfac25793cc55060ce44aa0083ebb89380c53e7bd44d896889400" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 42164 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17818952264/zip" -o "$d/evidence.zip"
+          echo "654a9ee80badfac25793cc55060ce44aa0083ebb89380c53e7bd44d896889400  $d/evidence.zip" | sha256sum -c -
+          unzip -p "$d/evidence.zip" guest.log > "$d/guest.log"
+          test -s "$d/guest.log"
+          grep -E 'PF357_D3D|PF355_WIN64|PF318_GUEST_LOG_BYTES|PF325_GUEST_TRACE_BYTES|PF355_DIRECT_SOURCE_UNMOUNTED|OpenGL version string:' "$d/guest.log" | tee "$d/observed.txt"
+          grep -Fx PF315_GUEST_PROCESS_EXIT=0 "$d/guest.log"
+          unzip -p "$d/evidence.zip" host.log | grep -E 'PF355_INTEGRATED_HOST_' | tee -a "$d/observed.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf357-retained-observed-matrix
+          path: ${{ runner.temp }}/pf357/observed.txt
+          retention-days: 14
