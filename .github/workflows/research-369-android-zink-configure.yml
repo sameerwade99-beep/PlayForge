@@ -1,0 +1,89 @@
+name: PF369 isolated Android NDK Mesa Zink private surfaceless configure preflight (no APK)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-369-android-zink-configure.yml']
+permissions:
+  contents: read
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Pinned source and isolated cross-toolchain, no system Android driver change
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf369";mkdir -p "$d"/{src,prefix,empty,evidence}
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config flex bison python3-mako python3-packaging python3-yaml python3-venv
+          python3 -m venv --system-site-packages "$d/tool"
+          "$d/tool/bin/pip" install 'meson==1.8.5'
+          export PATH="$d/tool/bin:$PATH"
+          meson --version | tee "$d/evidence/meson-version.txt"
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if ! test -d "$ndk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null;fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cp "$ndk/source.properties" "$d/evidence/ndk.txt"
+          "$bin/aarch64-linux-android34-clang" --version | tee "$d/evidence/clang.txt"
+          cd "$d/src"
+          for url in https://archive.mesa3d.org/mesa-25.2.8.tar.xz https://archive.mesa3d.org/older-versions/25.x/mesa-25.2.8.tar.xz;do
+            if curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 100000000 "$url" -o mesa.tar.xz;then break;fi
+          done
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 5000000 https://dri.freedesktop.org/libdrm/libdrm-2.4.124.tar.xz -o libdrm.tar.xz
+          printf '%s\n' '097842f3e49d996868b38688db87b006f7d4541e93ce86d2f341d8b3e7be7c93  mesa.tar.xz' 'ac36293f61ca4aafaf4b16a2a7afff312aa4f5c37c9fbd797de9e3c0863ca379  libdrm.tar.xz' | tee "$d/evidence/sources.sha256" | sha256sum -c -
+          tar -xf mesa.tar.xz;tar -xf libdrm.tar.xz
+          cat > "$d/cross.ini" <<EOF
+          [binaries]
+          c = '$bin/aarch64-linux-android34-clang'
+          cpp = ['$bin/aarch64-linux-android34-clang++', '-fno-exceptions', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '--start-no-unused-arguments', '-static-libstdc++', '--end-no-unused-arguments']
+          ar = '$bin/llvm-ar'
+          strip = '$bin/llvm-strip'
+          pkg-config = '/usr/bin/pkg-config'
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'armv8'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          [built-in options]
+          c_args = ['-fPIC']
+          cpp_args = ['-fPIC']
+          c_link_args = ['-Wl,-z,max-page-size=16384']
+          cpp_link_args = ['-Wl,-z,max-page-size=16384']
+          pkg_config_path = ['$d/prefix/lib/pkgconfig']
+          EOF
+          cp "$d/cross.ini" "$d/evidence/"
+          export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$d/prefix/lib/pkgconfig:$d/empty"
+          # Build only the small audited dependency, not the graphics driver or APK.
+          args=()
+          for key in intel radeon amdgpu nouveau vmwgfx omap exynos freedreno tegra vc4 etnaviv;do
+            if grep -q "option('$key'" libdrm-2.4.124/meson_options.txt;then args+=("-D$key=disabled");fi
+          done
+          for key in tests cairo-tests man-pages valgrind udev;do
+            if grep -q "option('$key'" libdrm-2.4.124/meson_options.txt;then args+=("-D$key=disabled");fi
+          done
+          meson setup "$d/drm-build" libdrm-2.4.124 --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release -Ddefault_library=static "${args[@]}" | tee "$d/evidence/drm-config.log"
+          ninja -C "$d/drm-build" -j2 > "$d/evidence/drm-build.log" 2>&1 || { tail -100 "$d/evidence/drm-build.log";exit 1; }
+          ninja -C "$d/drm-build" install > "$d/evidence/drm-install.log"
+          test -s "$d/prefix/lib/libdrm.a"
+          pkg-config --modversion libdrm | tee "$d/evidence/drm-version.txt"
+          # Configure unmodified upstream Mesa only; hardware acceleration remains untested.
+          src="$d/src/mesa-25.2.8"
+          cp "$src/meson_options.txt" "$d/evidence/mesa-options.txt"
+          opts=()
+          for pair in 'gallium-va:disabled' 'gallium-vdpau:disabled' 'gallium-xa:disabled' 'gallium-nine:false' 'video-codecs:' 'libunwind:disabled' 'xmlconfig:disabled' 'valgrind:disabled' 'build-tests:false' 'zstd:disabled';do
+            key="${pair%%:*}";val="${pair#*:}"
+            if grep -q "option('$key'" "$src/meson_options.txt";then opts+=("-D$key=$val");fi
+          done
+          meson setup "$d/mesa-build" "$src" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release --wrap-mode=nofallback -Dplatforms=android -Degl-native-platform=surfaceless -Dplatform-sdk-version=34 -Dandroid-stub=true -Dandroid-libbacktrace=disabled -Degl=enabled -Dopengl=true -Dgles1=disabled -Dgles2=enabled -Dgallium-drivers=zink -Dvulkan-drivers= -Dglx=disabled -Dgbm=disabled -Dllvm=disabled -Dallow-kcmp=disabled "${opts[@]}" | tee "$d/evidence/mesa-configure.log"
+          test -f "$d/mesa-build/build.ninja"
+          meson configure "$d/mesa-build" > "$d/evidence/mesa-config-options.txt"
+          echo PF369_UNMODIFIED_ANDROID_ZINK_SURFACELESS_CONFIGURED_NO_RENDERER_BUILD
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf369-android-zink-configure-evidence
+          path: ${{ runner.temp }}/pf369/evidence/
+          if-no-files-found: warn
+          retention-days: 14
