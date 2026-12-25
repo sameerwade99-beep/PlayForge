@@ -39,7 +39,7 @@ jobs:
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           echo "PF356_SDK=$sdk" >> "$GITHUB_ENV"
           "$sdk/apksigner" verify --verbose --print-certs "$p/old.apk" | tee "$p/evidence/old-signer.txt"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/old-signer.txt"
           grep -Fx 'Number of signers: 1' "$p/evidence/old-signer.txt"
           grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$p/evidence/old-signer.txt"
           "$sdk/aapt" dump badging "$p/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='355'"
@@ -105,7 +105,7 @@ jobs:
           set -euo pipefail
           p="$RUNNER_TEMP/pf356-sign"; signed="$p/quarantine/PF356-SIGNED-DO-NOT-INSTALL.apk"
           "$PF356_SDK/apksigner" verify --verbose --print-certs "$signed" | tee "$p/evidence/final-signer.txt"
-          grep -Fx 'Signer #1 certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/final-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/final-signer.txt"
           grep -Fx 'Number of signers: 1' "$p/evidence/final-signer.txt"
           diff <(grep '^Verified using v' "$p/evidence/old-signer.txt") <(grep '^Verified using v' "$p/evidence/final-signer.txt")
           "$PF356_SDK/aapt" dump badging "$signed" > "$p/evidence/final-badging.txt"
