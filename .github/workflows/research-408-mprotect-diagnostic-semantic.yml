@@ -1,0 +1,75 @@
+name: PF408 diagnostic-only source and host semantics for CODESET and real failed mprotect logging
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-408-mprotect-diagnostic-semantic.yml']
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact upstream source and verify manual patch keeps real protection path
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf408sem";mkdir -p "$d/evidence";r=research/pf408-mprotect-diagnostic
+          git init "$d/source"
+          git -C "$d/source" remote add origin https://github.com/ptitSeb/box64.git
+          git -C "$d/source" fetch --depth=1 origin 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/source" checkout --detach FETCH_HEAD
+          test "$(git -C "$d/source" rev-parse HEAD)" = 50da984f1445908a92de56e2bee93ef6148464d2
+          python3 -B research/pf398-box64-entrypoint/patch_entrypoint398.py "$d/source/src/emu/entrypoint.c"
+          python3 -B research/pf399-wine-glibc-compat/patch399.py "$d/source"
+          python3 -B research/pf403-headless-wine/patch_upper403.py "$d/source"
+          python3 -B research/pf406-c-locale/patch406.py "$d/source"
+          cp "$d/source/src/wrapped/wrappedlibc.c" "$d/prior.c"
+          sha256sum "$d/source/src/wrapped/"{ctype399_tables.h,ctype403_upper_table.h,pf406_locale.h} > "$d/evidence/prior-tables.sha256"
+          python3 -B "$r/patch408.py" "$d/source"
+          sha256sum -c "$d/evidence/prior-tables.sha256"
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);a=(d/"prior.c").read_text();b=(d/"source/src/wrapped/wrappedlibc.c").read_text()
+          anchor="EXPORT int my_mprotect("
+          def f(s):
+              i=s.index(anchor);j=s.index("\nEXPORT ",i+len(anchor));return s[i:j]
+          added="#ifdef ANDROID\n        int saved_errno = errno;\n        if(ret) pf408_failed_mprotect(addr, len, prot, saved_errno);\n        errno = saved_errno;\n#endif\n"
+          assert f(b).count(added)==1 and f(b).replace(added,"")==f(a)
+          assert b.count("EXPORT char* my_nl_langinfo(")==1
+          print("PF408_MPROTECT_ORIGINAL_FUNCTION_EXACT_EXCEPT_DIAGNOSTIC_LOGGING")
+          PY
+          git -C "$d/source" diff > "$d/evidence/upstream-exact.patch"
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 'https://android.googlesource.com/platform/bionic/+/1243e215e1f54f6344243dd7714f14c8eb7f7c9f/libc/include/langinfo.h?format=TEXT'|base64 -d > "$d/evidence/aosp-langinfo.h"
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 'https://android.googlesource.com/platform/bionic/+/249a7ae70e3e051d55696d5028f2c3600ab6a6f0/libc/bionic/langinfo.cpp?format=TEXT'|base64 -d > "$d/evidence/aosp-langinfo.cpp"
+          grep -E '^#define CODESET 1$' "$d/evidence/aosp-langinfo.h"
+          grep -E '^#define DAY_7 14$' "$d/evidence/aosp-langinfo.h"
+          grep -F 'case CODESET: result = (MB_CUR_MAX == 1) ? "ASCII" : "UTF-8"; break;' "$d/evidence/aosp-langinfo.cpp"
+          grep -F 'case DAY_7: result = "Saturday"; break;' "$d/evidence/aosp-langinfo.cpp"
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 'https://raw.githubusercontent.com/wine-mirror/wine/db11d0fe6a169c457e23d007e20404643d067aa8/dlls/ntdll/unix/env.c' > "$d/evidence/wine-env.c"
+          grep -F 'nl_langinfo( CODESET )' "$d/evidence/wine-env.c"
+          grep -F 'ANSIX341968' "$d/evidence/wine-env.c"
+          sha256sum "$r/"{pf408_locale.h,pf408_mprotect_diag.h,patch408.py,diagnostic408_test.c} > "$d/evidence/source.sha256"
+      - name: Actual host semantic and bounded parser tests; actual failed host EINVAL only
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf408sem";r=research/pf408-mprotect-diagnostic
+          gcc -std=gnu11 -O2 -Wall -Wextra -Werror -I "$d/source/src/wrapped" "$r/diagnostic408_test.c" -o "$d/diagnostic408"
+          "$d/diagnostic408" 2>&1|tee "$d/evidence/semantic.txt"
+          grep -Fx PF408_REAL_HOST_CODESET_AND_C_ONLY_ALIAS_SEMANTICS_OK "$d/evidence/semantic.txt"
+          grep -Fx PF408_MAP_PARSER_OVERFLOW_OVERLAP_PRIVATE_PATH_MOUNT_AMBIGUITY_AND_SCAN_BOUNDS_OK "$d/evidence/semantic.txt"
+          WINEPREFIX="$d" "$d/diagnostic408" real 2>&1|tee "$d/evidence/real-host-failure.txt"
+          grep -E '^PF408_MPROTECT_FAILED addr=0x[0-9a-f]+ len=0x1 prot=0x1 errno=22$' "$d/evidence/real-host-failure.txt"
+          grep -E '^PF408_MAP overlap .* private_prefix=1$' "$d/evidence/real-host-failure.txt"
+          grep -E '^PF408_MOUNT status=(matched|partial_or_unparsed|ambiguous_or_device_mismatch|unavailable)' "$d/evidence/real-host-failure.txt"
+          grep -Fx PF408_ACTUAL_HOST_FAILED_MPROTECT_ERRNO_PRESERVED_NO_CHANGE "$d/evidence/real-host-failure.txt"
+          if grep -F "$d" "$d/evidence/real-host-failure.txt";then exit 1;fi
+          echo PF408_HOST_DIAGNOSTIC_ONLY_NO_ANDROID_DENIAL_OR_WINE_EXECUTION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf408-diagnostic-source-host-proof
+          path: ${{ runner.temp }}/pf408sem/evidence/
+          retention-days: 14
