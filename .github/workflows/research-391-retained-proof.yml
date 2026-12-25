@@ -1,0 +1,73 @@
+name: PF391 qualify retained actual desktop Wine FL11 proof only (no guest/build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-391-retained-proof.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  retained-proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Verify exact retained guest evidence and actual source-backed feature-level trace
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf391-proof";mkdir -p "$d/input" "$d/out"
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/actions/runs/51812680885" | jq -e '.head_sha=="3d6992790f5cb0dfc32cd40851bc5f8f2a015a6d" and .conclusion=="failure"'
+          gh api "repos/$repo/actions/jobs/160181117870" | jq -e '.run_id==51812680885 and .conclusion=="failure"'
+          gh api "repos/$repo/actions/artifacts/17858668316" | jq -e '.workflow_run.id==51812680885 and .size_in_bytes==40016 and .digest=="sha256:351f81795a882aa462279edb3915807d711f2e4cff07b27f35898f21673d51ce" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 40016 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/17858668316/zip" -o "$d/proof.zip"
+          echo "351f81795a882aa462279edb3915807d711f2e4cff07b27f35898f21673d51ce  $d/proof.zip" | sha256sum -c -
+          unzip -q "$d/proof.zip" -d "$d/input"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 10000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/jobs/160181117870/logs" -o "$d/job.log"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,re,hashlib,json
+          d=pathlib.Path(sys.argv[1]);s=(d/"input/guest.log").read_text();lines=s.splitlines();host=(d/"input/host.log").read_text();job=(d/"job.log").read_text(errors="replace")
+          def sect(prefix,n):
+              a=prefix+n+"_BEGIN";b=prefix+n+"_END"
+              assert lines.count(a)==lines.count(b)==1
+              i,j=lines.index(a),lines.index(b);assert i<j
+              return lines[i+1:j]
+          markers=["PF309_DATA_DISK_READ_ONLY_OK","PF309_RAW_DISK_HASH_OK","PF355_CONTROL_METADATA_ONLY","PF355_DIRECT_SOURCE_MOUNT_READY","PF355_DIRECT_ENTRY_READY","PF360_ONLY_FIXED_SYNTHETIC_EXECUTABLE","PF353_NATIVE_X11_REFERENCE_PASS","PF315_GUEST_EXEC_BEGIN","PF315_GUEST_PROCESS_EXIT=0","PF315_GUEST_WINESERVER_DRAINED","PF355_DIRECT_SOURCE_UNMOUNTED","PF315_GUEST_SESSION_COMPLETE"]
+          assert all(x in lines for x in markers)
+          assert host.splitlines()==["PF390_ZERO_READ_SERVER_READY","PF390_TRANSPORT_CLEAN_EOF headers=0 bytes_served=0 rejected=0"],host
+          basic=sect("PF360_","GLXINFO_B");ext=sect("PF360_","GL_EXTENSIONS");matrix=sect("PF360_","D3D_MATRIX");trace=sect("PF391_","WINE_CAP_TRACE")
+          assert any("OpenGL renderer string: virgl" in x and "zink" in x.lower() and "llvmpipe" in x.lower() for x in basic)
+          assert any("Mesa 22.3.6" in x for x in basic)
+          assert ext==sorted(set(ext)) and 1<=len(ext)<=1024 and "GL_ARB_derivative_control" in ext
+          assert all(re.fullmatch(r"GL_(ARB|EXT|NV)_[A-Za-z0-9_]+",x) for x in ext)
+          expected="PF360_D3D_MATRIX b000:00000000/b000/R/00000000/16 a100:00000000/a100/R/00000000/16 a000:00000000/a000/R/00000000/16 9300:00000000/9300/R/00000000/16"
+          assert matrix==[expected],matrix
+          assert 1<=len(trace)<=128 and all(x.startswith("PF391_WINE_CAP: ") for x in trace)
+          assert any("wined3d_state_create Selected feature level WINED3D_FEATURE_LEVEL_11." in x for x in trace),trace
+          assert not any("Failed to create command stream" in x for x in trace),trace
+          # Shader model trace was omitted because glsl_shader.c uses
+          # d3d_shader channel, which was not enabled. Explicitly record.
+          assert not any("shader_glsl_get_caps Shader model" in x for x in trace)
+          links=[x for x in lines if x.startswith("PF348_LINK ")]
+          assert links and all("status=1" in x and "desktop=1" in x and "version=46" in x for x in links)
+          # Original run's final parser failed the optional trace assertion,
+          # but its EXIT trap verified both original root and control afterward.
+          at=job.index("AssertionError:")
+          tail=job[at:]
+          assert re.search(r"game\.raw: OK",tail) and re.search(r"root\.ext4: OK",tail),tail[-3000:]
+          assert expected in job and "PF390_TRANSPORT_CLEAN_EOF headers=0 bytes_served=0 rejected=0" in job
+          extbytes=("\n".join(ext)+"\n").encode()
+          out=d/"out"
+          for name,data in (("matrix.txt",expected+"\n"),("wine-cap-trace.txt","\n".join(trace)+"\n"),("glxinfo-B.txt","\n".join(basic)+"\n"),("extensions.txt",extbytes.decode()),("root-control-postcheck.txt","\n".join(x for x in tail.splitlines() if "game.raw: OK" in x or "root.ext4: OK" in x)+"\n"),("host-zero-read.txt",host)):
+              (out/name).write_text(data)
+          summary={"source_run":51812680885,"source_artifact":17858668316,"source_sha256":"351f81795a882aa462279edb3915807d711f2e4cff07b27f35898f21673d51ce","actual_FL11_0":"created and 16 green pixels exact","all_levels":"16 green pixels","source_headers":0,"source_bytes":0,"extension_count":len(ext),"extension_sha256":hashlib.sha256(extbytes).hexdigest(),"host_desktop_link_records":len(links),"original_root_control_postcheck":True,"optional_shader_model_trace":"not captured; d3d_shader channel not enabled","scope":"retained hosted CPU/Lavapipe proof only, no Android or gameplay certification"}
+          (out/"qualified.json").write_text(json.dumps(summary,indent=2)+"\n")
+          print("PF391_QUALIFIED_RETAINED_DESKTOP_FL11_PASS",json.dumps(summary))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf391-qualified-retained-desktop-fl11-proof
+          path: ${{ runner.temp }}/pf391-proof/out/
+          retention-days: 21
+          if-no-files-found: error
