@@ -1,4 +1,4 @@
-name: PF375 retained private module verification only (no compile or APK)
+name: PF375B retained private module verification only (no compile or APK)
 on:
   workflow_dispatch:
   push:
@@ -15,22 +15,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Avoid duplicate verification if the original push now has a run
-        id: prior
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          response="$(curl -fsSL --proto '=https' --max-time 30 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/runs?head_sha=5d6f02ccfae67dae48a4f30fe12acf1efba1817b")"
-          original="$(jq -r '.workflow_runs[] | select(.path == ".github/workflows/research-375-retained-zink-approval.yml") | .id' <<<"$response")"
-          if test -n "$original";then
-            printf '%s\n' "PF375_ORIGINAL_RUN_EXISTS $original; not repeating verification"
-            echo "proceed=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "proceed=true" >> "$GITHUB_OUTPUT"
-          fi
       - name: Verify exact prior ELF files and public API closure, restore upstream licenses only
-        if: steps.prior.outputs.proceed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -170,11 +155,37 @@ jobs:
           done
           curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 5000000 https://dri.freedesktop.org/libdrm/libdrm-2.4.124.tar.xz -o libdrm.tar.xz
           printf '%s\n' '097842f3e49d996868b38688db87b006f7d4541e93ce86d2f341d8b3e7be7c93  mesa.tar.xz' 'ac36293f61ca4aafaf4b16a2a7afff312aa4f5c37c9fbd797de9e3c0863ca379  libdrm.tar.xz' | sha256sum -c -
+          # Inventory exact archive members before deciding which license text
+          # exists. Android's downstream tree has LICENSE but upstream release
+          # tarballs need not include that downstream-added file.
+          tar -tf mesa.tar.xz > "$d/evidence/mesa-tar-members.txt"
+          tar -tf libdrm.tar.xz > "$d/evidence/libdrm-tar-members.txt"
+          grep -Ei 'license|copying|copyright|notice|data/meson.build|xf86drm[.]c' "$d/evidence/libdrm-tar-members.txt" | tee "$d/evidence/libdrm-license-member-candidates.txt"
           tar -xf mesa.tar.xz;tar -xf libdrm.tar.xz
-          test -s libdrm-2.4.124/LICENSE
-          test -s mesa-25.2.8/docs/license.rst
-          cp libdrm-2.4.124/LICENSE "$d/module/LIBDRM-LICENSE"
+          test -s mesa-25.2.8/docs/license.rst || { echo "missing Mesa upstream license document";exit 1; }
           cp mesa-25.2.8/docs/license.rst "$d/module/MESA-LICENSE.rst"
+          # Buildroot's exact libdrm-2.4.124 hash lists this real upstream
+          # MIT-licensed file as its license file. Retain original content and
+          # every core source/header with its own unmodified copyright notice.
+          printf '%s\n' 'd0a616a9020dc0271e36e6dd4bad174b4e2c2a42636f13785f8e18dd5f85fd83  libdrm-2.4.124/data/meson.build' | sha256sum -c -
+          grep -qi 'permission is hereby granted' libdrm-2.4.124/data/meson.build
+          cp libdrm-2.4.124/data/meson.build "$d/module/LIBDRM-LICENSE"
+          python3 - "$d" <<'PYLICENSE'
+          import pathlib,sys,re,hashlib,shutil
+          d=pathlib.Path(sys.argv[1]);s=d/'src/libdrm-2.4.124';m=d/'module/libdrm-original-notices';m.mkdir()
+          candidates={p for p in s.rglob('*') if p.is_file() and re.search(r'license|copying|copyright|notice',p.name,re.I)}
+          candidates.update(p for p in s.iterdir() if p.is_file() and p.suffix in ('.c','.h'))
+          candidates.update(p for p in (s/'include').rglob('*') if p.is_file())
+          candidates.add(s/'data/meson.build')
+          assert s/'xf86drm.c' in candidates
+          assert 'permission is hereby granted' in (s/'xf86drm.c').read_text(errors='replace').lower()
+          lines=[]
+          for source in sorted(candidates):
+              rel=source.relative_to(s);dest=m/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,dest)
+              lines.append(str(rel)+' '+hashlib.sha256(source.read_bytes()).hexdigest())
+          (d/'evidence/libdrm-exact-notice-files.txt').write_text('\n'.join(lines)+'\n')
+          print('PF375_LIBDRM_ACTUAL_UPSTREAM_MIT_LICENSE_AND_EXACT_CORE_NOTICES_RETAINED',len(lines))
+          PYLICENSE
           # Preserve all upstream per-file copyright notices and third-party
           # license text through exact official source archives in separate artifact.
           mkdir -p "$d/source-distribution"
@@ -189,21 +200,21 @@ jobs:
           (cd "$d/module";find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
           echo PF375_EXACT_RETAINED_MODULE_PUBLIC_NDK_APPROVED_NOT_DEVICE_TESTED_NO_COMPILE
       - uses: actions/upload-artifact@v4
-        if: always() && steps.prior.outputs.proceed == 'true'
+        if: always()
         with:
           name: pf375-retained-module-evidence
           path: ${{ runner.temp }}/pf375/evidence/
           if-no-files-found: warn
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: success() && steps.prior.outputs.proceed == 'true'
+        if: success()
         with:
           name: pf375-exact-private-zink-module-approved
           path: ${{ runner.temp }}/pf375/module/
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
-        if: success() && steps.prior.outputs.proceed == 'true'
+        if: success()
         with:
           name: pf375-official-source-and-license-notices
           path: ${{ runner.temp }}/pf375/source-distribution/
