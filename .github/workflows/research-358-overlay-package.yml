@@ -1,0 +1,67 @@
+name: PF358 official Debian userspace overlay package provenance only (no APK or guest boot)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-358-overlay-package.yml']
+permissions:
+  contents: read
+jobs:
+  provenance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Acquire exact official Bookworm packages via signed APT metadata and isolate tools
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf358-overlay-package"; mkdir -p "$d/evidence" "$d/tools"
+          docker pull debian:bookworm-slim
+          image=$(docker image inspect --format '{{index .RepoDigests 0}}' debian:bookworm-slim)
+          printf '%s\n' "$image" | tee "$d/evidence/base-image-digest.txt"
+          docker run --rm --platform linux/amd64 -v "$d:/out" "$image" sh -ec '
+            apt-get -o Acquire::AllowInsecureRepositories=false -o Acquire::AllowDowngradeToInsecureRepositories=false update
+            cd /out
+            for item in fuse-overlayfs=1.10-1 fuse3=3.14.0-4 libfuse3-3=3.14.0-4; do
+              pkg=${item%=*}; version=${item#*=}
+              apt-cache show "$item" > "evidence/$pkg.index.txt"
+              expected=$(awk "/^SHA256: / {print \$2}" "evidence/$pkg.index.txt")
+              test "$(printf "%s\n" "$expected" | wc -l)" = 1
+              apt-get download "$item"
+              archive=$(find . -maxdepth 1 -type f -name "${pkg}_*_amd64.deb")
+              test "$(printf "%s\n" "$archive" | wc -l)" = 1
+              test "$(dpkg-deb -f "$archive" Package)" = "$pkg"
+              test "$(dpkg-deb -f "$archive" Version)" = "$version"
+              test "$(dpkg-deb -f "$archive" Architecture)" = amd64
+              echo "$expected  $archive" | sha256sum -c -
+              cp "$archive" "evidence/$pkg.deb"
+              mkdir "$pkg"; dpkg-deb -x "$archive" "$pkg"
+              test -f "$pkg/usr/share/doc/$pkg/copyright"
+              cp -L "$pkg/usr/share/doc/$pkg/copyright" "evidence/$pkg.copyright"
+            done
+            cp -L fuse-overlayfs/usr/bin/fuse-overlayfs tools/fuse-overlayfs
+            f=$(find fuse3 -type f -name fusermount3); test "$(printf "%s\n" "$f" | wc -l)" = 1
+            cp -L "$f" tools/fusermount3
+            lib=$(find libfuse3-3 -name libfuse3.so.3);test "$(printf "%s\n" "$lib" | wc -l)" = 1
+            cp -L "$lib" tools/libfuse3.so.3
+            chmod 0755 tools/fuse-overlayfs tools/fusermount3; chmod 0644 tools/libfuse3.so.3
+            LD_LIBRARY_PATH=/out/tools /out/tools/fuse-overlayfs --version > evidence/version.txt
+            LD_LIBRARY_PATH=/out/tools ldd /out/tools/fuse-overlayfs > evidence/dependencies.txt
+            LD_LIBRARY_PATH=/out/tools ldd /out/tools/fusermount3 >> evidence/dependencies.txt
+            ! grep -F "not found" evidence/dependencies.txt
+            cat evidence/version.txt evidence/dependencies.txt
+          ' | tee "$d/evidence/apt-signed-index.log"
+          for f in "$d/tools/"*; do readelf -h "$f"; readelf -d "$f"; done > "$d/evidence/elf.txt"
+          grep -F 'fuse-overlayfs: version 1.10' "$d/evidence/version.txt"
+          test "$(find "$d/tools" -type f | wc -l)" = 3
+          test "$(find "$d/tools" -perm /6000 | wc -l)" = 0
+          (cd "$d"; sha256sum tools/* > evidence/tool-pins.sha256)
+          cat "$d/evidence/tool-pins.sha256"
+          echo PF358_OFFICIAL_BOOKWORM_OVERLAY_PACKAGE_PROVENANCE_OK
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf358-official-overlay-package-proof
+          path: |
+            ${{ runner.temp }}/pf358-overlay-package/tools/
+            ${{ runner.temp }}/pf358-overlay-package/evidence/
+          if-no-files-found: error
+          retention-days: 14
