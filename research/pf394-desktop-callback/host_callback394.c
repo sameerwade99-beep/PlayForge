@@ -33,7 +33,8 @@ static void reject(const char *stage){fprintf(stderr,"PF394_HOST_REJECT stage=%s
 static void require_owner(void){if(gettid()!=owner || eglQueryAPI()!=(desktop?EGL_OPENGL_API:EGL_OPENGL_ES_API))reject("owner_or_api");}
 static EGLContext create(int maj,int min,int compat,EGLContext shared){
  EGLint attrs[]={EGL_CONTEXT_MAJOR_VERSION_KHR,maj,EGL_CONTEXT_MINOR_VERSION_KHR,min,EGL_NONE,EGL_NONE,EGL_NONE};
- if(desktop){attrs[4]=EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR;attrs[5]=compat?EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT_KHR:EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR;}
+ (void)compat; /* exact QEMU core profile for all desktop requests */
+ if(desktop){attrs[4]=EGL_CONTEXT_OPENGL_PROFILE_MASK_KHR;attrs[5]=EGL_CONTEXT_OPENGL_CORE_PROFILE_BIT_KHR;}
  return eglCreateContext(d,cfg,shared,attrs);
 }
 static void *cb_create(void *cookie,int scan,struct virgl_renderer_gl_ctx_param *p){
@@ -53,8 +54,7 @@ static int cb_current(void *cookie,int scan,void *ctx){
  (void)cookie;(void)scan;require_owner();
  if(init&&!ctx)reject("init_no_valid_context");
  EGLSurface s=ctx?surf:EGL_NO_SURFACE;
- if(failedbind)s=EGL_NO_SURFACE;
- EGLBoolean ret=eglMakeCurrent(d,s,s,ctx);
+ EGLBoolean ret=eglMakeCurrent(d,s,failedbind?EGL_NO_SURFACE:s,ctx);
  bool matches=eglGetCurrentContext()==(ctx?ctx:EGL_NO_CONTEXT);
  if(!ret||!matches||(ctx&&eglGetCurrentDisplay()!=d))reject("make_current");
  if(ctx){++epoxy_count;int v=epoxy_gl_version();bool desk=epoxy_is_desktop_gl();const GLubyte*r=glGetString(GL_RENDERER);
