@@ -1,0 +1,28 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/bin:/bin
+Xorg :99 -config /pf250c/xorg.conf -logfile /tmp/pf250c-xorg.log -noreset -nolisten tcp -ac vt1 > /tmp/pf250c-xorg-stdout.log 2>&1 &
+xorgpid=$!
+cleanup(){ rc=$?; trap - EXIT; if test "$rc" -ne 0; then cat /tmp/pf250c-xorg-stdout.log /tmp/pf250c-xorg.log || true; fi; kill "$xorgpid" 2>/dev/null || true; exit "$rc"; }
+trap cleanup EXIT
+tries=0
+while ! test -S /tmp/.X11-unix/X99; do
+    kill -0 "$xorgpid" || exit 1
+    tries=$((tries+1));test "$tries" -lt 60;sleep 1
+done
+test -r /usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so
+setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 GALLIUM_DRIVER=virgl timeout -k 3 30 glxinfo -B > /tmp/pf250c-glx.log
+echo PF386_GLXINFO_B_BEGIN; cat /tmp/pf250c-glx.log; echo PF386_GLXINFO_B_END
+grep -Eiq '^OpenGL renderer string: virgl' /tmp/pf250c-glx.log
+grep -Eiq '^direct rendering: Yes' /tmp/pf250c-glx.log
+setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 GALLIUM_DRIVER=virgl timeout -k 3 30 glxinfo > /tmp/glxall
+test "$(stat -c %s /tmp/glxall)" -le 1048576
+echo PF386_GLSL_GLES_BEGIN; grep -E 'shading language|OpenGL ES' /tmp/glxall; echo PF386_GLSL_GLES_END
+LC_ALL=C grep -oE 'GL_(ARB|EXT|NV)_[A-Za-z0-9_]+' /tmp/glxall | LC_ALL=C sort -u > /tmp/extensions
+test "$(wc -l < /tmp/extensions)" -gt 0
+test "$(wc -l < /tmp/extensions)" -le 1024
+echo PF386_EXTENSION_META; sha256sum /tmp/extensions
+echo PF386_EXTENSIONS_BEGIN; cat /tmp/extensions; echo PF386_EXTENSIONS_END
+timeout -k 3 20 setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 /pf353-x11-reference
+timeout -k 3 30 setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 GALLIUM_DRIVER=virgl /pf386-glx-draw
+echo PF386_X11_AND_GLX_DRAW_PASS
