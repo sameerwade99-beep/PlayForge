@@ -1,0 +1,140 @@
+name: PF409 retained PF408 Java-only evidence recovery
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-409-evidence-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact signed and unsigned PF408 and retained Java pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf409apk";mkdir -p "$d"/{evidence,native,abi,guardian,guardproof,sem,prior,package/lib/arm64-v8a,package/assets,java,classes,dex,test}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17880172096 51866977642 14968352 5b27b317aebe364f6a033cf34aed3799f1f1860bc99e2162c7d48ea4a702605e "$d/prior-signed.apk"
+          fetch 17879723698 51866977642 5228 9126676c397b6c3bfef720b9400c1a9cbc6efcbabbf770475fd46c4266988e16 "$d/prior.zip"
+          fetch 17879734381 51866688792 14964231 98170909bb69928746f4b1e15c22c03f3ba0ffe7b995885040ccde2ff06950e5 "$d/prior-unsigned.apk"
+          fetch 17880043125 51866688792 8116 429ba83da6e5449c900e80bb3d76b1fb94eaf3743f0ab19a061efaf094dae75a "$d/abi.zip"
+          unzip -q "$d/prior.zip" -d "$d/prior";unzip -q "$d/abi.zip" -d "$d/abi"
+          cmp "$d/prior/all-entry-pins.json" "$d/abi/all-entry-pins.json"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/prior-signed.apk" | tee "$d/evidence/prior-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/prior-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/prior-signer.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/prior-signed.apk" > "$d/evidence/old-manifest.txt"
+          cmp "$d/prior/manifest.txt" "$d/evidence/old-manifest.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,zipfile,hashlib
+          d=pathlib.Path(sys.argv[1]);p=json.loads((d/"prior/all-entry-pins.json").read_text())
+          for a in ("prior-signed.apk","prior-unsigned.apk"):
+              with zipfile.ZipFile(d/a) as z:
+                  i=[i for i in z.infolist() if not i.is_dir()]
+                  assert len(i)==len(p)==17 and {v.filename for v in i}==set(p)
+                  assert {v.filename:{"bytes":len(z.read(v)),"sha256":hashlib.sha256(z.read(v)).hexdigest(),"compression":v.compress_type} for v in i}==p
+          assert p["lib/arm64-v8a/libbox64.so"]["sha256"]=="68af60773279bbf5e6e01922fd7af2aeb276764e2eecc0e30a36a3430075d229"
+          assert p["lib/arm64-v8a/libpf408-guardian.so"]["sha256"]=="c1c0bf0f6c5b321270669ab59389c00a6338fa3dfc4768933fd018d77b181dcb"
+          print("PF409_EXACT_PF408_RETAINED_NATIVE_AND_17_ENTRIES")
+          PY
+          cp "$d/abi/Pins404.java" "$d/java/"
+      - name: Test actual interrupted journal recovery and compile only Java UI; retain exact native streams
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf409apk";r=research/pf409-evidence-recovery
+          javac -d "$d/test" "$r/"{Checkpoint409.java,Checkpoint409Test.java,BoundedDrain408.java}
+          java -cp "$d/test" com.playforge.diagnostics.wine408.Checkpoint409Test | tee "$d/evidence/recovery-tests.txt"
+          grep -Fx PF409_CHECKPOINT_CODEC_REAL_ATOMIC_REPLACE_INTERRUPTION_BOUNDS_AND_LIVE_MARKER_PASS_HOST_ONLY "$d/evidence/recovery-tests.txt"
+          cp "$r/"{ProbeActivity.java,Checkpoint409.java,BoundedDrain408.java} research/pf408-device-diagnostic/GuardianStatus408.java "$d/java/"
+          for f in research/pf405-bounded-group/HeadlessMenu405.java research/pf404-device-headless/StageTarget404.java;do sed 's/^package com.playforge.diagnostics.wine404;$/package com.playforge.diagnostics.wine408;/' "$f" > "$d/java/$(basename "$f")";done
+          sha256sum "$d/java/"*.java > "$d/evidence/java-source.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$d/java/"*.java
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          mkdir -p "$d/changes";cp "$d/dex/classes.dex" "$d/changes/classes.dex"
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.wine408" android:versionCode="409" android:versionName="409">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <queries><package android:name="com.playforge.diagnostics.wine404"/></queries>
+            <application android:label="PlayForge Windows Error Diagnostic 409" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/manifest.apk"
+          unzip -p "$d/manifest.apk" AndroidManifest.xml > "$d/changes/AndroidManifest.xml"
+          cp "$d/prior-unsigned.apk" "$d/repack.apk"
+          zip -qd "$d/repack.apk" AndroidManifest.xml classes.dex
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,subprocess
+          d=pathlib.Path(sys.argv[1]);p=json.loads((d/"prior/all-entry-pins.json").read_text())
+          for n in ("AndroidManifest.xml","classes.dex"):
+              comp=p[n]["compression"];assert comp in (0,8)
+              subprocess.run(["zip","-q","-0" if comp==0 else "-9",str(d/"repack.apk"),n],cwd=d/"changes",check=True)
+          PY
+          "$sdk/zipalign" -P 16 -f 4 "$d/repack.apk" "$d/PlayForge-Windows-Error-Diagnostic-409-UNSIGNED.apk"
+          apk="$d/PlayForge-Windows-Error-Diagnostic-409-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.wine408' versionCode='409'" "$d/evidence/badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$d" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile,struct
+          d=pathlib.Path(sys.argv[1]);o=d/"evidence";p=json.loads((d/"prior/all-entry-pins.json").read_text());a=d/"PlayForge-Windows-Error-Diagnostic-409-UNSIGNED.apk";allowed={"AndroidManifest.xml","classes.dex"}
+          with zipfile.ZipFile(a) as z:
+              infos=[i for i in z.infolist() if not i.is_dir()];assert len(infos)==17 and {i.filename for i in infos}==set(p)
+              r={i.filename:{"bytes":len(z.read(i)),"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in infos}
+              assert {n for n in p if r[n]!=p[n]}==allowed
+              for n in allowed:assert z.read(n)==(d/"changes"/n).read_bytes()
+              (o/"all-entry-pins.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+          def compressed(a):
+              b=a.read_bytes()
+              with zipfile.ZipFile(a) as z:
+                  out={}
+                  for i in z.infolist():
+                      if i.is_dir():continue
+                      h=i.header_offset;assert b[h:h+4]==b"PK\x03\x04"
+                      nl,xl=struct.unpack_from("<HH",b,h+26);start=h+30+nl+xl
+                      out[i.filename]=hashlib.sha256(b[start:start+i.compress_size]).hexdigest()
+                  return out
+          base=compressed(d/"prior-unsigned.apk");target=compressed(a);signed=compressed(d/"prior-signed.apk")
+          assert all(base[n]==target[n]==signed[n] for n in p if n not in allowed)
+          old=(o/"old-manifest.txt").read_text().splitlines();new=(o/"manifest.txt").read_text().splitlines();assert len(old)==len(new)
+          diff=[(x,y) for x,y in zip(old,new) if x!=y];assert len(diff)==3,diff
+          assert all(any(k in x and k in y for k in ("android:versionCode","android:versionName","android:label")) for x,y in diff),diff
+          (o/"exact-manifest-delta.json").write_text(json.dumps(diff,indent=2)+"\n")
+          print("PF409_EXACT_15_UNCHANGED_COMPRESSED_STREAMS_ONLY_DEX_MANIFEST_CHANGED")
+          PY
+          echo PF409_EXACT_15_UNCHANGED_COMPRESSED_STREAMS_ONLY_DEX_MANIFEST_CHANGED > "$d/evidence/compressed-retention.txt"
+          (cd "$d";sha256sum PlayForge-Windows-Error-Diagnostic-409-UNSIGNED.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF409_UNSIGNED_DIAGNOSTIC_BYTES %s' "$apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf409-retained-evidence-recovery-proof
+          path: ${{ runner.temp }}/pf409apk/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf409apk/PlayForge-Windows-Error-Diagnostic-409-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
