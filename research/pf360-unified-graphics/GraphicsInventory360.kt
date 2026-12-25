@@ -9,7 +9,7 @@ internal object GraphicsInventory360 {
     private val extMeta=Regex("""PF360_GL_EXTENSIONS_META count=([1-9][0-9]{0,3}) sha256=([0-9a-f]{64})""")
     private val requested=listOf("b000","a100","a000","9300")
     private val part=Regex("""([0-9a-f]{4}):([0-9a-f]{8})/([0-9a-f]{4})/([CFTVSMR])/([0-9a-f]{8})/([0-9]{2})""")
-    private val link=Regex("""PF348_LINK seq=([0-9]{1,10}) status=([01]) program=([0-9]{1,10}) egl_client=(-1|[0-3]) desktop=([01]) version=([0-9]{1,3}) draw=([0-9]{1,3}) attach=([0-9]{1,3}) dual_ext=([01]) dual=([0-9]{1,3}) gl=([ -~]{1,112}) glsl=([ -~]{1,96})""")
+    private val link=Regex("""PF348_LINK seq=([0-9]{1,10}) status=([01]) program=([0-9]{1,10}) egl_client=(-1|[0-3]) desktop=([01]) version=([0-9]{1,3}) draw=(-1|[0-9]{1,3}) attach=(-1|[0-9]{1,3}) dual_ext=([01]) dual=(-1|[0-9]{1,3}) gl=([ -~]{1,112}) glsl=([ -~]{1,96})""")
     private val basicPrefixes=listOf("name of display: ","display: ","direct rendering: ","Extended renderer info (GLX_MESA_query_renderer):",
         "    Vendor: ","    Device: ","    Version: ","    Accelerated: ","    Video memory: ","    Unified memory: ","    Preferred profile: ",
         "    Max core profile version: ","    Max compat profile version: ","    Max GLES1 profile version: ","    Max GLES[23] profile version: ",
@@ -83,7 +83,9 @@ internal object GraphicsInventory360 {
             if(!asciiSafe(line,420))null else link.matchEntire(line)
         }
         val nativeComplete=nativeRaw.isNotEmpty() && nativeRaw.size<=48 && matched.size==nativeRaw.size &&
-            matched.map { it.groupValues[1] }.distinct().size==matched.size
+            matched.all { it.groupValues[1].toIntOrNull() in 0..23 } &&
+            matched.map { it.groupValues[2]+":"+it.groupValues[1] }.distinct().size==matched.size &&
+            matched.groupBy { it.groupValues[2] }.values.all { it.size<=24 }
         val errors=lines.count { it.startsWith("PF351_LINK_ERROR") }
         val warn=lines.filter { it.length<=320 && graphicsWarning.matches(it) }.distinct()
         val result=mutableListOf("PF360_GRAPHICS_INVENTORY status=${if(reasons.isEmpty()) "COMPLETE" else "INCOMPLETE"}"+
