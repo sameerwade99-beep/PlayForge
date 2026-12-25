@@ -1,4 +1,4 @@
-name: PF360 retained relocation inspection
+name: PF360 retained relocation and legacy defaults proof
 on:
   push:
     branches: [research-355-direct-game-storage]
