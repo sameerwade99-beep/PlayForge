@@ -9,7 +9,7 @@ setup(){
 run(){
     local r="$1" mode="$2";shift 2
     env -i HOME="$r/home" TMPDIR="$r/tmp" WINEPREFIX="$r/prefix" LC_ALL=C \
-      WINEDLLOVERRIDES='mscoree,mshtml=;dnsapi=;winex11.drv=' \
+      WINEDLLOVERRIDES='mscoree,mshtml=;dnsapi=;winex11.drv=;winemenubuilder.exe=' \
       BOX64_LD_LIBRARY_PATH="$r/guest-libs:$r/wine-wow64/lib/wine/x86_64-unix" "$@" "$g" "$box" "$r" "$mode"
 }
 for mode in pe64 cmd;do
@@ -23,7 +23,7 @@ test "$e" = 1;grep -Fx PF405_HOSTILE_CHILD_GROUP_AND_ANCHOR_ESCAPE_BLOCKED "$out
 setup "$base/cancel"
 r="$base/cancel"
 env -i HOME="$r/home" TMPDIR="$r/tmp" WINEPREFIX="$r/prefix" LC_ALL=C \
-  WINEDLLOVERRIDES='mscoree,mshtml=;dnsapi=;winex11.drv=' \
+  WINEDLLOVERRIDES='mscoree,mshtml=;dnsapi=;winex11.drv=;winemenubuilder.exe=' \
   BOX64_LD_LIBRARY_PATH="$r/guest-libs:$r/wine-wow64/lib/wine/x86_64-unix" PF404_MOCK_HANG=1 "$g" "$box" "$r" pe64 > "$out/cancel.txt" 2>&1 & wrapper=$!
 for _ in $(seq 1 100);do grep -q '^PF404_PRIVATE_PREFIX_SOCKET_OWNER_MODE_OK$' "$out/cancel.txt" && break;sleep .05;done
 grep -q '^PF404_PRIVATE_PREFIX_SOCKET_OWNER_MODE_OK$' "$out/cancel.txt";kill -TERM "$wrapper"
@@ -41,7 +41,7 @@ g,box,r,out=sys.argv[1:]; libc=ctypes.CDLL(None,use_errno=True)
 assert libc.prctl(36,1,0,0,0)==0 # PR_SET_CHILD_SUBREAPER, host harness only
 try: os.waitpid(-1,os.WNOHANG); raise AssertionError("unexpected child")
 except ChildProcessError: pass
-env={"HOME":r+"/home","TMPDIR":r+"/tmp","WINEPREFIX":r+"/prefix","LC_ALL":"C","WINEDLLOVERRIDES":"mscoree,mshtml=;dnsapi=;winex11.drv=","BOX64_LD_LIBRARY_PATH":r+"/guest-libs:"+r+"/wine-wow64/lib/wine/x86_64-unix","PF404_MOCK_ESCAPED_CHILD":"1","PF405_MOCK_PARENT_DEATH":"1"}
+env={"HOME":r+"/home","TMPDIR":r+"/tmp","WINEPREFIX":r+"/prefix","LC_ALL":"C","WINEDLLOVERRIDES":"mscoree,mshtml=;dnsapi=;winex11.drv=;winemenubuilder.exe=","BOX64_LD_LIBRARY_PATH":r+"/guest-libs:"+r+"/wine-wow64/lib/wine/x86_64-unix","PF404_MOCK_ESCAPED_CHILD":"1","PF405_MOCK_PARENT_DEATH":"1"}
 with open(out,"wb") as log:
     p=subprocess.Popen([g,box,r,"pe64"],env=env,stdout=log,stderr=subprocess.STDOUT)
     until=time.monotonic()+10
