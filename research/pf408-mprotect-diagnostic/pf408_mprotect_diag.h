@@ -91,8 +91,9 @@ static inline int pf408_path_prefix(const char*p,size_t pn,const char*q,size_t q
  * initialization, never use getenv or copy environment data while protecting. */
 static char pf408_prefix[1024];
 static size_t pf408_prefix_len;
+static unsigned pf408_prefix_once;
 static inline void pf408_capture_prefix(void){
-    if(__atomic_load_n(&pf408_prefix_len,__ATOMIC_ACQUIRE))return;
+    unsigned expected=0;if(!__atomic_compare_exchange_n(&pf408_prefix_once,&expected,1,0,__ATOMIC_ACQ_REL,__ATOMIC_RELAXED))return;
     const char*q=getenv("WINEPREFIX");if(!q||q[0]!='/')return;
     size_t n=strnlen(q,sizeof(pf408_prefix));if(n<2||n>=sizeof(pf408_prefix))return;
     for(size_t i=0;i<n;i++)if((unsigned char)q[i]<33||(unsigned char)q[i]>126||q[i]=='\\')return;
