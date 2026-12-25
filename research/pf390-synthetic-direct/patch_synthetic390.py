@@ -49,7 +49,7 @@ def library(s):
     block=once(block,'''                                accepted=true
                                 work(result) {
                                     val grant=Uri.parse(row.getString("grant"))''','''                                accepted=true
-                                val synthetic=if(graphicsOnly)SyntheticSession390.begin(activity) else null
+                                val synthetic=if(graphicsOnly)try{SyntheticSession390.begin(activity)}catch(e:Exception){busy=false;result.error("LIBRARY_ERROR",e.message?:"Synthetic session unavailable",null);return@setPositiveButton} else null
                                 work(result) {
                                     if(synthetic!=null) {
                                         try {
