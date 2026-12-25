@@ -1,0 +1,65 @@
+name: PF396 dynamic x86 fixture ABI and host proof only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-396-box64-dynamic-fixture.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile fixed x86-64 dynamic ELF and local DSO, inspect ABI and run host proof
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396dynamic";mkdir -p "$d/evidence" "$d/fixture" "$d/work"
+          r="$GITHUB_WORKSPACE/research/pf396-android-box64-dynamic"
+          gcc -std=c11 -O2 -march=x86-64 -Wall -Wextra -Werror -fPIE -pie -fstack-protector-strong -Wl,-z,noexecstack,-z,relro,-z,now "$r/dynamic.c" -pthread -ldl -o "$d/fixture/pf396-dynamic.elf"
+          gcc -std=c11 -O2 -march=x86-64 -Wall -Wextra -Werror -fPIC -fvisibility=hidden -shared -nostdlib -Wl,-z,noexecstack,-z,relro,-z,now,-soname,libpf396_fixture.so "$r/fixture_dso.c" -o "$d/fixture/libpf396_fixture.so"
+          for f in "$d/fixture/"*;do readelf -h -l -d -V "$f" > "$d/evidence/$(basename "$f").elf.txt";done
+          python3 - "$d/evidence" <<'PY'
+          import pathlib,re,sys
+          d=pathlib.Path(sys.argv[1]);e=(d/"pf396-dynamic.elf.elf.txt").read_text();s=(d/"libpf396_fixture.so.elf.txt").read_text()
+          assert "Advanced Micro Devices X86-64" in e and "Advanced Micro Devices X86-64" in s
+          assert "/lib64/ld-linux-x86-64.so.2" in e
+          assert set(re.findall(r"Shared library: \[([^\]]+)\]",e))=={"libc.so.6"}
+          assert "Shared library:" not in s
+          versions={tuple(map(int,m.split("."))) for m in re.findall(r"GLIBC_([0-9]+(?:\.[0-9]+)+)",e)}
+          assert versions and max(versions)<=(2,36),versions
+          for text in (e,s):
+              assert "GNU_STACK" in text and "RWE" not in text
+              assert "(RPATH)" not in text and "(RUNPATH)" not in text
+          print("PF396_DYNAMIC_ELF_GLIBC_VERSION_IMPORT_MAX",max(versions))
+          PY
+          (cd "$d/fixture";sha256sum * > "$d/evidence/fixture.sha256")
+          (cd "$d/work";timeout 20 "$d/fixture/pf396-dynamic.elf" "$d/fixture/libpf396_fixture.so") | tee "$d/evidence/host-positive.txt"
+          expected=$(printf '%s\n' PF396_X86_DYNAMIC_BEGIN PF396_X86_DYNAMIC_TLS_PTHREAD_OK PF396_X86_DYNAMIC_DSO_OK PF396_X86_DYNAMIC_DATA_MAP_OK PF396_X86_DYNAMIC_FORK_UNIX_IPC_OK PF396_X86_DYNAMIC_COMPLETE)
+          test "$(cat "$d/evidence/host-positive.txt")" = "$expected"
+          set +e
+          (cd "$d/work";timeout 20 "$d/fixture/pf396-dynamic.elf" "$d/fixture/missing.so") > "$d/evidence/host-negative.txt"
+          rc=$?
+          set -e
+          test "$rc" = 1
+          grep -Fx PF396_X86_DYNAMIC_DSO_OPEN_FAILED "$d/evidence/host-negative.txt"
+          if grep -F PF396_X86_DYNAMIC_COMPLETE "$d/evidence/host-negative.txt";then exit 1;fi
+          (cd "$d/fixture";sha256sum -c "$d/evidence/fixture.sha256")
+          test -z "$(find "$d/work" -mindepth 1 -print -quit)"
+          echo PF396_FIXED_DYNAMIC_HOST_ABI_AND_POSITIVE_NEGATIVE_PROOF_NOT_ANDROID
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf396-fixed-dynamic-host-evidence
+          path: ${{ runner.temp }}/pf396dynamic/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf396-approved-fixture-inputs-not-android-tested
+          path: ${{ runner.temp }}/pf396dynamic/fixture/
+          if-no-files-found: error
+          retention-days: 14
