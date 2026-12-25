@@ -118,7 +118,7 @@ public final class ProbeActivity extends Activity {
             line("PF406_ANDROID_TINY_CTYPE_ONLY_NO_WINE_GAME_NETWORK");resourceCheck();
             PackageInfo p=getPackageManager().getPackageInfo(getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);require(getPackageName().equals("com.playforge.diagnostics.ctype406")&&p.getLongVersionCode()==406&&signer(p),"package signer");
             File box=nativeFile(getApplicationInfo().nativeLibraryDir,"libbox64.so",Pins406.BOX_BYTES,Pins406.BOX_SHA),sup=nativeFile(getApplicationInfo().nativeLibraryDir,"libpf406-supervisor.so",Pins406.SUP_BYTES,Pins406.SUP_SHA);
-            line("PF406_EXACT_SIGNER_AND_NATIVE_SHA_OK");require(getCacheDir().getUsableSpace()>=64L*1024*1024,"free space");
+            line("PF406_EXACT_SIGNER_AND_NATIVE_SHA_OK");line("PF406_ANDROID_PAGE_SIZE="+Os.sysconf(OsConstants._SC_PAGESIZE));require(getCacheDir().getUsableSpace()>=64L*1024*1024,"free space");
             root=Files.createTempDirectory(getCacheDir().getCanonicalFile().toPath(),"pf406-ctype-").toFile().getCanonicalFile();Os.chmod(root.getPath(),0700);
             File home=dir(root,"home"),tmp=dir(root,"tmp"),f=fixture(root);line("PF406_EXACT_PRIVATE_X86_FIXTURE_OK");
             File old=oldNative();
@@ -128,7 +128,7 @@ public final class ProbeActivity extends Activity {
                 line("PF406_PREVIOUS_BASELINE_REFUSAL="+refused);require(safe,"previous cleanup");require(sha(old).equals(OLD_SHA),"previous native changed");
             }
             Result pos=execute(root,box,sup,home,tmp,"positive",true,"corrected_dynarec");
-            boolean good=positive(pos)&&pos.has("Dynarec");line("PF406_CORRECTED_DYNAREC_POSITIVE="+good);
+            boolean good=positive(pos)&&pos.has("Dynarec for ARM64");line("PF406_CORRECTED_DYNAREC_POSITIVE="+good);
             if(!good&&safe&&!cancel.get()){
                 Result alt=execute(root,box,sup,home,tmp,"positive",false,"corrected_interpreter_fallback");
                 line("PF406_INTERPRETER_FALLBACK_POSITIVE="+positive(alt)+" (separate diagnostic only)");
