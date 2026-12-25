@@ -1,0 +1,562 @@
+name: PF382 unique private Mesa EGL/GLES and exact resolver module (no APK)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-382-unique-zink-egl-epoxy.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  config:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Pinned source and isolated cross-toolchain, no system Android driver change
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf369";mkdir -p "$d"/{src,prefix,empty,evidence}
+          # Read only retained signed-PF360 proof and hosted PF368 proof.
+          # This inventories app resources without downloading the 1.3GB APK
+          # or accessing another app's private Android filesystem.
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 40798 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17822988303/zip" -o "$d/pf360proof.zip"
+          echo '0bb910f558b5a7aae346b9b3b7f9b07a85fb918efb800d4245ce704295541433  '"$d/pf360proof.zip" | sha256sum -c -
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 52626 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17841579970/zip" -o "$d/pf368proof.zip"
+          echo '804e61e4aa47a0f034aeb1b52928b254ae18d702eea722b913180ab82f760998  '"$d/pf368proof.zip" | sha256sum -c -
+          python3 - "$d" <<'PYASSETS'
+          import pathlib,zipfile,sys,json,re
+          d=pathlib.Path(sys.argv[1]);e=d/'evidence'
+          with zipfile.ZipFile(d/'pf360proof.zip') as z:
+              print('PF382_PRIOR_PF360_VERIFICATION_FILES',z.namelist())
+              out={}
+              def visit(x,prefix=''):
+                  if isinstance(x,dict):
+                      for k,v in x.items():
+                          if isinstance(k,str) and (k.startswith('assets/') or k.startswith('lib/arm64-v8a/')):
+                              if re.search(r'root|firmware|bios|kernel|bzImage|boot|graphics|game353|virgl|epoxy|zstd',k,re.I):
+                                  out[k]=v
+                          visit(v,k)
+                  elif isinstance(x,list):
+                      for v in x:visit(v,prefix)
+              for n in z.namelist():
+                  if n.endswith('.json'):
+                      visit(json.loads(z.read(n)))
+              (e/'pf360-approved-resource-inventory.json').write_text(json.dumps(out,indent=2,sort_keys=True)+'\n')
+              print('PF382_PF360_PUBLIC_RESOURCE_INVENTORY',json.dumps(out))
+          with zipfile.ZipFile(d/'pf368proof.zip') as z:
+              gl=[n for n in z.namelist() if n.endswith('glxinfo-B.txt')]
+              assert len(gl)==1,z.namelist()
+              text=z.read(gl[0]).decode()
+              (e/'pf368-actual-hosted-glxinfo-B.txt').write_text(text)
+              print('PF382_EXISTING_HOSTED_ZINK_GLES_GUEST_GLXINFO',text)
+          PYASSETS
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ninja-build pkg-config flex bison python3-mako python3-packaging python3-yaml python3-venv
+          python3 -m venv --system-site-packages "$d/tool"
+          "$d/tool/bin/pip" install 'meson==1.8.5'
+          export PATH="$d/tool/bin:$PATH"
+          meson --version | tee "$d/evidence/meson-version.txt"
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if ! test -d "$ndk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null;fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          cp "$ndk/source.properties" "$d/evidence/ndk.txt"
+          "$bin/aarch64-linux-android34-clang" --version | tee "$d/evidence/clang.txt"
+          cd "$d/src"
+          for url in https://archive.mesa3d.org/mesa-25.2.8.tar.xz https://archive.mesa3d.org/older-versions/25.x/mesa-25.2.8.tar.xz;do
+            if curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 100000000 "$url" -o mesa.tar.xz;then break;fi
+          done
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 5000000 https://dri.freedesktop.org/libdrm/libdrm-2.4.124.tar.xz -o libdrm.tar.xz
+          printf '%s\n' '097842f3e49d996868b38688db87b006f7d4541e93ce86d2f341d8b3e7be7c93  mesa.tar.xz' 'ac36293f61ca4aafaf4b16a2a7afff312aa4f5c37c9fbd797de9e3c0863ca379  libdrm.tar.xz' | tee "$d/evidence/sources.sha256" | sha256sum -c -
+          tar -xf mesa.tar.xz;tar -xf libdrm.tar.xz
+          cat > "$d/cross.ini" <<EOF
+          [binaries]
+          c = '$bin/aarch64-linux-android34-clang'
+          cpp = ['$bin/aarch64-linux-android34-clang++', '-fno-exceptions', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '--start-no-unused-arguments', '-static-libstdc++', '--end-no-unused-arguments']
+          ar = '$bin/llvm-ar'
+          strip = '$bin/llvm-strip'
+          pkg-config = '/usr/bin/pkg-config'
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'armv8'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          [built-in options]
+          c_args = ['-fPIC']
+          cpp_args = ['-fPIC']
+          c_link_args = ['-Wl,-z,max-page-size=16384']
+          cpp_link_args = ['-Wl,-z,max-page-size=16384']
+          pkg_config_path = ['$d/prefix/lib/pkgconfig']
+          EOF
+          cp "$d/cross.ini" "$d/evidence/"
+          export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$d/prefix/lib/pkgconfig:$d/empty"
+          # Build only the small audited dependency, not the graphics driver or APK.
+          args=()
+          for key in intel radeon amdgpu nouveau vmwgfx omap exynos freedreno tegra vc4 etnaviv;do
+            if grep -q "option('$key'" libdrm-2.4.124/meson_options.txt;then args+=("-D$key=disabled");fi
+          done
+          for key in tests cairo-tests man-pages valgrind udev;do
+            if grep -q "option('$key'" libdrm-2.4.124/meson_options.txt;then args+=("-D$key=disabled");fi
+          done
+          meson setup "$d/drm-build" libdrm-2.4.124 --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release -Ddefault_library=static "${args[@]}" | tee "$d/evidence/drm-config.log"
+          ninja -C "$d/drm-build" -j2 > "$d/evidence/drm-build.log" 2>&1 || { tail -100 "$d/evidence/drm-build.log";exit 1; }
+          ninja -C "$d/drm-build" install > "$d/evidence/drm-install.log"
+          test -s "$d/prefix/lib/libdrm.a"
+          pkg-config --modversion libdrm | tee "$d/evidence/drm-version.txt"
+          # Configure unmodified upstream Mesa only; hardware acceleration remains untested.
+          src="$d/src/mesa-25.2.8"
+          # Mesa 25.2.8 uses the modern meson.options filename.
+          test -f "$src/meson.options"
+          # Exact upstream source-derived private ABI removal. No new GPU caps.
+          python3 - "$src" "$d/evidence" <<'PYSOURCE'
+          import pathlib,sys,hashlib,difflib,re
+          s,e=map(pathlib.Path,sys.argv[1:])
+          edits=[]
+          def apply(path,transform,sha=None):
+              p=s/path;raw=p.read_bytes()
+              if sha:assert hashlib.sha256(raw).hexdigest()==sha,(path,'source SHA')
+              old=raw.decode();new=transform(old);assert old!=new,path
+              p.write_text(new)
+              edits.append(''.join(difflib.unified_diff(old.splitlines(True),new.splitlines(True),fromfile='upstream/'+path,tofile='ndk-private/'+path)))
+          def exact(x,a,b):
+              assert x.count(a)==1,(a,x.count(a))
+              return x.replace(a,b)
+          def misc(x):
+              x=exact(x,'#  include <log/log.h>','#  include <android/log.h>')
+              x=exact(x,'#  include <cutils/properties.h>','#  include <sys/system_properties.h>')
+              x=exact(x,'LOG_PRI(ANDROID_LOG_ERROR, LOG_TAG, "%s", message);','__android_log_print(ANDROID_LOG_ERROR, LOG_TAG, "%s", message);')
+              x=exact(x,'property_get(full_key, os_android_option_value, NULL)','__system_property_get(full_key, os_android_option_value)')
+              assert 'PROPERTY_KEY_MAX' in x and 'PROPERTY_VALUE_MAX' in x
+              x=re.sub(r'\bPROPERTY_KEY_MAX\b','PROP_NAME_MAX',x)
+              x=re.sub(r'\bPROPERTY_VALUE_MAX\b','PROP_VALUE_MAX',x)
+              assert 'cutils/' not in x and '\bproperty_get(' not in x
+              return x
+          apply('src/util/os_misc.c',misc,'e898116ca91dbb550ce67d3d2495ca3277079ac6aff0578af6ead8da2c931799')
+          apply('src/util/meson.build',lambda x:exact(x,'if with_platform_android\n  deps_for_libmesa_util += dep_android','if host_machine.system() == \'android\' and not with_platform_android\n  deps_for_libmesa_util += [cc.find_library(\'log\', required : true), cc.find_library(\'android\', required : true)]\nendif\n\nif with_platform_android\n  deps_for_libmesa_util += dep_android'),'4315945278a7bebb1356398fc39b4d7562cb664bfd7dc3ef26bc874e188255e1')
+          # The NDK exposes sync_merge, but not legacy sync_wait. Reuse Mesa's
+          # existing poll/ioctl implementation on modern kernels for headless
+          # app builds instead of importing an Android-private sync_wait.
+          apply('src/util/libsync.h',lambda x:exact(x,'#if DETECT_OS_ANDROID\n/* On Android, rely','#if DETECT_OS_ANDROID && defined(HAVE_ANDROID_PLATFORM)\n/* On Android, rely'))
+          # Preserve real CPU tracing using the public application NDK tracing
+          # API rather than private platform graphics-tag atrace internals.
+          # Existing C++ disabled branch and other trace backends are unchanged.
+          def trace(x):
+              x=exact(x,'#include <cutils/trace.h>','#include <android/trace.h>')
+              assert x.count('atrace_begin(ATRACE_TAG_GRAPHICS, name)')==2
+              x=x.replace('atrace_begin(ATRACE_TAG_GRAPHICS, name)','ATrace_beginSection(name)')
+              x=exact(x,'atrace_end(ATRACE_TAG_GRAPHICS)','ATrace_endSection()')
+              x=exact(x,'   atrace_init();','   /* Public app ATrace requires no manual initialization. */')
+              return x
+          apply('src/util/perf/cpu_trace.h',trace)
+          # Vulkan XML explicitly disables this private loader<->driver WSI
+          # extension for applications. Keep upstream public Android AHB entry,
+          # but do not re-enable the private native-buffer extension in this
+          # private surfaceless application-only build.
+          apply('src/vulkan/util/vk_extensions.py',lambda x:exact(x,"        if name == 'VK_ANDROID_native_buffer':\n            assert not supported\n            supported = ['vulkan']\n",""))
+          apply('src/vulkan/util/vk_dispatch_table_gen.py',lambda x:exact(x,'#include "vulkan/vk_android_native_buffer.h"\n',''))
+          def enum_headers(x):
+              line='    #include <vulkan/vk_android_native_buffer.h>\n'
+              assert x.count(line)==3,x.count(line)
+              return x.replace(line,'')
+          apply('src/vulkan/util/gen_enum_to_str.py',enum_headers)
+          # Explicit surfaceless Zink requests may have a public Vulkan GPU
+          # but no DRM node. Use existing no-DRM Kopper path in precisely that
+          # case; ForceSoftware remains untouched, and Zink's device selection
+          # still rejects CPU Vulkan unless explicitly requested by upstream.
+          apply('src/egl/drivers/dri2/platform_surfaceless.c',lambda x:exact(x,'if (!driver_loaded && disp->Options.ForceSoftware) {','if (!driver_loaded && (disp->Options.ForceSoftware || disp->Options.Zink)) {'))
+          # Android's system EGL intentionally excludes desktop OpenGL. This
+          # app-private EGL is built without the Android window/WSI platform.
+          # Permit desktop API binding only for that private surfaceless build
+          # where actual HAVE_OPENGL is already true. The driver's real API mask
+          # still decides advertised config capabilities, no forced GL version.
+          apply('src/egl/main/eglcurrent.h',lambda x:exact(x,'#if HAVE_OPENGL && !DETECT_OS_ANDROID\n   /* OpenGL is not a valid/supported API on Android */','#if HAVE_OPENGL && (!DETECT_OS_ANDROID || !defined(HAVE_ANDROID_PLATFORM))\n   /* System Android EGL excludes desktop OpenGL; private offscreen EGL may bind actual OpenGL. */'))
+          (e/'ndk-abi-source-only.patch').write_text(''.join(edits))
+          assert len(edits)==9
+          print('PF382_NINE_EXACT_NDK_ABI_SOURCE_EDITS')
+          PYSOURCE
+          cat "$d/evidence/ndk-abi-source-only.patch"
+          # Prove public Android API headers and symbols at the declared API level.
+          cat > "$d/ndk-public.c" <<'C'
+          #include <sys/system_properties.h>
+          #include <android/log.h>
+          #include <android/trace.h>
+          _Static_assert(PROP_NAME_MAX==32,"preserve prior property name bound");
+          _Static_assert(PROP_VALUE_MAX==92,"preserve prior property value bound");
+          int test_public(const char *key) {
+             char value[PROP_VALUE_MAX];
+             int len=__system_property_get(key,value);
+             __android_log_print(ANDROID_LOG_INFO,"PF382","%d",len);
+             if (ATrace_isEnabled()) { ATrace_beginSection("PF382"); ATrace_endSection(); }
+             return len;
+          }
+          C
+          "$bin/aarch64-linux-android34-clang" -std=c11 -Wall -Wextra -Werror -shared -fPIC -Wl,--no-undefined "$d/ndk-public.c" -llog -landroid -o "$d/ndk-public.so"
+          "$bin/llvm-readelf" --dyn-syms -d "$d/ndk-public.so" > "$d/evidence/ndk-public-property-proof.txt"
+          grep -F '__system_property_get' "$d/evidence/ndk-public-property-proof.txt"
+          grep -F '__android_log_print' "$d/evidence/ndk-public-property-proof.txt"
+          ! grep -F 'libcutils.so' "$d/evidence/ndk-public-property-proof.txt"
+          grep -F 'ATrace_beginSection' "$d/evidence/ndk-public-property-proof.txt"
+          grep -F 'ATrace_endSection' "$d/evidence/ndk-public-property-proof.txt"
+          echo PF382_NDK34_PUBLIC_PROPERTY_LOG_TRACE_LINK_OK
+          cp "$src/meson.options" "$d/evidence/mesa-options.txt"
+          python3 - "$src/meson.options" > "$d/mesa-disable-args.txt" <<'PYOPT'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text()
+          options={m[1]:m[2] for m in re.finditer(r"option\(\s*'([^']+)'\s*,\s*type\s*:\s*'([^']+)'",s,re.S)}
+          for key in ('gallium-va','gallium-vdpau','gallium-xa','gallium-nine','video-codecs','libunwind','xmlconfig','valgrind','build-tests','zstd'):
+              if key in options:
+                  val={'feature':'disabled','boolean':'false','array':''}.get(options[key])
+                  assert val is not None,(key,options[key])
+                  print('-D'+key+'='+val)
+          PYOPT
+          mapfile -t opts < "$d/mesa-disable-args.txt"
+          cp "$d/mesa-disable-args.txt" "$d/evidence/"
+          meson setup "$d/mesa-build" "$src" --cross-file "$d/cross.ini" --prefix "$d/prefix" --libdir lib --buildtype release --wrap-mode=nofallback -Dplatforms= -Degl-native-platform=surfaceless -Degl-lib-suffix=_pfzink -Dgles-lib-suffix=_pfzink -Dplatform-sdk-version=34 -Dandroid-stub=false -Dandroid-libbacktrace=disabled -Degl=enabled -Dopengl=true -Dgles1=disabled -Dgles2=enabled -Dgallium-drivers=zink -Dvulkan-drivers= -Dglx=disabled -Dgbm=disabled -Dllvm=disabled -Dallow-kcmp=disabled "${opts[@]}" | tee "$d/evidence/mesa-configure.log"
+          test -f "$d/mesa-build/build.ninja"
+          meson configure "$d/mesa-build" > "$d/evidence/mesa-config-options.txt"
+          echo PF382_SURFACELESS_ONLY_PLATFORM_CONFIGURE_OK
+          # Verify complete upstream no-DRM path exists, including the exact
+          # distinction between public Vulkan hardware and CPU fallback.
+          python3 - "$src" "$d/evidence" <<'PYPATH'
+          import pathlib,sys
+          s,e=map(pathlib.Path,sys.argv[1:])
+          expected={
+              'src/egl/drivers/dri2/platform_surfaceless.c':['if (!driver_loaded && (disp->Options.ForceSoftware || disp->Options.Zink))','disp->Options.Zink ? "zink" : "swrast"','dri2_dpy->fd_render_gpu = -1;'],
+              'src/egl/drivers/dri2/egl_dri2.c':['disp->Platform != _EGL_PLATFORM_ANDROID','type = DRI_SCREEN_KOPPER;'],
+              'src/gallium/frontends/dri/dri_util.c':['case DRI_SCREEN_KOPPER:','kopper_init_screen(screen, driver_name_is_inferred)'],
+              'src/gallium/frontends/dri/kopper.c':['if (screen->fd != -1)','success = pipe_loader_vk_probe_dri(&screen->dev);','screen->is_sw = zink_kopper_is_cpu'],
+              'src/gallium/auxiliary/pipe-loader/pipe_loader_sw.c':['.create_screen = sw_screen_create_zink','PIPE_LOADER_DEVICE_PLATFORM'],
+              'src/gallium/auxiliary/target-helpers/sw_helper.h':['return zink_create_screen(winsys, config);'],
+              'src/gallium/drivers/zink/zink_screen.c':['zink_internal_create_screen(config, -1, -1, 0)','if (((!cpu || screen->driver_name_is_inferred) && screen->info.props.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU))','VK_PHYSICAL_DEVICE_TYPE_CPU','screen->pdev = pdev;'],
+          }
+          lines=[]
+          for path,pins in expected.items():
+              data=(s/path).read_text()
+              for needle in pins:
+                  assert needle in data,(path,needle)
+                  lines.append(path+':'+str(data[:data.index(needle)].count('\n')+1)+': '+needle)
+          (e/'explicit-no-drm-zink-path.txt').write_text('\n'.join(lines)+'\n')
+          print('PF382_EXPLICIT_NO_DRM_KOPPER_REAL_VULKAN_SOURCE_CHAIN_OK',len(lines))
+          PYPATH
+          python3 - "$src" "$d/evidence" <<'PYDESKTOP'
+          import pathlib,sys,re
+          s,e=map(pathlib.Path,sys.argv[1:])
+          hdr=(s/'src/egl/main/eglcurrent.h').read_text()
+          fn=re.search(r'_eglIsApiValid\(EGLenum api\)\s*\{.*?\n\}',hdr,re.S).group()
+          assert '#if HAVE_OPENGL && (!DETECT_OS_ANDROID || !defined(HAVE_ANDROID_PLATFORM))' in fn
+          dri=(s/'src/egl/drivers/dri2/egl_dri2.c').read_text()
+          assert 'if ((api_mask & (1 << __DRI_API_OPENGL)) && _eglIsApiValid(EGL_OPENGL_API))' in dri
+          api=(s/'src/egl/main/eglapi.c').read_text()
+          assert 'if (!_eglIsApiValid(api))' in api and 'disp->ClientAPIs &= _EGL_API_ALL_BITS;' in api
+          (e/'private-desktop-api-source-proof.txt').write_text(fn+'\nActual driver API mask remains required for EGL_OPENGL_BIT.\n')
+          # Compile and run exact extracted helper for private vs system Android
+          # and actual HAVE_OPENGL on/off. No mock GPU capability assertions.
+          source='typedef int EGLBoolean; typedef unsigned EGLenum;\n#include <stdbool.h>\n#define EGL_OPENGL_API 0x30A2\n#define EGL_OPENGL_ES_API 0x30A0\nstatic inline EGLBoolean\n'+fn+'\nint main(void){return (_eglIsApiValid(EGL_OPENGL_API)!=EXPECTED_GL || !_eglIsApiValid(EGL_OPENGL_ES_API));}\n'
+          (e/'desktop-api-guard-fixture.c').write_text(source)
+          PYDESKTOP
+          for mode in private-enabled platform-enabled private-disabled;do
+            case "$mode" in
+              private-enabled) flags=(-DHAVE_OPENGL=1 -DEXPECTED_GL=1);;
+              platform-enabled) flags=(-DHAVE_OPENGL=1 -DHAVE_ANDROID_PLATFORM=1 -DEXPECTED_GL=0);;
+              private-disabled) flags=(-DHAVE_OPENGL=0 -DEXPECTED_GL=0);;
+            esac
+            cc -std=c11 -Wall -Wextra -Werror -DDETECT_OS_ANDROID=1 -DHAVE_OPENGL_ES_2=1 -DHAVE_OPENGL_ES_1=0 "${flags[@]}" "$d/evidence/desktop-api-guard-fixture.c" -o "$d/desktop-guard"
+            "$d/desktop-guard"
+            echo "PF382_DESKTOP_API_GUARD_TRUTH_TABLE_OK $mode"
+          done
+          # Retain exact loader paths before module compilation. No root, vendor,
+          # system EGL replacement, hardware claim, or capability overrides.
+          grep -R -n -E 'LIBGL_DRIVERS_PATH|libgallium_dri|VULKAN_LIB_NAME|libvulkan\.so|loader_open_driver_lib' "$src/src/loader" "$src/src/egl" "$src/src/gallium/drivers/zink" > "$d/evidence/loader-source-excerpts.txt" || true
+          grep -n -E 'os_get_option|__system_property_get|getenv' "$src/src/util/os_misc.c" > "$d/evidence/android-option-source.txt" || true
+          # Inventory remaining Android-private includes, then compare actual
+          # configured compilation source list. Platform-only paths are not
+          # patched simply for having Android-private includes.
+          grep -R -n -E '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"](cutils/|hardware/|log/log.h|system/|utils/|sync/sync.h|nativebase/|ui/)' "$src/src" > "$d/evidence/remaining-platform-private-header-inventory.txt" || true
+          ninja -C "$d/mesa-build" -t compdb > "$d/evidence/compiled-source-inventory.json"
+          python3 - "$d/evidence" <<'PYSCAN'
+          import json,pathlib,sys,re
+          e=pathlib.Path(sys.argv[1]); rows=json.loads((e/'compiled-source-inventory.json').read_text())
+          paths={str((pathlib.Path(r['directory'])/r['file']).resolve()) for r in rows if 'file' in r}
+          found=[]
+          for l in (e/'remaining-platform-private-header-inventory.txt').read_text().splitlines():
+              path=l.split(':',1)[0]
+              if str(pathlib.Path(path).resolve()) in paths:found.append(l)
+          (e/'configured-direct-private-header-inventory.txt').write_text('\n'.join(found)+'\n')
+          egl=[r for r in rows if pathlib.Path(r.get('file','')).name=='eglapi.c' and ' -c ' in r.get('command','')]
+          assert egl and all('-DHAVE_OPENGL=1' in r['command'] and '-DHAVE_ANDROID_PLATFORM' not in r['command'] for r in egl),egl
+          (e/'private-desktop-actual-compile-command.txt').write_text('\n'.join(r['command'] for r in egl)+'\n')
+          print('PF382_ACTUAL_PRIVATE_EGL_OPENGL_ON_ANDROID_WSI_OFF',len(egl))
+          print('PF382_PRIVATE_INCLUDE_SCAN_CONFIGURED_DIRECT_SITES',len(found),*found,sep='\n')
+          PYSCAN
+          # Generate Vulkan interfaces independently before compiling. Check
+          # each exact registry-required private entrypoint/type/enum is absent,
+          # and the real public AHB extension remains available for querying.
+          ninja -C "$d/mesa-build" src/vulkan/util/vk_dispatch_table.h src/vulkan/util/vk_dispatch_table.c src/vulkan/util/vk_enum_to_str.h src/vulkan/util/vk_enum_to_str.c src/vulkan/util/vk_enum_defines.h src/vulkan/util/vk_extensions.c src/vulkan/util/vk_extensions.h src/vulkan/util/vk_struct_type_cast.h > "$d/evidence/vulkan-generation.log" 2>&1 || { cat "$d/evidence/vulkan-generation.log";exit 1; }
+          python3 - "$src" "$d/mesa-build" "$d/evidence" <<'PYVK'
+          import pathlib,sys,re,xml.etree.ElementTree as ET,hashlib
+          src,b,e=map(pathlib.Path,sys.argv[1:])
+          xml=ET.parse(src/'src/vulkan/registry/vk.xml')
+          ext=xml.find('./extensions/extension[@name="VK_ANDROID_native_buffer"]')
+          pub=xml.find('./extensions/extension[@name="VK_ANDROID_external_memory_android_hardware_buffer"]')
+          assert ext is not None and ext.get('supported')=='disabled'
+          assert pub is not None and pub.get('supported')=='vulkan'
+          private={x.get('name') for x in ext.findall('./require/*') if x.tag in ('enum','type','command') and x.get('name')}
+          private.add('VK_ANDROID_native_buffer')
+          private.add('vk_android_native_buffer.h')
+          folder=b/'src/vulkan/util'
+          files=[folder/name for name in ('vk_dispatch_table.h','vk_dispatch_table.c','vk_enum_to_str.h','vk_enum_to_str.c','vk_enum_defines.h','vk_extensions.c','vk_extensions.h','vk_struct_type_cast.h')]
+          payload='\n'.join(p.read_text() for p in files)
+          bad=sorted(x for x in private if re.search(r'(?<![a-zA-Z0-9_])'+re.escape(x)+r'(?![a-zA-Z0-9_])',payload))
+          assert not bad,('private registry names leaked into generated API',bad)
+          assert 'VK_ANDROID_external_memory_android_hardware_buffer' in payload
+          # Retain evidence for exact generated public interface and private omissions.
+          (e/'vulkan-generated-registry-audit.txt').write_text('private disabled names: '+str(sorted(private))+'\npublic AHB declaration retained\n'+'\n'.join(p.name+' '+hashlib.sha256(p.read_bytes()).hexdigest() for p in files)+'\n')
+          print('PF382_PRIVATE_VULKAN_WSI_OMITTED_PUBLIC_AHB_RETAINED',len(private))
+          PYVK
+          grep -R -n 'vk_android_native_buffer.h' "$src/src" > "$d/evidence/private-vulkan-wsi-remaining-source-inventory.txt" || true
+          ninja -C "$d/mesa-build" -j4 > "$d/evidence/mesa-build.log" 2>&1 || { tail -150 "$d/evidence/mesa-build.log";exit 1; }
+          ninja -C "$d/mesa-build" install > "$d/evidence/mesa-install.log"
+          echo PF382_ANDROID_MESA_ZINK_MODULE_COMPILE_INSTALL_OK
+          # Preserve exact installed native bytes before any packaging/audit assertion.
+          mkdir -p "$d/quarantine"
+          tar -C "$d/prefix/lib" -czf "$d/quarantine/NDK-ZINK-UNVERIFIED-NOT-INSTALLABLE.tar.gz" --exclude='*.a' --exclude='pkgconfig' --exclude='cmake' .
+          sha256sum "$d/quarantine/NDK-ZINK-UNVERIFIED-NOT-INSTALLABLE.tar.gz" > "$d/quarantine/SHA256SUMS"
+          cp "$d/evidence/ndk-abi-source-only.patch" "$d/quarantine/"
+          echo PF382_RAW_MODULE_RETAINED_BEFORE_AUDIT
+          mkdir -p "$d/module/lib"
+          python3 - "$d" "$bin" <<'PYELF'
+          import pathlib,sys,re,subprocess,hashlib,json,shutil
+          d=pathlib.Path(sys.argv[1]);bin=pathlib.Path(sys.argv[2]);prefix=d/'prefix/lib';out=d/'module';e=d/'evidence'
+          paths=[p for p in prefix.rglob('*') if p.is_file() and '.so' in p.name and p.resolve().is_file() and p.resolve().read_bytes()[:4]==b'\x7fELF']
+          assert paths, 'no installed shared ELF'
+          names={};pins={};aliases={};deps={};sonames={}
+          for p in sorted(paths):
+              raw=p.resolve().read_bytes();sha=hashlib.sha256(raw).hexdigest();rel=str(p.relative_to(prefix));aliases[rel]=sha
+              if sha in pins:continue
+              # Keep one immutable canonical copy; aliases are recorded separately.
+              base=p.resolve().name
+              assert '/' not in base and base not in names,base
+              dst=out/'lib'/base;shutil.copyfile(p.resolve(),dst)
+              h=subprocess.check_output([str(bin/'llvm-readelf'),'-h','-l','-d','-Ws',str(dst)],text=True)
+              (e/(base+'.readelf.txt')).write_text(h)
+              assert 'AArch64' in h and 'ELF64' in h and 'DYN (Shared object file)' in h,(base,'ELF identity')
+              align=[int(l.split()[-1],16) for l in h.splitlines() if l.lstrip().startswith('LOAD ')]
+              assert align and min(align)>=16384,(base,align)
+              need=re.findall(r'\(NEEDED\).*?\[([^]]+)\]',h)
+              sn=re.findall(r'\(SONAME\).*?\[([^]]+)\]',h)
+              assert len(sn)<=1,(base,sn)
+              assert not re.search(r'\((?:TEXTREL|RPATH|RUNPATH)\)',h),(base,'unexpected ELF loader flags')
+              pins[sha]={'file':base,'bytes':len(raw),'min_load_alignment':min(align),'needed':need,'soname':sn[0] if sn else None}
+              names[base]=sha;deps[base]=need
+              if sn:
+                  assert sn[0] not in sonames or sonames[sn[0]]==sha,sn
+                  sonames[sn[0]]=sha
+              print('PF370_MODULE_ELF',base,len(raw),sha,min(align),need,sn)
+          android={'libc.so','libdl.so','liblog.so','libm.so','libz.so','libvulkan.so','libandroid.so','libnativewindow.so','libsync.so','libc++_shared.so','libatomic.so'}
+          # libc++ shared is not assumed device-provided; fail unless actually bundled.
+          android.remove('libc++_shared.so')
+          private=set(names)|set(sonames)|{pathlib.Path(a).name for a in aliases}
+          for f,need in deps.items():
+              assert set(need)<=android|private,(f,'unresolved',sorted(set(need)-android-private))
+          # Audit actual dynamic strong symbols against exact NDK API34 stubs,
+          # plus transitive closure of produced private libraries. No namespace bypass.
+          api34=bin.parent/'sysroot/usr/lib/aarch64-linux-android/34'
+          assert api34.is_dir(),api34
+          def dynsym(path):
+              text=subprocess.check_output([str(bin/'llvm-readelf'),'--dyn-syms',str(path)],text=True)
+              exported=set();required=set()
+              for row in text.splitlines():
+                  m=re.match(r"^\s*\d+:\s+\S+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+([^\s@]+)",row)
+                  if not m:continue
+                  bind,ndx,name=m.groups()
+                  if ndx=='UND' and bind=='GLOBAL':required.add(name)
+                  elif ndx!='UND':exported.add(name)
+              return exported,required
+          exports={};requires={}
+          for f in names:
+              exports[f],requires[f]=dynsym(out/'lib'/f)
+          for n in android:
+              if (api34/n).is_file():exports[n]=dynsym(api34/n)[0]
+          all_public=set(exports)
+          alias_to_canonical={pathlib.Path(a).name:pins[v]['file'] for a,v in aliases.items()}
+          alias_to_canonical.update({sn:pins[v]['file'] for sn,v in sonames.items()})
+          def closure(f,seen=None):
+              seen=set() if seen is None else seen
+              if f in seen:return seen
+              seen.add(f)
+              for n in deps.get(f,[]):
+                  k=alias_to_canonical.get(n,n)
+                  assert k in exports,(f,'missing NDK public stub or private ELF',n)
+                  closure(k,seen)
+              return seen
+          symbol_proof={}
+          for f in names:
+              available=set().union(*(exports[n] for n in closure(f)))
+              missing=requires[f]-available
+              # Compiler runtime may deliberately reference architecture-specific
+              # symbols provided by libc stubs; no exceptions are silently allowed.
+              assert not missing,(f,'unresolved strong dynamic symbols',sorted(missing))
+              forbidden={'property_get','property_set','hw_get_module','sync_wait'} & requires[f]
+              assert not forbidden,(f,'private Android symbol import',forbidden)
+              symbol_proof[f]={'strong_imports':len(requires[f]),'dependency_closure':sorted(closure(f))}
+          (e/'ndk34-symbol-closure.json').write_text(json.dumps(symbol_proof,indent=2,sort_keys=True)+'\n')
+          print('PF382_EXACT_NDK34_STRONG_DYNAMIC_SYMBOL_CLOSURE_OK',symbol_proof)
+          assert not any(n.startswith('libvulkan') for n in names),'unexpected bundled Vulkan ICD/loader'
+          assert any('libEGL' in n for n in names),names
+          assert any('libGLESv2' in n for n in names),names
+          assert any('gallium' in n or 'zink' in n for n in names),names
+          assert len(pins)<=16 and sum(v['bytes'] for v in pins.values())<=100000000,pins
+          (out/'module-manifest.json').write_text(json.dumps({'scope':'Android ARM64 private Mesa Zink module candidate only; not tested on Adreno or integrated into PlayForge','elf':pins,'installed_aliases':aliases,'android_public_needed_allowlist':sorted(android)},indent=2,sort_keys=True)+'\n')
+          print('PF370_MESA_MODULE_ELF_CLOSURE_16K_OK',len(pins),sum(v['bytes'] for v in pins.values()))
+          PYELF
+          # Namespaced private libraries only: official Meson suffix option
+          # generates unique filenames and SONAMEs, with exact original code
+          # sections and unchanged Gallium. No system EGL/GLES shadowing.
+          prior="$d/prior-module.zip"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 5345780 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17845254835/zip" -o "$prior"
+          echo 'd25455b89e5dc83baaaa5051a59af89b384aa76a2f701573da79463f7ca2906f  '"$prior" | sha256sum -c -
+          mkdir -p "$d/prior-module"
+          unzip -q "$prior" -d "$d/prior-module"
+          python3 - "$d" "$bin" <<'PYUNIQUE'
+          import pathlib,hashlib,sys,subprocess,json
+          d,b=map(pathlib.Path,sys.argv[1:]);m=d/'module/lib';old=d/'prior-module/lib'
+          names={'libEGL_pfzink.so':'libEGL.so','libGLESv2_pfzink.so':'libGLESv2.so','libgallium-25.2.8.so':'libgallium-25.2.8.so'}
+          assert {p.name for p in m.iterdir()}==set(names)
+          oldsha={'libEGL.so':'68f508b64eab7c2ba521598c3b67a7b34dac6ae1b11642239445ae310466dc1f','libGLESv2.so':'101606eab54496f911c52640c6db8ecb3d0677568139335be2197e3362fd1a34','libgallium-25.2.8.so':'02b8f91a4edfdd82f085a71a47eac10503523757cd6482f1c7b63d33cf90809b'}
+          audit={}
+          for new,prev in names.items():
+              assert hashlib.sha256((old/prev).read_bytes()).hexdigest()==oldsha[prev]
+              if new==prev:
+                  assert (m/new).read_bytes()==(old/prev).read_bytes()
+                  continue
+              dyn=subprocess.check_output([str(b/'llvm-readelf'),'-d',str(m/new)],text=True)
+              assert '(SONAME)' in dyn and '['+new+']' in dyn,(new,dyn)
+              sections={}
+              for section in ('.text','.rodata'):
+                  payload=[]
+                  for label,p in [('old',old/prev),('new',m/new)]:
+                      raw=d/(label+'-'+new+section)
+                      subprocess.run([str(b/'llvm-objcopy'),'--dump-section',section+'='+str(raw),str(p),str(d/'discard-elf')],check=True)
+                      data=raw.read_bytes();payload.append(data)
+                  assert payload[0]==payload[1],(new,section,'code/data changed')
+                  sections[section]=hashlib.sha256(payload[0]).hexdigest()
+              audit[new]=sections
+          (d/'evidence/unique-soname-code-identity.json').write_text(json.dumps(audit,indent=2)+'\n')
+          print('PF382_OFFICIAL_UNIQUE_EGL_GLES_SONAMES_EXACT_CODE_AND_GALLIUM_UNCHANGED',audit)
+          PYUNIQUE
+          # Exact previous libepoxy source from approved protected engine archive.
+          # Use only the Android resolver name block, no platform driver/system
+          # edits. The standalone diagnostic keeps the ordinary epoxy SONAME so
+          # original QEMU and VirGL binaries remain byte-identical.
+          epzip="$d/epoxy-source.zip"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 179905297 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/sameerwade99-beep/PlayForge-Runtimes/actions/artifacts/16682121058/zip" -o "$epzip"
+          echo 'a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918  '"$epzip" | sha256sum -c -
+          unzip -p "$epzip" corresponding-source.tar.xz > "$d/epoxy-source.tar.xz"
+          tar -xJf "$d/epoxy-source.tar.xz" -C "$d" graphics250d/src/libepoxy-1.5.10
+          ep="$d/graphics250d/src/libepoxy-1.5.10"
+          python3 - "$ep" "$d/evidence" <<'PYEP'
+          import pathlib,sys,difflib
+          src,e=map(pathlib.Path,sys.argv[1:]);p=src/'src/dispatch_common.c';old=p.read_text()
+          before='#elif defined(__ANDROID__)\n#define GLX_LIB "libGLESv2.so"\n#define EGL_LIB "libEGL.so"\n#define GLES1_LIB "libGLESv1_CM.so"\n#define GLES2_LIB "libGLESv2.so"'
+          after='#elif defined(__ANDROID__)\n#define GLX_LIB "libGLESv2_pfzink.so"\n#define EGL_LIB "libEGL_pfzink.so"\n#define GLES1_LIB "libGLESv1_CM_pfzink.so"\n#define GLES2_LIB "libGLESv2_pfzink.so"'
+          assert old.count(before)==1
+          new=old.replace(before,after);p.write_text(new)
+          (e/'epoxy-unique-android-resolver-only.patch').write_text(''.join(difflib.unified_diff(old.splitlines(True),new.splitlines(True),fromfile='upstream/src/dispatch_common.c',tofile='private/src/dispatch_common.c')))
+          print('PF382_EXACT_ANDROID_EPOXY_RESOLVER_NAMES_ONLY')
+          PYEP
+          meson setup "$d/epoxy-build" "$ep" --cross-file "$d/cross.ini" --prefix "$d/epoxy-prefix" --libdir lib --buildtype release -Dglx=no -Degl=yes -Dx11=false -Dtests=false > "$d/evidence/epoxy-config.log"
+          ninja -C "$d/epoxy-build" -j2 > "$d/evidence/epoxy-build.log" 2>&1 || { tail -100 "$d/evidence/epoxy-build.log";exit 1; }
+          ninja -C "$d/epoxy-build" install > "$d/evidence/epoxy-install.log"
+          cp -L "$d/epoxy-prefix/lib/libepoxy.so" "$d/module/lib/libepoxy.so"
+          "$bin/llvm-readelf" -h -l -d -Ws "$d/module/lib/libepoxy.so" > "$d/evidence/private-epoxy-elf.txt"
+          python3 - "$d" "$bin" <<'PYEPVERIFY'
+          import pathlib,sys,hashlib,re,subprocess,json,zipfile
+          d,b=map(pathlib.Path,sys.argv[1:]);new=d/'module/lib/libepoxy.so'
+          with zipfile.ZipFile(d/'epoxy-source.zip') as z:old=z.read('libepoxy.so')
+          assert hashlib.sha256(old).hexdigest()=='a22b25765401febaca5b8020bfa36cf0921d2d259439fb148bfd1978bcadc28e'
+          (d/'old-epoxy.so').write_bytes(old)
+          def dynsyms(p):
+              t=subprocess.check_output([str(b/'llvm-readelf'),'--dyn-syms',str(p)],text=True)
+              exports=set();imports=set()
+              for l in t.splitlines():
+                  m=re.match(r'^\s*\d+:\s+\S+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+([^\s@]+)',l)
+                  if m:
+                      (imports if m[2]=='UND' else exports).add(m[3])
+              return exports,imports
+          ne,ni=dynsyms(new);oe,oi=dynsyms(d/'old-epoxy.so')
+          assert ne==oe and ni==oi,('epoxy ABI change',ne^oe,ni^oi)
+          txt=(d/'evidence/private-epoxy-elf.txt').read_text();align=[int(l.split()[-1],16) for l in txt.splitlines() if l.lstrip().startswith('LOAD ')]
+          dep=re.findall(r'\(NEEDED\).*?\[([^]]+)\]',txt)
+          assert 'AArch64' in txt and min(align)>=16384 and set(dep)<={'libc.so','libdl.so','libm.so','liblog.so'} and not re.search(r'\((RPATH|RUNPATH|TEXTREL)\)',txt),(dep,align)
+          raw=new.read_bytes()
+          for name in (b'libEGL_pfzink.so',b'libGLESv2_pfzink.so'):
+              assert name+b'\x00' in raw,name
+          assert b'libEGL.so\x00' not in raw and b'libGLESv2.so\x00' not in raw
+          print('PF382_PRIVATE_EPOXY_EXACT_ABI_UNIQUE_RESOLVER_NAMES_16K_OK',len(ne),len(ni),hashlib.sha256(raw).hexdigest())
+          (d/'module/private-epoxy-manifest.json').write_text(json.dumps({'name':new.name,'sha256':hashlib.sha256(raw).hexdigest(),'bytes':len(raw),'old_sha256':hashlib.sha256(old).hexdigest(),'needed':dep,'minimum_load_alignment':min(align),'exported_symbols':len(ne),'imported_symbols':len(ni),'private_egl':'libEGL_pfzink.so','private_gles':'libGLESv2_pfzink.so'},indent=2)+'\n')
+          PYEPVERIFY
+          cp "$d/evidence/epoxy-unique-android-resolver-only.patch" "$d/module/"
+          cp "$d/evidence/unique-soname-code-identity.json" "$d/module/"
+          cp "$d/evidence/sources.sha256" "$d/module/"
+          cp "$d/evidence/ndk.txt" "$d/module/"
+          cp "$d/evidence/mesa-config-options.txt" "$d/module/"
+          cp "$d/evidence/ndk-abi-source-only.patch" "$d/module/"
+          cp "$d/evidence/ndk34-symbol-closure.json" "$d/module/"
+          # Inventory exact archive members before deciding which license text
+          # exists. Android's downstream tree has LICENSE but upstream release
+          # tarballs need not include that downstream-added file.
+          tar -tf "$d/src/mesa.tar.xz" > "$d/evidence/mesa-tar-members.txt"
+          tar -tf "$d/src/libdrm.tar.xz" > "$d/evidence/libdrm-tar-members.txt"
+          grep -Ei 'license|copying|copyright|notice|data/meson.build|xf86drm[.]c' "$d/evidence/libdrm-tar-members.txt" | tee "$d/evidence/libdrm-license-member-candidates.txt"
+          test -s mesa-25.2.8/docs/license.rst || { echo "missing Mesa upstream license document";exit 1; }
+          cp mesa-25.2.8/docs/license.rst "$d/module/MESA-LICENSE.rst"
+          # Buildroot's exact libdrm-2.4.124 hash lists this real upstream
+          # MIT-licensed file as its license file. Retain original content and
+          # every core source/header with its own unmodified copyright notice.
+          printf '%s\n' 'd0a616a9020dc0271e36e6dd4bad174b4e2c2a42636f13785f8e18dd5f85fd83  libdrm-2.4.124/data/meson.build' | sha256sum -c -
+          grep -qi 'permission is hereby granted' libdrm-2.4.124/data/meson.build
+          cp libdrm-2.4.124/data/meson.build "$d/module/LIBDRM-LICENSE"
+          python3 - "$d" <<'PYLICENSE'
+          import pathlib,sys,re,hashlib,shutil
+          d=pathlib.Path(sys.argv[1]);s=d/'src/libdrm-2.4.124';m=d/'module/libdrm-original-notices';m.mkdir()
+          candidates={p for p in s.rglob('*') if p.is_file() and re.search(r'license|copying|copyright|notice',p.name,re.I)}
+          candidates.update(p for p in s.iterdir() if p.is_file() and p.suffix in ('.c','.h'))
+          candidates.update(p for p in (s/'include').rglob('*') if p.is_file())
+          candidates.add(s/'data/meson.build')
+          assert s/'xf86drm.c' in candidates
+          assert 'permission is hereby granted' in (s/'xf86drm.c').read_text(errors='replace').lower()
+          lines=[]
+          for source in sorted(candidates):
+              rel=source.relative_to(s);dest=m/rel;dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,dest)
+              lines.append(str(rel)+' '+hashlib.sha256(source.read_bytes()).hexdigest())
+          (d/'evidence/libdrm-exact-notice-files.txt').write_text('\n'.join(lines)+'\n')
+          print('PF382_LIBDRM_ACTUAL_UPSTREAM_MIT_LICENSE_AND_EXACT_CORE_NOTICES_RETAINED',len(lines))
+          PYLICENSE
+          printf '%s\n' 'Official corresponding source archives: PF375 artifact17844108872 SHA256 588251026911351805faf5a1e5d9fc9508a542b529c2229c4d20180efcb1961b' 'This module uses same official archives with additional explicit no-DRM EGL entry patch included here.' > "$d/module/SOURCE-PROVENANCE.txt"
+          cp "$d/evidence/explicit-no-drm-zink-path.txt" "$d/module/"
+          cp "$d/evidence/private-desktop-api-source-proof.txt" "$d/module/"
+          (cd "$d/module";find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          echo PF382_UNIQUE_PRIVATE_ZINK_AND_EPOXY_MODULE_AUDITED_NOT_DEVICE_TESTED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf382-ndk-only-zink-module-evidence
+          path: ${{ runner.temp }}/pf369/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf382-private-ndk-only-zink-module-candidate
+          path: ${{ runner.temp }}/pf369/module/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf382-private-quarantine-not-installable
+          path: ${{ runner.temp }}/pf369/quarantine/
+          if-no-files-found: ignore
+          retention-days: 2
