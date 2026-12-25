@@ -1,0 +1,139 @@
+name: PF397 exact Java staging guard test and retained Box64 diagnostic repack
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-397-box64-stage-repack.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  patch:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Exact canonical cache alias and fail-closed malicious target tests
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf397stage";mkdir -p "$d/evidence" "$d/test" "$d/java" "$d/classes" "$d/dex" "$d/proof" "$d/oldproof"
+          r=research/pf397-box64-stage
+          javac -d "$d/test" "$r/StageTarget397.java" "$r/StageTarget397Test.java"
+          java -cp "$d/test" com.playforge.diagnostics.box396.StageTarget397Test | tee "$d/evidence/stage-tests.txt"
+          grep -Fx PF397_STAGE_TRUSTED_CACHE_ALIAS_CANONICAL_CHILD_OK "$d/evidence/stage-tests.txt"
+          grep -Fx PF397_STAGE_FIXED_ALLOWLIST_NO_TRAVERSAL_OVERWRITE_OR_SYMLINK_OK "$d/evidence/stage-tests.txt"
+          grep -Fx PF397_STAGE_ATOMIC_FRESH_TARGETS_OK "$d/evidence/stage-tests.txt"
+          old=research/pf396-android-box64-diagnostic/ProbeActivity.java
+          test "$(git hash-object "$old")" = 6f0dab0c9d7e91b5c504f4dfe18e96f0674055ce
+          python3 -B "$r/prepare397.py" "$old" "$d/java/ProbeActivity.java" | tee "$d/evidence/source-patch.txt"
+          diff -u "$old" "$d/java/ProbeActivity.java" > "$d/evidence/source.diff" || test "$?" = 1
+          sha256sum "$old" "$d/java/ProbeActivity.java" "$r/StageTarget397.java" > "$d/evidence/source.sha256"
+      - name: Authenticate exact previously approved signed diagnostic and fixture source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf397stage"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17871316419 51844438498 6197847 229e2349ecef86ce836ec5bf991b6241f23d99052e03d1b64a2a412872aa6f68 "$d/old.apk"
+          fetch 17870299106 51844438498 4296 94e36196ee1d49b0a03180522481a00db7b3f74f7056ab69552b0827b2bc0594 "$d/oldproof.zip"
+          fetch 17870683866 51844170736 52874 cdf050053d6abdd09930e3569f154d8541e493b7ba8e7ae03df6e2e8a460c6d0 "$d/proof.zip"
+          unzip -q "$d/proof.zip" -d "$d/proof";unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          cmp "$d/proof/all-entry-pins.json" "$d/oldproof/all-entry-pins.json"
+          jq -e '.api==31 and .strong_import_count==346 and .unresolved==[] and .needed==["libc.so","libdl.so","libm.so"]' "$d/proof/public-ndk-closure.json"
+          cp "$d/proof/FixturePins.java" "$d/java/FixturePins.java"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          echo "PF397_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/apksigner" verify --verbose --print-certs "$d/old.apk" | tee "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/old.apk" > "$d/evidence/old-manifest.txt"
+          cmp "$d/oldproof/manifest.txt" "$d/evidence/old-manifest.txt"
+      - name: Compile only Java staging correction and repack exact previous APK retained entries
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf397stage";sdk="$PF397_SDK";r=research/pf397-box64-stage
+          jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$d/java/ProbeActivity.java" "$d/java/FixturePins.java" "$r/StageTarget397.java"
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.box396" android:versionCode="397" android:versionName="397">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <application android:label="PlayForge Box64 Diagnostic 397" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          XML
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/newbase.apk"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/newbase.apk" > "$d/evidence/new-manifest.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,re,zipfile,json,hashlib
+          d=pathlib.Path(sys.argv[1]);old=(d/"evidence/old-manifest.txt").read_text().splitlines();new=(d/"evidence/new-manifest.txt").read_text().splitlines()
+          assert len(old)==len(new)
+          changes=[]
+          for a,b in zip(old,new):
+              if a==b:continue
+              assert any(x in a for x in ("android:versionCode","android:versionName","android:label")), (a,b)
+              assert a.replace("0x18c","0x18d").replace("396","397")==b,(a,b)
+              changes.append(a.strip())
+          assert len(changes)==3,changes
+          print("PF397_EXACT_VERSION_AND_LABEL_MANIFEST_ONLY")
+          p=json.loads((d/"oldproof/all-entry-pins.json").read_text())
+          with zipfile.ZipFile(d/"old.apk") as z,zipfile.ZipFile(d/"newbase.apk") as n,zipfile.ZipFile(d/"unaligned.apk","w") as out:
+              oldfiles=[i for i in z.infolist() if not i.is_dir()]
+              assert len(oldfiles)==len(p) and {i.filename for i in oldfiles}==set(p)
+              manifest=n.read("AndroidManifest.xml")
+              for i in oldfiles:
+                  b=z.read(i);assert p[i.filename]=={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+                  if i.filename=="AndroidManifest.xml":b=manifest
+                  elif i.filename=="classes.dex":b=(d/"dex/classes.dex").read_bytes()
+                  elif i.filename=="resources.arsc":assert b==n.read("resources.arsc")
+                  out.writestr(i,b)
+          PY
+          "$sdk/zipalign" -P 16 -f 4 "$d/unaligned.apk" "$d/PlayForge-Box64-Diagnostic-397-UNSIGNED.apk"
+          apk="$d/PlayForge-Box64-Diagnostic-397-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/final-manifest.txt";cmp "$d/evidence/new-manifest.txt" "$d/evidence/final-manifest.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.box396' versionCode='397'" "$d/evidence/badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile,json,hashlib
+          d=pathlib.Path(sys.argv[1]);old=json.loads((d/"oldproof/all-entry-pins.json").read_text())
+          with zipfile.ZipFile(d/"PlayForge-Box64-Diagnostic-397-UNSIGNED.apk") as z:
+              r={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in z.infolist() if not i.is_dir()}
+              assert set(r)==set(old)
+              changed=sorted(n for n in r if r[n]!=old[n])
+              assert changed==["AndroidManifest.xml","classes.dex"],changed
+              assert r["lib/arm64-v8a/libbox64.so"]["sha256"]=="4ee6cb1356c038002e79f13760243ec6ed9c8d223a7ee2d5a908c80de853a46c"
+              (d/"evidence/all-entry-pins.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+              print("PF397_ONLY_MANIFEST_AND_DEX_CHANGED",changed)
+          PY
+          (cd "$d";sha256sum PlayForge-Box64-Diagnostic-397-UNSIGNED.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF397_UNSIGNED_BYTES %s' "$apk"
+          echo PF397_UNSIGNED_RETAINED_BIONIC_BOX64_FIXTURES_NO_PERMISSIONS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf397-target-stage-guard-repack-proof
+          path: ${{ runner.temp }}/pf397stage/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf397stage/PlayForge-Box64-Diagnostic-397-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
