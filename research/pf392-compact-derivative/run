@@ -1,0 +1,27 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/bin:/bin
+test -x /pf250c/load-module
+while IFS= read -r module; do
+    /pf250c/load-module "$module"
+done < /pf250c/modules/load
+echo PF250C_DRM_MODULES_LOADED
+tries=0
+while ! test -c /dev/dri/renderD128 || ! test -c /dev/dri/card0; do
+    tries=$((tries+1)); test "$tries" -lt 30; sleep 1
+done
+/usr/bin/chown root:1000 /dev/dri/renderD128 /dev/dri/card0
+/usr/bin/chmod 0660 /dev/dri/renderD128 /dev/dri/card0
+echo PF250C_DRM_READY
+Xorg :99 -config /pf250c/xorg.conf -logfile /tmp/pf250c-xorg.log -noreset -nolisten tcp -ac vt1 > /tmp/pf250c-xorg-stdout.log 2>&1 &
+xorgpid=$!
+cleanup(){ rc=$?; trap - EXIT; if test "$rc" -ne 0; then cat /tmp/pf250c-xorg-stdout.log /tmp/pf250c-xorg.log || true; fi; kill "$xorgpid" 2>/dev/null || true; exit "$rc"; }
+trap cleanup EXIT
+tries=0
+while ! test -S /tmp/.X11-unix/X99; do
+    kill -0 "$xorgpid" || exit 1
+    tries=$((tries+1));test "$tries" -lt 60;sleep 1
+done
+test -r /usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so
+timeout -k 3 40 setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 GALLIUM_DRIVER=virgl /tmp/pf392-derivatives
+echo PF391_DERIVATIVE_SESSION_COMPLETE
