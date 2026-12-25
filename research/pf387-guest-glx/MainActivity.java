@@ -1,7 +1,9 @@
 package com.playforge.diagnostics.guest387;
 
 import android.app.*;
-import android.os.*;
+import android.os.Bundle;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.content.*;
 import android.graphics.Typeface;
 import android.view.*;
