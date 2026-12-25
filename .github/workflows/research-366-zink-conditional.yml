@@ -1,0 +1,49 @@
+name: PF366 genuine native Zink conditional rendering semantics over Vulkan (host only)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-366-zink-conditional.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile exact already tested native synthetic fixture and provenance
+        run: |
+          set -euo pipefail
+          mkdir -p evidence "$RUNNER_TEMP/pf366-runtime"
+          chmod 700 "$RUNNER_TEMP/pf366-runtime"
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libepoxy-dev libegl1-mesa-dev libgl1-mesa-dev mesa-vulkan-drivers vulkan-tools
+          dpkg-query -W libegl-mesa0 libgl1-mesa-dri mesa-vulkan-drivers libepoxy0 | tee evidence/packages.txt
+          src=research/pf364-native-conditional/probe.c
+          sha256sum "$src" | tee evidence/source.sha256
+          cc -std=c11 -O2 -Wall -Wextra -Werror "$src" $(pkg-config --cflags --libs epoxy) -o "$RUNNER_TEMP/pf366-probe"
+          sha256sum "$RUNNER_TEMP/pf366-probe" | tee evidence/probe.sha256
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -n 1)
+          test -n "$icd";echo "PF366_ICD=$icd" >> "$GITHUB_ENV"
+          env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$RUNNER_TEMP/pf366-runtime" VK_DRIVER_FILES="$icd" vulkaninfo --summary > evidence/vulkan-summary.txt
+          grep -E 'deviceName|apiVersion|driverName' evidence/vulkan-summary.txt
+          grep -i llvmpipe evidence/vulkan-summary.txt
+      - name: Native Zink EGL actual conditional pixels and capability (no version override)
+        run: |
+          set -euo pipefail
+          ! env | grep -E '^(MESA_(GL|GLSL|GLES)_VERSION_OVERRIDE|MESA_EXTENSION_OVERRIDE)='
+          for api in desktop gles; do
+            env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$RUNNER_TEMP/pf366-runtime" VK_DRIVER_FILES="$PF366_ICD" MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink timeout 45s "$RUNNER_TEMP/pf366-probe" "$api" | tee "evidence/$api-zink.log"
+            grep -Ei '^PF364_ACTUAL_CONTEXT .*renderer=.*zink.*llvmpipe' "evidence/$api-zink.log"
+            grep -Fx PF364_CONDITIONAL_NATIVE_SYNTHETIC_PIXEL_SEMANTICS_PASS "evidence/$api-zink.log"
+          done
+          echo PF366_NATIVE_ZINK_VULKAN_CONDITIONAL_PIXEL_PROOF_HOST_ONLY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf366-native-zink-conditional-host-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
