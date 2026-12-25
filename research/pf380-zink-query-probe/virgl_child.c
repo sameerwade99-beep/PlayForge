@@ -15,7 +15,7 @@
 #include <GLES3/gl32.h>
 #include "virglrenderer.h"
 static char private_egl[PATH_MAX],private_gles[PATH_MAX],private_epoxy[PATH_MAX],private_renderer[PATH_MAX],private_gallium[PATH_MAX];
-static pf380_emit_fn emit;
+static pf380_virgl_emit_fn emit;
 static void report_dlerror(const char *stage){const char *err=dlerror();if(!err)err="(no linker message)";char msg[420];size_t i=0;while(err[i]&&i<sizeof(msg)-1){unsigned char c=(unsigned char)err[i];msg[i]=(c>=32&&c<=126)?(char)c:'?';i++;}msg[i]=0;emit("PF380_VIRGL_LOADER_ERROR stage=%s detail=%s\n",stage,msg);}
 static int path(const char *dir,const char *name,char dst[PATH_MAX]){
     char tmp[PATH_MAX];int n=snprintf(tmp,sizeof(tmp),"%s/%s",dir,name);
@@ -27,7 +27,7 @@ static int owner(void *ptr,const char *expected){
 static int fail(const char *where){emit("PF380_VIRGL_PROBE_FAILED stage=%s\n",where);return 1;}
 static void write_fence(void *cookie,uint32_t fence){(void)cookie;(void)fence;}
 #define E(name) __typeof__(&name) p_##name=(__typeof__(&name))dlsym(egl,#name);if(!owner((void *)p_##name,private_egl))return fail(#name)
-int pf380_virgl_probe(const char *dir,int fresh,pf380_emit_fn logger){
+int pf380_virgl_probe(const char *dir,int fresh,pf380_virgl_emit_fn logger){
     emit=logger;
     if(!dir||!*dir||!logger)return 1;
     if(fresh&&(!getenv("LD_LIBRARY_PATH")||strcmp(getenv("LD_LIBRARY_PATH"),dir)))return fail("private child search path");
