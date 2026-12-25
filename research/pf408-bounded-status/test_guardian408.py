@@ -98,9 +98,9 @@ with tempfile.TemporaryDirectory(prefix='pf408-') as tmp:
     prove_no_orphans();print('PF408_HOST_CANCEL_AUTHENTIC_ECHILD',v)
     # Wrong same-UID client cannot be accepted as guardian.
     r,e=setup(base,'forged-client');name,s=server()
-    fake=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);fake.connect('\0'+name);c,_=s.accept()
-    assert creds(c)[0]==os.getpid();c.close();fake.close()
-    p=start(r,e,name);c=accept(s,p);s.close();t,st=drain(p);v=packet(c,p);assert finish(p,t,st,'forged-client')==0 and v['result']==0
+    fake=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);fake.connect('\0'+name);p=start(r,e,name);c,_=s.accept()
+    assert creds(c)[0]==os.getpid() and creds(c)[0]!=p.pid;c.close();fake.close()
+    c=accept(s,p);s.close();t,st=drain(p);v=packet(c,p);assert finish(p,t,st,'forged-client')==0 and v['result']==0
     prove_no_orphans();print('PF408_HOST_FORGED_SAME_UID_CLIENT_PID_REJECTED')
     # A different process owns listener, even same UID. Guardian must decline it.
     r,e=setup(base,'forged-server');name='pf408-'+secrets.token_hex(16)
