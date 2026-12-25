@@ -71,15 +71,18 @@ jobs:
           set -euo pipefail
           d="$RUNNER_TEMP/pf386"; s=research/pf386-minimal-glx
           gcc -O2 -Wall -Wextra -Werror "$s/glx_draw.c" -o "$d/glx-draw" -lGL -lX11
-          sha256sum "$s/"{glx_draw.c,stage_root.py,init,run} "$d/glx-draw" > "$d/evidence/research-source.sha256"
+          sha256sum "$s/"{glx_draw.c,stage_root.py,stage_overlay.py,init,run} "$d/glx-draw" > "$d/evidence/research-source.sha256"
           sudo mount -o ro,noload,loop "$d/root.ext4" "$d/srcroot"
-          trap 'sudo umount "$d/srcroot"' EXIT
-          sudo python3 -B "$s/stage_root.py" "$d/srcroot" "$d/minroot" "$d/trusted-graphics.bin" "$d/retained-guest.zip" "$d/glx-draw" "$d/evidence"
+          mkdir -p "$d/upper" "$d/work" "$d/merged" "$d/overlay-files"
+          trap 'sudo umount "$d/merged" 2>/dev/null || true; sudo umount "$d/srcroot"' EXIT
+          sudo mount -t overlay overlay -o "lowerdir=$d/srcroot,upperdir=$d/upper,workdir=$d/work" "$d/merged"
+          sudo python3 -B "$s/stage_overlay.py" "$d/trusted-graphics.bin" "$d/merged" "$d/overlay-files" "$d/evidence"
+          sudo python3 -B "$s/stage_root.py" "$d/merged" "$d/minroot" "$d/trusted-graphics.bin" "$d/retained-guest.zip" "$d/glx-draw" "$d/evidence"
           sudo install -m 0555 "$s/run" "$d/minroot/pf386-run"
           sudo chown -R "$(id -u):$(id -g)" "$d/evidence"
-          sudo umount "$d/srcroot";trap - EXIT
+          sudo umount "$d/merged"; sudo umount "$d/srcroot";trap - EXIT
           echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
-          grep -E '^((libgl1-mesa-dri|libglx-mesa0|libegl-mesa0|xserver-xorg-core|mesa-utils|libdrm2)[[:space:]])' "$d/evidence/original-packages.tsv" | tee "$d/evidence/graphics-packages.tsv"
+          grep -E '^((libgl1-mesa-dri|libglx-mesa0|libegl-mesa0|xserver-xorg-core|mesa-utils|libdrm2)[[:space:]])' "$d/evidence/exact-overlay-packages.tsv" | tee "$d/evidence/graphics-packages.tsv"
           grep -E '^libgl1-mesa-dri[[:space:]].*22\.3\.6' "$d/evidence/graphics-packages.tsv"
           size=$(sudo du -sb "$d/minroot" | awk '{print $1}')
           test "$size" -lt 805306368
