@@ -1,4 +1,4 @@
-name: PF387 standalone actual Android guest GLX diagnostic
+name: PF387 standalone actual Android guest GLX diagnostic (Java import correction)
 on:
   push:
     branches: [research-355-direct-game-storage]
