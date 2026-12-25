@@ -1,0 +1,167 @@
+name: PF404 exact offline headless Wine PE64/CMD diagnostic unsigned
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-404-device-headless-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate all independently verified retained native and host headless inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf404apk";mkdir -p "$d"/{evidence,native,abi,guardian,guardproof,hostproof,pairproof,java,classes,dex,test} "$d/package"/{assets/payload,lib/arm64-v8a}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17875648787 51856628679 15301052 5d253ac15438f0604192f66f1ca94740c1efe5e4327b37a5e21e3455a20b60b4 "$d/native.zip"
+          fetch 17875934023 51856628679 67074 f65b69ea541a8fc37c281cf599f5d1abacbf6e66d1c6953c4b97cced3077c018 "$d/abi.zip"
+          fetch 17876038955 51857434059 8080 6341231e34e751f864a9ceb7af53e820afb6e957e598aa4fc2e54d7cdca9e63b "$d/guardian.zip"
+          fetch 17876482666 51857434059 4564 14b0a467cd0a8d02888d527da9debad3ad624246715c48803c44945507bafd18 "$d/guardproof.zip"
+          fetch 17876306695 51856387020 79526693 daac51f76ae2ff4d9493ca2b6afd3560b5d87a94d31637d5949dfa536c653852 "$d/payload.zip"
+          fetch 17876446029 51856387020 33057 4e7f026b25bf2e13710cab23bc8c894030f3f79fda504d7f418920e5a1439b1f "$d/hostproof.zip"
+          fetch 17875182082 51854066672 60067 65ad9758ca0f7132b1dc154fb4865dc67df8e8de634fec366fba27b286c8546a "$d/pairproof.zip"
+          unzip -q "$d/native.zip" -d "$d/native";unzip -q "$d/abi.zip" -d "$d/abi";unzip -q "$d/guardian.zip" -d "$d/guardian";unzip -q "$d/guardproof.zip" -d "$d/guardproof"
+          unzip -q "$d/payload.zip" -d "$d/package/assets/payload";unzip -q "$d/hostproof.zip" -d "$d/hostproof";unzip -q "$d/pairproof.zip" -d "$d/pairproof"
+          (cd "$d/native";sha256sum -c "$d/abi/module.sha256")
+          (cd "$d/guardian";sha256sum -c "$d/guardproof/module.sha256")
+          (cd "$d/package/assets/payload";sha256sum -c "$d/hostproof/candidate.sha256")
+          jq -e '."libbox64.so".sha256=="e068db85a7aa78c379263760039bea91a23a536c2c31659e75e8753c5a007624" and ."libbox64.so".strong_import_count==357 and ."libbox64.so".unresolved==[]' "$d/abi/public-ndk-closure.json"
+          jq -e '.added_exports==["my___ctype_toupper_loc"] and .removed_exports==[] and .changed_strong_imports==[]' "$d/abi/exact-prior-abi-delta.json"
+          jq -e '.sha256=="dee9d5f94cd4432850092e71441523cd19ef4284ea46decf1324d7c5ea71f301" and .unresolved==[] and .alignment==16384 and .wx_load_segments==0' "$d/guardproof/public-ndk-guardian.json"
+          grep -Fx PF404_HOST_REAL_SOCKET_NORMAL_CANCEL_ESCAPED_CHILD_AND_NEGATIVE_SCOPE_PASS "$d/guardproof/host-guardian.txt"
+          jq -e '.==["__ctype_toupper_loc"]' "$d/hostproof/needs-review.json"
+          tr -d '\r' < "$d/hostproof/cmd.txt"|grep -Fx PF403_WINDOWS_CMD_OK
+          tr -d '\r' < "$d/hostproof/pe64.txt"|grep -Fx PLAYFORGE_PE_64_OK
+          for n in cmd pe64;do grep -Fx "PF403_REAL_PRIVATE_SERVER_SOCKET_OK $n" "$d/hostproof/socket.txt";grep -Fx "PF403_REAL_PRIVATE_SERVER_DRAINED $n" "$d/hostproof/cleanup.txt";done
+          cp "$d/native/libbox64.so" "$d/package/lib/arm64-v8a/"
+          cp "$d/guardian/libpf404-guardian.so" "$d/package/lib/arm64-v8a/"
+          cp "$d/native/LICENSE-box64" "$d/package/assets/"
+          cp "$d/pairproof/exact-upstream-branch.patch" "$d/package/assets/payload/licenses/Wine-prefix-local-branch.patch"
+          cp "$d/abi/upstream-exact.patch" "$d/package/assets/Box64-reviewed.patch"
+          cp "$d/abi/"{pf399_glibc_compat_impl.c,ctype399_tables.h,pf403_ctype_upper_impl.c,ctype403_upper_table.h,glibc_compat399.h} "$d/package/assets/"
+          cat > "$d/package/assets/SOURCE.txt" <<'TXT'
+          Wine 11 source: https://github.com/wine-mirror/wine/tree/db11d0fe6a169c457e23d007e20404643d067aa8
+          Wine two-object source patch and provenance: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf402-prefix-local-wine
+          Box64 source: https://github.com/ptitSeb/box64/tree/50da984f1445908a92de56e2bee93ef6148464d2
+          Box64 reviewed source, binding and tests: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf399-wine-glibc-compat
+          Upper table and headless test: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf403-headless-wine
+          Guardian source: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf404-device-headless
+          Original Debian packages and Wine provenance archived in prior proof; licenses bundled. Offline headless diagnostics only, no game or graphics certification.
+          TXT
+          cp "$d/abi/public-ndk-closure.json" "$d/guardproof/public-ndk-guardian.json" "$d/abi/exact-prior-abi-delta.json" "$d/evidence/"
+          cp "$d/hostproof/needs-review.json" "$d/hostproof/headless-profile.json" "$d/guardproof/host-guardian.txt" "$d/evidence/"
+          python3 - "$d" <<'PY'
+          import pathlib,json,hashlib,re,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"package/assets/payload";m=json.loads((p/"manifest.json").read_text())
+          assert len(m["files"])==264 and m["total_bytes"]==352262838 and len(list((p/"blobs").iterdir()))==193
+          assert m["links"]=={"prefix/dosdevices/c:":"../drive_c"}
+          profile=json.loads((p/"headless-profile.json").read_text());assert profile["WINEDLLOVERRIDES"]=="mscoree,mshtml=;dnsapi=;winex11.drv=" and profile["disabled_services"]=={"winebus":4,"winebth":4}
+          assert not any(n in m["files"] for n in profile["omitted"])
+          execs={"wine-wow64/bin/wine","wine-wow64/bin/wineserver","wine-wow64/lib/wine/x86_64-unix/wine","wine-wow64/lib/wine/x86_64-unix/wine-preloader"}
+          for n,v in m["files"].items():
+              assert all(x not in ("",".","..") and re.fullmatch(r"[A-Za-z0-9._ +()\-]+",x) for x in n.split("/")),n
+              assert v["mode"]==(448 if n in execs else 384),n
+              b=(p/"blobs"/v["sha256"]).read_bytes()
+              assert len(b)==v["bytes"] and hashlib.sha256(b).hexdigest()==v["sha256"] and 0<v["bytes"]<=256*1024*1024
+          assert m["files"]["wine-wow64/bin/wineserver"]["sha256"]=="1f5a8a2275d239d66a847e776670ee6ce40a423a8a176563f82171333b648b71"
+          assert m["files"]["wine-wow64/lib/wine/x86_64-unix/ntdll.so"]["sha256"]=="9c7f7a3882749862ddad93482af6408dc18618008775c0260606d6f1bd7bac56"
+          assert sum(x["bytes"] for x in m["files"].values())==m["total_bytes"]
+          print("PF404_EXACT_264_FILES_193_BLOBS_HEADLESS_AND_ALL_STATIC_BINDINGS_AUTHENTICATED")
+          PY
+      - name: Compile only small Java shell and test exact path/mode staging
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf404apk";r=research/pf404-device-headless
+          javac -d "$d/test" "$r/StageTarget404.java" "$r/StageTarget404Test.java"
+          java -cp "$d/test" com.playforge.diagnostics.wine404.StageTarget404Test | tee "$d/evidence/stage-tests.txt"
+          grep -Fx PF404_STAGING_EXACT_MODE_AND_FRESH_PATH_NEGATIVES_OK "$d/evidence/stage-tests.txt"
+          cp "$r/"{ProbeActivity.java,StageTarget404.java} "$d/java/"
+          python3 - "$d" <<'PY'
+          import pathlib,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"package";s="package com.playforge.diagnostics.wine404;\nfinal class Pins404 {\n"
+          for key,name in (("BOX","lib/arm64-v8a/libbox64.so"),("GUARD","lib/arm64-v8a/libpf404-guardian.so"),("MANIFEST","assets/payload/manifest.json"),("PROFILE","assets/payload/headless-profile.json")):
+              b=(p/name).read_bytes();s+=f'    static final long {key}_BYTES={len(b)}L;\n    static final String {key}_SHA="{hashlib.sha256(b).hexdigest()}";\n'
+          (d/"java/Pins404.java").write_text(s+"}\n")
+          PY
+          cp "$d/java/Pins404.java" "$d/evidence/";sha256sum "$d/java/"*.java > "$d/evidence/java-source.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$d/java/"*.java
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          cp "$d/dex/classes.dex" "$d/package/classes.dex"
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.wine404" android:versionCode="404" android:versionName="404">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <application android:label="PlayForge Windows PE64 404" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/base.apk"
+          python3 - "$d/base.apk" "$d/package" <<'PY'
+          import pathlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=set(z.namelist());assert "AndroidManifest.xml" in names and names<={"AndroidManifest.xml","resources.arsc"},names
+              if "resources.arsc" in names:(pathlib.Path(sys.argv[2])/"resources.arsc").write_bytes(z.read("resources.arsc"))
+          PY
+          (cd "$d/package";find assets lib -type f -print | sort | zip -q -9 "$d/base.apk" classes.dex -@)
+          "$sdk/zipalign" -P 16 -f 4 "$d/base.apk" "$d/PlayForge-Windows-PE64-404-UNSIGNED.apk"
+          apk="$d/PlayForge-Windows-PE64-404-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.wine404' versionCode='404'" "$d/evidence/badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$apk" "$d" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          a,d=sys.argv[1:];d=pathlib.Path(d);p=d/"package";o=d/"evidence"
+          expected={"AndroidManifest.xml"}|{str(x.relative_to(p)) for x in p.rglob("*") if x.is_file()}
+          with zipfile.ZipFile(a) as z:
+              files=[i for i in z.infolist() if not i.is_dir()];assert len(files)==len(expected) and {i.filename for i in files}==expected
+              records={}
+              for i in files:
+                  b=z.read(i);records[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+                  if i.filename!="AndroidManifest.xml":assert b==(p/i.filename).read_bytes(),i.filename
+              assert records["lib/arm64-v8a/libbox64.so"]["sha256"]=="e068db85a7aa78c379263760039bea91a23a536c2c31659e75e8753c5a007624"
+              assert records["lib/arm64-v8a/libpf404-guardian.so"]["sha256"]=="dee9d5f94cd4432850092e71441523cd19ef4284ea46decf1324d7c5ea71f301"
+              (o/"all-entry-pins.json").write_text(json.dumps(records,indent=2,sort_keys=True)+"\n")
+              print("PF404_EXACT_UNSIGNED_ALL_ENTRIES",len(records))
+          PY
+          (cd "$d";sha256sum PlayForge-Windows-PE64-404-UNSIGNED.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF404_UNSIGNED_DIAGNOSTIC_BYTES %s' "$apk"
+          echo PF404_STANDALONE_UNSIGNED_OFFLINE_HEADLESS_PE64_CMD_NO_PERMISSIONS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf404-offline-headless-android-diagnostic-proof
+          path: ${{ runner.temp }}/pf404apk/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf404apk/PlayForge-Windows-PE64-404-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf404apk/PlayForge-Windows-PE64-404-UNSIGNED.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
