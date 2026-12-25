@@ -1,0 +1,71 @@
+name: PF396 - historical Flutter source-only replay
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/pf396-flutter-source-replay-only.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf396-flutter-source-replay-only
+  cancel-in-progress: false
+jobs:
+  source-replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: candidate
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: fixture
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 1cd98f30c77cfd172a65c05d96cae4649c8488f0
+          sparse-checkout: playforge-branding-152.zip
+          sparse-checkout-cone-mode: false
+          path: branding-input
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+      - name: Reproduce exact historical Dart source without any APK or native engine
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pf396-replay-proof"; mkdir "$proof"
+          flutter --version --machine > "$proof/flutter-version.json"
+          python3 -B candidate/research/pf395-functional-ui/replay_flutter395.py fixture \
+            --branding-zip branding-input/playforge-branding-152.zip \
+            --dart "$(command -v dart)" --flutter "$(command -v flutter)" \
+            --proof "$proof/source-inventory.json" | tee "$proof/replay.log"
+          mkdir "$proof/replayed-flutter"
+          cp -r fixture/lib fixture/test fixture/assets "$proof/replayed-flutter/"
+          cp fixture/pubspec.yaml fixture/pubspec.lock fixture/analysis_options.yaml "$proof/replayed-flutter/"
+          (cd "$proof/replayed-flutter"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$proof/replayed-flutter.sha256")
+      - name: Analyze and run original complete Flutter regressions only
+        working-directory: fixture
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pf396-replay-proof"
+          set +e
+          flutter analyze --no-pub | tee "$proof/analyze.log"
+          analyzer=${PIPESTATUS[0]}
+          flutter test --no-pub --reporter expanded | tee "$proof/widgets.log"
+          widgets=${PIPESTATUS[0]}
+          set -e
+          test "$analyzer" -eq 0 && test "$widgets" -eq 0
+          echo PF396_HISTORICAL_FLUTTER_ANALYZER_AND_TESTS_OK
+      - name: Retain source replay and test evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf396-historical-flutter-source-replay-proof
+          path: ${{ runner.temp }}/pf396-replay-proof/
+          if-no-files-found: warn
+          retention-days: 14
