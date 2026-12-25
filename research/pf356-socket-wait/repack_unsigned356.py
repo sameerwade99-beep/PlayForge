@@ -101,7 +101,34 @@ def audit_dex(base,shell,work,evidence,baksmali):
         assert x!=y
         assert re.sub(r"(\.field [^\n]* VERSION_CODE:I = )0x163\b",r"\g<1>0x164",x)==y
         unexpected.remove(bc)
-    assert not unexpected,("Unexpected DEX class changes",unexpected)
+    # D8 can widen the encoding of a literal/branch as the global DEX string
+    # index/offset table moves. Compare the complete symbolic operand text:
+    # only these encoding-width suffixes are equivalent, never a changed operand,
+    # added/removed class, reordered instruction, metadata or branch target.
+    def normalized_width(text):
+        text=re.sub(r'(?m)^([ \t]*const-string)/jumbo(?=[ \t]+[vp][0-9]+,[ \t]*")',r'\1',text)
+        text=re.sub(r'(?m)^([ \t]*goto)/(?:16|32)(?=[ \t]+:[A-Za-z0-9_]+[ \t]*$)',r'\1',text)
+        return text
+    import difflib
+    equivalent=[]
+    remaining=[]
+    diagnostics={}
+    for n in unexpected:
+        if n not in changed:remaining.append(n);continue
+        x=a[n].read_text();y=b[n].read_text()
+        delta="".join(difflib.unified_diff(x.splitlines(keepends=True),y.splitlines(keepends=True),fromfile="PF355/"+n,tofile="PF356/"+n))
+        eq=normalized_width(x)==normalized_width(y)
+        diagnostics[n]={"encoding_width_only":eq,"exact_diff":delta}
+        print("PF356_DEX_UNEXPECTED_RAW_CLASS",n,"encoding_width_only="+str(eq))
+        print(delta[:12000])
+        if eq:equivalent.append(n)
+        else:remaining.append(n)
+    (evidence/"dex-encoding-difference-proof.json").write_text(json.dumps(diagnostics,indent=2)+"\n")
+    report["symbolic_encoding_width_only"]=equivalent
+    report["unexpected_semantic_or_other_changes"]=remaining
+    (evidence/"dex-class-delta.json").write_text(json.dumps(report,indent=2)+"\n")
+    assert not remaining,("Unexpected DEX class changes",remaining)
+    if equivalent:print("PF356_DEX_WIDTH_ONLY_EQUIVALENCE_OK",json.dumps(equivalent))
     assert set(family(n) for n in added+removed+changed if family(n))==set(families)
     bridge="\n".join(p.read_text() for n,p in b.items() if family(n)=="AndroidDirectBridge355")
     assert "PF356_ANDROID_DIRECT_TRANSPORT" in bridge
