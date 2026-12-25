@@ -34,6 +34,9 @@ int pf405_filter(void){
        DENY(SYS_clone3,ENOSYS),
 #endif
        DENY(SYS_ptrace,EPERM),DENY(SYS_process_vm_writev,EPERM),
+#ifdef SYS_pidfd_getfd
+       DENY(SYS_pidfd_getfd,EPERM),
+#endif
        BPF_JUMP(BPF_JMP|BPF_JEQ|BPF_K,SYS_clone,0,3),
        BPF_STMT(BPF_LD|BPF_W|BPF_ABS,offsetof(struct seccomp_data,args[0])),
        BPF_JUMP(BPF_JMP|BPF_JSET|BPF_K,CLONE_PARENT|CLONE_NEWNS|CLONE_NEWCGROUP|CLONE_NEWUTS|CLONE_NEWIPC|CLONE_NEWUSER|CLONE_NEWPID|CLONE_NEWNET,0,1),
