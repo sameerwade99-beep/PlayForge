@@ -205,7 +205,7 @@ jobs:
           PYPRE393
           s393=research/pf393-desktop-wine
           python3 -B "$s393/patch_desktop393.py" "$k" "$d/source/android/app/src/main/AndroidManifest.xml"
-          cp "$s393/"{DesktopModule393.kt,DesktopRoute393.kt,UpdateCenterActivity.kt,ApprovedUpdatePolicy.kt,DesktopCallbackEvidence394.kt,DirectChoiceStyle394.kt,DeltaPfd394.kt,OfflineDelta394.kt} "$k/"
+          cp "$s393/"{DesktopModule393.kt,DesktopRoute393.kt} "$k/"
           cp "$s393/DesktopRoute393Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
           python3 - "$d" <<'PYAFTER393'
           import pathlib,hashlib,json,sys
