@@ -1,0 +1,108 @@
+name: PF398 standalone Box64 diagnostic exact original signer only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-398-android-box64-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact unsigned candidate and proof; no compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398sign";mkdir -p "$d"/{evidence,proof,approved,quarantine}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17871557894 51846411496 14910325 c16549198ad3a2f6bf250b7d5991f53ed42189841515e49d1bbb6c2a1bc671b4 "$d/unsigned.apk"
+          fetch 17872405628 51846411496 4180 01515ad57b1b97a4db361d7d9b080c1b5476fb5d2333806581145d5e9be08b94 "$d/proof.zip"
+          unzip -q "$d/proof.zip" -d "$d/proof"
+          jq -e '."libbox64.so".strong_import_count==355 and ."libbox64.so".unresolved==[] and ."libpf398-supervisor.so".strong_import_count==22 and ."libpf398-supervisor.so".unresolved==[]' "$d/proof/public-ndk-closure.json"
+          grep -Fx PF398_SEPARATE_FIXED_SUPERVISED_JAVA_SOURCE_PREPARED "$d/proof/source-prepare.txt"
+          grep -Fx PF397_STAGE_ATOMIC_FRESH_TARGETS_OK "$d/proof/stage-tests.txt"
+          grep -F 'c16549198ad3a2f6bf250b7d5991f53ed42189841515e49d1bbb6c2a1bc671b4 ' "$d/proof/unsigned.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);echo "PF398_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/unsigned.apk" > "$d/evidence/unsigned-alignment.txt"
+          if "$sdk/apksigner" verify "$d/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          cat > "$d/verify.py" <<'PY'
+          import pathlib,zipfile,json,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);apk=pathlib.Path(sys.argv[2])
+          p=json.loads((d/"proof/all-entry-pins.json").read_text())
+          with zipfile.ZipFile(apk) as z:
+              infos=[i for i in z.infolist() if not i.is_dir()]
+              assert len(infos)==len(p) and {i.filename for i in infos}==set(p)
+              r={}
+              for i in infos:
+                  b=z.read(i);r[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+              assert r==p
+              assert r["lib/arm64-v8a/libbox64.so"]["sha256"]=="e796bd2f4e10aa652a6f3a2b1bf83ef03e28b983beef57b8e71f3e67d37145a8"
+              assert r["lib/arm64-v8a/libpf398-supervisor.so"]["sha256"]=="62f5ef267ce2a471ed189be9c9d127f3f416380fc681fdf6c12fe220566babc3"
+              (d/"evidence/all-entry-pins.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+          print("PF398_EXACT_ALL_ENTRIES_UNCHANGED",len(p))
+          PY
+          python3 -B "$d/verify.py" "$d" "$d/unsigned.apk"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/unsigned.apk" > "$d/evidence/unsigned-manifest.txt"
+          cmp "$d/proof/manifest.txt" "$d/evidence/unsigned-manifest.txt"
+          "$sdk/aapt" dump badging "$d/unsigned.apk" > "$d/evidence/unsigned-badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.box398' versionCode='398'" "$d/evidence/unsigned-badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/unsigned-badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/unsigned-badging.txt";then exit 1;fi
+      - name: Original authorized signing key only
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398sign";umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf398-key.XXXXXX");trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF398_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$d/quarantine/PF398-BOX64-SIGNED-DO-NOT-INSTALL.apk" "$d/unsigned.apk"
+      - name: Verify original single v2 signer, exact bytes and manifest, no permissions
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398sign";apk="$d/quarantine/PF398-BOX64-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF398_SDK/apksigner" verify --verbose --print-certs "$apk" | tee "$d/evidence/signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/signer.txt"
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$d/evidence/signer.txt"
+          "$PF398_SDK/aapt" dump badging "$apk" > "$d/evidence/badging.txt";cmp "$d/evidence/unsigned-badging.txt" "$d/evidence/badging.txt"
+          "$PF398_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt";cmp "$d/evidence/unsigned-manifest.txt" "$d/evidence/manifest.txt"
+          "$PF398_SDK/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          python3 -B "$d/verify.py" "$d" "$apk"
+          mv "$apk" "$d/approved/PlayForge-Box64-Diagnostic-398.apk"
+          (cd "$d/approved";sha256sum PlayForge-Box64-Diagnostic-398.apk | tee "$d/evidence/signed-apk.sha256")
+          stat -c 'PF398_SIGNED_DIAGNOSTIC_BYTES %s' "$d/approved/PlayForge-Box64-Diagnostic-398.apk"
+          echo PF398_STANDALONE_SIGNED_EXACT_BIONIC_BOX64_NO_PERMISSIONS_DEVICE_TEST_PENDING
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf398-box64-original-signer-proof
+          path: ${{ runner.temp }}/pf398sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf398sign/approved/PlayForge-Box64-Diagnostic-398.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf398sign/quarantine/PF398-BOX64-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
