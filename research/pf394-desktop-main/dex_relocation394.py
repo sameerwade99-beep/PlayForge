@@ -130,15 +130,27 @@ def prove(a,b,maps,width,evidence,strict=True):
     (evidence/"dex-relocation-proof.json").write_text(json.dumps(proof,indent=2,sort_keys=True)+"\n")
     print("PF394_RELOCATION_AUDIT_COUNTS",json.dumps({k:len(v) for k,v in proof.items()},sort_keys=True))
     if strict: assert not proof["failures"],proof["failures"]
+    # Keep unmatched old declarations distinct from mapped target names in the
+    # analysis text. The raw disassembly is retained. These aliases are not
+    # APK changes and must remain residual, not classified as relocations.
+    aliases={}
+    for old in sorted(set(am)-set(mm)):
+        if old in set(mm.values()):
+            alias=(old[0],"PF394_UNMATCHED_OLD_"+hashlib.sha256(repr(old).encode()).hexdigest()[:16]+descriptor(old[1]))
+            assert alias not in am and alias not in bm
+            aliases[old]=alias
+    audit_refs={**refs,**{mref(k):mref(v) for k,v in aliases.items()}}
+    (evidence/"unmatched-old-collision-aliases.json").write_text(json.dumps([[list(k),list(v)] for k,v in aliases.items()],indent=2)+"\n")
     def remap(name,text):
-        text=ref_replace(relocate_annotation(text,refs),refs)
+        text=ref_replace(relocate_annotation(text,audit_refs),audit_refs)
         if name.startswith(PKG) and name.endswith(".smali"):
             owner=name.removeprefix(PKG).removesuffix(".smali")
             if owner in ROOTS:
                 def replace(m):
                     sig=m[1].split()[-1];key=(owner,sig)
-                    if key not in mm:return m.group(0)
-                    return rename_declaration(m.group(0),sig,mm[key][1])
+                    target=mm.get(key,aliases.get(key))
+                    if target is None:return m.group(0)
+                    return rename_declaration(m.group(0),sig,target[1])
                 text=METHOD.sub(replace,text)
         return text
     return cm,mm,remap,proof
