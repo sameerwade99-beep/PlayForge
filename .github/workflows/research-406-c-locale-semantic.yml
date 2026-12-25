@@ -1,0 +1,79 @@
+name: PF406 exact C/POSIX startup semantics and tiny x86 fixture host proof only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-406-c-locale-semantic.yml']
+permissions:
+  contents: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact Box64 source and review actual public Bionic and Wine source
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406semantic";mkdir -p "$d"/{evidence,fixture}
+          git init "$d/source"
+          git -C "$d/source" remote add origin https://github.com/ptitSeb/box64.git
+          git -C "$d/source" fetch --depth=1 origin 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/source" checkout --detach FETCH_HEAD
+          test "$(git -C "$d/source" rev-parse HEAD)" = 50da984f1445908a92de56e2bee93ef6148464d2
+          python3 -B research/pf398-box64-entrypoint/patch_entrypoint398.py "$d/source/src/emu/entrypoint.c"
+          python3 -B research/pf399-wine-glibc-compat/patch399.py "$d/source"
+          python3 -B research/pf403-headless-wine/patch_upper403.py "$d/source"
+          sha256sum "$d/source/src/wrapped/"{ctype399_tables.h,ctype403_upper_table.h} > "$d/evidence/ctype-tables-before.sha256"
+          python3 -B research/pf406-c-locale/patch406.py "$d/source"
+          sha256sum -c "$d/evidence/ctype-tables-before.sha256"
+          test "$(git -C "$d/source" diff --name-only | sort | paste -sd ' ')" = "src/emu/entrypoint.c src/main.c src/wrapped/wrappedlibc.c src/wrapped/wrappedlibc_private.h"
+          git -C "$d/source" diff > "$d/evidence/upstream-exact.patch"
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 'https://android.googlesource.com/platform/bionic/+/7123abff5170eea24a895e673562815a11fa53ca/libc/bionic/locale.cpp?format=TEXT' | base64 -d > "$d/evidence/aosp-locale.cpp"
+          grep -F 'static bool __bionic_current_locale_is_utf8 = true;' "$d/evidence/aosp-locale.cpp"
+          grep -F 'return (*locale_name == '\''\0'\'' || strstr(locale_name, "UTF-8"));' "$d/evidence/aosp-locale.cpp"
+          grep -F 'If this is the first call to uselocale(3) on this thread, we return LC_GLOBAL_LOCALE.' "$d/evidence/aosp-locale.cpp"
+          curl -fsSL --retry 2 --connect-timeout 10 --max-time 30 'https://raw.githubusercontent.com/wine-mirror/wine/db11d0fe6a169c457e23d007e20404643d067aa8/dlls/ntdll/unix/env.c' > "$d/evidence/wine-env.c"
+          grep -F 'setlocale( LC_CTYPE, "" );' "$d/evidence/wine-env.c"
+          grep -F 'setlocale( LC_ALL, "" );' "$d/evidence/wine-env.c"
+          sha256sum "$d/evidence/"{aosp-locale.cpp,wine-env.c} > "$d/evidence/public-source.sha256"
+          sha256sum research/pf406-c-locale/{pf406_locale.h,patch406.py,locale406_test.c,guest_ctype406.c} > "$d/evidence/source.sha256"
+      - name: Real host glibc C/POSIX precedence, table/TLS and fail-closed controls; build tiny authentic x86 fixture
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406semantic";r=research/pf406-c-locale
+          gcc -std=gnu11 -O2 -Wall -Wextra -Werror -pthread -I "$d/source/src/wrapped" "$r/locale406_test.c" -o "$d/host-semantic"
+          ulimit -c 0
+          "$d/host-semantic" 2>&1 | tee "$d/evidence/host-semantic.txt"
+          grep -Fx PF406_REAL_GLIBC_C_POSIX_ENV_PRECEDENCE_384_TABLES_TLS_EXPLICIT_UTF8_THREAD_NEGATIVES_OK "$d/evidence/host-semantic.txt"
+          grep -F 'PF406_LOCALE stage=ctype_b_or_lower_rejected global=C.UTF-8 thread_global=1 mb_cur_max=' "$d/evidence/host-semantic.txt"
+          grep -F 'PF406_LOCALE stage=ctype_upper_rejected global=C thread_global=0 mb_cur_max=1' "$d/evidence/host-semantic.txt"
+          gcc -std=gnu11 -O2 -Wall -Wextra -Werror -pthread -fPIE -pie -Wl,-z,relro,-z,now "$r/guest_ctype406.c" -o "$d/fixture/guest-ctype406"
+          LC_ALL=C "$d/fixture/guest-ctype406" positive | tee "$d/evidence/guest-reference.txt"
+          grep -Fx PF406_GUEST_CTYPE_POSITIVE_COMPLETE "$d/evidence/guest-reference.txt"
+          readelf -h -l -d --dyn-syms --version-info --wide "$d/fixture/guest-ctype406" > "$d/evidence/guest-ctype406.elf.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,re,sys,json,hashlib
+          d=pathlib.Path(sys.argv[1]);s=(d/"evidence/guest-ctype406.elf.txt").read_text();b=(d/"fixture/guest-ctype406").read_bytes()
+          assert "Advanced Micro Devices X86-64" in s and set(re.findall(r"Shared library: \[([^\]]+)\]",s))=={"libc.so.6"}
+          for n in ("__ctype_b_loc","__ctype_tolower_loc","__ctype_toupper_loc","setlocale","uselocale","newlocale","pthread_create","pthread_join"):
+              assert re.search(r"\bUND\s+"+n+r"@",s),n
+          lines=(d/"evidence/guest-reference.txt").read_text().splitlines()
+          m=[re.fullmatch(r"PF406_GUEST_CTYPE_TABLES stage=(initial|env_empty|pthread) b=([0-9a-f]{16}) lower=([0-9a-f]{16}) upper=([0-9a-f]{16})",x) for x in lines];m=[x.groups() for x in m if x]
+          assert len(m)==3 and [x[0] for x in m]==["initial","env_empty","pthread"] and len({x[1:] for x in m})==1
+          (d/"evidence/fixture-pin.json").write_text(json.dumps({"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"table_hashes":list(m[0][1:]),"expected_positive":lines},indent=2)+"\n")
+          print("PF406_HOST_X86_FIXTURE_REFERENCE_AND_EXACT_REQUIRED_IMPORTS_OK",len(b),m[0][1:])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf406-c-locale-semantic-proof
+          path: ${{ runner.temp }}/pf406semantic/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf406-exact-tiny-x86-ctype-fixture
+          path: ${{ runner.temp }}/pf406semantic/fixture/
+          retention-days: 14
