@@ -59,9 +59,9 @@ class GraphicsInventory360Test {
     }
     @Test fun knownWarningsOnly() {
         val allowed="PF354_GRAPHICS_ERROR: 158.407:0134:warn:d3d:wined3d_adapter_gl_init Couldn't create an OpenGL 4.4 context, trying fallback to a lower version."
-        val private="PF354_GRAPHICS_ERROR: 158.407:0134:warn:d3d:private /home/pfprobe/secret"
-        val result=GraphicsInventory360.report(good+"\n"+allowed+"\n"+private+"\nPF351_LINK_ERROR arbitrary shader text")
-        assertTrue(result.contains(allowed));assertFalse(result.contains(private));assertFalse(result.contains("arbitrary shader text"))
+        val privateLine="PF354_GRAPHICS_ERROR: 158.407:0134:warn:d3d:private /home/pfprobe/secret"
+        val result=GraphicsInventory360.report(good+"\n"+allowed+"\n"+privateLine+"\nPF351_LINK_ERROR arbitrary shader text")
+        assertTrue(result.contains(allowed));assertFalse(result.contains(privateLine));assertFalse(result.contains("arbitrary shader text"))
         assertTrue(result.contains("link_error_records=1"))
     }
 }
