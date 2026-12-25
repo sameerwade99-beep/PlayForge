@@ -1,0 +1,87 @@
+name: PF395 strict retained DEX review and exact unsigned PlayForge repack (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-395-reviewed-repack.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Strict batch review from retained exact disassembly, no compiler or APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-final";mkdir -p "$d"/{inv,shell-proof,evidence,work,oldproof}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51834597325" | jq -e '.conclusion=="success"'
+          fetch 17867269987 51834597325 35356922 cc82f11063c384eafb9ba39a5949a203efe5c7bfeb291b513010beb1a6b91b15 "$d/inventory.zip"
+          fetch 17867680712 51833808035 641484 87d3fd1f0c0ce19c946cf1fd07ac8f99f1a08642458a168c78212bcdab86b708 "$d/shell-proof.zip"
+          unzip -q "$d/inventory.zip" -d "$d/inv";unzip -q "$d/shell-proof.zip" -d "$d/shell-proof"
+          python3 -B research/pf395-desktop-game/approve395.py "$d/inv" "$d/shell-proof" research/pf395-desktop-game/residual395-reviewed.json | tee "$d/evidence/strict-review.log"
+          grep -F 'PF395_STRICT_DEX_SOURCE_SCOPE_LEGACY_FULL_PINNING_SYNTHETIC_ZERO_READS_OK' "$d/evidence/strict-review.log"
+          cp "$d/inv/dex-inventory.json" "$d/inv/dex-relocation-proof.json" "$d/inv/unmatched-old-collision-aliases.json" "$d/evidence/"
+      - name: Authenticate exact prior signed payload and approved shell, repack only after strict DEX review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-final"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17864428821 51826896163 1342052247 0163d4b4e8791902cc9c30856b97be32a0f986437cf709cf5833958d85b0f41b "$d/old.apk"
+          fetch 17864711950 51826896163 41212 3ee7dee8f42c56f6ccad3c4aa708d3afcdf149a5e7f91098f48198ab3364d9d4 "$d/oldproof.zip"
+          fetch 17867261874 51833808035 124829161 394b7978d5e28c620f8386b6c13b04e4c53351556fe83674f35bf4302a79d9df "$d/shell.apk"
+          unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/old.apk" | tee "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$d/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='394'"
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='395'"
+          if "$sdk/apksigner" verify "$d/shell.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 -B research/pf395-desktop-game/repack395.py repack "$d/old.apk" "$d/shell.apk" "$d/unaligned.apk" "$d/evidence" "$sdk/aapt2" "$d/oldproof/all-entry-pins.json"
+          "$sdk/zipalign" -P 16 -f 4 "$d/unaligned.apk" "$d/PF395-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/PF395-UNSIGNED-DO-NOT-INSTALL.apk" > "$d/evidence/alignment.txt"
+          rm "$d/unaligned.apk"
+          python3 -B research/pf395-desktop-game/repack395.py verify "$d/old.apk" "$d/PF395-UNSIGNED-DO-NOT-INSTALL.apk" "$d/shell.apk" "$d/evidence" "$d/oldproof/all-entry-pins.json"
+          "$sdk/aapt" dump badging "$d/PF395-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$d/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='395'" "$d/evidence/final-badging.txt"
+          if "$sdk/apksigner" verify "$d/PF395-UNSIGNED-DO-NOT-INSTALL.apk" >/dev/null 2>&1;then exit 1;fi
+          (cd "$d";sha256sum PF395-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned-apk.sha256)
+          stat -c 'PF395_UNSIGNED_APK_BYTES %s' "$d/PF395-UNSIGNED-DO-NOT-INSTALL.apk"
+          echo PF395_UNSIGNED_RETAINED_APP_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf395-strict-dex-retained-repack-proof
+          path: ${{ runner.temp }}/pf395-final/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf395-final/PF395-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
