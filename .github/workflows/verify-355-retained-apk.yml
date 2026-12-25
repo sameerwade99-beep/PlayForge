@@ -1,0 +1,329 @@
+name: PF355 verify retained signed APK only (no rebuild)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/verify-355-retained-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-pf355-retained-verification
+  cancel-in-progress: false
+jobs:
+  verify-retained:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Authenticate original completed gates and recover same signed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf353-production"
+          d355="$RUNNER_TEMP/pf355-production"
+          ev="$RUNNER_TEMP/recovery-evidence"
+          mkdir -p "$d/stage/research/pf353-android" "$d/stage/research/pf355-direct-storage" "$d355/protection" "$ev" "$RUNNER_TEMP/pf348-renderer-evidence" "$RUNNER_TEMP/pf337b-reviewed"
+          repo="$GITHUB_REPOSITORY"
+          gh api "repos/$repo/actions/runs/51688934205" > "$ev/original-run.json"
+          jq -e '.conclusion=="failure" and .head_sha=="e13caf29592f0a538c320c12bdd104e1dc8a796f" and .id==51688934205' "$ev/original-run.json"
+          gh api "repos/$repo/actions/runs/51688934205/jobs?per_page=100" > "$ev/original-jobs.json"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 180 --max-filesize 80000000 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/jobs/159783373331/logs" -o "$ev/original-build.log"
+          python3 - "$ev" <<'PY'
+          import pathlib,json,sys,re
+          p=pathlib.Path(sys.argv[1])
+          jobs=json.loads((p/"original-jobs.json").read_text())["jobs"]
+          by={j["id"]:j for j in jobs}
+          assert by[159782304526]["conclusion"]=="success"
+          j=by[159783373331]
+          assert j["conclusion"]=="failure"
+          s={x["number"]:x["conclusion"] for x in j["steps"]}
+          assert all(s[n]=="success" for n in range(135,148))
+          assert s[148]=="failure" and s[149]=="skipped" and s[152]==s[153]=="success"
+          assert not [n for n,v in s.items() if v=="failure" and n!=148]
+          raw=(p/"original-build.log").read_text(errors="strict")
+          lines=[re.sub(r"\x1b\[[0-9;]*m","",x) for x in raw.splitlines() if "\x1b[36;1m" not in x]
+          required=[
+          "PF353_ACTUAL_PRODUCTION_SOURCE_AND_OLD_TRANSFORMS_REPLAY_OK",
+          "PF355_ACTUAL_PRODUCTION_DIRECT_SOURCE_REPLAY_OK",
+          "PF355_ALL_15_HISTORICAL_GATES_AND_PREDECESSOR_EXTENDED_EXACT_PIN",
+          "Preview signing certificate matches build 310",
+          "Application ID and upgrade version verified: ('com.playforge.playforge', 310) ('com.playforge.playforge', 355)",
+          "PF311_APK_FIXED_PROFILES_AND_PRESERVED_ENGINE_OK",
+          "PF313_APK_PRESERVED_312_PAYLOADS_AND_SIGNING_OK",
+          "PF315_APK_PRESERVED_313_PAYLOADS_AND_SIGNING_OK",
+          "PF315_APK_PRESERVED_314_PAYLOADS_AND_SIGNING_OK",
+          "PF322_APK_PRESERVED_321_ENGINE_GRAPHICS_AND_SIGNING_OK",
+          "PF323_APK_PRESERVED_322_ENGINE_GRAPHICS_AND_SIGNING_OK",
+          "PF324_APK_PRESERVED_323_ENGINE_GRAPHICS_AND_SIGNING_OK",
+          "PF325_APK_PRESERVED_324_ENGINE_GRAPHICS_AND_SIGNING_OK",
+          "PF328_APK_PRESERVED_325_ENGINE_GRAPHICS_AND_SIGNING_OK",
+          "PF329_APK_PRESERVED_328_ENGINE_GRAPHICS_AND_SIGNING_OK_EXCEPT_PINNED_PF352_RENDERER",
+          "PF330_APK_PRESERVED_329_ENGINE_GRAPHICS_AND_SIGNING_OK_EXCEPT_PINNED_PF352_RENDERER",
+          "PF331_APK_PRESERVED_330_ENGINE_GRAPHICS_AND_SIGNING_OK_EXCEPT_PINNED_PF352_RENDERER",
+          "PF334_SIGNED_APK_PRESERVES_331_AND_ADDS_ONLY_REVIEWED_OPTIONAL_GUEST_EXCEPT_PINNED_PF352_RENDERER",
+          "PF335_SIGNED_APK_PRESERVES_334_ALL_PROTECTED_INPUTS_EXCEPT_PINNED_PF352_RENDERER",
+          "sha256sum: WARNING: 2 computed checksums did NOT match",
+          "finish-preview-338.sh: FAILED",
+          "verify-preview-338-addon.sh: FAILED",
+          "SHA256 digest of uploaded artifact zip is 6ec726546acbca1cb2fdfe8059170717e00018dcca1432382cd0bf03ad16e99a",
+          "Artifact ID is 17812257988"]
+          pos=[]
+          for marker in required:
+              matches=[i for i,x in enumerate(lines) if marker in x]
+              assert matches,marker
+              pos.append(matches[-1])
+          assert pos==sorted(pos)
+          (p/"original-gates.txt").write_text("\n".join(lines[i] for i in pos)+"\n")
+          print("PF355_SAME_RUN_COMPLETED_GATES_AND_QUARANTINE_AUTHENTICATED")
+          PY
+          fetch() {
+            local run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6" result="$7"
+            gh api "repos/$repo/actions/runs/$run" | jq -e --arg c "$commit" --arg r "$result" '.conclusion==$r and .head_sha==$c'
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51688934205 e13caf29592f0a538c320c12bdd104e1dc8a796f 17812257988 1300108554 6ec726546acbca1cb2fdfe8059170717e00018dcca1432382cd0bf03ad16e99a "$RUNNER_TEMP/quarantine.zip" failure
+          python3 - "$RUNNER_TEMP/quarantine.zip" "$ev" <<'PY'
+          import pathlib,sys,zipfile,hashlib,shutil,re
+          p=pathlib.Path(sys.argv[2])
+          n="PF355-UNVERIFIED-DO-NOT-INSTALL.apk"
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              assert len(z.namelist())==3 and set(z.namelist())=={n,"SHA256SUMS","NOT-APPROVED.txt"}
+              manifest=z.read("SHA256SUMS").decode()
+              m=re.fullmatch(r"([a-f0-9]{64})  "+n+r"\n",manifest);assert m
+              with z.open(n) as a,open("PlayForge-preview.apk","wb") as b:shutil.copyfileobj(a,b,1048576)
+              with open("PlayForge-preview.apk","rb") as f: assert hashlib.file_digest(f,"sha256").hexdigest()==m[1]
+              (p/"candidate.sha256").write_text(m[1]+"  PlayForge-preview.apk\n")
+          print("PF355_ORIGINAL_QUARANTINED_APK_BYTES_VERIFIED")
+          PY
+          rm "$RUNNER_TEMP/quarantine.zip"
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$signer" verify --print-certs PlayForge-preview.apk > "$ev/candidate-certs.txt"
+          grep -F '6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$ev/candidate-certs.txt"
+          "$aapt" dump badging PlayForge-preview.apk > "$ev/candidate-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='355'" "$ev/candidate-badging.txt"
+          fetch 51688934205 e13caf29592f0a538c320c12bdd104e1dc8a796f 17811291750 909773 1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea "$ev/actual-generated-source.zip" failure
+          fetch 51682247557 0e1cf470e03fd9a1a0e94ed5f02993fa88c3f392 17807486115 159678 2b09a78ffedf94365206b5e6715a3e1fa73940f1764ec32aab1924483635635f "$ev/reviewed-source.zip" success
+          fetch 51683303715 785a9717c59b01218ea92158eb78ea31bfa7c88d 17806989637 3534 a3e6d35beb43860be02ee5d5b4fd657fd560224fd2cc6461e6f7a25ccb96d497 "$ev/independent-kotlin-proof.zip" success
+          fetch 51671300098 e5d0bf225f79cac41e1960a498d02b27078c5d12 17803246952 8150 8fa56d0d2bd5420b55610291e41ca03dd4686d672bdec5b3e9e4c1f6d169c8d1 "$ev/independent-flutter-proof.zip" success
+          python3 - "$ev" <<'PY'
+          import pathlib,zipfile,sys,hashlib,json
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/"actual-generated-source.zip") as actual,zipfile.ZipFile(p/"reviewed-source.zip") as expected:
+              for n in ("FixedSession315.kt","MainActivity.kt","GameLibrary301.kt","game_library_screen.dart"):
+                  found=[i for i in actual.namelist() if pathlib.PurePosixPath(i).name==n]
+                  assert len(found)==1,n
+                  assert actual.read(found[0])==expected.read(n),n
+          with zipfile.ZipFile(p/"independent-flutter-proof.zip") as z:
+              rows=[json.loads(x) for x in z.read("direct-tests.jsonl").decode().splitlines() if x.startswith("{")]
+              done=[x for x in rows if x.get("type")=="testDone" and not x.get("hidden",False)]
+              assert len(done)==36 and all(x["result"]=="success" and not x.get("skipped",False) for x in done)
+              assert any(x.get("type")=="done" and x.get("success") for x in rows)
+          with zipfile.ZipFile(p/"independent-kotlin-proof.zip") as z:
+              assert "BUILD SUCCESSFUL" in z.read("compile.log").decode()
+          print("PF355_RETAINED_EXACT_ACTUAL_SOURCE_AND_INDEPENDENT_COMPILER_FLUTTER_PROOF_OK")
+          PY
+          fetch 51670515038 d0b9a64d43a0bc0b76e729c85bbc373fa201cb9b 17803335197 26020 8647efa51a56bb2634a67a25d97e953138bb9d1643b9187332906a3cd5eb375e "$ev/protection.zip" success
+          fetch 51609364788 b2a47c17aca1949ba783b0cd28f1ee16e698ac34 17776819317 25458 c7fc04771010d3a53543cac526f4ef7165862685e826c035709290b3cff1e2de "$ev/prior-protection.zip" success
+          unzip -q "$ev/protection.zip" -d "$d355/protection"
+          mkdir -p "$d/protection"
+          unzip -q "$ev/prior-protection.zip" -d "$d/protection"
+          (cd "$d/protection";sha256sum -c SHA256SUMS)
+          for script in finish-preview-338.sh verify-preview-338-addon.sh; do
+            gh api "repos/$repo/contents/.github/scripts/$script?ref=24727a5b66eaac4f9c78f7a12dc1401768ce58d4" --jq .content | base64 -d > "$RUNNER_TEMP/$script"
+          done
+          gh api "repos/$repo/contents/research/pf352-integration/patch_finish.py?ref=438228a5d382923482589fc7c16da444ef8337a1" --jq .content | base64 -d > "$RUNNER_TEMP/pf348-patch-finish.py"
+          python3 -B "$RUNNER_TEMP/pf348-patch-finish.py" "$RUNNER_TEMP/finish-preview-338.sh" "$RUNNER_TEMP/verify-preview-338-addon.sh"
+          gh api "repos/$repo/contents/research/pf352-integration/verify_predecessor.py?ref=71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55" --jq .content | base64 -d > "$RUNNER_TEMP/verify-pf352-predecessor.py"
+          for path in research/pf353-android/protected_delta.py research/pf355-direct-storage/protected_delta355.py; do
+            gh api "repos/$repo/contents/$path?ref=e13caf29592f0a538c320c12bdd104e1dc8a796f" --jq .content | base64 -d > "$d/stage/$path"
+          done
+          python3 -B "$d/stage/research/pf353-android/protected_delta.py" patch "$RUNNER_TEMP/finish-preview-338.sh" "$RUNNER_TEMP/verify-preview-338-addon.sh" "$RUNNER_TEMP/verify-pf352-predecessor.py"
+          for f in finish-preview-338.sh verify-preview-338-addon.sh; do cmp "$RUNNER_TEMP/$f" "$d/protection/$f"; done
+          cmp "$RUNNER_TEMP/verify-pf352-predecessor.py" "$d/protection/verify-pf349.py"
+          printf '%s  %s\n' "9b9007fd7d285666749333df412694f757e748862a8c5eb8b5e5db94ced0824f" "$RUNNER_TEMP/finish-preview-338.sh" "ce6d5cbd87302069ad5b6eaf6d70e46d06a382e9a236df8bbad0b60ac22a9145" "$RUNNER_TEMP/verify-preview-338-addon.sh" > "$ev/old-script-pins.txt"
+          sha256sum -c "$ev/old-script-pins.txt"
+          python3 -B "$d/stage/research/pf355-direct-storage/protected_delta355.py" augment "$RUNNER_TEMP/finish-preview-338.sh" "$RUNNER_TEMP/verify-preview-338-addon.sh" "$RUNNER_TEMP/verify-pf352-predecessor.py"
+          for f in finish-preview-338.sh verify-preview-338-addon.sh; do cmp "$RUNNER_TEMP/$f" "$d355/protection/$f"; done
+          cmp "$RUNNER_TEMP/verify-pf352-predecessor.py" "$d355/protection/verify-pf349.py"
+          # The failed file still pinned the pre-augmentation script bytes. Refresh ONLY after the exact independent reviewed comparisons.
+          sha256sum "$RUNNER_TEMP/finish-preview-338.sh" "$RUNNER_TEMP/verify-preview-338-addon.sh" > "$RUNNER_TEMP/pf348-finish-patched.sha256"
+          sha256sum --strict -c "$RUNNER_TEMP/pf348-finish-patched.sha256"
+          cp "$RUNNER_TEMP/pf348-finish-patched.sha256" "$ev/corrected-script-pins.txt"
+          bash -n "$RUNNER_TEMP/finish-preview-338.sh"
+          bash -n "$RUNNER_TEMP/verify-preview-338-addon.sh"
+          printf '%s\n' 90faae0e84dbf52f312aa5f34bea2244dcc7c99715f88d94a0582c0619820869 > "$RUNNER_TEMP/pf348-renderer-evidence/original-renderer-pin.txt"
+          echo PF355_STALE_SCRIPT_CHECKSUM_CORRECTED_AFTER_EXACT_REVIEWED_BYTE_COMPARE
+      - name: Run exact remaining protected predecessor comparisons
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51076843129" | jq -e '.conclusion=="success" and .head_sha=="98fef4432e5bfa806ad64e6bc0fe2326255253a3"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17557796681" | jq -e '.workflow_run.id==51076843129 and .expired==false and .name=="PlayForge-preview-339.apk" and .size_in_bytes==1193266496 and .digest=="sha256:e4a9d4bdefa7d9079fb07fb8504fc10a17fe8847cc3989dcc5e1979f84a18a0b"'
+          old="$RUNNER_TEMP/pf339-predecessor.apk"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 600 --max-filesize 1193266496 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17557796681/zip" -o "$old"
+          echo "e4a9d4bdefa7d9079fb07fb8504fc10a17fe8847cc3989dcc5e1979f84a18a0b  $old" | sha256sum -c -
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs "$old" | grep -F '6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477'
+          python3 -B - "$old" <<'PY'
+          import hashlib,sys,zipfile
+          def protected(z):
+              return {n for n in z.namelist() if n.startswith(("assets/diagnostic/","assets/library","assets/licenses/","lib/arm64-v8a/")) and not n.endswith("/") and n!="lib/arm64-v8a/libapp.so"}
+          with zipfile.ZipFile(sys.argv[1]) as old, zipfile.ZipFile("PlayForge-preview.apk") as new:
+              import os,pathlib
+              sys.path.insert(0,str(pathlib.Path(os.environ["RUNNER_TEMP"])/"pf353-production/stage/research/pf353-android"))
+              from protected_delta import check_additions
+              additions=check_additions(old,new)
+              direct="assets/library355/trusted-direct.bin"
+              assert direct not in old.namelist() and new.namelist().count(direct)==1
+              with new.open(direct) as f:
+                  assert (new.getinfo(direct).file_size,hashlib.file_digest(f,"sha256").hexdigest())==(36994324,"d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586")
+              additions.add(direct)
+              assert protected(old)==protected(new)-additions,(protected(old)-(protected(new)-additions),(protected(new)-additions)-protected(old))
+              renderer="lib/arm64-v8a/libvirglrende256.so"
+              import pathlib,os
+              original_pin=(pathlib.Path(os.environ["RUNNER_TEMP"])/"pf348-renderer-evidence"/"original-renderer-pin.txt").read_text().strip()
+              assert renderer in protected(old) and renderer in protected(new)
+              for n in sorted(protected(old)):
+                  assert old.namelist().count(n)==new.namelist().count(n)==1,n
+                  with old.open(n) as a,new.open(n) as b:
+                      oldsha=hashlib.file_digest(a,"sha256").hexdigest()
+                      newsha=hashlib.file_digest(b,"sha256").hexdigest()
+                  if n==renderer:
+                      assert oldsha==original_pin
+                      assert new.getinfo(n).file_size==576752 and newsha=="d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9"
+                  else:
+                      assert old.getinfo(n).file_size==new.getinfo(n).file_size and oldsha==newsha,n
+          print("PF352_EXACT_PROTECTED_BYTES_EXCEPT_PINNED_PF256B_RENDERER")
+          PY
+          # Reuse the already-downloaded protected baseline; no extra APK download.
+          python3 - "$old" "$RUNNER_TEMP/apk-size-audit.json" <<'PY_SIZE'
+          import json, os, sys, zipfile
+          def inventory(path):
+              with zipfile.ZipFile(path) as z:
+                  info={i.filename:i for i in z.infolist() if not i.is_dir()}
+                  groups={}
+                  for n,i in info.items():
+                      group=next((p for p in ("assets/diagnostic/","assets/library","assets/pf343/","assets/licenses/","lib/arm64-v8a/") if n.startswith(p)),"other")
+                      g=groups.setdefault(group,{"packed":0,"unpacked":0,"count":0})
+                      g["packed"]+=i.compress_size;g["unpacked"]+=i.file_size;g["count"]+=1
+                  return info,{"apk_bytes":os.path.getsize(path),"groups":groups,"top20":[{"entry":i.filename,"packed":i.compress_size,"unpacked":i.file_size} for i in sorted(info.values(),key=lambda x:x.compress_size,reverse=True)[:20]]}
+          a,old=inventory(sys.argv[1]); b,new=inventory("PlayForge-preview.apk")
+          same={n for n in a.keys() & b.keys() if (a[n].CRC,a[n].file_size)==(b[n].CRC,b[n].file_size)}
+          audit={"baseline":"PF339 (existing protected-payload gate baseline, not PF345)","candidate":"PF352","old":old,"new":new,"unchanged_entry_count_crc_size":len(same),"unchanged_packed_bytes":sum(b[n].compress_size for n in same),"changed_or_added_packed_bytes":sum(i.compress_size for n,i in b.items() if n not in same),"note":"CRC/size grouping is for packaging audit only; existing SHA256 security checks are unchanged."}
+          with open(sys.argv[2],"w") as f:json.dump(audit,f,indent=2)
+          print("PF352_APK_SIZE_AUDIT_OK")
+          PY_SIZE
+          rm "$old"
+          # Direct predecessor gate: no transitive assumption about protected bytes.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51563585035" | jq -e '.conclusion=="success" and .head_sha=="a7bb7b514bb8bf36be9341c9122a3b554930d507"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17761407276" | jq -e '.workflow_run.id==51563585035 and .expired==false and .name=="PlayForge-preview-349.apk" and .size_in_bytes==1210563916 and .digest=="sha256:d0edeebca80ea738ae2cc91851030d118eebe77f4a3f29ce0f491a006f32e7ed"'
+          prev="$RUNNER_TEMP/pf349-predecessor.apk"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 600 --max-filesize 1210563916 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17761407276/zip" -o "$prev"
+          echo "d0edeebca80ea738ae2cc91851030d118eebe77f4a3f29ce0f491a006f32e7ed  $prev" | sha256sum -c -
+          "$signer" verify --print-certs "$prev" | grep -F '6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477'
+          aapt=$(find "$ANDROID_HOME/build-tools" -name aapt | sort -V | tail -1)
+          "$aapt" dump badging "$prev" | grep -E "^package: name='com.playforge.playforge' versionCode='349'"
+          cmp "$RUNNER_TEMP/verify-pf352-predecessor.py" "$RUNNER_TEMP/pf355-production/protection/verify-pf349.py"
+          python3 -B "$RUNNER_TEMP/verify-pf352-predecessor.py" "$prev" PlayForge-preview.apk "$RUNNER_TEMP/pf352-protected-delta.json"
+          rm "$prev"
+          # Direct exact immediately previous signed PF352 verification; no transitive substitution.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51584743848" | jq -e '.conclusion=="success" and .head_sha=="71a9aa4a8a9491ddc097f09e98e8c5f73b4ceb55"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17769322800" | jq -e '.workflow_run.id==51584743848 and .expired==false and .name=="PlayForge-preview-352.apk" and .size_in_bytes==1210563528 and .digest=="sha256:d1cc6e9ef385201890d7c4e9a2f0063e42398bb770a47ea83e412fee3d47cfae"'
+          prev="$RUNNER_TEMP/pf352-predecessor.apk"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 600 --max-filesize 1210563528 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17769322800/zip" -o "$prev"
+          echo "d1cc6e9ef385201890d7c4e9a2f0063e42398bb770a47ea83e412fee3d47cfae  $prev" | sha256sum -c -
+          "$signer" verify --print-certs "$prev" | grep -F '6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477'
+          "$aapt" dump badging "$prev" | grep -E "^package: name='com.playforge.playforge' versionCode='352'"
+          "$signer" verify --print-certs PlayForge-preview.apk | grep -F '6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477'
+          "$aapt" dump badging PlayForge-preview.apk | grep -E "^package: name='com.playforge.playforge' versionCode='355'"
+          d="$RUNNER_TEMP/pf353-production"
+          # Reverify historical PF352->PF353 from the signed predecessor itself, then actual PF353->PF355.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51624827453" | jq -e '.conclusion=="success" and .head_sha=="ff9ec6e1074fc851c462e40256c8e8bdf34388e8"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17787684581" | jq -e '.workflow_run.id==51624827453 and .expired==false and .name=="PlayForge-preview-353.apk" and .size_in_bytes==1267827262 and .digest=="sha256:6ee7dc5b0734fd08bd516ece8612f92820ffc313b16d9b9f8ccbab42d73da078"'
+          prev353="$RUNNER_TEMP/pf353-predecessor.apk"
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 3 --max-time 600 --max-filesize 1267827262 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17787684581/zip" -o "$prev353"
+          echo "6ee7dc5b0734fd08bd516ece8612f92820ffc313b16d9b9f8ccbab42d73da078  $prev353" | sha256sum -c -
+          "$signer" verify --print-certs "$prev353" | grep -F '6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477'
+          "$aapt" dump badging "$prev353" | grep -E "^package: name='com.playforge.playforge' versionCode='353'"
+          python3 -B "$d/stage/research/pf353-android/protected_delta.py" direct "$prev" "$prev353" "$d/protected-delta.json"
+          d355="$RUNNER_TEMP/pf355-production"
+          python3 -B "$d/stage/research/pf355-direct-storage/protected_delta355.py" direct "$prev353" PlayForge-preview.apk "$d355/protected-delta.json"
+          rm "$prev"
+          # Retain the exact checked PF353 APK briefly for the remaining PF339 addon gate.
+      - name: Complete remaining exact addon gate and finalize unchanged APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export PLAYFORGE_BUILD_NUMBER=355
+          d355="$RUNNER_TEMP/pf355-production"
+          d="$RUNNER_TEMP/pf353-production"
+          ev="$RUNNER_TEMP/recovery-evidence"
+          # Reuse independently verified signed PF353 source bytes and exact PF337B tail pin, never infer from candidate.
+          mkdir -p android/app/src/main/assets/library338
+          python3 - "$RUNNER_TEMP/pf353-predecessor.apk" "$RUNNER_TEMP/pf337b-reviewed" <<'PY'
+          import hashlib,pathlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              prefix=z.read("assets/diagnostic/wine11-170-bootstrap.bin")
+              whole=z.read("assets/library338/trusted.bin")
+              assert whole.startswith(prefix)
+              tail=whole[len(prefix):]
+              assert len(tail)>0 and hashlib.sha256(tail).hexdigest()=="e293209bff00bb9a70c410f68e967e3521a4a91b1e9415859d70d5c4691c20e5"
+              pathlib.Path(sys.argv[2],"trusted.cpio.gz").write_bytes(tail)
+              pathlib.Path("android/app/src/main/assets/library338/trusted.bin").write_bytes(whole)
+          PY
+          # Run the unchanged reviewed addon APK verification prefix. Its source-transform gate already ran in the original job
+          # before the final additive PF355 overlay, as authenticated from actual original-run logs. Archival-only source copies
+          # are replaced here by exact generated-source proof plus original logs, not by pretending the old runner still exists.
+          python3 - "$RUNNER_TEMP/verify-preview-338-addon.sh" "$ev/remaining-addon-verifier.sh" <<'PY'
+          import pathlib,sys
+          s=pathlib.Path(sys.argv[1]).read_text()
+          anchor='rm "$old"\npython3 "$RUNNER_TEMP/patch338.py"'
+          assert s.count(anchor)==1
+          out=s.split(anchor)[0]+'rm "$old"\n'
+          assert 'PF339_SIGNED_APK_PRESERVES_335_ALL_PROTECTED_INPUTS_AND_EXACT_SERIALIZED_PAYLOAD_EXCEPT_PINNED_PF352_RENDERER' in out
+          pathlib.Path(sys.argv[2]).write_text(out)
+          PY
+          bash -n "$ev/remaining-addon-verifier.sh"
+          bash "$ev/remaining-addon-verifier.sh" | tee "$ev/remaining-addon.log"
+          grep -Fx PF339_SIGNED_APK_PRESERVES_335_ALL_PROTECTED_INPUTS_AND_EXACT_SERIALIZED_PAYLOAD_EXCEPT_PINNED_PF352_RENDERER "$ev/remaining-addon.log"
+          rm "$RUNNER_TEMP/pf353-predecessor.apk"
+          cp "$d/protected-delta.json" "$ev/pf352-to-353.json"
+          cp "$d355/protected-delta.json" "$ev/pf353-to-355.json"
+          cp "$RUNNER_TEMP/pf352-protected-delta.json" "$ev/pf349-to-355.json"
+          cp "$RUNNER_TEMP/apk-size-audit.json" "$ev/"
+          sha256sum -c "$ev/candidate.sha256"
+          # Preserve exact candidate bytes; no rebuild, resigning, or APK patching.
+          mkdir -p "$RUNNER_TEMP/approved-pf355"
+          cp PlayForge-preview.apk "$RUNNER_TEMP/approved-pf355/PlayForge-preview-355.apk"
+          cmp PlayForge-preview.apk "$RUNNER_TEMP/approved-pf355/PlayForge-preview-355.apk"
+          python3 - "$RUNNER_TEMP/approved-pf355/PlayForge-preview-355.apk" "$ev" <<'PY'
+          import pathlib,hashlib,json,sys
+          p=pathlib.Path(sys.argv[1]);ev=pathlib.Path(sys.argv[2])
+          with p.open("rb") as f:h=hashlib.file_digest(f,"sha256").hexdigest()
+          assert h==(ev/"candidate.sha256").read_text().split()[0]
+          d={"schema":1,"package":"com.playforge.playforge","versionCode":355,"bytes":p.stat().st_size,"sha256":h,"asset":p.name,"originalBuildRun":51688934205,"originalQuarantineArtifact":17812257988,"recompiled":False}
+          (ev/"update.json").write_text(json.dumps(d,indent=2)+"\n")
+          print("PF355_EXISTING_SIGNED_APK_ALL_REMAINING_GATES_OK",json.dumps(d,sort_keys=True))
+          PY
+          (cd "$ev"; find . -type f ! -path './SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum > SHA256SUMS;sha256sum --strict -c SHA256SUMS >/dev/null)
+      - name: Retain actual recovery evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: PF355-retained-verification-evidence
+          path: ${{ runner.temp }}/recovery-evidence/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Retain verified unchanged APK only
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/approved-pf355/PlayForge-preview-355.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
