@@ -41,7 +41,7 @@ jobs:
           echo "812dfb56efbd876f5ca95b971557013a7bc0209c60805369ec7a57b7d737520f  $d/pf353/libplayforge_qemu_game353.so" | sha256sum -c -
           unzip -q "$d/private-module.zip" -d "$d/private-module"
           cp "$d/private-module/lib/libepoxy.so" "$d/native-original/libepoxy.so"
-          cp "$d/pf353/libvirglrende256.so" "$d/native-original/libvirglrende256.so"
+          unzip -p "$d/renderer351.zip" libvirglrende256.so > "$d/native-original/libvirglrende256.so"
           unzip -p "$d/renderer351.zip" libvirglrenderer.so > "$d/native-original/libvirglrenderer351.so"
           (cd "$d/native-original"; printf '%s\n' 'ff56198535c874bfc62dc6df83642983578a551bc2216d39814bfd832cdddcf0  libepoxy.so' '35047189d279990c1282c8bd91f8fa35e4f5ea2651c0e28a2bf22f239082a4fa  libvirglrenderer351.so' 'd5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9  libvirglrende256.so' | sha256sum -c -)
           test -x "$d/libffi/configure"
