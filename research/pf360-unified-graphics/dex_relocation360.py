@@ -108,8 +108,15 @@ def prove(a,b,maps,width,evidence):
         if x==("FixedSession315","run$lambda$17$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;") and y==("FixedSession315","run$lambda$18$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;"):
             before,n=re.subn(r'(?m)^([ \t]*\.(?:local|end local)[^\n]*"\$i\$a\$-check-FixedSession315\$run\$)13(\$1\$2\$1[^\n]*)$',r'\g<1>14\2',before)
             assert n==2,n
+        # The same source insertion shifts inline-local ordinal in the containing output loop.
+        # Apply only to this exact mapped overload and keep every other byte comparison.
+        if x[0]=="FixedSession315" and x[1]=="run$lambda$17(Ljava/lang/Process;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;)V" and y[1]=="run$lambda$18"+descriptor(x[1]):
+            before=re.sub(r'(?m)^([ \t]*\.(?:local|end local|restart local)[^\n]*"\$i\$a\$-[^"\n]*?FixedSession315\$run\$)(\d+)(\$[^"\n]*")',lambda m:m[1]+str(int(m[2])+1)+m[3],before)
         ok=width(before)==width(after)
-        if not ok:proof["failures"].append(("method",list(x),list(y)))
+        if not ok:
+            import difflib
+            print("PF360_EXACT_METHOD_RELOCATION_DIFF",x,y,"\n"+"".join(difflib.unified_diff(width(before).splitlines(True),width(after).splitlines(True))))
+            proof["failures"].append(("method",list(x),list(y)))
         proof["methods"].append({"old":list(x),"new":list(y),"normalized_full_sha256":digest(width(after)),"exact":ok})
     (evidence/"dex-relocation-proof.json").write_text(json.dumps(proof,indent=2,sort_keys=True)+"\n")
     print("PF360_RELOCATION_AUDIT_COUNTS",json.dumps({k:len(v) for k,v in proof.items()},sort_keys=True))
