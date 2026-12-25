@@ -44,7 +44,7 @@ static void *cb_create(void *cookie,int scan,struct virgl_renderer_gl_ctx_param 
  int seq=++create_count;
  if(seq==1){first_major=major;first_minor=minor;}
  printf("PF394_HOST_CREATE seq=%d major=%d minor=%d shared=%d compat=%d allowed=%d\n",seq,major,minor,p->shared,p->compat_ctx,allowed);
- if(!allowed || (force45&&major==4&&minor==6)){if(allowed)puts("PF394_HOST_INJECTED_NEGOTIATION_REFUSAL 4.6");return NULL;}
+ if(!allowed || (force45&&major==4&&minor==6&&(force45==2||seq==1))){if(allowed)puts("PF394_HOST_INJECTED_NEGOTIATION_REFUSAL 4.6");return NULL;}
  EGLContext ctx=create(major,minor,p->compat_ctx,p->shared?root:EGL_NO_CONTEXT);
  EGLint err=eglGetError();printf("PF394_HOST_CREATE_RESULT nonnull=%d egl=0x%x\n",ctx!=EGL_NO_CONTEXT,err);
  if(ctx!=EGL_NO_CONTEXT&&!accepted_major){accepted_major=major;accepted_minor=minor;}
@@ -79,6 +79,7 @@ int main(int argc,char**argv){
  if(!strcmp(mode,"gles"))desktop=0;
  if(!strcmp(mode,"old"))old=1;
  if(!strcmp(mode,"fallback"))force45=1;
+ if(!strcmp(mode,"persistent-refusal"))force45=2;
  setup();
  if(!strcmp(mode,"wrong-thread")){pthread_t t;if(pthread_create(&t,NULL,wrong_thread,NULL))return 2;pthread_join(t,NULL);return 3;}
  if(!strcmp(mode,"wrong-api")){eglBindAPI(EGL_OPENGL_ES_API);cb_current(NULL,0,root);return 3;}
