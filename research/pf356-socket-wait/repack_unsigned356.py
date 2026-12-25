@@ -49,14 +49,18 @@ def verify_manifest(base,shell,aapt2,evidence):
     old=manifest_tree(base,aapt2);new=manifest_tree(shell,aapt2)
     def scrub(text,v):
         lines=text.splitlines(keepends=True)
-        ix=[i for i,line in enumerate(lines) if re.search(r"A:\s+android:versionCode\(0x0101021b\)=",line)]
+        ix=[i for i,line in enumerate(lines) if re.search(r"A:\s+(?:android:|http://schemas\.android\.com/apk/res/android:)versionCode\(0x0101021b\)=",line)]
         assert len(ix)==1,(ix,text[:300])
         line=lines[ix[0]]
         assert re.search(r"(?:0x"+format(v,"x")+r"|\b"+str(v)+r")\s*$",line),line
         lines[ix[0]]=re.sub(r"(?:0x"+format(v,"x")+r"|\b"+str(v)+r")(\s*)$",r"<VERSION>\1",line)
         return "".join(lines)
-    assert scrub(old,355)==scrub(new,356),"AndroidManifest XML tree changes beyond versionCode"
     (evidence/"old-manifest.txt").write_text(old);(evidence/"new-manifest.txt").write_text(new)
+    old_normalized=scrub(old,355);new_normalized=scrub(new,356)
+    if old_normalized!=new_normalized:
+        import difflib
+        (evidence/"manifest-difference.txt").write_text("".join(difflib.unified_diff(old_normalized.splitlines(keepends=True),new_normalized.splitlines(keepends=True))))
+        raise AssertionError("AndroidManifest XML tree changes beyond versionCode")
     print("PF356_MANIFEST_ONLY_VERSION_355_TO_356_OK")
 
 def class_map(apk,work,baksmali):
