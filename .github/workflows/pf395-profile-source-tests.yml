@@ -1,0 +1,72 @@
+name: PF395 - truthful per-game profile source tests only
+on:
+  workflow_dispatch:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/pf395-profile-source-tests.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: playforge-pf395-profile-source-tests
+  cancel-in-progress: false
+jobs:
+  profiles:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          path: candidate
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: fixture
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc
+        with:
+          flutter-version: 3.50.2
+          channel: stable
+          cache: true
+      - name: Pin exact previously tested library source and apply only profile labels
+        run: |
+          set -euo pipefail
+          proof="$RUNNER_TEMP/pf395-profile-proof"; mkdir "$proof"
+          p="$RUNNER_TEMP/pf395-prior.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17865720676" | jq -e '.workflow_run.id==51829128477 and .expired==false and .size_in_bytes==145555 and .digest=="sha256:88b024689941103588c3c41cf2eba55eb4ea30537368ed0a471237755f5a4aae"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17865720676/zip" > "$p"
+          echo "88b024689941103588c3c41cf2eba55eb4ea30537368ed0a471237755f5a4aae  $p" | sha256sum -c -
+          lib=fixture/lib/features/library/presentation
+          unzip -p "$p" game_library_screen.dart > "$lib/game_library_screen.dart"
+          echo "53601f00919434cc10dcc416b764f884b3db00e4a297cee658b4e03edebe0725  $lib/game_library_screen.dart" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/contents/research/android-profile330/library_live_328.dart?ref=f3443fa9542557cd8ded610f6a0f0f85b4917ef8" --jq .content | base64 -d > "$lib/library_live_328.dart"
+          test "$(git hash-object "$lib/library_live_328.dart")" = 2b0b8da60b401c7d39a2d3e3db3391d1d815a5cd
+          sed -i 's/material_ui: \^1.0.0/material_ui: 1.14.0/;s/intl: \^0.20.3/intl: 0.20.3/' fixture/pubspec.yaml
+          python3 candidate/research/pf395-functional-ui/prepare_profiles.py fixture --dart "$(command -v dart)" | tee "$proof/preflight.txt"
+          python3 candidate/research/pf395-functional-ui/prepare_profiles.py fixture --dart "$(command -v dart)" --apply | tee "$proof/source-delta.txt"
+          cp candidate/research/pf395-functional-ui/pf395_profile_test.dart fixture/test/
+          dart format fixture/test/pf395_profile_test.dart
+          cp "$lib/game_library_screen.dart" fixture/test/pf395_profile_test.dart "$proof/"
+      - name: Targeted Dart analyzer and profile widget tests
+        working-directory: fixture
+        run: |
+          set -euo pipefail
+          flutter pub get
+          cp pubspec.lock "$RUNNER_TEMP/pf395-profile-proof/pubspec.lock"
+          set +e
+          flutter analyze --no-pub lib/features/library/presentation/game_library_screen.dart test/pf395_profile_test.dart | tee "$RUNNER_TEMP/pf395-profile-proof/analyze.log"
+          analysis=${PIPESTATUS[0]}
+          flutter test --no-pub --reporter expanded test/pf395_profile_test.dart | tee "$RUNNER_TEMP/pf395-profile-proof/widgets.log"
+          widget=${PIPESTATUS[0]}
+          set -e
+          test "$analysis" -eq 0 && test "$widget" -eq 0
+          echo PF395_TRUTHFUL_PROFILE_WIDGETS_OK
+      - name: Retain source and test evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf395-truthful-profile-test-proof
+          path: ${{ runner.temp }}/pf395-profile-proof/
+          if-no-files-found: warn
+          retention-days: 14
