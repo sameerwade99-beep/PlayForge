@@ -128,7 +128,8 @@ def verify_legacy_default_constructor(x,y):
         one("    const/16 v"+str(reg)+", 0x"+mask,"    const v"+str(reg+1)+", 0x"+format(int(mask,16)|0x8000,"x"))
         one("    const/16 v"+str(reg+1)+", 0x0","    const/16 v"+str(reg+2)+", 0x0")
         anchor="    const/16 v"+str(reg-1)+", 0x0"
-        one(anchor,anchor+"\n    const/16 v"+str(reg)+", 0x0")
+        following="\n    move-object v7, v4" if name=="testFixedProfile309" else "\n    move-object/from16 v14, p1"
+        one(anchor+following,anchor+"\n    const/16 v"+str(reg)+", 0x0"+following)
         one("    invoke-direct/range {v"+str(first)+" .. v"+str(second)+"}, "+common,
             "    invoke-direct/range {v"+str(first)+" .. v"+str(second+1)+"}, "+common)
         one("AndroidDirectBridge355;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
