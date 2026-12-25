@@ -78,7 +78,7 @@ internal object SyntheticSession390 {
         val live=LibraryLive328.attach()
         val s=State(activity,live)
         if(!state.compareAndSet(null,s)){LibraryLive328.detach(live);error("Synthetic session already active")}
-        s.phase(Phase.ROOT);s.show();return s
+        try { s.phase(Phase.ROOT);s.show();return s } catch(e:Exception) { state.compareAndSet(s,null);LibraryLive328.detach(live);s.dismiss();throw e }
     }
     fun end(s:State) {
         check(state.compareAndSet(s,null)) {"Synthetic session ownership changed"}
