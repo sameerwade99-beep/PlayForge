@@ -1,11 +1,27 @@
 """Repair merged-usr aliases damaged by raw historical package extraction.
 Only exact source cache members are allowed as targets, never host files."""
-import hashlib,os,pathlib,sys
+import collections,hashlib,os,pathlib,sys
 root=pathlib.Path(sys.argv[1]).resolve();report=pathlib.Path(sys.argv[2])
 def within(p):
-    q=p.resolve(strict=True)
-    assert q.is_relative_to(root),q
+    p=p.relative_to(root);todo=collections.deque(p.parts);out=[];links=0
+    while todo:
+        x=todo.popleft()
+        if x in ("","."):continue
+        if x=="..":
+            if out:out.pop()
+            continue
+        q=root.joinpath(*out,x)
+        if q.is_symlink():
+            links+=1;assert links<64
+            t=os.readlink(q)
+            if t.startswith("/"):out=[]
+            todo.extendleft(reversed(t.split("/")))
+        else:out.append(x)
+    q=root.joinpath(*out);assert q.exists() and q.is_relative_to(root),q
     return q
+def exists(p):
+    try:within(p);return True
+    except (AssertionError,FileNotFoundError):return False
 def digest(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 rows=[]
@@ -15,7 +31,7 @@ def alias(path,target):
     if src.is_symlink() and os.readlink(src).startswith("/"):
         src=root/os.readlink(src).lstrip("/")
     q=within(src);assert q.is_file() or q.is_dir(),q
-    if dst.exists():
+    if exists(dst):
         # Existing correct alias/real path remains unchanged.
         old=within(dst)
         if q.is_file():
@@ -35,9 +51,9 @@ def alias(path,target):
 alias("bin/sh","usr/bin/sh")
 alias("bin/bash","usr/bin/bash")
 # Original dynamic loader uses merged-usr directory alias paths.
-if not (root/"lib/x86_64-linux-gnu").exists():
+if not exists(root/"lib/x86_64-linux-gnu"):
     alias("lib/x86_64-linux-gnu","usr/lib/x86_64-linux-gnu")
-if not (root/"lib64/ld-linux-x86-64.so.2").exists():
+if not exists(root/"lib64/ld-linux-x86-64.so.2"):
     # Handle a retained dangling merged-usr /lib64 link by restoring its
     # exact guest directory, then link only cached verified ELF loader.
     lib64=root/"lib64"
