@@ -35,7 +35,7 @@ jobs:
           set -euo pipefail
           ! env | grep -E '^(MESA_(GL|GLSL|GLES)_VERSION_OVERRIDE|MESA_EXTENSION_OVERRIDE)='
           for api in desktop gles; do
-            env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$RUNNER_TEMP/pf366-runtime" VK_DRIVER_FILES="$PF366_ICD" MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink timeout 45s "$RUNNER_TEMP/pf366-probe" "$api" | tee "evidence/$api-zink.log"
+            env -i HOME="$HOME" PATH="$PATH" XDG_RUNTIME_DIR="$RUNNER_TEMP/pf366-runtime" VK_DRIVER_FILES="$PF366_ICD" MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink LIBGL_ALWAYS_SOFTWARE=1 timeout 45s "$RUNNER_TEMP/pf366-probe" "$api" | tee "evidence/$api-zink.log"
             grep -Ei '^PF364_ACTUAL_CONTEXT .*renderer=.*zink.*llvmpipe' "evidence/$api-zink.log"
             grep -Fx PF364_CONDITIONAL_NATIVE_SYNTHETIC_PIXEL_SEMANTICS_PASS "evidence/$api-zink.log"
           done
