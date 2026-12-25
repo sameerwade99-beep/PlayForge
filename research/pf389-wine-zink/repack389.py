@@ -4,7 +4,10 @@ import pathlib,sys,zipfile,hashlib,copy,shutil,json,re,subprocess
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"pf356-socket-wait"))
 from repack_unsigned356 import records,sha,item,dex,signer_meta,protected,manifest_tree
 def pins(z):
-    return {n:{"bytes":item(z,n)[0],"sha256":item(z,n)[1],"compression":item(z,n)[2]} for n in records(z)}
+    out={}
+    for n in records(z):
+        size,digest,compression=item(z,n);out[n]={"bytes":size,"sha256":digest,"compression":compression}
+    return out
 def verify_manifest(base,shell,aapt2,evidence):
     old,new=manifest_tree(base,aapt2),manifest_tree(shell,aapt2)
     def scrub(text,v):
