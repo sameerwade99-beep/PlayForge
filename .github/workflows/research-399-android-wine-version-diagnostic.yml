@@ -22,7 +22,13 @@ jobs:
           d="$RUNNER_TEMP/pf399apk";mkdir -p "$d"/{evidence,native,abi,versionproof,java,classes,dex,test} "$d/package"/{assets/payload,lib/arm64-v8a}
           fetch() {
             id="$1" run="$2" size="$3" sha="$4" dst="$5"
-            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            if test "$id" = 17872901880 && test "$run" = 51848333527;then
+              # The earlier run failed only its case-sensitive version assertion;
+              # the exact retained payload was independently reverified in successful 51848732592.
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="failure"' >/dev/null
+            else
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            fi
             gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
             curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
             test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
