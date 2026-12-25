@@ -1,0 +1,177 @@
+name: PF406 separate Bionic Box64 explicit C/POSIX startup and guest empty-name binding
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-406-box64-c-locale-native.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact reviewed upstream source and Android-only reviewed ABI changes
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406box";mkdir -p "$d/evidence" "$d/module"
+          git init "$d/source"
+          git -C "$d/source" remote add origin https://github.com/ptitSeb/box64.git
+          git -C "$d/source" fetch --depth=1 origin 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/source" checkout --detach FETCH_HEAD
+          test "$(git -C "$d/source" rev-parse HEAD)" = 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/source" rev-parse HEAD > "$d/evidence/source-revision.txt"
+          python3 -B research/pf398-box64-entrypoint/patch_entrypoint398.py "$d/source/src/emu/entrypoint.c" | tee "$d/evidence/source-scope.txt"
+          python3 -B research/pf399-wine-glibc-compat/patch399.py "$d/source" | tee -a "$d/evidence/source-scope.txt"
+          python3 -B research/pf403-headless-wine/patch_upper403.py "$d/source" | tee -a "$d/evidence/source-scope.txt"
+          python3 -B research/pf406-c-locale/patch406.py "$d/source" | tee -a "$d/evidence/source-scope.txt"
+          test "$(git -C "$d/source" diff --name-only | sort | paste -sd ' ')" = "src/emu/entrypoint.c src/main.c src/wrapped/wrappedlibc.c src/wrapped/wrappedlibc_private.h"
+          cp "$d/source/src/wrapped/"{pf399_glibc_compat_impl.c,ctype399_tables.h,pf403_ctype_upper_impl.c,ctype403_upper_table.h,glibc_compat399.h,pf406_locale.h} "$d/evidence/"
+          for pair in 'generate_ctype399.py ef2246eb9c609f7adfdd0615f9cc2e83a6fd62a9' 'glibc_compat399.c 3a786722e5d52f66b1d8b3cc16de75efac1eb2a9' 'glibc_compat399_test.c 32551a4b51e606178139e7d6ccbe9a86ada9297b';do
+            read -r f sha <<< "$pair"
+            test "$(git hash-object "research/pf399-wine-glibc-compat/$f")" = "$sha"
+          done
+          git -C "$d/source" diff > "$d/evidence/upstream-exact.patch"
+          sha256sum "$d/source/src/emu/entrypoint.c" > "$d/evidence/entrypoint.sha256"
+      - name: Independent Android NDK build, existing upstream profile, no PlayForge engine/APK change
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406box";ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          test -f "$ndk/build/cmake/android.toolchain.cmake"
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30\.0\.16248370$' "$ndk/source.properties"
+          cp "$ndk/source.properties" "$d/evidence/"
+          cmake -S "$d/source" -B "$d/build" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 \
+            -DCMAKE_BUILD_TYPE=Release -DARM64=ON -DANDROID=ON -DTERMUX=OFF \
+            -DARM_DYNAREC=ON -DBOX32=OFF -DNO_LIB_INSTALL=ON -DNO_CONF_INSTALL=ON \
+            -DBUNDLE_X86_LIBS=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_C_FLAGS=-DPF398_ANDROID_GLIBC_GUEST_ENTRY \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+            2>&1 | tee "$d/evidence/configure.txt"
+          grep -Fx 'ARM_DYNAREC:BOOL=ON' "$d/build/CMakeCache.txt"
+          grep -Fx 'BOX32:BOOL=OFF' "$d/build/CMakeCache.txt"
+          python3 - "$d/build/compile_commands.json" "$d/evidence/entrypoint-compile-command.json" <<'PY'
+          import json,pathlib,sys
+          a=json.load(open(sys.argv[1]));x=[v for v in a if v["file"].endswith(("/src/emu/entrypoint.c","/src/main.c"))]
+          assert len(x)==2 and all("-DPF398_ANDROID_GLIBC_GUEST_ENTRY" in v["command"] and "-DANDROID" in v["command"] for v in x),x
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(x,indent=2)+"\n")
+          PY
+          cmake --build "$d/build" --target box64 --parallel 4 2>&1 | tee "$d/evidence/compile.txt"
+          cp "$d/build/box64" "$d/module/libbox64.so"
+          cp "$d/source/LICENSE" "$d/module/LICENSE-box64"
+          echo PF399_SEPARATE_ANDROID_BOX64_COMPILE_OK
+      - name: Verify complete public NDK closure, legitimate exported startup functions, W^X and alignment
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406box";ndk="$ANDROID_HOME/ndk/30.0.16248370";tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for f in "$d/module/"*.so;do "$tool" -h -l -d --dyn-syms --version-info --wide "$f" > "$d/evidence/$(basename "$f").elf.txt";done
+          python3 - "$tool" "$ndk" "$d/module" "$d/evidence" <<'PY'
+          import subprocess,pathlib,re,sys,json,hashlib,struct
+          tool,ndk,module,out=sys.argv[1:];module=pathlib.Path(module);out=pathlib.Path(out)
+          def read(p,*opts):return subprocess.check_output([tool,*opts,"--wide",str(p)],text=True)
+          def syms(p):
+              entries=[]
+              for l in read(p,"--dyn-syms").splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)",l)
+                  if m:entries.append(m.groups())
+              return entries
+          def norm(n):return n.replace("@@","@")
+          results={}
+          for name,allowed in (("libbox64.so",{"libc.so","libm.so","libdl.so"}),):
+              f=module/name;b=f.read_bytes()
+              assert b[:6]==b"\x7fELF\x02\x01"
+              fields=struct.unpack_from("<HHIQQQIHHHHHH",b,16);etype,machine,version,entry,phoff,_,_,ehsize,phentsize,phnum,*_=fields
+              assert (etype,machine,version,ehsize,phentsize)==(3,183,1,64,56) and 0<phnum<=128
+              loads=[];interps=[];stacks=[];relro=0
+              for i in range(phnum):
+                  typ,flags,offset,vaddr,_,filesz,memsz,align=struct.unpack_from("<IIQQQQQQ",b,phoff+i*phentsize)
+                  assert offset+filesz<=len(b)
+                  if typ==1:
+                      assert filesz<=memsz and align>=16384 and align&(align-1)==0 and offset%align==vaddr%align and flags&3!=3
+                      loads.append((flags,vaddr,filesz))
+                  elif typ==3:interps.append(b[offset:offset+filesz].rstrip(b"\0").decode())
+                  elif typ==0x6474e551:stacks.append(flags)
+                  elif typ==0x6474e552:relro+=1
+              assert interps==["/system/bin/linker64"] and len(stacks)==1 and not stacks[0]&1 and relro>=1
+              assert any(flags&1 and v<=entry<v+s for flags,v,s in loads)
+              meta=read(f,"-d");needed=set(re.findall(r"Shared library: \[([^\]]+)\]",meta))
+              assert needed==allowed,(name,needed)
+              assert not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",meta) and "BIND_NOW" in meta and "PIE" in meta
+              rows=syms(f);strong={norm(n) for size,typ,bnd,vis,idx,n in rows if idx=="UND" and bnd=="GLOBAL"}
+              lib=pathlib.Path(ndk)/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31"
+              exports=set()
+              for dep in needed:exports.update(norm(n) for size,typ,bnd,vis,idx,n in syms(lib/dep) if idx!="UND" and bnd in ("GLOBAL","WEAK"))
+              base={n.split("@",1)[0] for n in exports}
+              unresolved=sorted(n for n in strong if ("@" in n and n not in exports) or ("@" not in n and n not in base))
+              assert strong and not unresolved,(name,unresolved)
+              if name=="libbox64.so":
+                  for symbol in ("my___libc_init","my___libc_start_main","my___assert_fail","my___errno_location","my___ctype_b_loc","my___ctype_tolower_loc","my___ctype_toupper_loc","my_setlocale"):
+                      matched=[r for r in rows if r[-1]==symbol and r[1]=="FUNC" and r[2]=="GLOBAL" and r[3]=="DEFAULT" and r[4]!="UND" and int(r[0])>0]
+                      assert len(matched)==1,(symbol,matched)
+                      print("PF403_ACTUAL_EXPORTED_GUEST_BINDING",symbol,matched[0][0])
+              results[name]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":sorted(needed),"strong_import_count":len(strong),"unresolved":unresolved,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True}
+          (out/"public-ndk-closure.json").write_text(json.dumps(results,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(results,sort_keys=True))
+          PY
+          (cd "$d/module";sha256sum * > "$d/evidence/module.sha256")
+          echo PF406_SEPARATE_BIONIC_BOX64_C_LOCALE_BINDINGS_PUBLIC_NDK_OK_NOT_DEVICE_EXECUTION
+      - name: Verify exact prior ABI and independently proven C/POSIX startup semantics
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406box";mkdir -p "$d/prior" "$d/semantic"
+          fetch(){
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst"|sha256sum -c -
+          }
+          fetch 17875934023 51856628679 67074 f65b69ea541a8fc37c281cf599f5d1abacbf6e66d1c6953c4b97cced3077c018 "$d/prior.zip"
+          fetch 17877352817 51861113055 27624 ffaeb086f606d2a3b5b57bd77a61361544b0835ec6f976a26c363f43640b87ed "$d/semantic.zip"
+          unzip -q "$d/prior.zip" -d "$d/prior";unzip -q "$d/semantic.zip" -d "$d/semantic"
+          grep -Fx PF406_REAL_GLIBC_C_POSIX_ENV_PRECEDENCE_384_TABLES_TLS_EXPLICIT_UTF8_THREAD_NEGATIVES_OK "$d/semantic/host-semantic.txt"
+          sha256sum -c "$d/semantic/source.sha256"
+          cmp "$d/source/src/wrapped/pf406_locale.h" research/pf406-c-locale/pf406_locale.h
+          cmp "$d/source/src/wrapped/ctype399_tables.h" "$d/prior/ctype399_tables.h"
+          cmp "$d/source/src/wrapped/ctype403_upper_table.h" "$d/prior/ctype403_upper_table.h"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,re,json
+          d=pathlib.Path(sys.argv[1])
+          def symbols(p):
+              exports=set();imports=set()
+              for l in p.read_text().splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+(\S+)\s+(GLOBAL|WEAK)\s+(\S+)\s+(\S+)\s+(\S+)",l)
+                  if not m:continue
+                  typ,bind,vis,idx,n=m.groups()
+                  if idx=="UND" and bind=="GLOBAL":imports.add(n)
+                  elif idx!="UND" and vis=="DEFAULT":exports.add(n)
+              return exports,imports
+          a,b=symbols(d/"prior/libbox64.so.elf.txt");c,e=symbols(d/"evidence/libbox64.so.elf.txt")
+          assert a and b and a<=c and b<=e,(sorted(a-c),sorted(b-e),sorted(e-b))
+          added=c-a;assert added=={"my_setlocale"},sorted(added)
+          new_imports=e-b;assert all(n.split("@")[0] in ("__ctype_get_mb_cur_max",) for n in new_imports),sorted(new_imports)
+          old=json.loads((d/"prior/public-ndk-closure.json").read_text())["libbox64.so"];new=json.loads((d/"evidence/public-ndk-closure.json").read_text())["libbox64.so"]
+          assert old["needed"]==new["needed"] and old["strong_import_count"]+len(new_imports)==new["strong_import_count"] and new["unresolved"]==[]
+          (d/"evidence/exact-prior-abi-delta.json").write_text(json.dumps({"added_exports":sorted(added),"removed_exports":[],"changed_strong_imports":sorted(new_imports)},indent=2)+"\n")
+          print("PF406_EXACT_PRIOR_ABI_DELTA_SETLOCALE_ONLY",sorted(added))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf406-box64-c-locale-abi-proof
+          path: ${{ runner.temp }}/pf406box/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf406-separate-box64-c-locale-candidate-not-device-tested
+          path: ${{ runner.temp }}/pf406box/module/
+          if-no-files-found: error
+          retention-days: 14
