@@ -1,0 +1,127 @@
+name: PF398 separate Android Bionic Box64 dual legitimate entrypoint candidate
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-398-box64-entrypoint.yml']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact reviewed upstream source and one preprocessor scope change
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398box";mkdir -p "$d/evidence" "$d/module"
+          git init "$d/source"
+          git -C "$d/source" remote add origin https://github.com/ptitSeb/box64.git
+          git -C "$d/source" fetch --depth=1 origin 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/source" checkout --detach FETCH_HEAD
+          test "$(git -C "$d/source" rev-parse HEAD)" = 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/source" rev-parse HEAD > "$d/evidence/source-revision.txt"
+          python3 -B research/pf398-box64-entrypoint/patch_entrypoint398.py "$d/source/src/emu/entrypoint.c" | tee "$d/evidence/source-scope.txt"
+          test "$(git -C "$d/source" diff --name-only)" = src/emu/entrypoint.c
+          git -C "$d/source" diff -- src/emu/entrypoint.c > "$d/evidence/upstream-exact.patch"
+          sha256sum "$d/source/src/emu/entrypoint.c" > "$d/evidence/entrypoint.sha256"
+      - name: Independent Android NDK build, existing upstream profile, no PlayForge engine/APK change
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398box";ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          test -f "$ndk/build/cmake/android.toolchain.cmake"
+          grep -E '^Pkg.Revision[[:space:]]*=[[:space:]]*30\.0\.16248370$' "$ndk/source.properties"
+          cp "$ndk/source.properties" "$d/evidence/"
+          cmake -S "$d/source" -B "$d/build" -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$ndk/build/cmake/android.toolchain.cmake" \
+            -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-31 \
+            -DCMAKE_BUILD_TYPE=Release -DARM64=ON -DANDROID=ON -DTERMUX=OFF \
+            -DARM_DYNAREC=ON -DBOX32=OFF -DNO_LIB_INSTALL=ON -DNO_CONF_INSTALL=ON \
+            -DBUNDLE_X86_LIBS=OFF -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            -DCMAKE_C_FLAGS=-DPF398_ANDROID_GLIBC_GUEST_ENTRY \
+            -DCMAKE_EXE_LINKER_FLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+            2>&1 | tee "$d/evidence/configure.txt"
+          grep -Fx 'ARM_DYNAREC:BOOL=ON' "$d/build/CMakeCache.txt"
+          grep -Fx 'BOX32:BOOL=OFF' "$d/build/CMakeCache.txt"
+          python3 - "$d/build/compile_commands.json" "$d/evidence/entrypoint-compile-command.json" <<'PY'
+          import json,pathlib,sys
+          a=json.load(open(sys.argv[1]));x=[v for v in a if v["file"].endswith("/src/emu/entrypoint.c")]
+          assert len(x)==1 and "-DPF398_ANDROID_GLIBC_GUEST_ENTRY" in x[0]["command"] and "-DANDROID" in x[0]["command"],x
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(x,indent=2)+"\n")
+          PY
+          cmake --build "$d/build" --target box64 --parallel 4 2>&1 | tee "$d/evidence/compile.txt"
+          cp "$d/build/box64" "$d/module/libbox64.so"
+          "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android31-clang" -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384,-z,common-page-size=16384,-z,noexecstack,-z,relro,-z,now research/pf398-box64-entrypoint/supervisor.c -o "$d/module/libpf398-supervisor.so"
+          cp "$d/source/LICENSE" "$d/module/LICENSE-box64"
+          echo PF398_SEPARATE_ANDROID_BOX64_AND_SUPERVISOR_COMPILE_OK
+      - name: Verify complete public NDK closure, legitimate exported startup functions, W^X and alignment
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398box";ndk="$ANDROID_HOME/ndk/30.0.16248370";tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for f in "$d/module/"*.so;do "$tool" -h -l -d --dyn-syms --version-info --wide "$f" > "$d/evidence/$(basename "$f").elf.txt";done
+          python3 - "$tool" "$ndk" "$d/module" "$d/evidence" <<'PY'
+          import subprocess,pathlib,re,sys,json,hashlib,struct
+          tool,ndk,module,out=sys.argv[1:];module=pathlib.Path(module);out=pathlib.Path(out)
+          def read(p,*opts):return subprocess.check_output([tool,*opts,"--wide",str(p)],text=True)
+          def syms(p):
+              entries=[]
+              for l in read(p,"--dyn-syms").splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+(\d+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s+(\S+)",l)
+                  if m:entries.append(m.groups())
+              return entries
+          def norm(n):return n.replace("@@","@")
+          results={}
+          for name,allowed in (("libbox64.so",{"libc.so","libm.so","libdl.so"}),("libpf398-supervisor.so",{"libc.so","libdl.so"})):
+              f=module/name;b=f.read_bytes()
+              assert b[:6]==b"\x7fELF\x02\x01"
+              fields=struct.unpack_from("<HHIQQQIHHHHHH",b,16);etype,machine,version,entry,phoff,_,_,ehsize,phentsize,phnum,*_=fields
+              assert (etype,machine,version,ehsize,phentsize)==(3,183,1,64,56) and 0<phnum<=128
+              loads=[];interps=[];stacks=[];relro=0
+              for i in range(phnum):
+                  typ,flags,offset,vaddr,_,filesz,memsz,align=struct.unpack_from("<IIQQQQQQ",b,phoff+i*phentsize)
+                  assert offset+filesz<=len(b)
+                  if typ==1:
+                      assert filesz<=memsz and align>=16384 and align&(align-1)==0 and offset%align==vaddr%align and flags&3!=3
+                      loads.append((flags,vaddr,filesz))
+                  elif typ==3:interps.append(b[offset:offset+filesz].rstrip(b"\0").decode())
+                  elif typ==0x6474e551:stacks.append(flags)
+                  elif typ==0x6474e552:relro+=1
+              assert interps==["/system/bin/linker64"] and len(stacks)==1 and not stacks[0]&1 and relro>=1
+              assert any(flags&1 and v<=entry<v+s for flags,v,s in loads)
+              meta=read(f,"-d");needed=set(re.findall(r"Shared library: \[([^\]]+)\]",meta))
+              assert needed==allowed or name=="libpf398-supervisor.so" and needed=={"libc.so"},(name,needed)
+              assert not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",meta) and "BIND_NOW" in meta and "PIE" in meta
+              rows=syms(f);strong={norm(n) for size,typ,bnd,vis,idx,n in rows if idx=="UND" and bnd=="GLOBAL"}
+              lib=pathlib.Path(ndk)/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31"
+              exports=set()
+              for dep in needed:exports.update(norm(n) for size,typ,bnd,vis,idx,n in syms(lib/dep) if idx!="UND" and bnd in ("GLOBAL","WEAK"))
+              base={n.split("@",1)[0] for n in exports}
+              unresolved=sorted(n for n in strong if ("@" in n and n not in exports) or ("@" not in n and n not in base))
+              assert strong and not unresolved,(name,unresolved)
+              if name=="libbox64.so":
+                  for symbol in ("my___libc_init","my___libc_start_main"):
+                      matched=[r for r in rows if r[-1]==symbol and r[1]=="FUNC" and r[2]=="GLOBAL" and r[3]=="DEFAULT" and r[4]!="UND" and int(r[0])>0]
+                      assert len(matched)==1,(symbol,matched)
+                      print("PF398_ACTUAL_EXPORTED_UPSTREAM_ENTRYPOINT",symbol,matched[0][0])
+              results[name]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":sorted(needed),"strong_import_count":len(strong),"unresolved":unresolved,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True}
+          (out/"public-ndk-closure.json").write_text(json.dumps(results,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(results,sort_keys=True))
+          PY
+          (cd "$d/module";sha256sum * > "$d/evidence/module.sha256")
+          echo PF398_SEPARATE_BIONIC_BOX64_BOTH_ENTRYPOINTS_PUBLIC_NDK_OK_NOT_DEVICE_EXECUTION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf398-box64-dual-entrypoint-abi-proof
+          path: ${{ runner.temp }}/pf398box/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf398-separate-box64-candidate-not-device-tested
+          path: ${{ runner.temp }}/pf398box/module/
+          if-no-files-found: error
+          retention-days: 14
