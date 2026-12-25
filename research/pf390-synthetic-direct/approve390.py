@@ -58,7 +58,7 @@ for side in method.split('Lkotlin/jvm/functions/Function5;->invoke(')[:2]:
     print("PF390_ACTUAL_CALL_SITE",side[-1450:])
 bc=texts['AndroidDirectBridge355$Companion.smali'][1];assert '->openManifest(Ljava/io/File;Lcom/playforge/playforge/DirectGameManifest355;Lkotlin/jvm/functions/Function0;Z)' in bc
 for name,markers in (
- ('AndroidDirectBridge355.smali',('Synthetic inventory forbids source read requests','Synthetic source read/peer/close proof failed','->requireSyntheticNoReads390')),
+ ('AndroidDirectBridge355.smali',('Synthetic inventory forbids source read requests','Synthetic source read/peer/close proof failed','requireSyntheticNoReads390()V')),
  ('MainActivity.smali',('->prepareSynthetic390','->prepare(Landroid/content/ContentResolver;','->verifySyntheticRaw338Source390')),
  ('FixedSession315.smali',('->requireSyntheticNoReads390()V','PF390_ANDROID_SYNTHETIC_ZERO_SELECTED_SOURCE_REQUESTS','->getStopRequested()Z')),
  ('SyntheticSession390$State.smali',('->stop(J)Z','PF390_SYNTHETIC_APP_OWNED_SOURCE_NO_SAF_SCAN','Synthetic inventory overall timeout (18 minutes)'))):
