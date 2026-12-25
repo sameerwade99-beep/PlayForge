@@ -1,0 +1,9 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.desktop394" android:versionCode="394" android:versionName="394">
+  <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36"/>
+  <queries><package android:name="com.playforge.diagnostics.guest387"/></queries>
+  <application android:label="PlayForge Desktop GLX 394" android:allowBackup="false" android:debuggable="false" android:extractNativeLibs="true" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".MainActivity" android:exported="true" android:screenOrientation="landscape">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+  </application>
+</manifest>
