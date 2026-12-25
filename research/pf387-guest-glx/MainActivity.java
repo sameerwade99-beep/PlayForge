@@ -112,7 +112,7 @@ public final class MainActivity extends Activity {
             check(exit==0,"guest exit");
             String output;synchronized(log){output=log.toString();}
             boolean host=output.matches("(?s).*PF251_ANDROID_QEMU_RENDERER=[^\\n]*zink[^\\n]*Adreno[^\\n]*.*");
-            boolean guest=output.matches("(?s).*OpenGL renderer string: [^\n]*virgl[^\n]*zink[^\n]*Adreno[^\n]*.*");
+            boolean guest=output.matches("(?s).*PF386_GLX_DRAW_RENDERER=virgl[^\\n]*zink[^\\n]*Adreno[^\\n]*direct=1.*");
             emit("PF387_ACTUAL_ADRENO_ZINK_HOST="+host+" GUEST_RENDERER="+guest);
             for(String marker:Pins.REQUIRED)check(output.contains(marker),"guest marker "+marker);
             check(host&&guest,"actual hardware renderer evidence");
