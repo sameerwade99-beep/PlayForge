@@ -25,7 +25,7 @@ jobs:
           }
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51823239145" | jq -e '.conclusion=="success" and .head_sha=="b9e23a57762e9c0eaa1e9b6befdfe7da0de5a46a"'
           fetch 17863301393 27096399 0df2ca6d343c9e464c6dc3ac2725c0d0e4ca9886bdbe154d6466b456e426ef27 "$p/unsigned.apk"
-          fetch 17860540077 1563210 6b8bc3b360ca1d00b4fdc6d737571eb6ebeb31c3076f70e4193eca31caab0ff7 "$p/proof.zip"
+          fetch 17863501607 1563769 1ac30a392b1e489fba6fc04fb5d5f45a453d63c41956b7ea803390b3bcee7372 "$p/proof.zip"
           unzip -q "$p/proof.zip" -d "$p/proof"
           grep -Fx '0df2ca6d343c9e464c6dc3ac2725c0d0e4ca9886bdbe154d6466b456e426ef27  PF394-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned.sha256"
           sdk="$ANDROID_HOME/build-tools/37.0.0";if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
