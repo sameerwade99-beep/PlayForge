@@ -2,7 +2,7 @@ name: PF405 standalone offline headless PE64 diagnostic exact original signer on
 on:
   push:
     branches: [research-355-direct-game-storage]
-    paths: ['.github/workflows/sign-404-device-headless-diagnostic.yml']
+    paths: ['.github/workflows/sign-405-device-headless-diagnostic.yml']
 permissions:
   contents: read
   actions: read
