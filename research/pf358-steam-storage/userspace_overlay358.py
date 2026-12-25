@@ -73,14 +73,36 @@ def main():
         test ! -e "$pf357_merge/renamed.rpf"
         test -f "$pf357_lower/empty.rpf"
         echo PF357_OVERLAY_RENAME_WHITEOUT_SOURCE_UNCHANGED
-        if su -s /bin/sh -c "dd if=/dev/zero of='$pf357_merge/cap.bin' bs=1048576 count=16" pfprobe; then
+        # A sparse logical length may exceed the physical backing. Require an
+        # actual nonzero write result and ENOSPC, plus physical cap and cleanup.
+        test ! -e "$pf357_lower/cap.bin"
+        test ! -e "$pf357_merge/cap.bin"
+        if su -s /bin/sh -c "dd if=/dev/zero of='$pf357_merge/cap.bin' bs=1048576 count=16 conv=fsync" pfprobe </dev/null > "$pf357_base/cap.stdout" 2> "$pf357_base/cap.stderr"; then
           echo PF357_OVERLAY_CAP_UNEXPECTEDLY_ACCEPTED
           exit 74
+        else
+          pf358_cap_rc=$?
         fi
+        test "$pf358_cap_rc" -ne 0
+        cat "$pf357_base/cap.stderr"
+        grep -F 'No space left on device' "$pf357_base/cap.stderr"
         test ! -e "$pf357_lower/cap.bin"
-        test "$(stat -c %s "$pf357_merge/cap.bin")" -lt 16777216
         test "$(stat -c %s "$pf357_base/cap.raw")" = 8388608
+        pf358_fs_bytes=$(df -P -B1 "$pf357_base/loop" | awk 'NR==2 {print $2}')
+        test "$pf358_fs_bytes" -gt 0 && test "$pf358_fs_bytes" -le 8388608
+        pf358_logical=0; pf358_allocated=0
+        if test -e "$pf357_upper/cap.bin"; then
+          test -f "$pf357_upper/cap.bin"
+          pf358_logical=$(stat -c %s "$pf357_upper/cap.bin")
+          pf358_blocks=$(stat -c %b "$pf357_upper/cap.bin")
+          pf358_allocated=$((pf358_blocks*512))
+        fi
+        test "$pf358_allocated" -ge 0 && test "$pf358_allocated" -le 8388608
+        echo "PF358_OVERLAY_CAP_PHYSICAL rc=$pf358_cap_rc logical=$pf358_logical allocated=$pf358_allocated fs_bytes=$pf358_fs_bytes backing=8388608"
         su -s /bin/sh -c "rm -f '$pf357_merge/cap.bin'" pfprobe </dev/null
+        test ! -e "$pf357_merge/cap.bin" && test ! -e "$pf357_upper/cap.bin" && test ! -e "$pf357_lower/cap.bin"
+        test "$(stat -c %s "$pf357_base/cap.raw")" = 8388608
+        echo PF358_OVERLAY_CAP_CLEANUP_NO_PERSISTED_OUTPUT
         echo PF357_OVERLAY_CAP_8M_FAIL_CLOSED
         test ! -e "$pf357_upper/loss.rpf"
         echo PF357_OVERLAY_TEST_READY_FOR_SOURCE_LOSS
@@ -102,6 +124,11 @@ def main():
     command -v timeout >/dev/null
     command -v head >/dev/null
     kill "$pf355_pid"
+    pf358_loss_wait=0
+    while kill -0 "$pf355_pid" 2>/dev/null && test "$pf358_loss_wait" -lt 5; do
+      pf358_loss_wait=$((pf358_loss_wait+1)); sleep 1
+    done
+    if kill -0 "$pf355_pid" 2>/dev/null; then kill -KILL "$pf355_pid"; fi
     wait "$pf355_pid" || :
     if timeout 8 head -c 1 "$pf357_base/merged/data/loss.rpf" > "$pf357_base/loss-read" 2> "$pf357_base/loss-error"; then
       echo PF357_OVERLAY_UNEXPECTED_LOWER_READ_AFTER_LOSS
