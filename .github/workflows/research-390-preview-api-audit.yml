@@ -1,0 +1,57 @@
+name: PF390 bounded synthetic phase and preview API source audit (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-390-preview-api-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Exact retained PF389 and unchanged source tree API investigation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf390api";mkdir -p "$p/evidence"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 159149 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17851690675/zip" -o "$p/new.zip"
+          echo '7d082d6a6f0cae0e2f2ba7858fca0b02cf94851cbbfa142aff3c081f1563b231  '"$p/new.zip" | sha256sum -c -
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 --max-filesize 909773 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17811291750/zip" -o "$p/base.zip"
+          echo '1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea  '"$p/base.zip" | sha256sum -c -
+          unzip -q "$p/new.zip" -d "$p/new";unzip -q "$p/base.zip" -d "$p/base"
+          python3 - "$p" <<'PY'
+          import pathlib,sys,re,hashlib,shutil
+          p=pathlib.Path(sys.argv[1]);e=p/'evidence'
+          def dump(f,patterns,all=False):
+              t=f.read_text();lines=t.splitlines();print('PF390_API_FILE',f.name,len(lines),hashlib.sha256(f.read_bytes()).hexdigest())
+              shutil.copyfile(f,e/f.name)
+              if all:
+                  for i,l in enumerate(lines):print(f'{i+1}: {l}')
+              else:
+                  spans=[]
+                  for i,l in enumerate(lines):
+                      if any(re.search(q,l) for q in patterns):
+                          a,b=max(0,i-8),min(len(lines),i+70)
+                          if spans and a<=spans[-1][1]:spans[-1]=(spans[-1][0],max(b,spans[-1][1]))
+                          else:spans.append((a,b))
+                  for a,b in spans:
+                      for j in range(a,b):print(f'{j+1}: {lines[j]}')
+          dump(p/'new/generated-kotlin/MainActivity.kt', ['fun verifyRaw338Source','fun verifyLinuxGuestStage','fun raw338Source','fun onStop','fun onPause'])
+          dump(p/'new/generated-kotlin/FixedSession315.kt',['fun checkDeadline','fun verifyFile','fun resources','fun run\('])
+          live=list((p/'base').rglob('LibraryLive328.kt'));assert len(live)==1;dump(live[0],[],True)
+          for f in (p/'base/lib').rglob('*.dart'):
+              t=f.read_text()
+              if 'Waiting for first guest image' in t or 'libraryLive328Poll' in t or 'Experimental Wine preview' in t:
+                  dump(f,[],True)
+          PY
+          echo PF390_EXACT_PREVIEW_AND_VERIFICATION_API_AUDIT_ONLY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf390-preview-cancellation-api-proof
+          path: ${{ runner.temp }}/pf390/evidence/
+          if-no-files-found: warn
+          retention-days: 14
