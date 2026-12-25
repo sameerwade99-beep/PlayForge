@@ -10,9 +10,8 @@
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
+#include "vk_occlusion.h"
 #include "vk_occlusion_spv.h"
-
-typedef void (*pf379_emit_fn)(const char *, ...);
 enum { WIDTH379=16, HEIGHT379=16, PIXEL_BYTES379=4,
        PLANE_BYTES379=WIDTH379*HEIGHT379*PIXEL_BYTES379, CASES379=3 };
 #define FENCE_NS379 UINT64_C(5000000000)
@@ -116,7 +115,7 @@ int pf379_vk_occlusion(pf379_emit_fn emit) {
          VK_API_VERSION_PATCH(props.apiVersion),props.driverVersion);
     VkPhysicalDeviceFeatures features;
     vkGetPhysicalDeviceFeatures(phys,&features);
-    emit("PF379_VK_OCclusion_FEATURE precise_available=%u enabled=0 query_flags=0\n",
+    emit("PF379_VK_OCCLUSION_FEATURE precise_available=%u enabled=0 query_flags=0\n",
          features.occlusionQueryPrecise);
     VkQueueFamilyProperties queues[64];
     uint32_t qn=0;vkGetPhysicalDeviceQueueFamilyProperties(phys,&qn,NULL);
