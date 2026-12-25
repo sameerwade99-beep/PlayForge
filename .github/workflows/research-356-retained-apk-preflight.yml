@@ -1,0 +1,207 @@
+name: PF356 unsigned Android-only retained APK packaging preflight
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-356-retained-apk-preflight.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1cd98f30c77cfd172a65c05d96cae4649c8488f0
+          path: branding-input
+          sparse-checkout: playforge-branding-152.zip
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+      - name: Recover exact signed PF355 generated compiler sources and apply only direct peer idle wait changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";mkdir "$d" "$d/source" "$d/base" "$d/evidence"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51694659335" | jq -e '.conclusion=="success" and .head_sha=="07062a364cdfc9b327e533e92cdf26d9d4db2cfa"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51688934205" | jq -e '.conclusion=="failure" and .head_sha=="e13caf29592f0a538c320c12bdd104e1dc8a796f"'
+          fetch 17811291750 51688934205 909773 1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea "$d/source.zip"
+          fetch 17805243145 51678200775 1079 afb71e84ca5a6658329fea0cecfc3e5f5ee0626f293d23933afee7ff048e33a4 "$d/wrapper.zip"
+          unzip -q "$d/source.zip" -d "$d/source"
+          k="$d/source/android/app/src/main/kotlin/com/playforge/playforge"
+          src=research/pf355-direct-storage
+          patch=research/pf356-socket-wait
+          test "$(git hash-object "$src/GuestRead355.kt")" = 39e4a68bbd2816878a5b6b773b612e4efd2cb657
+          test "$(git hash-object "$src/AndroidDirectBridge355.kt")" = bc6540b16ed777e926a363469d9a8af5c2b8c05f
+          cmp "$k/GuestRead355.kt" "$src/GuestRead355.kt"
+          cmp "$k/AndroidDirectBridge355.kt" "$src/AndroidDirectBridge355.kt"
+          cp "$patch/GuestRead355.kt" "$patch/AndroidDirectBridge355.kt" "$k/"
+          python3 -B "$patch/patch_fixed356.py" "$k/FixedSession315.kt"
+          cp "$patch/DirectHeaderWait356Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
+          echo PF356_EXACT_PF355_SOURCE_REPLAY_NO_OTHER_SOURCE_CHANGE
+          cp -a "$d/source/android/." app/android/
+          cp -a "$d/source/lib/." app/lib/
+          test -f branding-input/playforge-branding-152.zip
+          echo "1cfda9351c8b1b3a261ce656479cca5e591edc603f8b11b0c6db2cb6034b05bd  branding-input/playforge-branding-152.zip" | sha256sum -c -
+          sudo apt-get install -y --no-install-recommends python3-pil
+          /usr/bin/python3 - <<'PYRES'
+          import hashlib,io,zipfile
+          from pathlib import Path
+          from PIL import Image
+          specs={"icon.png":("bc541e0f9a2888305bc4637d6c179ef93bf7a8c2ed3dafc42b3604a965b0c40a",(512,512),372510),
+                 "cover.png":("72a1c0afec17ae2862dfc1c45ad48fa45d10ec0b89e244d2a9cc054a054c3d9d",(1024,512),801746)}
+          images={}
+          with zipfile.ZipFile("branding-input/playforge-branding-152.zip") as z:
+              assert len(z.infolist())==2 and set(z.namelist())==set(specs)
+              for name,(digest,size,length) in specs.items():
+                  assert z.getinfo(name).file_size==length
+                  raw=z.read(name)
+                  assert hashlib.sha256(raw).hexdigest()==digest
+                  im=Image.open(io.BytesIO(raw))
+                  assert im.format=="PNG" and im.size==size and im.mode=="RGB"
+                  im.load();images[name]=(raw,im)
+          res=Path("app/android/app/src/main/res")
+          icon=images["icon.png"][1]
+          for density,size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              dst=res/("mipmap-"+density)/"playforge_launcher.png"
+              dst.parent.mkdir(parents=True,exist_ok=True)
+              icon.resize((size,size),Image.Resampling.LANCZOS).save(dst)
+          fg=Image.new("RGBA",(432,432),(0,0,0,0))
+          fg.paste(icon.resize((264,264),Image.Resampling.LANCZOS),(84,84))
+          dst=res/"drawable-nodpi"/"playforge_launcher_foreground.png";dst.parent.mkdir(parents=True,exist_ok=True);fg.save(dst)
+          dst=res/"mipmap-anydpi-v26"/"playforge_launcher.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/playforge_launcher_background" />\n    <foreground android:drawable="@drawable/playforge_launcher_foreground" />\n</adaptive-icon>\n')
+          dst=res/"values"/"playforge_brand_colors.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<resources><color name="playforge_launcher_background">#071026</color></resources>\n')
+          dst=res/"xml"/"approved_update_paths.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <cache-path name="approved_update" path="approved-updates/" />\n</paths>\n')
+          # Keep the exact captured manifest, provider restriction and branding resources.
+          dst=Path("app/assets/branding/cover.png");dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(images["cover.png"][0])
+          PYRES
+          flutter create --no-pub --platforms=android --org=com.playforge --project-name=pf355_wrapper_probe "$d/scaffold"
+          install -m 755 "$d/scaffold/android/gradlew" app/android/gradlew
+          install -m 644 "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar" app/android/gradle/wrapper/gradle-wrapper.jar
+          unzip -p "$d/wrapper.zip" wrapper.sha256 > "$d/wrapper.sha256"
+          (cd app;sha256sum -c "$d/wrapper.sha256")
+          flutter_bin="$(readlink -f "$(command -v flutter)")"
+          flutter_root="$(dirname "$(dirname "$flutter_bin")")"
+          printf 'sdk.dir=%s\nflutter.sdk=%s\nflutter.versionCode=356\nflutter.versionName=0.1.0\n' "$ANDROID_HOME" "$flutter_root" > app/android/local.properties
+          (cd app;flutter pub get)
+      - name: Authenticate exact successful PF356 compiler proof and original PF355 signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay"
+          mkdir "$d/package" "$d/package/evidence" "$d/package/work" "$d/package/compiler"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51699955025" | jq -e '.conclusion=="success" and .head_sha=="31045f5e39b2758c55a8b6e31983f1afd1733aa3"'
+          fetch 17814946352 51699955025 4245 9f52af7b45c603bb10f27a6af57e62819ad5e5690e7a46292af45883a23afedc "$d/package/compiler-proof.zip"
+          unzip -q "$d/package/compiler-proof.zip" -d "$d/package/compiler"
+          (cd app/android;sha256sum -c "$d/package/compiler/compiled-sources.sha256")
+          grep -F 'BUILD SUCCESSFUL' "$d/package/compiler/compile.log"
+          cp "$d/package/compiler/"*.xml "$d/package/evidence/"
+          cp "$d/package/compiler/compiled-sources.sha256" "$d/package/evidence/"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51694659335" | jq -e '.conclusion=="success" and .head_sha=="07062a364cdfc9b327e533e92cdf26d9d4db2cfa"'
+          fetch 17812633065 51694659335 1304869448 2c40ce86e35b3d39975dfbd194c5c16703caee793e356d325eb25ecfdcc158e6 "$d/package/old.apk"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/package/old.apk" | tee "$d/package/evidence/old-signer.txt"
+          grep -F '6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/package/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$d/package/old.apk" | tee "$d/package/evidence/old-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='355'" "$d/package/evidence/old-badging.txt"
+      - name: Generate unsigned Android application shell from exact Kotlin source using retained Flutter output
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay"
+          p="$d/package"
+          test -z "${PLAYFORGE_KEYSTORE_PASSWORD:-}"
+          # An unsigned local shell only. No release credentials are available to this job.
+          printf '\n// PF356 app-only preflight: explicitly unsigned local shell.\nandroid { buildTypes.getByName("debug").signingConfig = null }\n' >> app/android/app/build.gradle.kts
+          # The exact pinned Flutter SDK defines the intermediate path. Stage only compiled Flutter
+          # bytes from the authenticated old APK. No Dart or native engine compilation.
+          flutter_root="$(dirname "$(dirname "$(readlink -f "$(command -v flutter)")")")"
+          grep -R -n -F '/flutter/' "$flutter_root/packages/flutter_tools/gradle/src/main" | head -20 || true
+          python3 -B research/pf356-socket-wait/repack_unsigned356.py stage-flutter "$p/old.apk" app/build/app/intermediates/flutter/debug
+          python3 -B research/pf356-socket-wait/repack_unsigned356.py stage-flutter "$p/old.apk" app/android/app/build/intermediates/flutter/debug
+          (cd app/android; bash ./gradlew :app:assembleDebug -x :app:compileFlutterBuildDebug --no-daemon --console=plain) 2>&1 | tee "$p/evidence/android-shell-build.log"
+          grep -F 'BUILD SUCCESSFUL' "$p/evidence/android-shell-build.log"
+          ! grep -E '^> Task .*compileFlutterBuildDebug($| )' "$p/evidence/android-shell-build.log"
+          ! grep -E '^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$p/evidence/android-shell-build.log"
+          # Gradle's Android-only shell is not a distributable: it has only assembly inputs.
+          # Its complete DEX and compiled manifest are the outputs consumed by the strict replay.
+          python3 - "$p" <<'PY'
+          import pathlib,sys,hashlib,shutil
+          dst=pathlib.Path(sys.argv[1])/"shell.apk"
+          options=[]
+          for root in (pathlib.Path("app/build/app/outputs/apk/debug"),pathlib.Path("app/android/app/build/outputs/apk/debug")):
+              if root.is_dir():options.extend(x for x in root.glob("*.apk") if x.is_file())
+          assert len(options)==1,options
+          shutil.copyfile(options[0],dst)
+          print("PF356_UNSIGNED_ANDROID_SHELL_BUILT",dst.stat().st_size)
+          PY
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          if "$sdk/apksigner" verify "$p/shell.apk" > "$p/evidence/shell-signing-check.txt" 2>&1; then echo "Preflight must be unsigned";exit 1;fi
+          "$sdk/aapt" dump badging "$p/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='356'"
+      - name: Prove exact resource linkage and allowlisted DEX classes then retain verified non-code bytes
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";p="$d/package"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libsmali-java
+          dpkg-query -W libsmali-java > "$p/evidence/baksmali-version.txt"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          python3 -B research/pf356-socket-wait/repack_unsigned356.py repack "$p/old.apk" "$p/shell.apk" "$p/unaligned.apk" "$p/evidence" "$p/work" "$sdk/aapt2" '/usr/share/java/*' | tee "$p/evidence/repack.log"
+          "$sdk/zipalign" -P 16 -f 4 "$p/unaligned.apk" "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/zipalign.txt"
+          rm "$p/unaligned.apk"
+          python3 -B research/pf356-socket-wait/repack_unsigned356.py verify "$p/old.apk" "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk" "$p/evidence" "$p/shell.apk" | tee "$p/evidence/aligned-verification.log"
+          "$sdk/aapt" dump badging "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/new-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='356'" "$p/evidence/new-badging.txt"
+          if "$sdk/apksigner" verify "$p/PF356-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/unsigned-check.txt" 2>&1; then echo "Unexpected signed candidate";exit 1;fi
+          (cd "$p"; sha256sum PF356-UNSIGNED-DO-NOT-INSTALL.apk > evidence/unsigned-apk.sha256)
+          printf '%s\n' 'Unsigned APK for private verification only. Not installable or approved. No native or Flutter rebuild. Original signed input remains unchanged.' > "$p/evidence/SCOPE.txt"
+          echo PF356_UNSIGNED_APP_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf356-unsigned-app-only-preflight-evidence
+          path: ${{ runner.temp }}/pf356-kotlin-replay/package/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf356-kotlin-replay/package/PF356-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
