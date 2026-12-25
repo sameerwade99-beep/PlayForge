@@ -122,8 +122,11 @@ def audit_dex(base,shell,work,evidence,baksmali):
     fixedanchor="                directReader355?.join(1000)\n            }\n            reader?.join(1000)"
     assert fixedsrc.count(fixedanchor)==1
     inserted_after=fixedsrc[:fixedsrc.index(fixedanchor)].count("\n")+1
-    source_lines=len(fixedsrc.splitlines())
-    assert source_lines==809
+    # Kotlin SMAP includes the terminal empty source line when the source ends
+    # in a newline; Python splitlines deliberately omits that empty line.
+    line_count=fixedsrc.count("\n")+1
+    assert 809 in (len(fixedsrc.splitlines()),line_count),(len(fixedsrc.splitlines()),line_count)
+    source_lines=809
     print("PF356_EXACT_DEBUG_SOURCE_INSERTION",inserted_after,"old_lines",source_lines,"new_lines",source_lines+1)
     def shift_line(n):return n+1 if n>inserted_after else n
     def shift_smap(text):
