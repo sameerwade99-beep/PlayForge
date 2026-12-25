@@ -159,6 +159,7 @@ int main(int argc,char**argv){
     if(sigaction(SIGTERM,&sa,NULL)||sigaction(SIGINT,&sa,NULL))preflight="signals";
     else if(prctl(PR_SET_PDEATHSIG,SIGTERM,0,0,0))preflight="parent_death";
     else if(getppid()!=parent)preflight="parent_changed";
+    else if(prctl(PR_SET_DUMPABLE,0,0,0,0)||prctl(PR_GET_DUMPABLE,0,0,0,0)!=0)preflight="guardian_nondumpable";
     else if(prctl(PR_SET_CHILD_SUBREAPER,1,0,0,0))preflight="subreaper_set";
     else if(prctl(PR_GET_CHILD_SUBREAPER,&is_sub,0,0,0)||is_sub!=1)preflight="subreaper_get";
     else if(waitpid(-1,&probe_status,WNOHANG)!=-1||errno!=ECHILD)preflight="own_children_kernel_wait";
