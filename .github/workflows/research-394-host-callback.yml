@@ -34,7 +34,8 @@ jobs:
           cp "$d/host/SHA256SUMS" "$d/evidence/host-engine.sha256"
           env LD_LIBRARY_PATH="$d/host" ldd "$d/host/libvirglrenderer.so.1" | tee "$d/evidence/renderer-ldd.txt"
           ! grep -F 'not found' "$d/evidence/renderer-ldd.txt"
-          git show 244525f37ae7128a1a14d01d965759536f13e46d:research/pf394-desktop-callback/patch_callback394.py > "$d/patch_callback394.py"
+          gh api "repos/$GITHUB_REPOSITORY/git/blobs/f09b175321349d3681995fe9e8db47f27e29614d" | jq -er .content | base64 -d > "$d/patch_callback394.py"
+          test "$(git hash-object "$d/patch_callback394.py")" = f09b175321349d3681995fe9e8db47f27e29614d
           python3 - "$d" <<'PY'
           import ast,re,pathlib,sys
           d=pathlib.Path(sys.argv[1]);s=(d/'patch_callback394.py').read_text()
