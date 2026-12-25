@@ -119,10 +119,14 @@ int main(int argc,char**argv){
     if(n<=0||(size_t)n>=sizeof(dir)||!append(sock,sizeof(sock),dir,"socket")||socket_ready(base,dir,sock)!=0){puts("PF404_PREEXISTING_SOCKET_REJECTED");return 125;}
     struct sigaction sa;memset(&sa,0,sizeof(sa));sa.sa_handler=stop_request;sigemptyset(&sa.sa_mask);
     int is_sub=0;pid_t parent=getppid(),probe[512];
-    if(sigaction(SIGTERM,&sa,NULL)||sigaction(SIGINT,&sa,NULL)||prctl(PR_SET_PDEATHSIG,SIGTERM,0,0,0)||getppid()!=parent||
-       prctl(PR_SET_CHILD_SUBREAPER,1,0,0,0)||prctl(PR_GET_CHILD_SUBREAPER,&is_sub,0,0,0)||is_sub!=1||children(probe,512)!=0){
-        puts("PF404_LIFECYCLE_PREFLIGHT_REJECTED");return 126;
-    }
+    const char*preflight=NULL;int probe_count=-1;
+    if(sigaction(SIGTERM,&sa,NULL)||sigaction(SIGINT,&sa,NULL))preflight="signals";
+    else if(prctl(PR_SET_PDEATHSIG,SIGTERM,0,0,0))preflight="parent_death";
+    else if(getppid()!=parent)preflight="parent_changed";
+    else if(prctl(PR_SET_CHILD_SUBREAPER,1,0,0,0))preflight="subreaper_set";
+    else if(prctl(PR_GET_CHILD_SUBREAPER,&is_sub,0,0,0)||is_sub!=1)preflight="subreaper_get";
+    else if((probe_count=children(probe,512))!=0)preflight="own_children_inventory";
+    if(preflight){printf("PF404_LIFECYCLE_PREFLIGHT_STAGE=%s errno=%d children_count=%d\n",preflight,errno,probe_count);puts("PF404_LIFECYCLE_PREFLIGHT_REJECTED");return 126;}
     puts("PF404_LIFECYCLE_PREFLIGHT_OK");
     char*server_args[]={argv[1],ws,"-f","-p10",NULL};
     char*cmd_args[]={argv[1],wine,"C:\\windows\\system32\\cmd.exe","/d","/c","echo","PF403_WINDOWS_CMD_OK",NULL};
