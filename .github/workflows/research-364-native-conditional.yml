@@ -1,0 +1,40 @@
+name: PF364 actual native EGL conditional rendering capability probe, host only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-364-native-conditional.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile standalone synthetic native graphics probe
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libepoxy-dev libegl1-mesa-dev libgl1-mesa-dev
+          pkg-config --modversion epoxy | tee evidence/epoxy-version.txt
+          dpkg-query -W 'libegl*' 'libgl1-mesa-dri*' | tee evidence/host-packages.txt
+          cc -std=c11 -O2 -Wall -Wextra -Werror research/pf364-native-conditional/probe.c $(pkg-config --cflags --libs epoxy) -o evidence/pf364-native-probe
+          sha256sum research/pf364-native-conditional/probe.c evidence/pf364-native-probe | tee evidence/provenance.txt
+      - name: Verify actual context without GL/GLSL/version overrides, native extension gates
+        run: |
+          set -euo pipefail
+          ! env | grep -E '^(MESA_(GL|GLSL|GLES)_VERSION_OVERRIDE|MESA_EXTENSION_OVERRIDE)='
+          env -i HOME="$HOME" PATH="$PATH" timeout 30s evidence/pf364-native-probe desktop | tee evidence/desktop.log
+          grep -Fx PF364_CONDITIONAL_NATIVE_SYNTHETIC_PIXEL_SEMANTICS_PASS evidence/desktop.log
+          env -i HOME="$HOME" PATH="$PATH" timeout 30s evidence/pf364-native-probe gles | tee evidence/gles.log
+          grep -E '^PF364_(GLES_NATIVE_CONDITIONAL_UNAVAILABLE_NO_CALLS|CONDITIONAL_NATIVE_SYNTHETIC_PIXEL_SEMANTICS_PASS)$' evidence/gles.log
+          echo PF364_HOST_NATIVE_PROBE_COMPLETE_NOT_ANDROID_CERTIFICATION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf364-native-conditional-host-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
