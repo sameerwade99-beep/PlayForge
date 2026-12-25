@@ -1,0 +1,218 @@
+name: PF380 absolute private VirGL loader and Vulkan query-copy differential unsigned audit
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-380-zink-query-probe.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Exact approved module and standalone Android toolchain, no Flutter/PlayForge build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          src=research/pf380-zink-query-probe
+          shader_src=research/pf379-zink-query-probe
+          p="$RUNNER_TEMP/pf380"; mkdir -p "$p"/{classes,dex,evidence}
+          ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          if ! test -d "$ndk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370" >/dev/null;fi
+          test -d "$ndk"
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          jar="$ANDROID_HOME/platforms/android-36/android.jar"
+          if ! test -f "$jar";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" >/dev/null;fi
+          bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          sha256sum "$src"/* "$shader_src/vk_occlusion.vert" "$shader_src/vk_occlusion.frag" "$shader_src/make_spv_header.py" | tee "$p/evidence/sources.sha256"
+          test "$(git hash-object "$shader_src/vk_occlusion.vert")" = d2955c430361d878899408733e1eba09bde151bc
+          test "$(git hash-object "$shader_src/vk_occlusion.frag")" = b399a0ba8e817f2799b3d9e62a604a128930b76d
+          test "$(git hash-object "$shader_src/make_spv_header.py")" = 940c9e2b25bf93e2fc3e19698a104c5e96e4aa98
+          echo PF380_EXACT_PF379_SHADER_SOURCE_AND_GENERATOR_REUSED
+          cp "$ndk/source.properties" "$p/evidence/ndk.txt"
+          "$bin/aarch64-linux-android34-clang" --version | tee "$p/evidence/clang.txt"
+          "$sdk/aapt2" version | tee "$p/evidence/aapt2.txt"
+          # Fetch only approved PF376 module, authenticated and exact bytes.
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 10000000 -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17845254835/zip" -o "$p/module.zip"
+          echo 'd25455b89e5dc83baaaa5051a59af89b384aa76a2f701573da79463f7ca2906f  '"$p/module.zip" | sha256sum -c -
+          python3 - "$p" <<'PYMODULE'
+          import pathlib,sys,zipfile,hashlib,json
+          p=pathlib.Path(sys.argv[1]);m=p/'module';m.mkdir()
+          with zipfile.ZipFile(p/'module.zip') as z:
+              for i in z.infolist():
+                  q=pathlib.PurePosixPath(i.filename)
+                  assert not q.is_absolute() and '..' not in q.parts,i.filename
+              z.extractall(m)
+          manifest=json.loads((m/'module-manifest.json').read_text())
+          pins={v['file']:h for h,v in manifest['elf'].items()}
+          assert set(pins)=={'libEGL.so','libGLESv2.so','libgallium-25.2.8.so'}
+          assert pins['libGLESv2.so']=='101606eab54496f911c52640c6db8ecb3d0677568139335be2197e3362fd1a34'
+          assert pins['libgallium-25.2.8.so']=='02b8f91a4edfdd82f085a71a47eac10503523757cd6482f1c7b63d33cf90809b'
+          assert pins['libEGL.so']=='68f508b64eab7c2ba521598c3b67a7b34dac6ae1b11642239445ae310466dc1f'
+          for name,h in pins.items():
+              data=(m/'lib'/name).read_bytes()
+              assert hashlib.sha256(data).hexdigest()==h and len(data)==manifest['elf'][h]['bytes']
+              assert manifest['elf'][h]['min_load_alignment']>=16384
+          for line in (m/'SHA256SUMS').read_text().splitlines():
+              sha,rel=line.split(maxsplit=1);q=pathlib.PurePosixPath(rel)
+              assert not q.is_absolute() and '..' not in q.parts
+              assert hashlib.sha256((m/rel).read_bytes()).hexdigest()==sha,rel
+          assert 'disp->Options.ForceSoftware || disp->Options.Zink' in (m/'ndk-abi-source-only.patch').read_text()
+          (p/'ModulePins.java').write_text('package com.playforge.diagnostics.graphics380;\nfinal class ModulePins { static final String[][] FILES={'+','.join('{"'+n+'","'+h+'"}' for n,h in sorted(pins.items()))+'}; }\n')
+          (p/'evidence/module-pins.json').write_text(json.dumps(pins,indent=2,sort_keys=True)+'\n')
+          print('PF380_EXACT_APPROVED_PF376_MODULE_SHA256',pins)
+          PYMODULE
+          (cd "$p/module";sha256sum -c SHA256SUMS >/dev/null)
+          for f in "$p/module/lib/"*.so;do "$bin/llvm-readelf" -h -l -d -Ws "$f" > "$p/evidence/$(basename "$f").readelf.txt";done
+          # Exact previous protected libraries and original corresponding
+          # source from approved PF353/PF351 artifacts, with no recompilation.
+          fetch_prior() {
+            local repo="$1" run="$2" id="$3" size="$4" sha="$5" out="$6"
+            gh api "repos/$repo/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$size" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$size"
+            echo "$sha  $out" | sha256sum -c -
+          }
+          fetch_prior sameerwade99-beep/PlayForge-Runtimes 49126700390 16682121058 179905297 a5b1d49e908ca8cff708a760f3ef054b6ae196d623ed60381fa3ecb1d72bb918 "$p/epoxy-source.zip"
+          fetch_prior "$GITHUB_REPOSITORY" 51573860830 17762563554 691653 2b1c7c510f7602321705d191c56f23327962904f5e7572adb6f2583ae3a8d617 "$p/renderer.zip"
+          mkdir -p "$p/priorlib" "$p/prior-source"
+          unzip -p "$p/epoxy-source.zip" libepoxy.so > "$p/priorlib/libepoxy.so"
+          unzip -p "$p/renderer.zip" libvirglrende256.so > "$p/priorlib/libvirglrende256.so"
+          (cd "$p/priorlib";printf '%s\n' 'a22b25765401febaca5b8020bfa36cf0921d2d259439fb148bfd1978bcadc28e  libepoxy.so' 'd5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9  libvirglrende256.so' | tee "$p/evidence/exact-protected-virgl.sha256" | sha256sum -c -)
+          unzip -p "$p/epoxy-source.zip" corresponding-source.tar.xz > "$p/prior-source.tar.xz"
+          tar -xJf "$p/prior-source.tar.xz" -C "$p/prior-source" graphics250d/src
+          vr="$p/prior-source/graphics250d/src/virglrenderer-1.0.0/src"
+          test -s "$vr/virglrenderer.h"
+          "$bin/aarch64-linux-android34-clang" -std=c11 -O2 -Wall -Wextra -Werror -DPF380_CHILD_MAIN -fPIE -pie -Wl,-z,relro,-z,now,-z,max-page-size=16384 -Wl,--no-undefined -I "$vr" -o "$p/libpf380virgl.so" "$src/virgl_child.c" -ldl
+          "$bin/llvm-readelf" -h -l -d -Ws "$p/libpf380virgl.so" > "$p/evidence/virgl-child-elf.txt"
+          grep -F '/system/bin/linker64' "$p/evidence/virgl-child-elf.txt"
+          for f in "$p/priorlib/"*.so;do "$bin/llvm-readelf" -h -l -d -Ws "$f" > "$p/evidence/$(basename "$f").readelf.txt";done
+          # Compile fixed public Vulkan fixture shaders twice and compare,
+          # using the exact already pinned Android NDK toolchain.
+          shader="$ndk/shader-tools/linux-x86_64"
+          test -x "$shader/glslc"
+          validator="$shader/spirv-val"
+          if ! test -x "$validator";then sudo apt-get update -qq;sudo apt-get install -y --no-install-recommends spirv-tools;validator="$(command -v spirv-val)";dpkg-query -W spirv-tools > "$p/evidence/spirv-validator-package.txt";fi
+          test -x "$validator"
+          "$shader/glslc" --version | tee "$p/evidence/glslc-version.txt"
+          "$validator" --version | tee "$p/evidence/spirv-val-version.txt"
+          for stage in vert frag;do
+            "$shader/glslc" --target-env=vulkan1.1 -fshader-stage="$stage" -O0 "$shader_src/vk_occlusion.$stage" -o "$p/$stage.spv"
+            "$shader/glslc" --target-env=vulkan1.1 -fshader-stage="$stage" -O0 "$shader_src/vk_occlusion.$stage" -o "$p/$stage.repeat.spv"
+            cmp "$p/$stage.spv" "$p/$stage.repeat.spv"
+            "$validator" --target-env vulkan1.1 "$p/$stage.spv"
+          done
+          python3 "$shader_src/make_spv_header.py" "$p/vert.spv" "$p/frag.spv" "$p/vk_occlusion_spv.h"
+          sha256sum "$p/vert.spv" "$p/frag.spv" "$p/vk_occlusion_spv.h" "$shader/glslc" "$validator" > "$p/evidence/spirv.sha256"
+          # JNI probe links only public Vulkan loader and dl; private EGL/GLES
+          # are explicitly opened from verified nativeLibraryDir inside app.
+          # No alternate namespace/system engine changes.
+          "$bin/aarch64-linux-android34-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared -fvisibility=hidden -Wl,-z,relro,-z,now,-z,max-page-size=16384 -Wl,--no-undefined -o "$p/libpf380probe.so" "$src/probe.c" -I "$p" -I "$vr" "$src/vk_occlusion.c" "$src/virgl_child.c" -ldl -lvulkan
+          "$bin/llvm-readelf" -h -l -d -Ws "$p/libpf380probe.so" > "$p/evidence/native-elf.txt"
+          grep -F 'AArch64' "$p/evidence/native-elf.txt"
+          grep -F 'Java_com_playforge_diagnostics_graphics380_MainActivity_nativeProbe' "$p/evidence/native-elf.txt"
+          python3 - "$p/evidence/native-elf.txt" <<'PY'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text()
+          deps=re.findall(r'\(NEEDED\).*?\[([^]]+)\]',s)
+          assert {'libdl.so','libvulkan.so'}<=set(deps)<={'libvulkan.so','libc.so','libdl.so','libm.so','liblog.so'},deps
+          align=[int(l.split()[-1],16) for l in s.splitlines() if l.lstrip().startswith('LOAD ')]
+          assert align and min(align)>=16384,align
+          print('PF380_NATIVE_ELF_ALLOWLIST_16K_OK',deps,align)
+          PY
+          python3 - "$p" <<'PYCHILD'
+          import pathlib,sys,re,hashlib,json
+          p=pathlib.Path(sys.argv[1]);e=p/'evidence';pins=json.loads((e/'module-pins.json').read_text())
+          public={'libc.so','libdl.so','libm.so','liblog.so','libandroid.so','libz.so','libvulkan.so','libsync.so','libnativewindow.so','libEGL.so','libGLESv2.so','libepoxy.so','libgallium-25.2.8.so'}
+          for f in list((p/'priorlib').glob('*.so'))+[p/'libpf380virgl.so']:
+              txt=(e/('virgl-child-elf.txt' if f.name=='libpf380virgl.so' else f.name+'.readelf.txt')).read_text()
+              needs=set(re.findall(r'\(NEEDED\).*?\[([^]]+)\]',txt))
+              aligns=[int(l.split()[-1],16) for l in txt.splitlines() if l.lstrip().startswith('LOAD ')]
+              assert 'AArch64' in txt and aligns and min(aligns)>=16384 and needs<=public,(f.name,needs,aligns)
+              assert not re.search(r'\((?:RPATH|RUNPATH|TEXTREL)\)',txt),(f.name,'loader flags')
+              if f.name=='libpf380virgl.so':assert needs<={'libc.so','libdl.so','libm.so'} and '/system/bin/linker64' in txt
+              pins[f.name]=hashlib.sha256(f.read_bytes()).hexdigest()
+          (e/'all-runtime-pins.json').write_text(json.dumps(pins,indent=2,sort_keys=True)+'\n')
+          (p/'ModulePins.java').write_text('package com.playforge.diagnostics.graphics380;\nfinal class ModulePins { static final String[][] FILES={'+','.join('{"'+n+'","'+h+'"}' for n,h in sorted(pins.items()))+'}; }\n')
+          print('PF380_EXACT_MODULE_AND_PROTECTED_NATIVE_CHILD_ELF_16K_OK',pins)
+          PYCHILD
+          javac -encoding UTF-8 --release 8 -classpath "$jar" -d "$p/classes" "$src/MainActivity.java" "$p/ModulePins.java"
+          "$sdk/d8" --lib "$jar" --min-api 34 --output "$p/dex" $(find "$p/classes" -name '*.class' | sort)
+          "$sdk/aapt2" link --manifest "$src/AndroidManifest.xml" --min-sdk-version 34 --target-sdk-version 36 -I "$jar" -o "$p/base.apk"
+          python3 - "$p" <<'PY'
+          import pathlib,sys,zipfile,hashlib
+          p=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(p/'base.apk','a') as z:
+              z.write(p/'dex/classes.dex','classes.dex',compress_type=zipfile.ZIP_DEFLATED)
+              z.write(p/'libpf380probe.so','lib/arm64-v8a/libpf380probe.so',compress_type=zipfile.ZIP_STORED)
+              for lib in sorted((p/'module/lib').glob('*.so')):
+                  z.write(lib,'lib/arm64-v8a/'+lib.name,compress_type=zipfile.ZIP_STORED)
+              for lib in sorted((p/'priorlib').glob('*.so')):
+                  z.write(lib,'lib/arm64-v8a/'+lib.name,compress_type=zipfile.ZIP_STORED)
+              z.write(p/'libpf380virgl.so','lib/arm64-v8a/libpf380virgl.so',compress_type=zipfile.ZIP_STORED)
+              for tree in ('libepoxy-1.5.10','virglrenderer-1.0.0'):
+                  root=p/'prior-source/graphics250d/src'/tree
+                  notices=[q for q in root.rglob('*') if q.is_file() and any(k in q.name.lower() for k in ('license','copying','copyright','notice'))]
+                  assert notices,tree
+                  for q in sorted(notices):
+                      z.write(q,'assets/opensource/'+tree+'/'+str(q.relative_to(root)),compress_type=zipfile.ZIP_DEFLATED)
+              z.writestr('assets/opensource/PROTECTED-VIRGL-SOURCE.txt','Exact prior source archives: https://github.com/sameerwade99-beep/PlayForge-Runtimes/actions/runs/49126700390/artifacts/16682121058\nExact isolated renderer: https://github.com/sameerwade99-beep/PlayForge/actions/runs/51573860830/artifacts/17762563554\n',compress_type=zipfile.ZIP_DEFLATED)
+              # Include exact upstream licensing/notice files and patch with
+              # companion corresponding-source artifact references.
+              m=p/'module'
+              names=['MESA-LICENSE.rst','LIBDRM-LICENSE','SOURCE-PROVENANCE.txt','ndk-abi-source-only.patch','sources.sha256','explicit-no-drm-zink-path.txt','private-desktop-api-source-proof.txt']
+              for name in names:z.write(m/name,'assets/opensource/'+name,compress_type=zipfile.ZIP_DEFLATED)
+              for q in (m/'libdrm-original-notices').rglob('*'):
+                  if q.is_file():z.write(q,'assets/opensource/'+str(q.relative_to(m)),compress_type=zipfile.ZIP_DEFLATED)
+              z.writestr('assets/opensource/CORRESPONDING-SOURCE.txt','Official source archives with all per-file notices: https://github.com/sameerwade99-beep/PlayForge/actions/runs/51776199073/artifacts/17844108872\nPF376 source diff in ndk-abi-source-only.patch.\n',compress_type=zipfile.ZIP_DEFLATED)
+          PY
+          "$sdk/zipalign" -P 16 -f 4 "$p/base.apk" "$p/PF380-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/PF380-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$p/PF380-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.graphics380' versionCode='380'" "$p/evidence/badging.txt"
+          "$sdk/aapt" dump permissions "$p/PF380-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$p/evidence/permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/permissions.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$p/PF380-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$p/PF380-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/sign-check.txt" 2>&1;then exit 1;fi
+          python3 - "$p" <<'PY'
+          import pathlib,sys,zipfile,json,hashlib
+          p=pathlib.Path(sys.argv[1]);z=zipfile.ZipFile(p/'PF380-UNSIGNED-DO-NOT-INSTALL.apk')
+          entries={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in z.infolist() if not i.is_dir()}
+          assert len(entries)==len([i for i in z.infolist() if not i.is_dir()]),'duplicate entries'
+          native={'lib/arm64-v8a/'+n for n in ('libEGL.so','libGLESv2.so','libgallium-25.2.8.so','libpf380probe.so','libpf380virgl.so','libepoxy.so','libvirglrende256.so')}
+          assert {k for k in entries if k.startswith('lib/')}==native
+          assert {k for k in entries if not k.startswith('assets/opensource/')}==native|{'AndroidManifest.xml','resources.arsc','classes.dex'}
+          expected=json.loads((p/'evidence/all-runtime-pins.json').read_text());expected['libpf380probe.so']=hashlib.sha256((p/'libpf380probe.so').read_bytes()).hexdigest()
+          for name,h in expected.items():
+              f='lib/arm64-v8a/'+name
+              assert entries[f]['compression']==0 and entries[f]['sha256']==h,f
+          assert 'assets/opensource/MESA-LICENSE.rst' in entries and 'assets/opensource/LIBDRM-LICENSE' in entries and 'assets/opensource/CORRESPONDING-SOURCE.txt' in entries
+          (p/'evidence/entries.json').write_text(json.dumps(entries,indent=2,sort_keys=True)+'\n')
+          print('PF380_EXACT_PRIVATE_MODULE_APK_NO_PERMISSIONS')
+          PY
+          (cd "$p";sha256sum PF380-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned.sha256)
+          echo PF380_UNSIGNED_STANDALONE_ANDROID_PROBE_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf380-standalone-source-toolchain-evidence
+          path: ${{ runner.temp }}/pf380/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf380/PF380-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
