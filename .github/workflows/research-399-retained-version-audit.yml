@@ -1,0 +1,117 @@
+name: PF399 retained exact Wine version proof and Bionic symbol availability audit
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-399-retained-version-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact retained payload and profile evidence, no archive re-extraction
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf399retained";mkdir -p "$d"/{evidence,payload,prior,box,home}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17872901880 51848333527 3701749 5ab700d80fe6904fd007c0997823a2cfb072b5a09cfd58103f91a2db7f062a4f "$d/payload.zip"
+          fetch 17872204260 51848333527 13591 39c286199aca019e8fba93a8f41122e945ea4ae5f9419c25a9a31b22a14b60b8 "$d/prior.zip"
+          unzip -q "$d/payload.zip" -d "$d/payload";unzip -q "$d/prior.zip" -d "$d/prior"
+          (cd "$d/payload";sha256sum -c "$d/prior/all-payload.sha256")
+          grep -Fx wine-11.0 "$d/prior/wine-version.txt"
+          grep -Fx 'Wine 11.0' "$d/prior/wineserver-version.txt"
+          cp "$d/prior/all-payload.sha256" "$d/prior/payload-pins.json" "$d/prior/dependencies.json" "$d/evidence/"
+          fetch 17872395858 51846029621 15301472 0983eadc52639c231fcb5190748c123bf1b4338eb239d5a919fe6613521fec70 "$d/box.zip"
+          unzip -q "$d/box.zip" -d "$d/box"
+          echo "e796bd2f4e10aa652a6f3a2b1bf83ef03e28b983beef57b8e71f3e67d37145a8  $d/box/libbox64.so" | sha256sum -c -
+      - name: Rerun only exact retained version commands and verify no prefix or network
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf399retained";p="$d/payload"
+          chmod 700 "$p/wine-wow64/bin/wine" "$p/wine-wow64/bin/wineserver" "$p/wine-wow64/lib/wine/x86_64-unix/wine"
+          sudo unshare --net -- bash -euo pipefail -c '
+            d="$1";u="$2";g="$3";p="$d/payload";h="$d/home"
+            test -z "$(ip -4 route show)";test "$(ip -o link show|wc -l)" = 1
+            ip -o link show > "$d/evidence/namespace-links.txt";ip -4 route show > "$d/evidence/namespace-routes.txt"
+            setpriv --reuid="$u" --regid="$g" --clear-groups env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$h" USER=pf399 LOGNAME=pf399 WINEPREFIX="$h/prefix" LD_LIBRARY_PATH="$p/guest-libs" timeout 20 "$p/wine-wow64/bin/wine" --version > "$d/evidence/wine-version.txt" 2>&1
+            setpriv --reuid="$u" --regid="$g" --clear-groups env -i PATH=/usr/bin:/bin LC_ALL=C HOME="$h" USER=pf399 LOGNAME=pf399 WINEPREFIX="$h/prefix" LD_LIBRARY_PATH="$p/guest-libs" timeout 20 "$p/wine-wow64/bin/wineserver" --version > "$d/evidence/wineserver-version.txt" 2>&1
+            test ! -e "$h/prefix"
+          ' sh "$d" "$(id -u)" "$(id -g)"
+          grep -Fx wine-11.0 "$d/evidence/wine-version.txt"
+          grep -Fx 'Wine 11.0' "$d/evidence/wineserver-version.txt"
+          (cd "$d/payload";sha256sum -c "$d/prior/all-payload.sha256")
+          du -sb "$d/payload" | tee "$d/evidence/payload-bytes.txt"
+          echo PF399_EXACT_MINIMAL_WINE_AND_SERVER_VERSION_HOST_PASS_NO_ANDROID_PE_PREFIX
+      - name: Inventory exact guest imports vs actual candidate exports, public NDK and pinned upstream wrapper names (not ABI certification)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf399retained";ndk="$ANDROID_HOME/ndk/30.0.16248370"
+          git init "$d/source"
+          git -C "$d/source" remote add origin https://github.com/ptitSeb/box64.git
+          git -C "$d/source" fetch --depth=1 origin 50da984f1445908a92de56e2bee93ef6148464d2
+          git -C "$d/source" checkout --detach FETCH_HEAD
+          test "$(git -C "$d/source" rev-parse HEAD)" = 50da984f1445908a92de56e2bee93ef6148464d2
+          python3 - "$d" "$ndk" <<'PY'
+          import pathlib,sys,subprocess,re,json
+          d=pathlib.Path(sys.argv[1]);ndk=pathlib.Path(sys.argv[2])
+          tool=ndk/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          def names(p):
+              s=subprocess.check_output([tool,"--dyn-syms","--wide",str(p)],text=True)
+              out=[]
+              for l in s.splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if m:out.append(m.groups())
+              return out
+          def base(n):return n.split("@",1)[0]
+          candidate={base(n) for b,i,n in names(d/"box/libbox64.so") if i!="UND"}
+          libs=ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android"
+          public=set()
+          for lib in ("libc.so","libm.so","libdl.so"):public.update(base(n) for b,i,n in names(libs/"31"/lib) if i!="UND")
+          wrapped={}
+          for p in sorted((d/"source/src/wrapped").glob("wrappedlib*_private.h")):
+              for i,l in enumerate(p.read_text(errors="replace").splitlines(),1):
+                  m=re.match(r"\s*(GO\w*|DATA\w*)\(\s*([A-Za-z0-9_]+)\s*,(.*)\)",l)
+                  if m:wrapped.setdefault(m[2],[]).append({"table":p.name,"line":i,"macro":m[1],"text":l.strip()})
+          payload=d/"payload";files=[p for p in payload.rglob("*") if p.is_file() and p.read_bytes()[:4]==b"\x7fELF"]
+          guest={}
+          for p in files:
+              if "/guest-libs/" in str(p):
+                  for b,i,n in names(p):
+                      if i!="UND":guest.setdefault(base(n),[]).append(p.name)
+          rows={}
+          for p in files:
+              imports={base(n):n for b,i,n in names(p) if b=="GLOBAL" and i=="UND"}
+              for n,full in imports.items():
+                  m=rows.setdefault(n,{"imports":[],"guest_provider":guest.get(n,[]),"candidate_custom":("my_"+n in candidate),"candidate_public_name":n in candidate,"ndk31_public_name":n in public,"wrapper_source_matches":wrapped.get(n,[])})
+                  m["imports"].append({"file":str(p.relative_to(payload)),"symbol":full})
+          possible=[]
+          for n,m in rows.items():
+              aliases=[]
+              for w in m["wrapper_source_matches"]:
+                  if w["macro"].endswith("2"):
+                      arg=w["text"].rsplit(",",1)[-1].rstrip(")").strip()
+                      if arg in candidate or arg in public:aliases.append(arg)
+              m["candidate_alias_matches"]=aliases
+              if not(m["guest_provider"] or m["candidate_custom"] or m["candidate_public_name"] or m["ndk31_public_name"] or aliases):possible.append(n)
+          (d/"evidence/bionic-symbol-availability.json").write_text(json.dumps(rows,indent=2,sort_keys=True)+"\n")
+          (d/"evidence/needs-review.json").write_text(json.dumps(sorted(possible),indent=2)+"\n")
+          print("PF399_STATIC_IMPORT_NAMES",len(rows))
+          print("PF399_NO_OBVIOUS_PUBLIC_OR_CANDIDATE_NAME_PROVIDER",sorted(possible))
+          print("PF399_STATIC_NAME_INVENTORY_ONLY_NOT_ANDROID_ABI_OR_RUNTIME_CERTIFICATION")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf399-retained-version-and-bionic-symbol-inventory
+          path: ${{ runner.temp }}/pf399retained/evidence/
+          if-no-files-found: warn
+          retention-days: 14
