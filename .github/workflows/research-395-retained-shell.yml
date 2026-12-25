@@ -300,6 +300,13 @@ jobs:
           assert changed=={root+n for n in ("FixedSession315.kt","GameLibrary301.kt","MainActivity.kt","GraphicsInventory360.kt","DesktopRoute393.kt","DirectChoiceStyle394.kt")},changed
           assert added=={root+n for n in ("DesktopGameRoute395.kt","SelectedDesktopSession395.kt")}|{test+n for n in ("DesktopInventory395Test.kt","DesktopGameRoute395Test.kt")},added
           assert not set(old)-set(new)
+          main=(p/root/"MainActivity.kt").read_text()
+          g=(p/root/"GameLibrary301.kt").read_text()
+          state=(p/root/"SelectedDesktopSession395.kt").read_text()
+          assert 'override fun onStop() {\n        SelectedDesktopSession395.stopActiveOnBackground()' in main
+          assert 'state.get()?.stop()' in state and 'signal.cancel()' in state and '!live.stopRequested&&!signal.isCanceled' in state
+          assert 'if(signal==null)resolver.query(children, columns, null, null, null) else resolver.query(children, columns, null, null, null,signal)' in g
+          assert 'else resolver.query(c.uri,arrayOf(android.provider.OpenableColumns.SIZE),null,null,null,selected395.signal)' in g
           report={"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)}
           (d/"evidence/source-delta395.json").write_text(json.dumps(report,indent=2)+"\n")
           print("PF395_EXACT_UI_LINKS_REPORT_SELECTED_DESKTOP_SOURCE",json.dumps(report))
