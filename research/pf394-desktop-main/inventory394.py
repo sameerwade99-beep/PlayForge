@@ -5,8 +5,20 @@ sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"pf360-unified
 from repack_unsigned360 import Mapping,normalized_width,exact_debug_remap,methods_delta,field_lines,class_map
 from dex_relocation394 import prove
 base,shell,work,evidence,oldsrc,newsrc=map(pathlib.Path,sys.argv[1:7]);baksmali=sys.argv[7]
-a_dir=work/"old-dex";b_dir=work/"new-dex";a_dir.mkdir();b_dir.mkdir()
-a=class_map(base,a_dir,baksmali);b=class_map(shell,b_dir,baksmali)
+a_dir=work/"old-dex";b_dir=work/"new-dex"
+if baksmali=="retained":
+    def retained(d):
+        result={}
+        for p in d.glob("*.smali/**/*.smali"):
+            key=p.relative_to(d).as_posix().split("/",1)[1]
+            assert key not in result,key
+            result[key]=p
+        assert len(result)>9000,len(result)
+        return result
+    a=retained(a_dir);b=retained(b_dir)
+else:
+    a_dir.mkdir();b_dir.mkdir()
+    a=class_map(base,a_dir,baksmali);b=class_map(shell,b_dir,baksmali)
 maps={name:Mapping((oldsrc/name).read_text(),(newsrc/name).read_text()) for name in ("MainActivity.kt","GameLibrary301.kt","FixedSession315.kt","AndroidDirectBridge355.kt","DesktopModule393.kt","UpdateCenterActivity.kt")}
 maps['ApprovedUpdates.kt']=maps['UpdateCenterActivity.kt']
 cm,mm,remap,relocation=prove(a,b,maps,normalized_width,evidence,strict=False)
@@ -22,7 +34,7 @@ for n in added+removed+changed:
     if x and y and exact_debug_remap(x,y,maps):
         result["exact_debug_remaps"].append(n);continue
     key=hashlib.sha256(n.encode()).hexdigest()[:16]
-    diff="".join(difflib.unified_diff(x.splitlines(keepends=True),y.splitlines(keepends=True),fromfile="PF393-remapped/"+n,tofile="PF390/"+n))
+    diff="".join(difflib.unified_diff(x.splitlines(keepends=True),y.splitlines(keepends=True),fromfile="PF393-remapped/"+n,tofile="PF394/"+n))
     (delta/(key+".diff")).write_text(diff)
     (delta/(key+".old")).write_text(x);(delta/(key+".new")).write_text(y)
     rec={"key":key,"old_sha256":hashlib.sha256(x.encode()).hexdigest(),"new_sha256":hashlib.sha256(y.encode()).hexdigest(),"methods":methods_delta(x,y),"fields":sorted(field_lines(x)^field_lines(y))}
