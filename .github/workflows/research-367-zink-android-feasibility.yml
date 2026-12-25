@@ -1,0 +1,57 @@
+name: PF367 official Mesa Zink Android surfaceless capability and driver-loader source review
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-367-zink-android-feasibility.yml']
+permissions:
+  contents: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact upstream source and inspect Android/surfaceless/conditional pathways
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          for url in https://archive.mesa3d.org/mesa-25.2.8.tar.xz https://archive.mesa3d.org/older-versions/25.x/mesa-25.2.8.tar.xz;do
+            if curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 100000000 "$url" -o mesa.tar.xz;then break;fi
+          done
+          echo '097842f3e49d996868b38688db87b006f7d4541e93ce86d2f341d8b3e7be7c93  mesa.tar.xz' | sha256sum -c -
+          python3 - <<'PY'
+          import tarfile,re,pathlib,hashlib
+          p=pathlib.Path('evidence')
+          searches={
+              'src/gallium/drivers/zink/zink_screen.c':r'conditional_render|conditionalRendering|VK_EXT_conditional|ANDROID|android|drm|external_memory|VK_KHR_external_memory',
+              'src/gallium/drivers/zink/zink_context.c':r'conditional_render|render_condition|CmdBeginConditionalRendering|CmdEndConditionalRendering',
+              'src/gallium/drivers/zink/zink_device_info.py':r'conditional_render|conditionalRendering|ANDROID|android|external_memory',
+              'src/egl/drivers/dri2/platform_surfaceless.c':r'zink|drm|dri2_load_driver|swrast|kms|device',
+              'src/egl/drivers/dri2/platform_android.c':r'zink|drm|dri2_load_driver|swrast|gralloc|AHardwareBuffer',
+              'src/gallium/frontends/dri/dri_screen.c':r'zink|drm|swrast|kopper',
+              'src/gallium/drivers/zink/meson.build':r'vulkan|dl|drm|android',
+              'meson.build':r'with_gallium_zink|with_platform_android|with_platform_surfaceless|dep_libdrm',
+              'src/gallium/auxiliary/loader/pipe_loader_drm.c':r'zink|drm|fd',
+              'src/gallium/auxiliary/loader/pipe_loader_sw.c':r'zink|winsys|drm',
+          }
+          with tarfile.open('mesa.tar.xz') as t:
+              for f,pat in searches.items():
+                  try:m=t.getmember('mesa-25.2.8/'+f)
+                  except KeyError:print('PF367_SOURCE_PATH_ABSENT',f);continue
+                  assert m.isfile() and m.size<3000000
+                  raw=t.extractfile(m).read();text=raw.decode()
+                  dst=p/f;dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(raw)
+                  rows=text.splitlines();ix=set()
+                  for i,line in enumerate(rows):
+                      if re.search(pat,line,re.I):ix.update(range(max(0,i-5),min(i+6,len(rows))))
+                  out='\n'.join(f'{i+1}: {rows[i]}' for i in sorted(ix))
+                  (p/(f.replace('/','-')+'.key.txt')).write_text(out+'\n')
+                  print('PF367_SOURCE_BEGIN',f,hashlib.sha256(raw).hexdigest());print(out[:36000]);print('PF367_SOURCE_END')
+          print('PF367_PINNED_ANDROID_ZINK_SOURCE_REVIEW_ONLY')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf367-official-zink-android-source-evidence
+          path: evidence/
+          if-no-files-found: warn
+          retention-days: 14
