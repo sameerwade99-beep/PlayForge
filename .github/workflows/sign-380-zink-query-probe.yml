@@ -1,0 +1,123 @@
+name: PF380 sign verified unified VirGL Zink Vulkan device probe only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-380-zink-query-probe.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Authenticate exact unsigned standalone package and proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf380sign";mkdir -p "$p"/{evidence,proof,approved}
+          fetch() {
+            id="$1" size="$2" sha="$3" dst="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==51780811906 and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51780811906" | jq -e '.head_sha=="c7056d58b85bf5252a439537a9de1ddce9ab0d87" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/160079597553" | jq -e '.run_id==51780811906 and .conclusion=="success"'
+          fetch 17846821367 22376622 b4f63a4d11657300c9d531f95a55b911a09a6f4533dad02a5094f1d01d9a0c13 "$p/unsigned.apk"
+          fetch 17847295477 769626 2e90b536f51075c58ceb3d2bc9ef517f356e9124ae3876c5f44f31e6c2e69c82 "$p/proof.zip"
+          unzip -q "$p/proof.zip" -d "$p/proof"
+          grep -Fx 'b4f63a4d11657300c9d531f95a55b911a09a6f4533dad02a5094f1d01d9a0c13  PF380-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned.sha256"
+          sdk="$ANDROID_HOME/build-tools/37.0.0"
+          if ! test -d "$sdk";then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0" >/dev/null;fi
+          echo "PF380_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/unsigned.apk" > "$p/evidence/unsigned-alignment.txt"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -E "^package: name='com.playforge.diagnostics.graphics380' versionCode='380'"
+          "$sdk/aapt" dump permissions "$p/unsigned.apk" | tee "$p/evidence/unsigned-permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/unsigned-permissions.txt"
+          if "$sdk/apksigner" verify "$p/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          cat > "$p/check.py" <<'PY'
+          import pathlib,sys,json,zipfile,hashlib
+          p=pathlib.Path(sys.argv[1]);mode=sys.argv[2]
+          def rec(f):
+              z=zipfile.ZipFile(f);infos=[i for i in z.infolist() if not i.is_dir()]
+              out={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in infos}
+              assert len(out)==len(infos)
+              return out
+          candidate=rec(p/'unsigned.apk')
+          pins=json.loads((p/'proof/entries.json').read_text())
+          assert candidate==pins
+          modules={'libEGL.so':'68f508b64eab7c2ba521598c3b67a7b34dac6ae1b11642239445ae310466dc1f','libGLESv2.so':'101606eab54496f911c52640c6db8ecb3d0677568139335be2197e3362fd1a34','libgallium-25.2.8.so':'02b8f91a4edfdd82f085a71a47eac10503523757cd6482f1c7b63d33cf90809b','libepoxy.so':'a22b25765401febaca5b8020bfa36cf0921d2d259439fb148bfd1978bcadc28e','libvirglrende256.so':'d5b633bf423e7307d546d6491b65e5bc7cb4b9f4ad63d2c304d624ec78dcdcb9','libpf380virgl.so':'d4a3a5c77fd598412720c5a6eab63b8bfcafc74c9f3bbfd840a5a8a044d97c0f'}
+          assert json.loads((p/'proof/all-runtime-pins.json').read_text())==modules
+          lib={'lib/arm64-v8a/'+n for n in set(modules)|{'libpf380probe.so'}}
+          assert {k for k in candidate if k.startswith('lib/')}==lib
+          assert {k for k in candidate if not k.startswith('assets/opensource/')}==lib|{'AndroidManifest.xml','resources.arsc','classes.dex'}
+          assert all(candidate['lib/arm64-v8a/'+n]['sha256']==h for n,h in modules.items())
+          assert all(candidate[n]['compression']==0 for n in lib)
+          assert {'assets/opensource/MESA-LICENSE.rst','assets/opensource/LIBDRM-LICENSE','assets/opensource/CORRESPONDING-SOURCE.txt','assets/opensource/PROTECTED-VIRGL-SOURCE.txt','assets/opensource/private-desktop-api-source-proof.txt'}<=candidate.keys()
+          if mode=='signed':
+              assert rec(p/'signed.apk')==candidate
+          print('PF380_'+mode.upper()+'_EXACT_ALL_ENTRIES_AND_PF378_MODULE_AND_PROTECTED_VIRGL_CHILD_OK')
+          PY
+          python3 -B "$p/check.py" "$p" unsigned
+          cp "$p/proof/sources.sha256" "$p/evidence/"
+          cp "$p/proof/ndk.txt" "$p/evidence/"
+          cp "$p/proof/all-runtime-pins.json" "$p/evidence/"
+          cp "$p/proof/entries.json" "$p/evidence/"
+      - name: Original authorized key only, independent package
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf380sign"
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf380-key.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF380_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/signed.apk" "$p/unsigned.apk"
+          mkdir -p "$p/quarantine"
+          cp "$p/signed.apk" "$p/quarantine/PF380-SIGNED-UNVERIFIED-DO-NOT-INSTALL.apk"
+          (cd "$p/quarantine";sha256sum PF380-SIGNED-UNVERIFIED-DO-NOT-INSTALL.apk > SHA256SUMS)
+      - name: Verify same original signer, independent ID, zero permissions and exact content, no compile
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf380sign"
+          "$PF380_SDK/apksigner" verify --verbose --print-certs "$p/signed.apk" | tee "$p/evidence/signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/signer.txt"
+          grep -F 'Verified using v2 scheme (APK Signature Scheme v2): true' "$p/evidence/signer.txt"
+          "$PF380_SDK/aapt" dump badging "$p/signed.apk" | tee "$p/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.graphics380' versionCode='380'" "$p/evidence/badging.txt"
+          "$PF380_SDK/aapt" dump permissions "$p/signed.apk" | tee "$p/evidence/permissions.txt"
+          ! grep -E 'uses-permission|permission:' "$p/evidence/permissions.txt"
+          "$PF380_SDK/zipalign" -c -P 16 -v 4 "$p/signed.apk" > "$p/evidence/alignment.txt"
+          python3 -B "$p/check.py" "$p" signed
+          mv "$p/signed.apk" "$p/approved/PlayForge-VirGL-Zink-probe-380.apk"
+          (cd "$p/approved";sha256sum PlayForge-VirGL-Zink-probe-380.apk | tee "$p/evidence/apk.sha256")
+          echo PF380_APPROVED_UNIFIED_VIRGL_ZINK_VULKAN_DEVICE_PROBE_NO_GAME_CERTIFICATION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf380-original-signature-verification
+          path: ${{ runner.temp }}/pf380sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf380sign/approved/PlayForge-VirGL-Zink-probe-380.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pf380-signed-quarantine-not-installable
+          path: ${{ runner.temp }}/pf380sign/quarantine/
+          if-no-files-found: ignore
+          retention-days: 2
