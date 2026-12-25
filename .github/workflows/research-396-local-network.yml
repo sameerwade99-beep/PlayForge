@@ -1,0 +1,112 @@
+name: PF396 isolated local-only QEMU user networking feasibility
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-396-local-network.yml']
+permissions:
+  contents: read
+jobs:
+  local:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Install official Ubuntu QEMU, static minimal userspace and tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y qemu-system-x86 busybox-static cpio iproute2 zstd
+          qemu-system-x86_64 -netdev help | grep -w user
+          test -r "/boot/vmlinuz-$(uname -r)"
+      - name: Construct independent minimal guest with real kernel NIC modules, no game or credentials
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396net";mkdir -p "$d/evidence" "$d/initramfs"/{dev,proc,sys,bin,etc,lib/modules}
+          k=$(uname -r)
+          cp "$(command -v busybox)" "$d/initramfs/bin/busybox"
+          file "$d/initramfs/bin/busybox" | tee "$d/evidence/busybox.txt"
+          cp "/boot/vmlinuz-$k" "$d/bzImage"
+          # Use the exact linked dependency order reported by the host kernel.
+          modprobe --show-depends e1000 | tee "$d/evidence/e1000-deps.txt"
+          while read -r kind path rest;do
+            if test "$kind" = insmod;then
+              name=$(basename "$path");name=${name%.zst};name=${name%.xz};name=${name%.gz}
+              case "$path" in *.zst) zstd -dc "$path" > "$d/initramfs/lib/modules/$name";; *.xz) xz -dc "$path" > "$d/initramfs/lib/modules/$name";; *.gz) gzip -dc "$path" > "$d/initramfs/lib/modules/$name";; *) cp "$path" "$d/initramfs/lib/modules/$name";; esac
+              printf 'insmod /lib/modules/%s\n' "$name" >> "$d/initramfs/etc/modules-list"
+            fi
+          done < "$d/evidence/e1000-deps.txt"
+          touch "$d/initramfs/etc/modules-list"
+          cat > "$d/initramfs/init" <<'SH'
+          #!/bin/busybox sh
+          B=/bin/busybox
+          fail(){ echo "PF396_LOCAL_NET_GUEST_FAIL=$1"; $B poweroff -f; $B sleep 999; }
+          $B mount -t proc proc /proc || fail proc
+          $B mount -t sysfs sysfs /sys || fail sysfs
+          $B mount -t devtmpfs devtmpfs /dev || fail dev
+          while read kind path rest;do
+            if [ "$kind" = insmod ];then $B insmod "$path" || fail module;fi
+          done < /etc/modules-list
+          $B ip link set lo up || fail loopback
+          $B ip link set eth0 up || fail eth0
+          $B ip addr add 10.0.2.15/24 dev eth0 || fail addr
+          $B ip route add default via 10.0.2.2 || fail route
+          response=$(printf 'PF396_LOCAL_SYNTHETIC_REQUEST\n' | $B timeout 10 $B nc 10.0.2.100 7000) || fail local-forward
+          [ "$response" = PF396_LOCAL_SYNTHETIC_RESPONSE ] || fail response
+          echo PF396_LOCAL_NET_EXPLICIT_LOCAL_FORWARD_OK
+          if printf 'MUST_NOT_REACH_DIRECT_HOST\n' | $B timeout 3 $B nc 10.0.2.2 17000;then fail restricted-direct-host;fi
+          echo PF396_LOCAL_NET_RESTRICTED_DIRECT_HOST_DENIED
+          if printf 'MUST_NOT_REACH_EXTERNAL\n' | $B timeout 3 $B nc 192.0.2.1 80;then fail external;fi
+          echo PF396_LOCAL_NET_TEST_NET_DESTINATION_DENIED
+          echo PF396_LOCAL_NET_GUEST_COMPLETE
+          $B poweroff -f
+          SH
+          chmod 755 "$d/initramfs/init"
+          sudo mknod "$d/initramfs/dev/console" c 5 1
+          sudo chmod 600 "$d/initramfs/dev/console"
+          (cd "$d/initramfs";find . -print0|sudo cpio --null -o -H newc --owner=0:0|gzip -n > "$d/initramfs.cpio.gz")
+          { uname -a;qemu-system-x86_64 --version;dpkg-query -W qemu-system-x86 libslirp0 busybox-static;ldd "$(command -v qemu-system-x86_64)"|grep -i slirp;} > "$d/evidence/provenance.txt"
+          sha256sum "$d/bzImage" "$d/initramfs.cpio.gz" > "$d/evidence/synthetic-inputs.sha256"
+      - name: Local-only network namespace, explicit guest forward and negative tests
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf396net"
+          cat > "$d/server.py" <<'PY'
+          import socket
+          with socket.socket() as s:
+              s.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);s.bind(("127.0.0.1",17000));s.listen(4);s.settimeout(150)
+              print("READY",flush=True)
+              c,_=s.accept()
+              with c:
+                  c.settimeout(5);data=c.recv(128);assert data==b"PF396_LOCAL_SYNTHETIC_REQUEST\n",data
+                  c.sendall(b"PF396_LOCAL_SYNTHETIC_RESPONSE\n");print("PF396_LOCAL_NET_HOST_NONCE_OK",flush=True)
+              s.settimeout(10)
+              try:
+                  c,_=s.accept();c.close();raise AssertionError("unexpected direct access")
+              except TimeoutError:print("PF396_LOCAL_NET_NO_SECOND_CONNECTION",flush=True)
+          PY
+          cat > "$d/run.sh" <<'SH'
+          set -euo pipefail
+          d="$1"
+          ip link set lo up
+          ip -o link show | tee "$d/evidence/namespace-links.txt"
+          ip -4 route show | tee "$d/evidence/namespace-routes.txt"
+          test "$(ip -o link show|wc -l)" = 1
+          test -z "$(ip -4 route show)"
+          python3 "$d/server.py" > "$d/evidence/local-server.txt" 2>&1 &
+          pid=$!;trap 'kill "$pid" 2>/dev/null || :' EXIT
+          for i in $(seq 1 50);do grep -Fx READY "$d/evidence/local-server.txt" && break;sleep .1;done
+          grep -Fx READY "$d/evidence/local-server.txt"
+          timeout 100 qemu-system-x86_64 -machine pc -accel tcg -cpu Nehalem,-vmx -smp 2 -m 512 -nodefaults -display none -monitor none -serial stdio -no-reboot -netdev user,id=local,restrict=on,guestfwd=tcp:10.0.2.100:7000-tcp:127.0.0.1:17000 -device e1000,netdev=local -kernel "$d/bzImage" -initrd "$d/initramfs.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1 net.ifnames=0 biosdevname=0' > "$d/evidence/guest.txt" 2>&1
+          wait "$pid"
+          SH
+          sudo unshare --net -- bash "$d/run.sh" "$d"
+          for m in PF396_LOCAL_NET_EXPLICIT_LOCAL_FORWARD_OK PF396_LOCAL_NET_RESTRICTED_DIRECT_HOST_DENIED PF396_LOCAL_NET_TEST_NET_DESTINATION_DENIED PF396_LOCAL_NET_GUEST_COMPLETE;do grep -F "$m" "$d/evidence/guest.txt";done
+          grep -Fx PF396_LOCAL_NET_HOST_NONCE_OK "$d/evidence/local-server.txt"
+          grep -Fx PF396_LOCAL_NET_NO_SECOND_CONNECTION "$d/evidence/local-server.txt"
+          echo PF396_HOST_OFFLINE_LOCAL_ONLY_LIBSLIRP_FEASIBILITY_PASS_NOT_ANDROID
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf396-local-network-host-only-proof
+          path: ${{ runner.temp }}/pf396net/evidence/
+          if-no-files-found: warn
+          retention-days: 14
