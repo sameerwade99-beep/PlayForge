@@ -1,0 +1,198 @@
+name: PF399 separate bounded Wine11 Android version diagnostic unsigned
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-399-android-wine-version-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact candidate and retained version-only closure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf399apk";mkdir -p "$d"/{evidence,native,abi,versionproof,java,classes,dex,test} "$d/package"/{assets/payload,lib/arm64-v8a}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17872802528 51849374079 15300651 9313e4a1054e576ca2fe2694b1f6a86611396ed865a370d43af036cc0c084582 "$d/native.zip"
+          fetch 17873426040 51849374079 65292 4a90babf7da43fc4d638d0dc6a498ca2366e83d12394086df925529bf870f97b "$d/abi.zip"
+          fetch 17872901880 51848333527 3701749 5ab700d80fe6904fd007c0997823a2cfb072b5a09cfd58103f91a2db7f062a4f "$d/payload.zip"
+          fetch 17872719342 51848732592 10534 32ff9fb9d41533939af9575632cfc27de287dd1105a6ea63852e9b5f81733ffd "$d/versionproof.zip"
+          unzip -q "$d/native.zip" -d "$d/native";unzip -q "$d/abi.zip" -d "$d/abi"
+          unzip -q "$d/payload.zip" -d "$d/package/assets/payload";unzip -q "$d/versionproof.zip" -d "$d/versionproof"
+          (cd "$d/native";sha256sum -c "$d/abi/module.sha256")
+          (cd "$d/package/assets/payload";sha256sum -c "$d/versionproof/all-payload.sha256")
+          jq -e '."libbox64.so".sha256=="015e3b9c72431238df14ab2b209e90b3cec35cfdb31b86be803a04344c014961" and ."libbox64.so".strong_import_count==357 and ."libbox64.so".unresolved==[]' "$d/abi/public-ndk-closure.json"
+          for sym in my___libc_init my___libc_start_main my___assert_fail my___errno_location my___ctype_b_loc my___ctype_tolower_loc;do grep -E "FUNC[[:space:]]+GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+$sym$" "$d/abi/libbox64.so.elf.txt";done
+          grep -Fx wine-11.0 "$d/versionproof/wine-version.txt";grep -Fx 'Wine 11.0' "$d/versionproof/wineserver-version.txt"
+          cp "$d/native/libbox64.so" "$d/package/lib/arm64-v8a/"
+          cp "$d/native/LICENSE-box64" "$d/package/assets/"
+          python3 - "$d" <<'PY'
+          import pathlib,json,re,sys,subprocess
+          d=pathlib.Path(sys.argv[1]);a=json.loads((d/"versionproof/bionic-symbol-availability.json").read_text())
+          missing=json.loads((d/"versionproof/needs-review.json").read_text())
+          assert missing==["__assert_fail","__ctype_b_loc","__ctype_tolower_loc","__errno_location"] and len(a)==256
+          tool=pathlib.Path("/usr/bin/readelf")
+          rows=subprocess.check_output([str(tool),"--dyn-syms","--wide",str(d/"native/libbox64.so")],text=True)
+          names=set()
+          for l in rows.splitlines():
+              m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+              if m and m[2]!="UND":names.add(m[3].split("@",1)[0])
+          old_public={n for n,r in a.items() if r["ndk31_public_name"]}
+          absent=[]
+          for n,r in a.items():
+              if not(r["guest_provider"] or r["ndk31_public_name"] or "my_"+n in names or n in names or any(x in names or x in old_public for x in r["candidate_alias_matches"])):
+                  absent.append(n)
+          assert not absent,absent
+          (d/"evidence/static-name-inventory.json").write_text(json.dumps({"names":len(a),"remaining":absent,"previous_missing":missing},indent=2)+"\n")
+          print("PF399_STATIC_256_NAMES_NO_KNOWN_MISSING_PROVIDER_NOT_ABI_CERTIFICATION")
+          PY
+          cp "$d/abi/public-ndk-closure.json" "$d/evidence/"
+      - name: Test fixed paths, actual supervisor termination and compile only small new supervisor and Java shell
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf399apk";r=research/pf399-wine-glibc-compat
+          mkdir -p "$d/test/root/wine-wow64/bin";chmod 700 "$d/test/root"
+          touch "$d/test/root/wine-wow64/bin/"{wine,wineserver}
+          cat > "$d/test/mock.c" <<'C'
+          #include <signal.h>
+          #include <string.h>
+          int main(int argc,char**argv){if(argc!=3||strcmp(argv[2],"--version"))return 99;const char*p=strrchr(argv[1],'/');if(!p)return 98;if(!strcmp(p,"/wine"))return 159;if(!strcmp(p,"/wineserver"))raise(SIGTERM);return 97;}
+          C
+          gcc -Wall -Wextra -Werror "$d/test/mock.c" -o "$d/test/libbox64.so"
+          gcc -Wall -Wextra -Werror "$r/supervisor399.c" -o "$d/test/supervisor"
+          set +e
+          "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/root" wine > "$d/evidence/supervisor-normal.txt";n=$?
+          "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/root" wineserver > "$d/evidence/supervisor-signal.txt";s=$?
+          "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/root" winecfg > "$d/evidence/supervisor-reject.txt";r1=$?
+          "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/root" wine extra > "$d/evidence/supervisor-extra.txt";r2=$?
+          rm "$d/test/root/wine-wow64/bin/wine";ln -s wineserver "$d/test/root/wine-wow64/bin/wine"
+          "$d/test/supervisor" "$d/test/libbox64.so" "$d/test/root" wine > "$d/evidence/supervisor-link.txt";r3=$?
+          set -e
+          test "$n,$s,$r1,$r2,$r3" = 159,143,125,125,125
+          grep -Fx PF399_SUPERVISOR_CHILD_EXIT=159 "$d/evidence/supervisor-normal.txt"
+          grep -Fx PF399_SUPERVISOR_CHILD_SIGNAL=15 "$d/evidence/supervisor-signal.txt"
+          for f in reject extra link;do grep -Fx PF399_SUPERVISOR_FIXED_INPUT_REJECTED "$d/evidence/supervisor-$f.txt";done
+          javac -d "$d/test" "$r/StageTarget399.java" "$r/StageTarget399Test.java"
+          java -cp "$d/test" com.playforge.diagnostics.wine399.StageTarget399Test | tee "$d/evidence/stage-tests.txt"
+          grep -Fx PF399_STAGE_EXACT_FRESH_AND_NEGATIVE_SCOPE_OK "$d/evidence/stage-tests.txt"
+          ndk="$ANDROID_HOME/ndk/30.0.16248370";tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          "$tool/aarch64-linux-android31-clang" -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384,-z,common-page-size=16384,-z,noexecstack,-z,relro,-z,now "$r/supervisor399.c" -o "$d/package/lib/arm64-v8a/libpf399-supervisor.so"
+          python3 - "$d" "$ndk" <<'PY'
+          import pathlib,subprocess,json,re,struct,hashlib,sys
+          p=pathlib.Path(sys.argv[1]);ndk=pathlib.Path(sys.argv[2]);f=p/"package/lib/arm64-v8a/libpf399-supervisor.so";b=f.read_bytes();tool=ndk/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          def read(x,*opts):return subprocess.check_output([str(tool),*opts,"--wide",str(x)],text=True)
+          h=struct.unpack_from("<HHIQQQIHHHHHH",b,16);assert b[:6]==b"\x7fELF\x02\x01" and h[:3]==(3,183,1)
+          stacks=[];relro=0;interps=[]
+          for i in range(h[9]):
+              t,flags,o,v,_,fs,ms,a=struct.unpack_from("<IIQQQQQQ",b,h[4]+i*h[8]);assert o+fs<=len(b)
+              if t==1:assert fs<=ms and a>=16384 and a&(a-1)==0 and o%a==v%a and flags&3!=3
+              if t==3:interps.append(b[o:o+fs].rstrip(b"\0").decode())
+              if t==0x6474e551:stacks.append(flags)
+              if t==0x6474e552:relro+=1
+          assert interps==["/system/bin/linker64"] and len(stacks)==1 and not stacks[0]&1 and relro
+          dyn=read(f,"-d");assert re.findall(r"Shared library: \[([^\]]+)\]",dyn)==["libc.so"] and "BIND_NOW" in dyn and "PIE" in dyn and not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",dyn)
+          def syms(x):
+              out=[]
+              for l in read(x,"--dyn-syms").splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if m:out.append(m.groups())
+              return out
+          strong={n.replace("@@","@") for bind,idx,n in syms(f) if idx=="UND" and bind=="GLOBAL"}
+          pub={n.replace("@@","@") for bind,idx,n in syms(ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/31/libc.so") if idx!="UND"}
+          base={n.split("@",1)[0] for n in pub};missing=sorted(n for n in strong if ("@" in n and n not in pub) or ("@" not in n and n not in base))
+          assert strong and not missing,missing
+          o=p/"evidence/public-ndk-closure.json";d=json.loads(o.read_text());d["libpf399-supervisor.so"]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":["libc.so"],"strong_import_count":len(strong),"unresolved":missing,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True}
+          o.write_text(json.dumps(d,indent=2,sort_keys=True)+"\n");print(d["libpf399-supervisor.so"])
+          PY
+          cp "$r/"{ProbeActivity.java,StageTarget399.java} "$d/java/"
+          python3 - "$d" <<'PY'
+          import pathlib,json,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"package";o=d/"java/Pins399.java";pins=json.loads((d/"versionproof/payload-pins.json").read_text())
+          assert len(pins)==6
+          s="package com.playforge.diagnostics.wine399;\nfinal class Pins399 {\n"
+          for key,name in (("BOX","lib/arm64-v8a/libbox64.so"),("SUP","lib/arm64-v8a/libpf399-supervisor.so")):
+              b=(p/name).read_bytes();s+=f'    static final long {key}_BYTES={len(b)}L;\n    static final String {key}_SHA="{hashlib.sha256(b).hexdigest()}";\n'
+          for name,x in pins.items():
+              b=(p/"assets/payload"/name).read_bytes();assert len(b)==x["bytes"] and hashlib.sha256(b).hexdigest()==x["sha256"]
+          s+="    static final String[] PATH={"+",".join(json.dumps(n) for n in pins)+"};\n"
+          s+="    static final long[] SIZE={"+",".join(str(v["bytes"])+"L" for v in pins.values())+"};\n"
+          s+="    static final String[] SHA={"+",".join(json.dumps(v["sha256"]) for v in pins.values())+"};\n}\n"
+          o.write_text(s)
+          PY
+          cp "$d/java/Pins399.java" "$d/evidence/"
+          sha256sum "$d/java/"*.java > "$d/evidence/java-source.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$d/java/"*.java
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          cp "$d/dex/classes.dex" "$d/package/classes.dex"
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.wine399" android:versionCode="399" android:versionName="399">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <application android:label="PlayForge Wine Version 399" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/base.apk"
+          python3 - "$d/base.apk" "$d/package" <<'PY'
+          import pathlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=set(z.namelist());assert "AndroidManifest.xml" in names and names<={"AndroidManifest.xml","resources.arsc"},names
+              if "resources.arsc" in names:(pathlib.Path(sys.argv[2])/"resources.arsc").write_bytes(z.read("resources.arsc"))
+          PY
+          (cd "$d/package";find assets lib -type f -print | sort | zip -q -9 "$d/base.apk" classes.dex -@)
+          "$sdk/zipalign" -P 16 -f 4 "$d/base.apk" "$d/PlayForge-Wine-Version-399-UNSIGNED.apk"
+          apk="$d/PlayForge-Wine-Version-399-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.wine399' versionCode='399'" "$d/evidence/badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$apk" "$d" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          a,d=sys.argv[1:];d=pathlib.Path(d);p=d/"package";o=d/"evidence"
+          expected={"AndroidManifest.xml","classes.dex","assets/LICENSE-box64","lib/arm64-v8a/libbox64.so","lib/arm64-v8a/libpf399-supervisor.so"}
+          expected.update("assets/payload/"+str(x.relative_to(p/"assets/payload")) for x in (p/"assets/payload").rglob("*") if x.is_file())
+          if (p/"resources.arsc").is_file():expected.add("resources.arsc")
+          with zipfile.ZipFile(a) as z:
+              files=[i for i in z.infolist() if not i.is_dir()];assert len(files)==len(expected) and {i.filename for i in files}==expected
+              records={}
+              for i in files:
+                  b=z.read(i);records[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+                  if i.filename!="AndroidManifest.xml":assert b==(p/i.filename).read_bytes(),i.filename
+              assert records["lib/arm64-v8a/libbox64.so"]["sha256"]=="015e3b9c72431238df14ab2b209e90b3cec35cfdb31b86be803a04344c014961"
+              (o/"all-entry-pins.json").write_text(json.dumps(records,indent=2,sort_keys=True)+"\n")
+          PY
+          (cd "$d";sha256sum PlayForge-Wine-Version-399-UNSIGNED.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF399_UNSIGNED_DIAGNOSTIC_BYTES %s' "$apk"
+          echo PF399_STANDALONE_UNSIGNED_WINE_VERSION_ONLY_NO_PERMISSIONS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf399-wine-version-android-diagnostic-proof
+          path: ${{ runner.temp }}/pf399apk/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf399apk/PlayForge-Wine-Version-399-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
