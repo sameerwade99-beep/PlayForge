@@ -1,0 +1,255 @@
+name: PF390 fixed app-owned synthetic control and Wine matrix (host only, zero selected reads)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-390-synthetic-source.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 9a13f1d487679e85bc0db1b9578cc742db4c476f
+          path: historical
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+      - name: Authenticate exact fixed control PE and historical writer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf390"; mkdir -p "$d/control" "$d/evidence" "$d/classes" "$d/artifact"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51608436831" | jq -e '.conclusion=="success" and .head_sha=="1ba3fccd20fcc1b5a430076d4e357470672b10e8"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17777233582" | jq -e '.workflow_run.id==51608436831 and .size_in_bytes==36645568 and .digest=="sha256:6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 180 --max-filesize 36645568 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17777233582/zip" -o "$d/old.zip"
+          echo "6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224  $d/old.zip" | sha256sum -c -
+          unzip -p "$d/old.zip" fixture.exe > "$d/fixed-fixture.exe"
+          test "$(stat -c %s "$d/fixed-fixture.exe")" = 486518
+          echo "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  $d/fixed-fixture.exe" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/contents/android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt?ref=ff9ec6e1074fc851c462e40256c8e8bdf34388e8" --jq .content | base64 -d > "$d/library.kt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"library.kt").read_text()
+          a=s.index("internal object GameStage306 {")
+          (d/"Writer.kt").write_text("package com.playforge.playforge\nimport java.io.File\nimport java.io.InputStream\nimport java.security.MessageDigest\nimport java.util.Locale\n"+s[a:])
+          PY
+          test "$(git -C historical rev-parse HEAD)" = 9a13f1d487679e85bc0db1b9578cc742db4c476f
+          sha256sum historical/research/pf355-direct-storage/{DirectGameSource355.kt,DirectControl355.kt,DirectConfig355.kt} historical/research/game-launch313b/SessionConfig313.java "$d/Writer.kt" research/pf390-synthetic-source/{IntegratedHost390.kt,zero_read390.py} > "$d/evidence/source.sha256"
+      - name: Generate only exact app-owned synthetic alias control and verify denial endpoint
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf390"; src=historical/research/pf355-direct-storage
+          javac -d "$d/classes" historical/research/game-launch313b/SessionConfig313.java
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectControl355.kt" "$src/DirectConfig355.kt" research/pf390-synthetic-source/IntegratedHost390.kt "$d/Writer.kt" -cp "$d/classes" -jvm-target 17 -include-runtime -d "$d/host.jar"
+          java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost390Kt "$d/control" "$d/fixed-fixture.exe" | tee "$d/evidence/control.log"
+          grep -Fx 'PF390_SYNTHETIC_ALIAS id=1 bytes=486518 path=PF390-fixture.exe' "$d/evidence/control.log"
+          grep -F 'selected_hdd_files=0 source_handles=0' "$d/evidence/control.log"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,hashlib,tarfile,gzip
+          d=pathlib.Path(sys.argv[1]);ctl=d/"control"
+          def sha(b):return hashlib.sha256(b).hexdigest()
+          alias=b"PF390-fixture.exe\n";table=b"1\t486518\tPF390-fixture.exe\n"
+          assert (ctl/"manifest.tsv").read_bytes()==table
+          with tarfile.open(ctl/"game.raw","r:") as z:
+              assert z.getnames()==sorted(["Direct3D.exe","fixture.dat","pf355-entry.txt","pf355-manifest.tsv"])
+              assert all(m.isfile() for m in z.getmembers())
+              parts={n:z.extractfile(n).read() for n in z.getnames()}
+          assert len(parts["Direct3D.exe"])==486518
+          assert sha(parts["Direct3D.exe"])=="a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915"
+          assert len(parts["fixture.dat"])==67108864 and not any(parts["fixture.dat"])
+          assert parts["pf355-entry.txt"]==alias and parts["pf355-manifest.tsv"]==table
+          sums="".join(f"{sha(parts[n])}  {n}\n" for n in sorted(parts)).encode()
+          assert (ctl/"expected.sha256").read_bytes()==sums
+          raw=gzip.decompress((ctl/"direct-config.cpio.gz").read_bytes());fields={};at=0
+          while at<len(raw):
+              h=raw[at:at+110];assert h[:6]==b"070701"
+              nums=[int(h[6+i*8:14+i*8],16) for i in range(13)]
+              size,ns=nums[6],nums[11];at+=110
+              name=raw[at:at+ns];assert name.endswith(b"\0")
+              name=name[:-1].decode();at=(at+ns+3)&~3;assert name not in fields
+              fields[name]=raw[at:at+size];at=(at+size+3)&~3
+              if name=="TRAILER!!!":break
+          assert not any(raw[at:])
+          disk=ctl/"game.raw";diskhash=sha(disk.read_bytes())
+          assert fields=={"entry":b"Direct3D.exe\n","cpu":b"8\n","ram":b"4096\n","disk.bytes":f"{disk.stat().st_size}\n".encode(),"disk.sha256":f"{diskhash}  /dev/sdb\n".encode(),"scratch.bytes":b"3221225472\n","expected.sha256":sums,"TRAILER!!!":b""}
+          assert disk.stat().st_size<68*1024*1024
+          print("PF390_SYNTHETIC_CONTROL_METADATA_ONLY_OK",disk.stat().st_size,diskhash)
+          PY
+          for mode in clean rejected; do
+            socket="$d/$mode.sock"
+            python3 research/pf390-synthetic-source/zero_read390.py "$socket" > "$d/evidence/endpoint-$mode.log" 2>&1 &
+            server=$!
+            for i in $(seq 1 25); do test -S "$socket" && break; kill -0 "$server"; sleep .2; done
+            python3 - "$socket" "$mode" <<'PY'
+          import socket,struct,sys
+          with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+              s.connect(sys.argv[1])
+              if sys.argv[2]=="rejected":
+                  s.sendall(b"\x50")
+                  data=b""
+                  while len(data)<12:
+                      b=s.recv(12-len(data));assert b;data+=b
+                  assert struct.unpack(">III",data)==(0x50463535,1,0)
+              else:s.shutdown(socket.SHUT_WR)
+          PY
+            rc=0;wait "$server" || rc=$?
+            if test "$mode" = clean; then
+              test "$rc" = 0
+              grep -Fx 'PF390_TRANSPORT_CLEAN_EOF headers=0 bytes_served=0 rejected=0' "$d/evidence/endpoint-$mode.log"
+            else
+              test "$rc" = 91
+              grep -Fx 'PF390_FORBIDDEN_GUEST_READ headers=1 bytes_served=0 rejected=1' "$d/evidence/endpoint-$mode.log"
+            fi
+          done
+          (cd "$d/control"; sha256sum game.raw direct-config.cpio.gz manifest.tsv expected.sha256 > "$d/evidence/control.sha256")
+          gzip -n -9 -c "$d/control/game.raw" > "$d/artifact/game.raw.gz"
+          cp "$d/control/"{direct-config.cpio.gz,manifest.tsv,expected.sha256} "$d/artifact/"
+          cp "$d/evidence/control.sha256" "$d/artifact/"
+          (cd "$d/artifact"; sha256sum game.raw.gz direct-config.cpio.gz manifest.tsv expected.sha256 control.sha256 > SHA256SUMS)
+          echo PF390_CONTROL_AND_DENIAL_PASS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf390-reviewed-synthetic-control
+          path: ${{ runner.temp }}/pf390/artifact/
+          retention-days: 21
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf390-control-evidence
+          path: ${{ runner.temp }}/pf390/evidence/
+          retention-days: 14
+          if-no-files-found: error
+  wine:
+    needs: control
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: pf390-reviewed-synthetic-control
+          path: ${{ runner.temp }}/pf390/control
+      - name: Install only hosted QEMU runtime dependencies
+        run: |
+          set -euo pipefail
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Authenticate exact prior trusted Wine synthetic guest, original root and host engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf390"; mkdir -p "$d/evidence" "$d/host" "$d/boots"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          (cd "$d/control";sha256sum -c SHA256SUMS;gzip -dc game.raw.gz > game.raw;sha256sum -c control.sha256)
+          fetch 51715493500 88167d3f9356d07bcdf820c0debb439125df4574 17821191673 37215057 f688596078cf4d81587c3977a7d961ca4cd091538d83fe7dfd7e44ceeb592e58 "$d/retained-guest.zip"
+          unzip -p "$d/retained-guest.zip" trusted-graphics.bin > "$d/trusted-graphics.bin"
+          echo "f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb  $d/trusted-graphics.bin" | sha256sum -c -
+          fetch 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -p "$d/root.zip" bzImage > "$d/boots/bzImage"
+          echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $d/boots/bzImage" | sha256sum -c -
+          unzip -q "$d/root.zip" 'firmware/*' -d "$d/boots"
+          unzip -p "$d/root.zip" wine-root.ext4.gz | gzip -dc | dd of="$d/root.ext4" bs=4M conv=sparse status=none
+          test "$(stat -c %s "$d/root.ext4")" = 8589934592
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host";sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          g=16664341314; repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/artifacts/$g" | jq -e '.workflow_run.id==49085208471 and .expired==false and .size_in_bytes==98678025 and .digest=="sha256:7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 98678025 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$g/zip" -o "$d/virgl.zip"
+          echo "7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787  $d/virgl.zip" | sha256sum -c -
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile
+          d=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(d/"virgl.zip") as z:
+              names=[n for n in z.namelist() if n.endswith("/vgabios-virtio.bin") or n=="vgabios-virtio.bin"]
+              assert len(names)==1
+              (d/"boots/firmware/vgabios-virtio.bin").write_bytes(z.read(names[0]))
+          PY
+          echo "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee  $d/boots/firmware/vgabios-virtio.bin" | sha256sum -c -
+          echo "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  $d/boots/firmware/bios-256k.bin" | sha256sum -c -
+          rm "$d/root.zip" "$d/host.zip" "$d/virgl.zip"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/qemu-system-x86_64" | tee "$d/evidence/host-ldd.txt"
+          ! grep -F 'not found' "$d/evidence/host-ldd.txt"
+      - name: Actual Wine synthetic matrix with strict zero-read endpoint
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf390"
+          python3 research/pf390-synthetic-source/zero_read390.py "$d/private.sock" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          cleanup(){ rc=$?; kill "$server" 2>/dev/null || true; (cd "$d/control";sha256sum -c control.sha256) || rc=1; echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - || rc=1; exit "$rc"; }
+          trap cleanup EXIT
+          for i in $(seq 1 50); do test -S "$d/private.sock" && break; kill -0 "$server"; sleep .2; done
+          test -S "$d/private.sock"
+          data="$d/control/game.raw"; scratch="$d/scratch.raw"
+          cat "$d/trusted-graphics.bin" "$d/control/direct-config.cpio.gz" > "$d/boot.cpio.gz"
+          truncate -s 3221225472 "$scratch"
+          mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          rc=0
+          timeout -k 10 850 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 < /dev/null > "$d/evidence/guest.raw" 2>&1 || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -100 "$d/evidence/guest.log"
+          test "$rc" = 0
+          wait "$server"
+          cat "$d/evidence/host.log"
+          grep -Fx 'PF390_TRANSPORT_CLEAN_EOF headers=0 bytes_served=0 rejected=0' "$d/evidence/host.log"
+          for m in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF355_CONTROL_METADATA_ONLY PF355_DIRECT_SOURCE_MOUNT_READY PF355_DIRECT_ENTRY_READY PF360_ONLY_FIXED_SYNTHETIC_EXECUTABLE PF353_NATIVE_X11_REFERENCE_PASS PF315_GUEST_EXEC_BEGIN PF315_GUEST_PROCESS_EXIT=0 PF315_GUEST_WINESERVER_DRAINED PF355_DIRECT_SOURCE_UNMOUNTED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$m" "$d/evidence/guest.log"; done
+          python3 - "$d/evidence/guest.log" <<'PY'
+          import pathlib,re,sys,hashlib
+          p=pathlib.Path(sys.argv[1]);lines=p.read_text().splitlines()
+          def sect(n):
+              a="PF360_"+n+"_BEGIN";b="PF360_"+n+"_END"
+              assert lines.count(a)==lines.count(b)==1
+              i,j=lines.index(a),lines.index(b);assert i<j
+              return lines[i+1:j]
+          basic=sect("GLXINFO_B");ext=sect("GL_EXTENSIONS");matrix=sect("D3D_MATRIX")
+          assert any("OpenGL renderer string: virgl" in x and "zink" in x.lower() and "llvmpipe" in x.lower() for x in basic),basic
+          assert any("Mesa 22.3.6" in x for x in basic)
+          assert ext==sorted(set(ext)) and len(ext)==273
+          assert hashlib.sha256(("\n".join(ext)+"\n").encode()).hexdigest()=="8192df84f1b01d90b6766ffa3bf57835ac4ffeca11eaa3950665fc5fb1a0da2f"
+          assert len(matrix)==1
+          rows=matrix[0].split()[1:];assert len(rows)==4
+          for part,req in zip(rows,["b000","a100","a000","9300"]):
+              m=re.fullmatch(r"([0-9a-f]{4}):([0-9a-f]{8})/([0-9a-f]{4})/([CFTVSMR])/([0-9a-f]{8})/(\d{2})",part)
+              assert m and m[1]==req,part
+              if req=="b000":assert (m[2],m[3],m[4],m[5],m[6])==("80004005","0000","C","00000000","00"),part
+              else:assert (m[2],m[3],m[4],m[5],m[6])==("00000000",req,"R","00000000","16"),part
+          (p.parent/"matrix.txt").write_text(matrix[0]+"\n")
+          print("PF390_HOST_WINE_SYNTHETIC_ZERO_SELECTED_READ_PASS",matrix[0])
+          PY
+          (cd "$d/control"; sha256sum -c control.sha256)
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          echo "f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb  $d/trusted-graphics.bin" | sha256sum -c -
+          printf '%s\n' 'Host CPU/Lavapipe exact PF360 trusted synthetic matrix; one logical fixed app-owned alias, no selected source files or source reads. No Android, game or FPS certification.' > "$d/evidence/SCOPE.txt"
+          trap - EXIT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf390-host-wine-zero-selected-read-evidence
+          path: ${{ runner.temp }}/pf390/evidence/
+          retention-days: 14
+          if-no-files-found: error
