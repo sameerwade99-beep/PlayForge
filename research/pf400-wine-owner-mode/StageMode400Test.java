@@ -19,6 +19,7 @@ public final class StageMode400Test {
                 if(!PosixFilePermissions.toString(Files.getPosixFilePermissions(f.toPath(),LinkOption.NOFOLLOW_LINKS)).equals(flags))throw new AssertionError(name);
                 boolean expected=name.endsWith("/wine")||name.endsWith("/wineserver");
                 if((mode==0700)!=expected)throw new AssertionError(name);
+                if(!StageTarget399.modeMatches(name,mode,true,true)||StageTarget399.modeMatches(name,mode^0100,true,true)||StageTarget399.modeMatches(name,mode|0001,true,true)||StageTarget399.modeMatches(name,mode,false,true)||StageTarget399.modeMatches(name,mode,true,false))throw new AssertionError("mode validation "+name);
                 if(expected)exec++;else readonly++;
                 reject(base,name);
             }
