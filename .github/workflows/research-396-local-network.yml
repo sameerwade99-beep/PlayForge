@@ -65,12 +65,12 @@ jobs:
               return fd;
           }
           int main(void) {
-              const char *req="PF396_LOCAL_SYNTHETIC_REQUEST\\n",*expect="PF396_LOCAL_SYNTHETIC_RESPONSE\\n";
+              const char *req="PF396_LOCAL_SYNTHETIC_REQUEST\n",*expect="PF396_LOCAL_SYNTHETIC_RESPONSE\n";
               int fd=conn("10.0.2.100",7000,15000);if(fd<0){perror("local connect");return 1;}
               if(send(fd,req,strlen(req),0)!=(ssize_t)strlen(req)){perror("local send");return 2;}
               char b[128]={0};size_t n=0;
-              while(n<sizeof(b)-1){ssize_t z=recv(fd,b+n,1,0);if(z!=1){perror("local receive");return 3;}if(b[n++]=='\\n')break;}
-              close(fd);if(strcmp(b,expect)){fprintf(stderr,"unexpected response length=%zu\\n",n);return 4;}
+              while(n<sizeof(b)-1){ssize_t z=recv(fd,b+n,1,0);if(z!=1){perror("local receive");return 3;}if(b[n++]=='\n')break;}
+              close(fd);if(strcmp(b,expect)){fprintf(stderr,"unexpected response length=%zu\n",n);return 4;}
               puts("PF396_LOCAL_NET_EXPLICIT_LOCAL_FORWARD_OK");fflush(stdout);
               fd=conn("10.0.2.2",17000,3000);if(fd>=0){close(fd);return 5;}
               puts("PF396_LOCAL_NET_RESTRICTED_DIRECT_HOST_DENIED");
