@@ -11,6 +11,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Inspect exact retained evidence only
         env:
           GH_TOKEN: ${{ github.token }}
@@ -22,19 +25,47 @@ jobs:
           gh api "repos/$r/actions/artifacts/17822131688/zip" > evidence.zip
           echo '36c1a12d1f680ef26b123e3f50f5c2c2a48ea70668ebbb3470464edba16a0b97  evidence.zip' | sha256sum -c -
           unzip -q evidence.zip -d evidence
+          gh api "repos/$r/actions/artifacts/17822385938" > shell-meta.json
+          jq -e '.workflow_run.id==51717016723 and .size_in_bytes==294809 and .digest=="sha256:5ca59c759647eaaf59e1ebfb579b429ea2a15c7a8b7c087e4852986f2ce19633"' shell-meta.json
+          gh api "repos/$r/actions/artifacts/17822385938/zip" > shell-proof.zip
+          echo '5ca59c759647eaaf59e1ebfb579b429ea2a15c7a8b7c087e4852986f2ce19633  shell-proof.zip' | sha256sum -c -
+          unzip -q shell-proof.zip -d shell-proof
+          mkdir -p retained work result
           python3 - <<'PY'
-          import pathlib, json, tarfile, re, difflib
+          import pathlib, tarfile, sys, json, traceback
           p=pathlib.Path('evidence')
-          proof=json.loads(next(p.rglob('dex-relocation-proof.json')).read_text())
-          for k,v in proof.items():
-              if k.startswith('unmatched') or k=='failures': print(k,json.dumps(v))
-          t=tarfile.open(next(p.rglob('disassembly-for-proof.tar.gz')))
-          names=[n for n in t.getnames() if n.endswith('/com/playforge/playforge/FixedSession315.smali')]
-          print(names)
-          def method(n,s):
-              text=t.extractfile(n).read().decode()
-              return next(m.group() for m in re.finditer(r'(?ms)^\.method ([^\n]+)\n(.*?)^\.end method[ \t]*$',text) if m[1].endswith(s))
-          a=method(next(n for n in names if 'old-dex/' in n),'run$lambda$17$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;')
-          b=method(next(n for n in names if 'new-dex/' in n),'run$lambda$18$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;')
-          print(''.join(difflib.unified_diff(a.splitlines(True),b.splitlines(True))))
+          with tarfile.open(next(p.rglob('disassembly-for-proof.tar.gz'))) as t:
+              t.extractall('retained',filter='data')
+          sys.path.insert(0,'research/pf360-unified-graphics')
+          import repack_unsigned360 as m
+          def cm(base,dirname,baksmali):
+              out={}
+              for f in (pathlib.Path('retained')/dirname.name).glob('*.smali/**/*.smali'):
+                  root=next(x for x in f.parents if x.name.endswith('.dex.smali'))
+                  n=str(f.relative_to(root))
+                  assert n not in out
+                  out[n]=f
+              assert len(out) in (9524,9527),len(out)
+              return out
+          m.class_map=cm
+          try:
+              m.audit_dex(None,None,pathlib.Path('work'),pathlib.Path('result'),None,pathlib.Path('shell-proof/old-kotlin'),pathlib.Path('shell-proof/new-kotlin'))
+          except Exception:
+              traceback.print_exc()
+              d=pathlib.Path('result/dex-class-delta.json')
+              if d.exists():
+                  import hashlib
+                  x=json.loads(d.read_text())
+                  for n,v in x['unexpected'].items():
+                      print('UNEXPECTED', n, v)
+                      f=d.parent/'class-diffs'/(hashlib.sha256(n.encode()).hexdigest()[:16]+'.diff')
+                      print(f.read_text()[:6000])
+              raise
           PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf360-proof-only-relocation
+          path: result/
+          if-no-files-found: warn
+          retention-days: 14
