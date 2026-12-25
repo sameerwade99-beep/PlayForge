@@ -115,7 +115,7 @@ def main():
     matrix=r'''
   pf357_matrix_file=$(find /home/pfprobe -type f -name pf357-matrix.txt)
   test -n "$pf357_matrix_file"
-  test "$(printf '%s\\n' "$pf357_matrix_file" | wc -l)" = 1
+  test "$(printf '%s\n' "$pf357_matrix_file" | wc -l)" = 1
   test -f "$pf357_matrix_file"
   test "$(stat -c %s "$pf357_matrix_file")" -lt 8192
   test "$(wc -l < "$pf357_matrix_file")" -le 24
@@ -123,7 +123,7 @@ def main():
   cat "$pf357_matrix_file"
   echo PF357_BOUNDED_MATRIX_FILE_END
 '''
-    modified=once(modified,'  rm -rf "$capture"\\n',matrix+'  rm -rf "$capture"\\n')
+    modified=once(modified,'  rm -rf "$capture"\n',matrix+'  rm -rf "$capture"\n')
     subprocess.run(["sh","-n"],input=modified,text=True,check=True)
     changed=[(n,h,modified.encode() if n=="init-guest" else b) for n,h,b in entries]
     suffix=gzip.compress(pack(changed),compresslevel=6,mtime=0)
