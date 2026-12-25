@@ -1,0 +1,115 @@
+name: PF403 independently prove authentic offline headless Wine subset without optional providers
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-403-headless-wine-subset.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact PF402 host-proven candidate and prepare explicit headless subset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf403";mkdir -p "$d"/{evidence,retained,prior,trace}
+          fetch(){
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst"|sha256sum -c -
+          }
+          fetch 17875409118 51855478046 83840807 42c0ae0d2112beb583a99ff35654fd901c4dd08df7baf5f23a19af5cb553acaf "$d/retained.zip"
+          fetch 17875399277 51855478046 82666 5a87c94c4b8f8940a602bc07afda2b6c4280702a523ace85748b02923bdf9523 "$d/prior.zip"
+          unzip -q "$d/retained.zip" -d "$d/retained";unzip -q "$d/prior.zip" -d "$d/prior"
+          (cd "$d/retained";sha256sum -c "$d/prior/candidate.sha256")
+          cmp "$d/retained/manifest.json" "$d/prior/final-manifest.json"
+          jq -e '.server_clean_exit_and_socket_unlink_count==2' "$d/prior/retained-execution-trace-proof.json"
+          python3 -B research/pf403-headless-wine/headless403.py "$d" | tee "$d/evidence/headless-prepare.txt"
+          (cd "$d/candidate";find . -type f -print0|sort -z|xargs -0 sha256sum > "$d/evidence/candidate.sha256")
+          root="$d/chroot";mkdir -p "$root"/{lib/x86_64-linux-gnu,lib64,etc,proc,dev/shm,sys,tmp,home/pf401,private-tmp}
+          # Only actual host glibc-family libraries, never system optional DSOs.
+          for n in libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2 libutil.so.1 ld-linux-x86-64.so.2;do
+            p="/lib/x86_64-linux-gnu/$n";test -f "$p";cp -L "$p" "$root/lib/x86_64-linux-gnu/$n"
+          done
+          ln -s ../lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 "$root/lib64/ld-linux-x86-64.so.2"
+          printf 'root:x:0:0:root:/root:/bin/false\npf401:x:%s:%s:fixed:/home/pf401:/bin/false\n' "$(id -u)" "$(id -g)" > "$root/etc/passwd"
+          printf 'root:x:0:\npf401:x:%s:\n' "$(id -g)" > "$root/etc/group"
+          printf 'passwd: files\ngroup: files\nhosts: files\n' > "$root/etc/nsswitch.conf"
+          printf '127.0.0.1 localhost\n' > "$root/etc/hosts";touch "$root/etc/resolv.conf"
+          cp -L /usr/share/zoneinfo/UTC "$root/etc/localtime"
+          chmod 700 "$root/runtime/prefix" "$root/home/pf401" "$root/private-tmp" "$root/dev/shm";chmod 555 "$root/tmp"
+          (cd "$root/lib/x86_64-linux-gnu";sha256sum * > "$d/evidence/host-glibc-only.sha256")
+          test "$(find "$root/lib/x86_64-linux-gnu" -type f|wc -l)" = 8
+          test ! -e "$root/usr/lib" && test ! -e "$root/lib/x86_64-linux-gnu/libfontconfig.so.1"
+      - name: Execute real headless CMD and PE64 in private chroot with no optional system library fallback
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf403"
+          sudo unshare --net --mount --pid --fork -- bash -euo pipefail -c '
+            d="$1";u="$2";g="$3";root="$d/chroot";mount --make-rprivate /
+            mount -t proc -o ro,nosuid,nodev,noexec proc "$root/proc"
+            mount -t tmpfs -o ro,nosuid,nodev,noexec,size=1m tmpfs "$root/tmp"
+            for n in null zero urandom random;do touch "$root/dev/$n";mount --bind "/dev/$n" "$root/dev/$n";done
+            test -z "$(ip -4 route show)";test "$(ip -o link show|wc -l)" = 1
+            run(){
+              local log="$1";shift
+              env -i PATH=/runtime/wine-wow64/bin LC_ALL=C HOME=/home/pf401 TMPDIR=/private-tmp USER=pf401 LOGNAME=pf401 WINEPREFIX=/runtime/prefix WINEARCH=win64 WINEDLLOVERRIDES="mscoree,mshtml=;dnsapi=;winex11.drv=" LD_LIBRARY_PATH=/runtime/guest-libs /usr/bin/timeout --kill-after=5 75 /usr/bin/strace -f -yy -s 4096 -e trace=%file,%network -o "$d/trace/$log.txt" /usr/sbin/chroot --userspec="$u:$g" "$root" "$@"
+            }
+            w=/runtime/wine-wow64/bin; p="$root/runtime/prefix"
+            run server "$w/wineserver" -f -p > "$d/evidence/server.txt" 2>&1 & srv=$!
+            cleanup(){ run cleanup "$w/wineserver" -k >/dev/null 2>&1 || true;kill "$srv" 2>/dev/null || true;wait "$srv" 2>/dev/null || true; }
+            trap cleanup EXIT
+            socket=""
+            for i in $(seq 1 100);do socket=$(find "$p/.wineserver" -maxdepth 2 -type s -name socket -print -quit 2>/dev/null || true);test -z "$socket" || break;sleep .1;done
+            test -n "$socket";test -S "$socket";test "$(stat -c %a "$(dirname "$socket")")" = 700;test "$(stat -c %u "$(dirname "$socket")")" = "$u"
+            echo PF403_REAL_PRIVATE_SERVER_SOCKET_OK > "$d/evidence/socket.txt"
+            run cmd "$w/wine" "C:\windows\system32\cmd.exe" /d /c echo PF403_WINDOWS_CMD_OK > "$d/evidence/cmd.txt" 2>&1
+            run pe64 "$w/wine" "C:\pf401.exe" > "$d/evidence/pe64.txt" 2>&1
+            set +e;run stop "$w/wineserver" -k > "$d/evidence/stop.txt" 2>&1;k=$?;set -e
+            test "$k" = 0 || test "$k" = 1
+            run drain "$w/wineserver" -w > "$d/evidence/drain.txt" 2>&1
+            wait "$srv";trap - EXIT
+            test ! -S "$socket";test ! -L "$p/dosdevices/z:";test ! -e "$p/dosdevices/z:"
+            echo PF403_REAL_PRIVATE_SERVER_DRAINED > "$d/evidence/cleanup.txt"
+          ' sh "$d" "$(id -u)" "$(id -g)"
+          tr -d '\r' < "$d/evidence/cmd.txt"|grep -Fx PF403_WINDOWS_CMD_OK
+          tr -d '\r' < "$d/evidence/pe64.txt"|grep -Fx PLAYFORGE_PE_64_OK
+          grep -Fx PF403_REAL_PRIVATE_SERVER_SOCKET_OK "$d/evidence/socket.txt"
+          grep -Fx PF403_REAL_PRIVATE_SERVER_DRAINED "$d/evidence/cleanup.txt"
+          (cd "$d/candidate";sha256sum -c "$d/evidence/candidate.sha256" > "$d/evidence/candidate-recheck.txt")
+          echo PF403_EXACT_HEADLESS_SUBSET_REAL_CMD_PE64_NO_OPTIONAL_HOST_FALLBACK
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf403-headless-wine-host-proof
+          path: ${{ runner.temp }}/pf403/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf403-headless-private-host-traces
+          path: ${{ runner.temp }}/pf403/trace/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf403-headless-host-proven-candidate-not-android
+          path: ${{ runner.temp }}/pf403/candidate/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pf403-headless-candidate-quarantine-not-approved
+          path: ${{ runner.temp }}/pf403/candidate/
+          if-no-files-found: ignore
+          retention-days: 2
