@@ -25,10 +25,10 @@ with tarfile.open(archive,"r:gz") as t:
             m=members[target];n=target
         assert m.isfile() and 0<m.size<=64*1024*1024,(n,m.type,m.size)
         return n,t.extractfile(m).read()
-    loader=next((n for n in ("wine-wow64/bin/wine","wine-wow64/lib/wine/x86_64-unix/wine") if n in members),None)
-    assert loader, candidates
+    assert all(n in members and members[n].isfile() for n in allowed_loader),candidates
     paths=[
-        (loader,allowed_loader,"wine-wow64/lib/wine/x86_64-unix/wine"),
+        ("wine-wow64/bin/wine",{"wine-wow64/bin/wine"},"wine-wow64/bin/wine"),
+        ("wine-wow64/lib/wine/x86_64-unix/wine",{"wine-wow64/lib/wine/x86_64-unix/wine"},"wine-wow64/lib/wine/x86_64-unix/wine"),
         ("wine-wow64/lib/wine/x86_64-unix/ntdll.so",{"wine-wow64/lib/wine/x86_64-unix/ntdll.so"},"wine-wow64/lib/wine/x86_64-unix/ntdll.so"),
         ("wine-wow64/bin/wineserver",{"wine-wow64/bin/wineserver","wine-wow64/lib/wine/x86_64-unix/wineserver"},"wine-wow64/bin/wineserver"),
     ]
