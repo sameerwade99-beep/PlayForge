@@ -25,6 +25,7 @@ internal object SelectedDesktopSession395 {
     class State internal constructor(private val activity:Activity,val live:LibraryLive328) {
         private val deadline=SystemClock.elapsedRealtime()+OVERALL_MS
         private val prepDeadline=SystemClock.elapsedRealtime()+PREP_MS
+        val signal=android.os.CancellationSignal()
         private val history=mutableListOf<Phase>()
         @Volatile private var current=Phase.SCAN
         private var dialog:AlertDialog?=null
@@ -36,7 +37,7 @@ internal object SelectedDesktopSession395 {
                     .setCancelable(false).setNegativeButton("Stop / إيقاف",null).create()
                 dialog=d;d.show()
                 d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener {
-                    live.stop(live.token)
+                    stop()
                     d.setMessage("Stopping safely… / إيقاف آمن")
                     d.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled=false
                 }
@@ -52,8 +53,12 @@ internal object SelectedDesktopSession395 {
                     dialog?.setMessage(value.label+"\n\nKeep the original drive connected. Offline experimental route.")
             }
         }
+        fun stop(){
+            live.stop(live.token)
+            runCatching { signal.cancel() }
+        }
         fun check(){
-            check(!live.stopRequested) {"Selected desktop session stopped by user"}
+            check(!live.stopRequested&&!signal.isCanceled) {"Selected desktop session stopped by user"}
             check(!activity.isFinishing&&!activity.isDestroyed) {"Selected desktop session activity closed"}
             check(SystemClock.elapsedRealtime()<deadline) {"Selected desktop session overall timeout"}
             if(current.ordinal<Phase.BOOT.ordinal)
@@ -77,6 +82,7 @@ internal object SelectedDesktopSession395 {
     private val state=AtomicReference<State?>(null)
     fun active():State?=state.get()
     fun require():State=checkNotNull(state.get()){"Selected desktop session state unavailable"}
+    fun stopActiveOnBackground(){state.get()?.stop()}
     fun begin(activity:Activity):State {
         check(state.get()==null&&SyntheticSession390.active()==null) {"Desktop session already active"}
         val live=LibraryLive328.attach()
