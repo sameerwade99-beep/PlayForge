@@ -1,0 +1,38 @@
+name: PF360 bounded inventory report parser tests only (no APK)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-360-inventory-parser.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compile and test only the bounded report parser
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf360-report";mkdir "$d"
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends junit4
+          src=research/pf360-unified-graphics
+          kotlinc "$src/GraphicsInventory360.kt" "$src/GraphicsInventory360Test.kt" -cp /usr/share/java/junit4.jar -jvm-target 17 -include-runtime -d "$d/test.jar"
+          java -cp "$d/test.jar:/usr/share/java/junit4.jar:/usr/share/java/hamcrest-core.jar" org.junit.runner.JUnitCore com.playforge.playforge.GraphicsInventory360Test | tee "$d/result.txt"
+          grep -F 'OK (7 tests)' "$d/result.txt"
+          sha256sum "$src/GraphicsInventory360.kt" "$src/GraphicsInventory360Test.kt" > "$d/source.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf360-parser-test-evidence
+          path: |
+            ${{ runner.temp }}/pf360-report/result.txt
+            ${{ runner.temp }}/pf360-report/source.sha256
+          if-no-files-found: warn
+          retention-days: 14
