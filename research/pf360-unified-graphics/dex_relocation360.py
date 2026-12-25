@@ -95,6 +95,27 @@ def prove(a,b,maps,width,evidence):
             if m is not None:
                 try:before=debug_shift(before,m)
                 except ValueError:pass
+        # Exact compiler inline-local ordinal relocation caused by added diagnostic branch.
+        if x==("FixedSession315","run$lambda$17$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;") and y==("FixedSession315","run$lambda$18$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;"):
+            before,n=re.subn(r'(?m)^([ \t]*\.(?:local|end local)[^\n]*"\$i\$a\$-check-FixedSession315\$run\$)13(\$1\$2\$1[^\n]*)proof["failures"].append(("method",list(x),list(y)))
+        proof["methods"].append({"old":list(x),"new":list(y),"normalized_full_sha256":digest(width(after)),"exact":ok})
+    (evidence/"dex-relocation-proof.json").write_text(json.dumps(proof,indent=2,sort_keys=True)+"\n")
+    print("PF360_RELOCATION_AUDIT_COUNTS",json.dumps({k:len(v) for k,v in proof.items()},sort_keys=True))
+    assert not proof["failures"],proof["failures"]
+    def remap(name,text):
+        text=ref_replace(text,refs)
+        if name.startswith(PKG) and name.endswith(".smali"):
+            owner=name.removeprefix(PKG).removesuffix(".smali")
+            if owner in ROOTS:
+                def replace(m):
+                    sig=m[1].split()[-1];key=(owner,sig)
+                    if key not in mm:return m.group(0)
+                    return rename_declaration(m.group(0),sig,mm[key][1])
+                text=METHOD.sub(replace,text)
+        return text
+    return cm,mm,remap,proof
+,r'\g<1>14\2',before)
+            assert n==2,n
         ok=width(before)==width(after)
         if not ok:proof["failures"].append(("method",list(x),list(y)))
         proof["methods"].append({"old":list(x),"new":list(y),"normalized_full_sha256":digest(width(after)),"exact":ok})
