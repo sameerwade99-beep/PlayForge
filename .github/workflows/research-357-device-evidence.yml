@@ -1,0 +1,32 @@
+name: PF357 inspect retained standalone dialog trace only (no boot)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-357-device-evidence.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify and inspect existing trace, no compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf357-device"; mkdir "$d"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51711273642" | jq -e '.head_sha=="2f23cdaab262a106bf8c6a4be8e4e6b470df7112" and .conclusion=="failure"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17818623651" | jq -e '.workflow_run.id==51711273642 and .size_in_bytes==46873 and .digest=="sha256:41a88805a94e69fa8f8ef6037e05dd9d9bbba9e08793a16bd2ed09645212a86b" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 120 --max-filesize 46873 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17818623651/zip" -o "$d/evidence.zip"
+          echo "41a88805a94e69fa8f8ef6037e05dd9d9bbba9e08793a16bd2ed09645212a86b  $d/evidence.zip" | sha256sum -c -
+          unzip -p "$d/evidence.zip" guest.log > "$d/guest.log"
+          test -s "$d/guest.log"
+          grep -E 'PF354_WINE_DIALOG|PF357_D3D_DIALOG|:trace:msgbox:|PF318_GUEST_LOG_BYTES|PF325_GUEST_TRACE_BYTES|PF315_GUEST_PROCESS_EXIT|PF353_WINE_WINDOW_TRACE|PF355_DIRECT_SOURCE_UNMOUNTED' "$d/guest.log" | tee "$d/observed.txt"
+          grep -Fx PF315_GUEST_PROCESS_EXIT=0 "$d/guest.log"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf357-device-retained-report-inspection
+          path: ${{ runner.temp }}/pf357-device/observed.txt
+          retention-days: 14
