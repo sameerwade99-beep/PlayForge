@@ -101,11 +101,17 @@ jobs:
           print(result);assert strong and not unresolved
           PY
           echo PF396_BIONIC_BOX64_PUBLIC_NDK_API31_STRONG_SYMBOL_CLOSURE_OK
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pf396-authenticated-box64-and-fixed-inputs-for-repack
+          path: ${{ runner.temp }}/pf396boxandroid/package/
+          if-no-files-found: error
+          retention-days: 2
       - name: Build only tiny standalone Java diagnostic after all exact input and public ABI gates
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf396boxandroid";r="$GITHUB_WORKSPACE/research/pf396-android-box64-diagnostic";sdk="$PF396_SDK"
-          jar="$ANDROID_HOME/platforms/android-37/android.jar";test -f "$jar"
+          jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
           mkdir -p "$d/classes" "$d/dex" "$d/java"
           python3 - "$d/package/assets" "$d/java/FixturePins.java" <<'PY'
           import pathlib,hashlib,sys
@@ -128,6 +134,12 @@ jobs:
           "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
           cp "$d/dex/classes.dex" "$d/package/classes.dex"
           "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/base.apk"
+          python3 - "$d/base.apk" "$d/package" <<'PY'
+          import pathlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=set(z.namelist());assert "AndroidManifest.xml" in names and names<={"AndroidManifest.xml","resources.arsc"},names
+              if "resources.arsc" in names:(pathlib.Path(sys.argv[2])/"resources.arsc").write_bytes(z.read("resources.arsc"))
+          PY
           (cd "$d/package";zip -q -9 "$d/base.apk" classes.dex assets/* lib/arm64-v8a/libbox64.so)
           "$sdk/zipalign" -P 16 -f 4 "$d/base.apk" "$d/PlayForge-Box64-Diagnostic-396-UNSIGNED.apk"
           apk="$d/PlayForge-Box64-Diagnostic-396-UNSIGNED.apk"
@@ -141,6 +153,7 @@ jobs:
           import hashlib,json,pathlib,sys,zipfile
           a,p,o=sys.argv[1:];p=pathlib.Path(p);o=pathlib.Path(o)
           expected={"AndroidManifest.xml","classes.dex","assets/bench.elf","assets/pf396-dynamic.elf","assets/libpf396_fixture.so","lib/arm64-v8a/libbox64.so"}
+          if (p/"resources.arsc").is_file():expected.add("resources.arsc")
           with zipfile.ZipFile(a) as z:
               files=[i for i in z.infolist() if not i.is_dir()];assert len(files)==len(expected) and {i.filename for i in files}==expected
               records={}
