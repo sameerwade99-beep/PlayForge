@@ -60,7 +60,7 @@ def tree(p,required=True):
                 dirs.remove(directory)
 for p in ("/bin/sh","/usr/bin/env","/usr/bin/setpriv","/usr/bin/timeout","/usr/bin/glxinfo",
           "/usr/bin/grep","/usr/bin/sort","/usr/bin/sha256sum","/usr/bin/wc","/usr/bin/stat",
-          "/usr/bin/cat","/usr/bin/sleep","/usr/bin/id","/usr/bin/Xorg","/usr/bin/xkbcomp",
+          "/usr/bin/cat","/usr/bin/sleep","/usr/bin/id","/usr/bin/chown","/usr/bin/chmod","/usr/bin/Xorg","/usr/bin/xkbcomp",
           "/usr/lib/xorg/Xorg","/usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so",
           "/etc/passwd","/etc/group","/etc/nsswitch.conf","/etc/ld.so.cache"):
     copy(p)
