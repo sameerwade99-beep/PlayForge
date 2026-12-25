@@ -1,0 +1,33 @@
+name: PF403 real glibc C-locale uppercase table semantics
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-403-glibc-upper-semantics.yml']
+permissions:
+  contents: read
+jobs:
+  semantic:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare exact actual glibc 384-entry uppercase table and reject non-C locale
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf403ctype";mkdir -p "$p"
+          a=research/pf399-wine-glibc-compat;b=research/pf403-headless-wine
+          test "$(git hash-object "$a/generate_ctype399.py")" = ef2246eb9c609f7adfdd0615f9cc2e83a6fd62a9
+          test "$(git hash-object "$a/glibc_compat399.c")" = 3a786722e5d52f66b1d8b3cc16de75efac1eb2a9
+          python3 "$a/generate_ctype399.py" "$p/ctype399_tables.h"
+          python3 "$b/generate_upper403.py" "$p/ctype403_upper_table.h"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror -pthread -I"$a" -I"$p" "$a/glibc_compat399.c" "$b/ctype_upper403.c" "$b/ctype_upper403_test.c" -o "$RUNNER_TEMP/pf403-upper"
+          ulimit -c 0
+          "$RUNNER_TEMP/pf403-upper" 2>&1 | tee "$p/result.txt"
+          grep -Fx PF403_REAL_GLIBC_384_UPPER_INDICES_TLS_AND_UNSUPPORTED_LOCALE_OK "$p/result.txt"
+          sha256sum "$b/"{generate_upper403.py,ctype_upper403.c,ctype_upper403_test.c} "$p/ctype403_upper_table.h" > "$p/source.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf403-real-glibc-uppercase-semantic-proof
+          path: ${{ runner.temp }}/pf403ctype/
+          retention-days: 14
