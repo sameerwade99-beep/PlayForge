@@ -11,7 +11,7 @@ static const unsigned short **main_b;
 static const int **main_l,**main_u;
 static int named_c(const char*s){return s&&(!strcmp(s,"C")||!strcmp(s,"POSIX"));}
 static uint64_t add(uint64_t h,uint32_t x,int n){for(int i=0;i<n;i++){h^=(x>>(8*i))&255u;h*=UINT64_C(1099511628211);}return h;}
-static int tables(const char *stage){
+static __attribute__((noinline)) int tables(const char *stage){
     const unsigned short *b=*__ctype_b_loc();
     const int *l=*__ctype_tolower_loc(),*u=*__ctype_toupper_loc();
     uint64_t bh=UINT64_C(14695981039346656037),lh=bh,uh=bh;
@@ -30,10 +30,10 @@ int main(int argc,char**argv){
     setvbuf(stdout,NULL,_IONBF,0);
     if(argc!=2)return 125;
     if(!strcmp(argv[1],"positive")){
-       const char*n=setlocale(LC_CTYPE,NULL);
+       const char*n=setlocale(LC_CTYPE,NULL);int initial_c=named_c(n);
        printf("PF406_GUEST_INITIAL locale=%s thread_global=%d mb_cur_max=%zu\n",n?n:"NULL",uselocale((locale_t)0)==LC_GLOBAL_LOCALE,(size_t)MB_CUR_MAX);
        /* Force actual guest ctype binding before checking initial locale. */
-       if(!tables("initial")||!named_c(n)||uselocale((locale_t)0)!=LC_GLOBAL_LOCALE||MB_CUR_MAX!=1)return 10;
+       if(!tables("initial")||!initial_c||uselocale((locale_t)0)!=LC_GLOBAL_LOCALE||MB_CUR_MAX!=1)return 10;
        if(!named_c(setlocale(LC_CTYPE,""))||!named_c(setlocale(LC_ALL,""))||MB_CUR_MAX!=1||!tables("env_empty"))return 11;
        main_b=__ctype_b_loc();main_l=__ctype_tolower_loc();main_u=__ctype_toupper_loc();
        pthread_t t;void*ret=(void*)1;if(pthread_create(&t,NULL,thread,NULL)||pthread_join(t,&ret)||ret)return 12;
