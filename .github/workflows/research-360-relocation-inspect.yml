@@ -48,6 +48,20 @@ jobs:
               assert len(out) in (9524,9527),len(out)
               return out
           m.class_map=cm
+          import difflib,re
+          for root,pairs in {
+              'MainActivity':[('runPreparedGame317','runPreparedGame317'),('testFixedProfile309','testFixedProfile309'),('gameLibrary301_delegate$lambda$0','gameLibrary301_delegate$lambda$0')],
+              'FixedSession315':[('run$lambda$15','run$lambda$16'),('run$lambda$17','run$lambda$18')],
+              'GameLibrary301':[('handle$lambda$17','handle$lambda$18'),('handle$lambda$13','handle$lambda$14'),('handle$lambda$13$0','handle$lambda$14$0')]
+          }.items():
+              old=next(pathlib.Path('retained/old-dex').rglob(root+'.smali')).read_text()
+              new=next(pathlib.Path('retained/new-dex').rglob(root+'.smali')).read_text()
+              a=m.methods(old);b=m.methods(new)
+              for x,y in pairs:
+                  aa=next(v for k,v in a.items() if k.split('(')[0]==x)
+                  bb=next(v for k,v in b.items() if k.split('(')[0]==y)
+                  print('METHOD_DIFF',root,x,y,flush=True)
+                  print(''.join(difflib.unified_diff(aa.splitlines(True),bb.splitlines(True))),flush=True)
           try:
               m.audit_dex(None,None,pathlib.Path('work'),pathlib.Path('result'),None,pathlib.Path('shell-proof/old-kotlin'),pathlib.Path('shell-proof/new-kotlin'))
           except Exception:
