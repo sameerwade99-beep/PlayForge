@@ -1,0 +1,145 @@
+name: PF406 tiny ctype-only standalone Android probe unsigned exact source/ABI gate
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-406-device-ctype-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact separately proven Box64, supervisor and tiny x86 fixture
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406apk";mkdir -p "$d"/{evidence,native,abi,sup,supproof,fixture,sem,package/lib/arm64-v8a,package/assets,java,classes,dex}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17878072132 51861264640 15310949 30dadd9a00b212bd4ffee5befab88cf6baa0e8f012946d27e9e1d67e1d41bdf8 "$d/native.zip"
+          fetch 17878217194 51861264640 68546 fe143d6a10beb692dbccd3a86e135fab76e2e423908c83176677b6ae44336c65 "$d/abi.zip"
+          fetch 17878220736 51861420504 5450 f0f70420e59e5be45793ca9c1815a9299d59d8373f5587eca4ea5445dc147139 "$d/sup.zip"
+          fetch 17876599959 51861420504 4045 bfa6285492140fe6bf556e575b85fc0e8d7a369ad369603b25d25ff4400931cf "$d/supproof.zip"
+          fetch 17877716625 51861113055 4347 864a589c4e578d1e4f60cbef08801d5bb4bec8b59a3687a25f0f99736bd3000c "$d/fixture.zip"
+          fetch 17877352817 51861113055 27624 ffaeb086f606d2a3b5b57bd77a61361544b0835ec6f976a26c363f43640b87ed "$d/sem.zip"
+          for n in native abi sup supproof fixture sem;do unzip -q "$d/$n.zip" -d "$d/$n";done
+          (cd "$d/native";sha256sum -c "$d/abi/module.sha256")
+          (cd "$d/sup";sha256sum -c "$d/supproof/module.sha256")
+          sha256sum -c "$d/sem/source.sha256";sha256sum -c "$d/supproof/source.sha256"
+          jq -e '."libbox64.so".sha256=="53391471c5db00258c2f96924c9695947940f022dbafc6c96977e5a734eed466" and ."libbox64.so".bytes==69186768 and ."libbox64.so".strong_import_count==358 and ."libbox64.so".unresolved==[] and ."libbox64.so".alignment==16384' "$d/abi/public-ndk-closure.json"
+          jq -e '.added_exports==["my_setlocale"] and .removed_exports==[] and .changed_strong_imports==["__ctype_get_mb_cur_max@LIBC"]' "$d/abi/exact-prior-abi-delta.json"
+          jq -e '.sha256=="87729d7487e45779262f48fc54127f96b4a48aa620a2d2b6d32ed0812d6477ca" and .bytes==13192 and .strong_import_count==28 and .unresolved==[] and .alignment==16384' "$d/supproof/public-ndk-guardian.json"
+          grep -Fx PF406_HOST_THREAD_ONLY_EXACT_SIGNAL_CANCEL_PARENTDEATH_AND_ECHILD_OK "$d/supproof/host-guardian.txt"
+          grep -Fx PF406_REAL_GLIBC_C_POSIX_ENV_PRECEDENCE_384_TABLES_TLS_EXPLICIT_UTF8_THREAD_NEGATIVES_OK "$d/sem/host-semantic.txt"
+          jq -e '.bytes==16880 and .sha256=="aad0179a6a0d2c7e7d2e1dee1f2b08730066c2d890b66e00137db8ba7435ab21" and .table_hashes==["3134c1fc11716757","616dd7933922fce6","68eee399b5d4dfe6"]' "$d/sem/fixture-pin.json"
+          echo "aad0179a6a0d2c7e7d2e1dee1f2b08730066c2d890b66e00137db8ba7435ab21  $d/fixture/guest-ctype406"|sha256sum -c -
+          cp "$d/native/libbox64.so" "$d/sup/libpf406-supervisor.so" "$d/package/lib/arm64-v8a/"
+          cp "$d/native/LICENSE-box64" "$d/fixture/guest-ctype406" "$d/package/assets/"
+          cp "$d/abi/upstream-exact.patch" "$d/package/assets/Box64-reviewed.patch"
+          cp "$d/abi/"{pf399_glibc_compat_impl.c,ctype399_tables.h,pf403_ctype_upper_impl.c,ctype403_upper_table.h,glibc_compat399.h,pf406_locale.h} "$d/package/assets/"
+          cat > "$d/package/assets/SOURCE.txt" <<'TXT'
+          Box64 exact upstream: https://github.com/ptitSeb/box64/tree/50da984f1445908a92de56e2bee93ef6148464d2
+          Reviewed startup C/POSIX scope, fixture and supervisor: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf406-c-locale
+          Inherited process confinement source: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf405-bounded-group
+          Android Bionic public locale source: https://android.googlesource.com/platform/bionic/+/7123abff5170eea24a895e673562815a11fa53ca/libc/bionic/locale.cpp
+          No Wine, game, account, network or storage permission. Tested x86 ctype fixture only.
+          TXT
+          cp "$d/abi/"{public-ndk-closure.json,exact-prior-abi-delta.json} "$d/evidence/"
+          cp "$d/supproof/"{public-ndk-guardian.json,host-guardian.txt} "$d/evidence/"
+          cp "$d/sem/"{host-semantic.txt,fixture-pin.json,guest-reference.txt,source.sha256} "$d/evidence/"
+      - name: Compile tiny Android diagnostic UI and exact manifest; no native compilation
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf406apk";r=research/pf406-c-locale
+          cp "$r/ProbeActivity.java" "$d/java/"
+          python3 - "$d" <<'PY'
+          import pathlib,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);p=d/"package";s="package com.playforge.diagnostics.ctype406;\nfinal class Pins406 {\n"
+          for key,name in (("BOX","lib/arm64-v8a/libbox64.so"),("SUP","lib/arm64-v8a/libpf406-supervisor.so"),("FIX","assets/guest-ctype406")):
+              b=(p/name).read_bytes();s+=f'    static final long {key}_BYTES={len(b)}L;\n    static final String {key}_SHA="{hashlib.sha256(b).hexdigest()}";\n'
+          (d/"java/Pins406.java").write_text(s+"}\n")
+          PY
+          cp "$d/java/Pins406.java" "$d/evidence/";sha256sum "$d/java/"*.java > "$d/evidence/java-source.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$d/java/"*.java
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          cp "$d/dex/classes.dex" "$d/package/classes.dex"
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.ctype406" android:versionCode="406" android:versionName="406">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <queries><package android:name="com.playforge.diagnostics.wine404"/></queries>
+            <application android:label="PlayForge C Locale 406" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/base.apk"
+          python3 - "$d/base.apk" "$d/package" <<'PY'
+          import pathlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=set(z.namelist());assert "AndroidManifest.xml" in names and names<={"AndroidManifest.xml","resources.arsc"},names
+              if "resources.arsc" in names:(pathlib.Path(sys.argv[2])/"resources.arsc").write_bytes(z.read("resources.arsc"))
+          PY
+          (cd "$d/package";find assets lib -type f -print | sort | zip -q -9 "$d/base.apk" classes.dex -@)
+          "$sdk/zipalign" -P 16 -f 4 "$d/base.apk" "$d/PlayForge-C-Locale-406-UNSIGNED.apk"
+          apk="$d/PlayForge-C-Locale-406-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.ctype406' versionCode='406'" "$d/evidence/badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt"
+          test "$(grep -c 'com.playforge.diagnostics.wine404' "$d/evidence/manifest.txt")" = 1
+          if grep -E 'E: (service|provider|receiver|uses-permission)' "$d/evidence/manifest.txt";then exit 1;fi
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$apk" "$d" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          a,d=sys.argv[1:];d=pathlib.Path(d);p=d/"package";o=d/"evidence"
+          expected={"AndroidManifest.xml"}|{str(x.relative_to(p)) for x in p.rglob("*") if x.is_file()}
+          with zipfile.ZipFile(a) as z:
+              files=[i for i in z.infolist() if not i.is_dir()];assert len(files)==len(expected) and {i.filename for i in files}==expected
+              records={}
+              for i in files:
+                  b=z.read(i);records[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+                  if i.filename!="AndroidManifest.xml":assert b==(p/i.filename).read_bytes(),i.filename
+              assert records["lib/arm64-v8a/libbox64.so"]["sha256"]=="53391471c5db00258c2f96924c9695947940f022dbafc6c96977e5a734eed466"
+              assert records["lib/arm64-v8a/libpf406-supervisor.so"]["sha256"]=="87729d7487e45779262f48fc54127f96b4a48aa620a2d2b6d32ed0812d6477ca"
+              assert records["assets/guest-ctype406"]["sha256"]=="aad0179a6a0d2c7e7d2e1dee1f2b08730066c2d890b66e00137db8ba7435ab21"
+              assert set(n for n in records if n.startswith("lib/"))=={"lib/arm64-v8a/libbox64.so","lib/arm64-v8a/libpf406-supervisor.so"}
+              (o/"all-entry-pins.json").write_text(json.dumps(records,indent=2,sort_keys=True)+"\n")
+              print("PF406_EXACT_UNSIGNED_ALL_ENTRIES",len(records))
+          PY
+          (cd "$d";sha256sum PlayForge-C-Locale-406-UNSIGNED.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF406_UNSIGNED_DIAGNOSTIC_BYTES %s' "$apk"
+          echo PF406_STANDALONE_UNSIGNED_TINY_CTYPE_NO_WINE_NO_PERMISSION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf406-tiny-ctype-android-proof
+          path: ${{ runner.temp }}/pf406apk/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf406apk/PlayForge-C-Locale-406-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf406apk/PlayForge-C-Locale-406-UNSIGNED.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
