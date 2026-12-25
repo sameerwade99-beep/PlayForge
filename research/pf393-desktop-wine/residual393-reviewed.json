@@ -1,0 +1,293 @@
+{
+  "com/playforge/playforge/DesktopModule393$$ExternalSyntheticLambda0.smali": {
+    "fields": [],
+    "key": "a3ff73f7f71cdb8b",
+    "methods": [
+      "<init>()V",
+      "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+    ],
+    "new_sha256": "a888d0ca83f9ee6840ad58894b7dffb35323a32cd738fe59bd1912ab88b1a4cf",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DesktopModule393$$ExternalSyntheticLambda1.smali": {
+    "fields": [],
+    "key": "4f4da68ed5eec62c",
+    "methods": [
+      "<init>()V",
+      "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+    ],
+    "new_sha256": "1c79918385ac2055bd962d96d5dd029bb29457dddf7f0918e312293432e28d87",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DesktopModule393$$ExternalSyntheticLambda2.smali": {
+    "fields": [],
+    "key": "418f3871183d0b23",
+    "methods": [
+      "<init>()V",
+      "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+    ],
+    "new_sha256": "2e8f30e0028a6960e7b33ebd3986ce34d799e41c9f63a78efc8c080a0a7a2d2f",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DesktopModule393$Identity.smali": {
+    "fields": [
+      ".field private final bytes:J",
+      ".field private final device:J",
+      ".field private final inode:J",
+      ".field private final mode:I"
+    ],
+    "key": "acbbfc3a63d6497b",
+    "methods": [
+      "<init>(JJJI)V",
+      "component1()J",
+      "component2()J",
+      "component3()J",
+      "component4()I",
+      "copy$default(Lcom/playforge/playforge/DesktopModule393$Identity;JJJIILjava/lang/Object;)Lcom/playforge/playforge/DesktopModule393$Identity;",
+      "copy(JJJI)Lcom/playforge/playforge/DesktopModule393$Identity;",
+      "equals(Ljava/lang/Object;)Z",
+      "getBytes()J",
+      "getDevice()J",
+      "getInode()J",
+      "getMode()I",
+      "hashCode()I",
+      "toString()Ljava/lang/String;"
+    ],
+    "new_sha256": "bca82af17111843cbace75088fdb11d4acc2f229f218b357dbbafcd873a11350",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DesktopModule393$Module.smali": {
+    "fields": [
+      ".field private final apk:Ljava/io/File;",
+      ".field private final apkIdentity:Lcom/playforge/playforge/DesktopModule393$Identity;",
+      ".field private final directory:Ljava/io/File;",
+      ".field private final identities:Ljava/util/Map;"
+    ],
+    "key": "b8de116531232bc1",
+    "methods": [
+      "<init>(Ljava/io/File;Ljava/io/File;Ljava/util/Map;Lcom/playforge/playforge/DesktopModule393$Identity;)V",
+      "component1()Ljava/io/File;",
+      "component2()Ljava/io/File;",
+      "component3()Ljava/util/Map;",
+      "component4()Lcom/playforge/playforge/DesktopModule393$Identity;",
+      "copy$default(Lcom/playforge/playforge/DesktopModule393$Module;Ljava/io/File;Ljava/io/File;Ljava/util/Map;Lcom/playforge/playforge/DesktopModule393$Identity;ILjava/lang/Object;)Lcom/playforge/playforge/DesktopModule393$Module;",
+      "copy(Ljava/io/File;Ljava/io/File;Ljava/util/Map;Lcom/playforge/playforge/DesktopModule393$Identity;)Lcom/playforge/playforge/DesktopModule393$Module;",
+      "equals(Ljava/lang/Object;)Z",
+      "getApk()Ljava/io/File;",
+      "getApkIdentity()Lcom/playforge/playforge/DesktopModule393$Identity;",
+      "getDirectory()Ljava/io/File;",
+      "getIdentities()Ljava/util/Map;",
+      "hashCode()I",
+      "toString()Ljava/lang/String;"
+    ],
+    "new_sha256": "ae9972e61db3c3315a2bc3b1216cae4d955cdc1383093941b0f59a26f4e56d98",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DesktopModule393.smali": {
+    "fields": [
+      ".field private static final apkBytes:J = 0x19d822aL",
+      ".field private static final apkSha:Ljava/lang/String; = \"15e3782c0fd30f7e1cc5163ff0a900e5a045858fc63c116762d024c5238786cb\"",
+      ".field private static final pins:Ljava/util/LinkedHashMap;",
+      ".field private static final signer:Ljava/lang/String; = \"6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477\"",
+      ".field public static final INSTANCE:Lcom/playforge/playforge/DesktopModule393;",
+      ".field public static final engineName:Ljava/lang/String; = \"libplayforge_qemu_desktop392.so\"",
+      ".field public static final packageName:Ljava/lang/String; = \"com.playforge.diagnostics.desktop392\"",
+      ".field public static final versionCode:J = 0x188L"
+    ],
+    "key": "b10dcfb2e0d7ed83",
+    "methods": [
+      "<clinit>()V",
+      "<init>()V",
+      "configure(Ljava/util/Map;Lcom/playforge/playforge/DesktopModule393$Module;)V",
+      "identity(Ljava/io/File;)Lcom/playforge/playforge/DesktopModule393$Identity;",
+      "locations(Landroid/app/Activity;)Lkotlin/Pair;",
+      "requireCurrent(Landroid/app/Activity;Lcom/playforge/playforge/DesktopModule393$Module;)V",
+      "sha$lambda$0(B)Ljava/lang/CharSequence;",
+      "sha([B)Ljava/lang/String;",
+      "verify$lambda$2(B)Ljava/lang/CharSequence;",
+      "verify$lambda$6(B)Ljava/lang/CharSequence;",
+      "verify(Landroid/app/Activity;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/DesktopModule393$Module;"
+    ],
+    "new_sha256": "1757f348ce92a725be238a75afd1ab708cdddbd8bb03347df6a5078388cd1041",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/DesktopRoute393.smali": {
+    "fields": [
+      ".field private static final allPixels:Ljava/lang/String; = \"PF360_D3D_MATRIX b000:00000000/b000/R/00000000/16 a100:00000000/a100/R/00000000/16 a000:00000000/a000/R/00000000/16 9300:00000000/9300/R/00000000/16\"",
+      ".field private static final guestRenderer:Ljava/lang/String; = \"OpenGL renderer string: virgl (zink Vulkan 1.3(Adreno (TM) 830 (QUALCOMM_PROPRIETARY)))\"",
+      ".field private static final guestStages:Ljava/util/List;",
+      ".field private static final nativeStages:Ljava/util/List;",
+      ".field private static final sync:Ljava/util/List;",
+      ".field public static final INSTANCE:Lcom/playforge/playforge/DesktopRoute393;",
+      ".field public static final callback:Ljava/lang/String; = \"PF392_ANDROID_VIRGL_DESKTOP_CALLBACK_SELECTED\"",
+      ".field public static final desktop:Ljava/lang/String; = \"PF392_ANDROID_DESKTOP_GL_VERIFIED glsl=4.60 profile=core actual_arb_derivative=1\"",
+      ".field public static final host:Ljava/lang/String; = \"PF251_ANDROID_QEMU_RENDERER=zink Vulkan 1.3(Adreno (TM) 830 (QUALCOMM_PROPRIETARY))\"",
+      ".field public static final pixel:Ljava/lang/String; = \"PF392_ANDROID_DESKTOP_DERIVATIVE_PIXEL_OK green=196 other=0\"",
+      ".field public static final version:Ljava/lang/String; = \"PF251_ANDROID_QEMU_GL_VERSION=4.6 (Core Profile) Mesa 25.2.8\""
+    ],
+    "key": "7a5ebc95fc415078",
+    "methods": [
+      "<clinit>()V",
+      "<init>()V",
+      "displayArgs(Ljava/util/List;)Ljava/util/List;",
+      "region(Ljava/util/List;Ljava/lang/String;)Ljava/util/List;",
+      "report(Ljava/lang/String;)Ljava/lang/String;",
+      "requireMatrix(Ljava/lang/String;)V",
+      "requireRoute(Ljava/lang/String;)V"
+    ],
+    "new_sha256": "4b6b35c230b187db62b424392b61b015440700325414cf6e0b0875143a2b5cb6",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda3.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+      ".field public final synthetic f$1:J",
+      ".field public final synthetic f$2:J"
+    ],
+    "key": "c4d5b4dc330dc488",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/FixedSession315;JJ)V",
+      "invoke()Ljava/lang/Object;"
+    ],
+    "new_sha256": "979b8cb43539a7d096abb082cb3453cd3292a266ba6668e7350913fb62591a63",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/FixedSession315.smali": {
+    "fields": [
+      ".field private final desktop393:Z"
+    ],
+    "key": "5da66b68089c3ce2",
+    "methods": [
+      "<init>(Landroid/app/Activity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/FixedProfile309$Pin;Lcom/playforge/playforge/SessionPins315;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/Pair;ZZZZLcom/playforge/playforge/AndroidDirectBridge355;ZZ)V",
+      "<init>(Landroid/app/Activity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/FixedProfile309$Pin;Lcom/playforge/playforge/SessionPins315;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/Pair;ZZZZLcom/playforge/playforge/AndroidDirectBridge355;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+      "<init>(Landroid/app/Activity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/FixedProfile309$Pin;Lcom/playforge/playforge/SessionPins315;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/Pair;ZZZZLcom/playforge/playforge/AndroidDirectBridge355;ZZZ)V",
+      "<init>(Landroid/app/Activity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/FixedProfile309$Pin;Lcom/playforge/playforge/SessionPins315;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/Pair;ZZZZLcom/playforge/playforge/AndroidDirectBridge355;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+      "run$lambda$6(Lcom/playforge/playforge/FixedSession315;JJ)Lkotlin/Unit;",
+      "run()Ljava/util/Map;"
+    ],
+    "new_sha256": "46a92859fc1e4d8cedc25d5048089588cd7170d3f7e9ec056ab5d872ff9cca51",
+    "old_sha256": "3558299128951d14cca310dabae3047b1fa372adc97e9e462e9121b84669b3c5"
+  },
+  "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda15.smali": {
+    "fields": [
+      ".field public final synthetic f$3:Landroid/widget/RadioButton;",
+      ".field public final synthetic f$3:Lkotlin/jvm/internal/Ref$BooleanRef;",
+      ".field public final synthetic f$4:Lcom/playforge/playforge/GameLibrary301;",
+      ".field public final synthetic f$4:Lkotlin/jvm/internal/Ref$BooleanRef;",
+      ".field public final synthetic f$5:Lcom/playforge/playforge/GameLibrary301;",
+      ".field public final synthetic f$5:Lio/flutter/plugin/common/MethodChannel$Result;",
+      ".field public final synthetic f$6:Lio/flutter/plugin/common/MethodChannel$Result;",
+      ".field public final synthetic f$6:Lorg/json/JSONObject;",
+      ".field public final synthetic f$7:Lorg/json/JSONObject;"
+    ],
+    "key": "4f3002b58e6a9002",
+    "methods": [
+      "<init>(Landroid/widget/RadioGroup;Landroid/widget/RadioButton;Landroid/widget/RadioButton;Landroid/widget/RadioButton;Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Lorg/json/JSONObject;)V",
+      "<init>(Landroid/widget/RadioGroup;Landroid/widget/RadioButton;Landroid/widget/RadioButton;Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Lorg/json/JSONObject;)V",
+      "onClick(Landroid/content/DialogInterface;I)V"
+    ],
+    "new_sha256": "4d049379814e5fcea0b98093891ea6c45681d45d4eab5089d621bd74332bb681",
+    "old_sha256": "acb6e40322d8052801ea972ff28b5dcabc896abc828116c4f2f33fac3d2e7f59"
+  },
+  "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda16.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/SyntheticSession390$State;",
+      ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+      ".field public final synthetic f$2:Z",
+      ".field public final synthetic f$3:Lorg/json/JSONObject;"
+    ],
+    "key": "d8f70ad85bea47f0",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZLorg/json/JSONObject;)V",
+      "invoke()Ljava/lang/Object;"
+    ],
+    "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "old_sha256": "498ae093d50381d9a3b9f712190c5aa5b21c198bd4730e632bee130b9079aec5"
+  },
+  "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda19.smali": {
+    "fields": [
+      ".field public final synthetic f$0:Lcom/playforge/playforge/SyntheticSession390$State;",
+      ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+      ".field public final synthetic f$2:Z",
+      ".field public final synthetic f$3:Z",
+      ".field public final synthetic f$4:Lorg/json/JSONObject;"
+    ],
+    "key": "b3bf495f9ebdd352",
+    "methods": [
+      "<init>(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLorg/json/JSONObject;)V",
+      "invoke()Ljava/lang/Object;"
+    ],
+    "new_sha256": "d29b1f82be5a6124fcc6f8a1e5a886fd69802cc2e77fc5c3af8bb0d635be0594",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/GameLibrary301.smali": {
+    "fields": [
+      ".field private final runDirectGame355:Lkotlin/jvm/functions/Function5;",
+      ".field private final runDirectGame355:Lkotlin/jvm/functions/Function6;"
+    ],
+    "key": "424fdd3ec61a72e4",
+    "methods": [
+      "$r8$lambda$L2wHl8eAheoTDY_OMCIM7YEy8wo(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZLorg/json/JSONObject;)Ljava/lang/Object;",
+      "$r8$lambda$Wv83TsDG1i8V2FOY3UHfXocY70I(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLorg/json/JSONObject;)Ljava/lang/Object;",
+      "<init>(Landroid/app/Activity;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function5;)V",
+      "<init>(Landroid/app/Activity;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function6;)V",
+      "handle$lambda$18$0(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZLorg/json/JSONObject;)Ljava/lang/Object;",
+      "handle$lambda$18(Landroid/widget/RadioGroup;Landroid/widget/RadioButton;Landroid/widget/RadioButton;Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Lorg/json/JSONObject;Landroid/content/DialogInterface;I)V",
+      "handle$lambda$19$0(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLorg/json/JSONObject;)Ljava/lang/Object;",
+      "handle$lambda$19(Landroid/widget/RadioGroup;Landroid/widget/RadioButton;Landroid/widget/RadioButton;Landroid/widget/RadioButton;Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Lorg/json/JSONObject;Landroid/content/DialogInterface;I)V",
+      "handle(Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V"
+    ],
+    "new_sha256": "2d8ec182dd1a997a0625bbf0c9e977bf1ab4c155ee90ff07d964aaa4b3f6e428",
+    "old_sha256": "345ee9a07ae1d4269568139161ff4e240b18eab47efd2eabe5dc1b30f3eda009"
+  },
+  "com/playforge/playforge/GraphicsRoute391.smali": {
+    "fields": [
+      ".field private static final BEGIN:Ljava/lang/String; = \"PF360_GLXINFO_B_BEGIN\"",
+      ".field private static final CORE:Ljava/lang/String; = \"OpenGL core profile version string: \"",
+      ".field private static final END:Ljava/lang/String; = \"PF360_GLXINFO_B_END\"",
+      ".field private static final GL:Ljava/lang/String; = \"OpenGL version string: \"",
+      ".field private static final RENDER:Ljava/lang/String; = \"OpenGL renderer string: \"",
+      ".field private static final ZINK:Ljava/lang/String; = \"virgl (zink Vulkan 1.3(Adreno (TM) 830 (QUALCOMM_PROPRIETARY)))\"",
+      ".field private static final mandatory:Ljava/util/List;",
+      ".field private static final optional:Ljava/util/List;",
+      ".field public static final INSTANCE:Lcom/playforge/playforge/GraphicsRoute391;"
+    ],
+    "key": "d345d22dced7cc10",
+    "methods": [
+      "<clinit>()V",
+      "<init>()V",
+      "scope$requireField(Ljava/util/LinkedHashMap;Ljava/lang/String;Ljava/lang/String;)V",
+      "scope(Ljava/lang/String;Z)Ljava/lang/String;"
+    ],
+    "new_sha256": "6526f48176c236df586ccdc10cab870cd3e85611e3520894cd1486c0d25a2ea1",
+    "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "com/playforge/playforge/MainActivity$gameLibrary301$2$5.smali": {
+    "fields": [],
+    "key": "ac7e6f687ee4d36f",
+    "methods": [
+      "<init>(Ljava/lang/Object;)V",
+      "invoke(Landroid/net/Uri;Ljava/util/List;Ljava/lang/String;ZZ)Ljava/util/Map;",
+      "invoke(Landroid/net/Uri;Ljava/util/List;Ljava/lang/String;ZZZ)Ljava/util/Map;",
+      "invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+      "invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+    ],
+    "new_sha256": "43e2d883c4dfee6ba24a9c4fc808d144e9507ceadab9e319d06f8191fd9f1f22",
+    "old_sha256": "c9c7bd46145e51e833d680fd0adacf8a460c46687b5d6ada5408f50847f72f91"
+  },
+  "com/playforge/playforge/MainActivity.smali": {
+    "fields": [],
+    "key": "a9268321db1588f6",
+    "methods": [
+      "access$runDirectGame355(Lcom/playforge/playforge/MainActivity;Landroid/net/Uri;Ljava/util/List;Ljava/lang/String;ZZ)Ljava/util/Map;",
+      "access$runDirectGame355(Lcom/playforge/playforge/MainActivity;Landroid/net/Uri;Ljava/util/List;Ljava/lang/String;ZZZ)Ljava/util/Map;",
+      "gameLibrary301_delegate$lambda$0(Lcom/playforge/playforge/MainActivity;)Lcom/playforge/playforge/GameLibrary301;",
+      "runDirectGame355(Landroid/net/Uri;Ljava/util/List;Ljava/lang/String;ZZ)Ljava/util/Map;",
+      "runDirectGame355(Landroid/net/Uri;Ljava/util/List;Ljava/lang/String;ZZZ)Ljava/util/Map;",
+      "runPreparedGame317(Lkotlin/Pair;ZZZ)Ljava/util/Map;",
+      "testFixedProfile309(I)Ljava/util/Map;"
+    ],
+    "new_sha256": "d878e28dfad65011642eb3131efabdf07d068f2ee86ae3630744f3c80aa6f928",
+    "old_sha256": "6f3013a226ca9ebf7fc9f6bc51ae34ac07b07755d8d6172f0fb5a6285a0d7f0f"
+  }
+}
