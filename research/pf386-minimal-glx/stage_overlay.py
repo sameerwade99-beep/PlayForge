@@ -54,7 +54,12 @@ for n in sorted(entries):
 rows.append(save("pf353-x11-reference",merged/"pf353-x11-reference"))
 assert (merged/"usr/bin/glxinfo").is_file()
 assert (merged/"usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so").is_file()
-assert any(n=="libgl1-mesa-dri" and v.startswith("22.3.6") for n,a,v in packages),packages
+assert any(n=="libegl-mesa0" and v=="22.3.6-1+deb12u2" for n,a,v in packages),packages
+assert any(n=="mesa-utils-bin" and v=="8.5.0-1" for n,a,v in packages),packages
+# DRI is supplied by authenticated base/supplement, not these 18 DEBs.
+# Record actual source file hash without inventing its package ownership.
+dri=merged/"usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so"
+with dri.open("rb") as f: (evidence/"exact-dri.sha256").write_text(hashlib.file_digest(f,"sha256").hexdigest()+"  virtio_gpu_dri.so\n")
 subprocess.run(["ldconfig","-r",str(merged)],check=True)
 (evidence/"exact-overlay-members.tsv").write_text("\n".join(rows)+"\n")
 (evidence/"exact-overlay-packages.tsv").write_text("".join("\t".join(p)+"\n" for p in sorted(packages)))
