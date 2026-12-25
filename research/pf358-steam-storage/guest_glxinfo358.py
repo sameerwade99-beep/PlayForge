@@ -14,10 +14,10 @@ anchor='  echo PF353_GAME_ACCELERATED_READY\n'
 assert old.count(anchor)==1
 probe=r'''
   echo PF358_GLXINFO_B_BEGIN
-  timeout 25 glxinfo -B
+  DISPLAY=:99 GALLIUM_DRIVER=virgl timeout 25 glxinfo -B
   echo PF358_GLXINFO_B_END
   test ! -e /tmp/pf358-glxinfo.txt
-  timeout 30 glxinfo > /tmp/pf358-glxinfo.txt
+  DISPLAY=:99 GALLIUM_DRIVER=virgl timeout 30 glxinfo > /tmp/pf358-glxinfo.txt
   test "$(stat -c %s /tmp/pf358-glxinfo.txt)" -le 1048576
   echo PF358_GLSL_GLES_BEGIN
   grep -E 'shading language|OpenGL ES' /tmp/pf358-glxinfo.txt
