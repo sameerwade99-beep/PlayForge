@@ -1,0 +1,150 @@
+name: PF383 reproduce exact PF368 synthetic control metadata only (host no guest)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-383-exact-control.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-control:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 9a13f1d487679e85bc0db1b9578cc742db4c476f
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21.0.13+2'
+      - name: Authenticate fixed control fixture and original writer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf383"; mkdir -p "$d/evidence" "$d/approved" "$d/classes" "$d/control" "$d/fixtures/data"
+          test "$(git rev-parse HEAD)" = 9a13f1d487679e85bc0db1b9578cc742db4c476f
+          git rev-parse HEAD > "$d/evidence/pf368-source-commit.txt"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51608436831" | jq -e '.conclusion=="success" and .head_sha=="1ba3fccd20fcc1b5a430076d4e357470672b10e8"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17777233582" | jq -e '.workflow_run.id==51608436831 and .size_in_bytes==36645568 and .digest=="sha256:6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize 36645568 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17777233582/zip" -o "$d/old.zip"
+          test "$(stat -c %s "$d/old.zip")" = 36645568
+          echo "6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224  $d/old.zip" | sha256sum -c -
+          unzip -p "$d/old.zip" fixture.exe > "$d/control.exe"
+          test "$(stat -c %s "$d/control.exe")" = 486518
+          echo "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  $d/control.exe" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/contents/android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt?ref=ff9ec6e1074fc851c462e40256c8e8bdf34388e8" --jq .content | base64 -d > "$d/library.kt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"library.kt").read_text()
+          a=s.index("internal object GameStage306 {")
+          (d/"Writer.kt").write_text("package com.playforge.playforge\nimport java.io.File\nimport java.io.InputStream\nimport java.security.MessageDigest\nimport java.util.Locale\n"+s[a:])
+          PY
+          src=research/pf355-direct-storage
+          sha256sum "$src/DirectGameSource355.kt" "$src/DirectGameManifest355.kt" "$src/GuestRead355.kt" "$src/DirectControl355.kt" "$src/DirectConfig355.kt" "$src/IntegratedHost355.kt" research/game-launch313b/SessionConfig313.java "$d/Writer.kt" "$d/library.kt" "$d/control.exe" > "$d/evidence/source.sha256"
+      - name: Reproduce historical MinGW tripwire, compile exact host Java/Kotlin writer once
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf383"; src=research/pf355-direct-storage
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64=13.2.0-6ubuntu1+26.1
+          { java -version; kotlinc -version; x86_64-w64-mingw32-gcc -v; x86_64-w64-mingw32-ld --version; dpkg-query -W '*mingw*'; readlink -f "$(command -v x86_64-w64-mingw32-gcc)"; } > "$d/evidence/toolchain.txt" 2>&1
+          javac -d "$d/classes" research/game-launch313b/SessionConfig313.java
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameManifest355.kt" "$src/GuestRead355.kt" "$src/DirectControl355.kt" "$src/DirectConfig355.kt" "$src/IntegratedHost355.kt" "$d/Writer.kt" -cp "$d/classes" -jvm-target 17 -include-runtime -d "$d/host.jar"
+          cat > "$d/tripwire.c" <<'C'
+          #include <stdio.h>
+          int main(void){puts("PF360_FORBIDDEN_SELECTED_EXEC");return 91;}
+          C
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -Wl,--no-insert-timestamp "$d/tripwire.c" -o "$d/fixtures/DirectRead355.exe"
+          python3 - "$d/fixtures" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1])
+          (d/"data/large.rpf").write_bytes(bytes((i*19)%256 for i in range(2097152+777)))
+          (d/"data/empty.rpf").write_bytes(b"")
+          PY
+          (cd "$d/fixtures"; sha256sum DirectRead355.exe data/large.rpf data/empty.rpf) > "$d/evidence/original.sha256"
+          sha256sum "$d/tripwire.c" >> "$d/evidence/source.sha256"
+      - name: Rebuild control disk using original host writer, no guest boot or PE execution
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf383"
+          java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost355Kt "$d/fixtures" "$d/private.sock" "$d/control" "$d/control.exe" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"; then break; fi
+            kill -0 "$server"; sleep 1
+          done
+          test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"
+          python3 - "$d/private.sock" <<'PY'
+          import socket,sys
+          with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as s:
+              s.connect(sys.argv[1])
+          PY
+          wait "$server"
+          trap - EXIT
+          cat "$d/evidence/host.log"
+          grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF "$d/evidence/host.log"
+          (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256")
+          cp "$d/control/manifest.tsv" "$d/control/expected.sha256" "$d/evidence/"
+          sha256sum "$d/control/game.raw" "$d/control/direct-config.cpio.gz" > "$d/evidence/generated.sha256"
+          stat -c '%n %s' "$d/control/game.raw" "$d/control/direct-config.cpio.gz" > "$d/evidence/generated.bytes"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,hashlib,tarfile,gzip
+          d=pathlib.Path(sys.argv[1]);ctl=d/"control"; fixtures=d/"fixtures"
+          def sha(b): return hashlib.sha256(b).hexdigest()
+          disk=ctl/"game.raw"
+          expected_names={"Direct3D.exe","fixture.dat","pf355-manifest.tsv","pf355-entry.txt"}
+          expected_rows="".join(f"{i}\t{(fixtures/p).stat().st_size}\t{p}\n" for i,p in enumerate(["DirectRead355.exe","data/empty.rpf","data/large.rpf"],1)).encode()
+          assert (ctl/"manifest.tsv").read_bytes()==expected_rows
+          with tarfile.open(disk,"r:") as z:
+              names=z.getnames();assert len(names)==4 and set(names)==expected_names
+              assert all(x.isfile() for x in z.getmembers())
+              parts={name:z.extractfile(name).read() for name in names}
+          assert parts["Direct3D.exe"]==(d/"control.exe").read_bytes()
+          assert len(parts["fixture.dat"])==67108864 and not any(parts["fixture.dat"])
+          assert parts["pf355-entry.txt"]==b"DirectRead355.exe\n"
+          assert parts["pf355-manifest.tsv"]==expected_rows
+          sums="".join(f"{sha(parts[n])}  {n}\n" for n in sorted(parts)).encode()
+          assert (ctl/"expected.sha256").read_bytes()==sums
+          raw=gzip.decompress((ctl/"direct-config.cpio.gz").read_bytes())
+          files={};at=0
+          while at<len(raw):
+              h=raw[at:at+110];assert h[:6]==b"070701"
+              vals=[int(h[6+i*8:14+i*8],16) for i in range(13)]
+              size,ns=vals[6],vals[11];at+=110
+              name=raw[at:at+ns];assert name.endswith(b"\0")
+              name=name[:-1].decode("ascii");at=(at+ns+3)&~3
+              assert name not in files
+              files[name]=raw[at:at+size];at=(at+size+3)&~3
+              if name=="TRAILER!!!": break
+          assert not any(raw[at:])
+          actual=sha(disk.read_bytes())
+          expected={"entry":b"Direct3D.exe\n","cpu":b"8\n","ram":b"4096\n","disk.bytes":f"{disk.stat().st_size}\n".encode(),"disk.sha256":f"{actual}  /dev/sdb\n".encode(),"scratch.bytes":b"3221225472\n","expected.sha256":sums,"TRAILER!!!":b""}
+          assert files==expected,(list(files),list(expected))
+          print("PF383_CONTROL_TABLE_AND_CONFIG_OK",flush=True)
+          print(f"PF383_CONTROL_IDENTITY bytes={disk.stat().st_size} sha={actual}",flush=True)
+          assert disk.stat().st_size==67604480 and actual=="52e637accba5362093c78a0469413c30d5e77dcf6a40af31eba87c7a1afccc05","PF368 identity differs; inspect exact toolchain and synthetic file sizes"
+          print("PF383_EXACT_PF368_CONTROL_PASS",flush=True)
+          PY
+          gzip -n -9 -c "$d/control/game.raw" > "$d/approved/game.raw.gz"
+          cp "$d/control/direct-config.cpio.gz" "$d/control/manifest.tsv" "$d/control/expected.sha256" "$d/approved/"
+          (cd "$d/approved"; sha256sum game.raw.gz direct-config.cpio.gz manifest.tsv expected.sha256 > SHA256SUMS)
+          gzip -dc "$d/approved/game.raw.gz" | sha256sum | grep -F 52e637accba5362093c78a0469413c30d5e77dcf6a40af31eba87c7a1afccc05
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf383-exact-pf368-control
+          path: ${{ runner.temp }}/pf383/approved/
+          retention-days: 21
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf383-control-provenance
+          path: ${{ runner.temp }}/pf383/evidence/
+          retention-days: 14
+          if-no-files-found: error
