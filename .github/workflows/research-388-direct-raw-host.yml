@@ -1,0 +1,127 @@
+name: PF388 exact compact PF386 guest direct RAW host storage proof (no APK)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-388-direct-raw-host.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  direct-raw:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Install host runtime dependencies including observed missing libsndio
+        run: |
+          set -euo pipefail
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Authenticate retained exact candidate, previous evidence and pinned QEMU
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386"; mkdir -p "$d/evidence" "$d/old-evidence" "$d/host" "$d/boots" "$d/candidate"
+          fetch() {
+            run="$1" commit="$2" conclusion="$3" id="$4" bytes="$5" sha="$6" output="$7"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" --arg result "$conclusion" '.conclusion==$result and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51788984131 ee340d1400f74581f84425daddd1ca4190e4c722 failure 17850147259 96689597 3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08 "$d/candidate.zip"
+          fetch 51788984131 ee340d1400f74581f84425daddd1ca4190e4c722 failure 17850210961 43811 85160303f0a7bf054197f471176d64c544135e5ed12f973c8d6c869fc81afe49 "$d/evidence.zip"
+          unzip -q "$d/candidate.zip" -d "$d/candidate"
+          unzip -q "$d/evidence.zip" -d "$d/old-evidence"
+          (cd "$d/candidate"; sha256sum -c "$d/old-evidence/compact-package.sha256")
+          grep -F 'libshared' "$d/old-evidence/guest.log" || grep -F 'libsndio.so.7' "$d/old-evidence/guest.log"
+          cp "$d/candidate/bzImage" "$d/boots/"
+          cp -r "$d/candidate/firmware" "$d/boots/"
+          cp "$d/candidate/minimal-boot.cpio.gz" "$d/minimal-boot.cpio.gz"
+          gzip -dc "$d/candidate/minimal.ext4.gz" | dd of="$d/minimal.ext4" bs=4M conv=sparse status=none
+          # Compare raw image and new boot image to previous qualification input.
+          awk '{gsub(/^.*\//,"",$2);print $1"  "$2}' "$d/old-evidence/minimal-images.sha256" > "$d/evidence/minimal-images.sha256"
+          (cd "$d"; sha256sum -c "$d/evidence/minimal-images.sha256")
+          echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $d/boots/bzImage" | sha256sum -c -
+          cp "$d/old-evidence/"{compact-package.sha256,compact-package.bytes,graphics-packages.tsv,selected-original.sha256,boot-range.log} "$d/evidence/"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 success 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          cmp "$d/host/SHA256SUMS" "$d/old-evidence/host-engine.sha256"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/qemu-system-x86_64" | tee "$d/evidence/host-ldd.txt"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/libvirglrenderer.so.1" | tee -a "$d/evidence/host-ldd.txt"
+          ! grep -F 'not found' "$d/evidence/host-ldd.txt"
+          env LD_LIBRARY_PATH="$d/host" "$d/host/qemu-system-x86_64" --version | tee "$d/evidence/host-qemu-version.txt"
+          fetch 51789643685 54e6f3054fa811e34a9254f36d8f2b2a47b4d16f success 17849294753 1173728 e10bde75f3afc5755d4ada3eb06dd37722afc44cd566f3b9941a8313fe831ba4 "$d/bootpatch.zip"
+          fetch 51789643685 54e6f3054fa811e34a9254f36d8f2b2a47b4d16f success 17850470904 59773 1ae106218030660bae5826c41f57804492b7dcb26aba1d646b7a57b8740cb0b5 "$d/passed-proof.zip"
+          mkdir "$d/bootpatch" "$d/passed-proof"
+          unzip -q "$d/bootpatch.zip" -d "$d/bootpatch"
+          unzip -q "$d/passed-proof.zip" -d "$d/passed-proof"
+          (cd "$d/bootpatch"; sha256sum -c "$d/passed-proof/boot-patch.sha256")
+          test "$(stat -c %s "$d/bootpatch/minimal-boot.cpio.gz")" = 1175850
+          echo "8d44d8cce3dbdff37da250f4fab3e8fe5069cf14931b33a30293aac119e0f3a6  $d/bootpatch/minimal-boot.cpio.gz" | sha256sum -c -
+          grep -Fx PF386_SYNTHETIC_GUEST_PASS "$d/passed-proof/guest.log"
+          grep -Fx PF386_GUEST_ROOT_READ_ONLY "$d/passed-proof/guest.log"
+          grep -Fx PF386_GLX_DRAW_PASS "$d/passed-proof/guest.log"
+          # Exact immutable compressed asset and raw reference. The fresh
+          # disposable file is a separate private inode, mode0600, no snapshot.
+          cp --reflink=never --sparse=always "$d/minimal.ext4" "$d/disposable.ext4"
+          chmod 0600 "$d/disposable.ext4"
+          chmod 0400 "$d/minimal.ext4" "$d/candidate/minimal.ext4.gz"
+          test "$(stat -c %s "$d/disposable.ext4")" = 335544320
+          test "$(stat -c %u "$d/disposable.ext4")" = "$(id -u)"
+          test "$(stat -c %h "$d/disposable.ext4")" = 1
+          test "$(stat -c %i "$d/disposable.ext4")" != "$(stat -c %i "$d/minimal.ext4")"
+          printf '%s\n' '99d0a0860dda95b2aa04be4a5e9489f33443d7e50beb21d4512663f856d00764  candidate/minimal.ext4.gz' '6ff191bb8713bd4cb1b4b8723050d8a63bb5ccf77992742fc0fd52376c4e98a2  minimal.ext4' '6ff191bb8713bd4cb1b4b8723050d8a63bb5ccf77992742fc0fd52376c4e98a2  disposable.ext4' '8d44d8cce3dbdff37da250f4fab3e8fe5069cf14931b33a30293aac119e0f3a6  bootpatch/minimal-boot.cpio.gz' > "$d/evidence/direct-raw-inputs.sha256"
+          (cd "$d"; sha256sum -c "$d/evidence/direct-raw-inputs.sha256")
+          stat -c 'bytes=%s inode=%i uid=%u links=%h mode=%a' "$d/disposable.ext4" | tee "$d/evidence/direct-raw-identity.before.txt"
+          cp "$d/passed-proof/boot-patch.sha256" "$d/evidence/"
+          echo PF388_PRIVATE_DISPOSABLE_RAW_READY
+          echo PF386_EXACT_RETAINED_CANDIDATE_HOST_LOADER_READY
+      - name: Boot exact private disposable RAW copy with mandatory guest ro mount
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf386"; mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1)
+          test -n "$icd"
+          rc=0
+          timeout -k 10 500 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_DATA_DISK_PATH="$d/disposable.ext4" PLAYFORGE_DATA_DISK_BYTES=335544320 "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/bootpatch/minimal-boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/disposable.ext4,format=raw,if=ide,index=0,discard=ignore,detect-zeroes=off" < /dev/null > "$d/evidence/guest.raw" 2>&1 || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -100 "$d/evidence/guest.log"
+          (cd "$d"; sha256sum -c "$d/evidence/minimal-images.sha256")
+          (cd "$d/bootpatch"; sha256sum -c "$d/evidence/boot-patch.sha256")
+          (cd "$d"; sha256sum -c "$d/evidence/direct-raw-inputs.sha256")
+          stat -c 'bytes=%s inode=%i uid=%u links=%h mode=%a' "$d/disposable.ext4" | tee "$d/evidence/direct-raw-identity.after.txt"
+          cmp "$d/evidence/direct-raw-identity.before.txt" "$d/evidence/direct-raw-identity.after.txt"
+          echo PF388_DIRECT_RAW_UNCHANGED
+          test "$rc" = 0
+          for m in PF386_GUEST_ROOT_READ_ONLY PF353_NATIVE_X11_REFERENCE_PASS PF386_GLX_DRAW_PASS PF386_X11_AND_GLX_DRAW_PASS PF386_SYNTHETIC_GUEST_PASS; do grep -Fx "$m" "$d/evidence/guest.log"; done
+          python3 - "$d/evidence/guest.log" <<'PY'
+          import pathlib,re,sys
+          p=pathlib.Path(sys.argv[1]);lines=p.read_text().splitlines()
+          def sect(n):
+              a="PF386_"+n+"_BEGIN";b="PF386_"+n+"_END"
+              assert lines.count(a)==lines.count(b)==1
+              i,j=lines.index(a),lines.index(b);assert i<j
+              return lines[i+1:j]
+          basic=sect("GLXINFO_B");ext=sect("EXTENSIONS")
+          assert any("OpenGL renderer string: virgl" in x and "zink" in x.lower() and "llvmpipe" in x.lower() for x in basic),basic
+          assert any("Mesa 22.3.6" in x for x in basic),basic
+          assert 0<len(ext)<=1024 and ext==sorted(set(ext)) and all(re.fullmatch(r"GL_(ARB|EXT|NV)_[A-Za-z0-9_]+",x) for x in ext)
+          (p.parent/"glxinfo-B.txt").write_text("\n".join(basic)+"\n")
+          (p.parent/"extensions.txt").write_text("\n".join(ext)+"\n")
+          print("PF386_HOST_GUEST_EXACT_MESA_SYNTHETIC_PASS",len(ext))
+          PY
+          cmp "$d/evidence/extensions.txt" "$d/passed-proof/extensions.txt"
+          sha256sum "$d/evidence/extensions.txt" | tee "$d/evidence/direct-raw-extensions.sha256"
+          printf '%s\n' 'Exact retained PF386 compact root and tested boot; direct private RAW IDE with no snapshot, mandatory guest read-only and exact SHA pre/post. Hosted CPU/Lavapipe only; Android fixed synchronous backend not certified. No APK/Wine/game data.' > "$d/evidence/SCOPE.txt"
+          echo PF388_HOST_DIRECT_RAW_GLX_PASS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf388-host-direct-raw-guest-evidence
+          path: ${{ runner.temp }}/pf386/evidence/
+          retention-days: 14
+          if-no-files-found: error
