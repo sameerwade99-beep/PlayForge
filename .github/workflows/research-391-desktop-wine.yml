@@ -1,0 +1,151 @@
+name: PF391 actual hosted desktop Wine FL11 narrow feature trace
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-391-desktop-wine.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  wine-desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install only hosted QEMU runtime dependencies
+        run: |
+          set -euo pipefail
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers
+      - name: Authenticate exact prior trusted Wine synthetic guest, original root and host engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf390"; mkdir -p "$d/evidence" "$d/host" "$d/boots" "$d/control" "$d/derivative-proof"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51805867363 3efc09cf0f1cdbad94ce8245cd33c8ccbe7fa6a5 17856985126 234614 04edcc3780eda1ae4ae893a5a60b0b3e18ef906e10bc58e446b1bd558faa66da "$d/control.zip"
+          unzip -q "$d/control.zip" -d "$d/control"
+          fetch 51812458116 b53f0a315b7d6ea8369cee82815726c2157330a4 17859520134 79022 0819521751bca5131369247973f6ec07ba7efe56b53377258292963e905b87c5 "$d/derivative-proof.zip"
+          unzip -q "$d/derivative-proof.zip" -d "$d/derivative-proof"
+          grep -Fx sdl,gl=core "$d/derivative-proof/qualified-desktop-route.txt"
+          grep -Fx PF391_FINE_COARSE_DERIVATIVE_PASS "$d/derivative-proof/sdl_gl_core.log"
+          grep -F 'desktop=1 version=46' "$d/derivative-proof/sdl_gl_core.log"
+          (cd "$d/control";sha256sum -c SHA256SUMS;gzip -dc game.raw.gz > game.raw;sha256sum -c control.sha256)
+          fetch 51715493500 88167d3f9356d07bcdf820c0debb439125df4574 17821191673 37215057 f688596078cf4d81587c3977a7d961ca4cd091538d83fe7dfd7e44ceeb592e58 "$d/retained-guest.zip"
+          unzip -p "$d/retained-guest.zip" trusted-graphics.bin > "$d/trusted-graphics.bin"
+          echo "f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb  $d/trusted-graphics.bin" | sha256sum -c -
+          python3 -B research/pf391-derivatives/prepare_trace391.py "$d/trusted-graphics.bin" "$d/trace" | tee "$d/evidence/trace-delta.txt"
+          sha256sum "$d/trace/trusted-graphics-trace391.bin" "$d/trace/init-guest" research/pf391-derivatives/prepare_trace391.py > "$d/evidence/trace-inputs.sha256"
+          fetch 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -p "$d/root.zip" bzImage > "$d/boots/bzImage"
+          echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $d/boots/bzImage" | sha256sum -c -
+          unzip -q "$d/root.zip" 'firmware/*' -d "$d/boots"
+          unzip -p "$d/root.zip" wine-root.ext4.gz | gzip -dc | dd of="$d/root.ext4" bs=4M conv=sparse status=none
+          test "$(stat -c %s "$d/root.ext4")" = 8589934592
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host";sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          g=16664341314; repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/artifacts/$g" | jq -e '.workflow_run.id==49085208471 and .expired==false and .size_in_bytes==98678025 and .digest=="sha256:7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 98678025 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$g/zip" -o "$d/virgl.zip"
+          echo "7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787  $d/virgl.zip" | sha256sum -c -
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile
+          d=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(d/"virgl.zip") as z:
+              names=[n for n in z.namelist() if n.endswith("/vgabios-virtio.bin") or n=="vgabios-virtio.bin"]
+              assert len(names)==1
+              (d/"boots/firmware/vgabios-virtio.bin").write_bytes(z.read(names[0]))
+          PY
+          echo "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee  $d/boots/firmware/vgabios-virtio.bin" | sha256sum -c -
+          echo "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  $d/boots/firmware/bios-256k.bin" | sha256sum -c -
+          rm "$d/root.zip" "$d/host.zip" "$d/virgl.zip"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/qemu-system-x86_64" | tee "$d/evidence/host-ldd.txt"
+          ! grep -F 'not found' "$d/evidence/host-ldd.txt"
+      - name: Actual Wine desktop matrix and narrow feature-level trace with zero selected reads
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf390"
+          python3 research/pf390-synthetic-source/zero_read390.py "$d/private.sock" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          cleanup(){ rc=$?; kill "$server" 2>/dev/null || true; (cd "$d/control";sha256sum -c control.sha256) || rc=1; echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - || rc=1; exit "$rc"; }
+          trap cleanup EXIT
+          for i in $(seq 1 50); do test -S "$d/private.sock" && break; kill -0 "$server"; sleep .2; done
+          test -S "$d/private.sock"
+          data="$d/control/game.raw"; scratch="$d/scratch.raw"
+          cat "$d/trace/trusted-graphics-trace391.bin" "$d/control/direct-config.cpio.gz" > "$d/boot.cpio.gz"
+          truncate -s 3221225472 "$scratch"
+          mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          rc=0
+          timeout -k 10 850 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PLAYFORGE_PF348_TRACE=1 PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=core -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 < /dev/null > "$d/evidence/guest.raw" 2>&1 || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -100 "$d/evidence/guest.log"
+          test "$rc" = 0
+          wait "$server"
+          cat "$d/evidence/host.log"
+          grep -Fx 'PF390_TRANSPORT_CLEAN_EOF headers=0 bytes_served=0 rejected=0' "$d/evidence/host.log"
+          for m in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF355_CONTROL_METADATA_ONLY PF355_DIRECT_SOURCE_MOUNT_READY PF355_DIRECT_ENTRY_READY PF360_ONLY_FIXED_SYNTHETIC_EXECUTABLE PF353_NATIVE_X11_REFERENCE_PASS PF315_GUEST_EXEC_BEGIN PF315_GUEST_PROCESS_EXIT=0 PF315_GUEST_WINESERVER_DRAINED PF355_DIRECT_SOURCE_UNMOUNTED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$m" "$d/evidence/guest.log"; done
+          python3 - "$d/evidence/guest.log" <<'PY'
+          import pathlib,re,sys,hashlib
+          p=pathlib.Path(sys.argv[1]);lines=p.read_text().splitlines()
+          def sect(n):
+              a="PF360_"+n+"_BEGIN";b="PF360_"+n+"_END"
+              assert lines.count(a)==lines.count(b)==1
+              i,j=lines.index(a),lines.index(b);assert i<j
+              return lines[i+1:j]
+          basic=sect("GLXINFO_B");ext=sect("GL_EXTENSIONS");matrix=sect("D3D_MATRIX")
+          assert any("OpenGL renderer string: virgl" in x and "zink" in x.lower() and "llvmpipe" in x.lower() for x in basic),basic
+          assert any("Mesa 22.3.6" in x for x in basic)
+          assert ext==sorted(set(ext)) and 1<=len(ext)<=1024
+          assert "GL_ARB_derivative_control" in ext
+          begin="PF391_WINE_CAP_TRACE_BEGIN";end="PF391_WINE_CAP_TRACE_END"
+          assert lines.count(begin)==lines.count(end)==1
+          trace=lines[lines.index(begin)+1:lines.index(end)]
+          assert 1<=len(trace)<=128 and all(x.startswith("PF391_WINE_CAP: ") for x in trace),trace
+          assert any("shader_glsl_get_caps Shader model" in x for x in trace),trace
+          for x in trace:print(x)
+          (p.parent/"wine-cap-trace.txt").write_text("\n".join(trace)+"\n")
+          (p.parent/"extensions.txt").write_text("\n".join(ext)+"\n")
+          print("PF391_DESKTOP_GUEST_DERIVATIVE_PRESENT",len(ext),hashlib.sha256(("\n".join(ext)+"\n").encode()).hexdigest())
+          assert len(matrix)==1
+          rows=matrix[0].split()[1:];assert len(rows)==4
+          for part,req in zip(rows,["b000","a100","a000","9300"]):
+              m=re.fullmatch(r"([0-9a-f]{4}):([0-9a-f]{8})/([0-9a-f]{4})/([CFTVSMR])/([0-9a-f]{8})/(\d{2})",part)
+              assert m and m[1]==req,part
+              if req=="b000":
+                  if (m[2],m[3],m[4],m[5],m[6])==("00000000",req,"R","00000000","16"):
+                      print("PF391_DESKTOP_WINE_FL11_PIXEL_PASS",part)
+                  elif m[2]=="00000000":
+                      print("PF391_DESKTOP_WINE_FL11_CREATED_BUT_PIXEL_NOT_PROVEN",part)
+                  else:
+                      print("PF391_DESKTOP_WINE_FL11_NOT_CREATED",part)
+              else:assert (m[2],m[3],m[4],m[5],m[6])==("00000000",req,"R","00000000","16"),part
+          (p.parent/"matrix.txt").write_text(matrix[0]+"\n")
+          print("PF391_DESKTOP_WINE_MATRIX_MEASURED",matrix[0])
+          PY
+          (cd "$d/control"; sha256sum -c control.sha256)
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          echo "f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb  $d/trusted-graphics.bin" | sha256sum -c -
+          sha256sum -c "$d/evidence/trace-inputs.sha256"
+          printf '%s\n' 'Host CPU/Lavapipe desktop actual capability, exact PF360 synthetic matrix with trace-only init delta; no selected source reads. No Android, game or FPS certification.' > "$d/evidence/SCOPE.txt"
+          trap - EXIT
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf391-desktop-wine-capability-evidence
+          path: ${{ runner.temp }}/pf390/evidence/
+          retention-days: 14
+          if-no-files-found: error
