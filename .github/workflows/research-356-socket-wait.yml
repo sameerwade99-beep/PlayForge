@@ -1,0 +1,186 @@
+name: PF356 Android direct socket idle repair and exact compiler proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-356-socket-wait.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: app
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 1cd98f30c77cfd172a65c05d96cae4649c8488f0
+          path: branding-input
+          sparse-checkout: playforge-branding-152.zip
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+      - name: Recover exact signed PF355 generated compiler sources and apply only direct peer idle wait changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay";mkdir "$d" "$d/source" "$d/base" "$d/evidence"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51694659335" | jq -e '.conclusion=="success" and .head_sha=="07062a364cdfc9b327e533e92cdf26d9d4db2cfa"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51688934205" | jq -e '.conclusion=="failure" and .head_sha=="e13caf29592f0a538c320c12bdd104e1dc8a796f"'
+          fetch 17811291750 51688934205 909773 1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea "$d/source.zip"
+          fetch 17805243145 51678200775 1079 afb71e84ca5a6658329fea0cecfc3e5f5ee0626f293d23933afee7ff048e33a4 "$d/wrapper.zip"
+          unzip -q "$d/source.zip" -d "$d/source"
+          k="$d/source/android/app/src/main/kotlin/com/playforge/playforge"
+          src=research/pf355-direct-storage
+          patch=research/pf356-socket-wait
+          test "$(git hash-object "$src/GuestRead355.kt")" = 39e4a68bbd2816878a5b6b773b612e4efd2cb657
+          test "$(git hash-object "$src/AndroidDirectBridge355.kt")" = bc6540b16ed777e926a363469d9a8af5c2b8c05f
+          cmp "$k/GuestRead355.kt" "$src/GuestRead355.kt"
+          cmp "$k/AndroidDirectBridge355.kt" "$src/AndroidDirectBridge355.kt"
+          cp "$patch/GuestRead355.kt" "$patch/AndroidDirectBridge355.kt" "$k/"
+          python3 -B "$patch/patch_fixed356.py" "$k/FixedSession315.kt"
+          cp "$patch/DirectHeaderWait356Test.kt" "$d/source/android/app/src/test/java/com/playforge/playforge/"
+          echo PF356_EXACT_PF355_SOURCE_REPLAY_NO_OTHER_SOURCE_CHANGE
+          cp -a "$d/source/android/." app/android/
+          cp -a "$d/source/lib/." app/lib/
+          test -f branding-input/playforge-branding-152.zip
+          echo "1cfda9351c8b1b3a261ce656479cca5e591edc603f8b11b0c6db2cb6034b05bd  branding-input/playforge-branding-152.zip" | sha256sum -c -
+          sudo apt-get install -y --no-install-recommends python3-pil
+          /usr/bin/python3 - <<'PYRES'
+          import hashlib,io,zipfile
+          from pathlib import Path
+          from PIL import Image
+          specs={"icon.png":("bc541e0f9a2888305bc4637d6c179ef93bf7a8c2ed3dafc42b3604a965b0c40a",(512,512),372510),
+                 "cover.png":("72a1c0afec17ae2862dfc1c45ad48fa45d10ec0b89e244d2a9cc054a054c3d9d",(1024,512),801746)}
+          images={}
+          with zipfile.ZipFile("branding-input/playforge-branding-152.zip") as z:
+              assert len(z.infolist())==2 and set(z.namelist())==set(specs)
+              for name,(digest,size,length) in specs.items():
+                  assert z.getinfo(name).file_size==length
+                  raw=z.read(name)
+                  assert hashlib.sha256(raw).hexdigest()==digest
+                  im=Image.open(io.BytesIO(raw))
+                  assert im.format=="PNG" and im.size==size and im.mode=="RGB"
+                  im.load();images[name]=(raw,im)
+          res=Path("app/android/app/src/main/res")
+          icon=images["icon.png"][1]
+          for density,size in {"mdpi":48,"hdpi":72,"xhdpi":96,"xxhdpi":144,"xxxhdpi":192}.items():
+              dst=res/("mipmap-"+density)/"playforge_launcher.png"
+              dst.parent.mkdir(parents=True,exist_ok=True)
+              icon.resize((size,size),Image.Resampling.LANCZOS).save(dst)
+          fg=Image.new("RGBA",(432,432),(0,0,0,0))
+          fg.paste(icon.resize((264,264),Image.Resampling.LANCZOS),(84,84))
+          dst=res/"drawable-nodpi"/"playforge_launcher_foreground.png";dst.parent.mkdir(parents=True,exist_ok=True);fg.save(dst)
+          dst=res/"mipmap-anydpi-v26"/"playforge_launcher.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n    <background android:drawable="@color/playforge_launcher_background" />\n    <foreground android:drawable="@drawable/playforge_launcher_foreground" />\n</adaptive-icon>\n')
+          dst=res/"values"/"playforge_brand_colors.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<resources><color name="playforge_launcher_background">#071026</color></resources>\n')
+          dst=res/"xml"/"approved_update_paths.xml";dst.parent.mkdir(parents=True,exist_ok=True)
+          dst.write_text('<paths xmlns:android="http://schemas.android.com/apk/res/android">\n    <cache-path name="approved_update" path="approved-updates/" />\n</paths>\n')
+          # Keep the exact captured manifest, provider restriction and branding resources.
+          dst=Path("app/assets/branding/cover.png");dst.parent.mkdir(parents=True,exist_ok=True);dst.write_bytes(images["cover.png"][0])
+          PYRES
+          flutter create --no-pub --platforms=android --org=com.playforge --project-name=pf355_wrapper_probe "$d/scaffold"
+          install -m 755 "$d/scaffold/android/gradlew" app/android/gradlew
+          install -m 644 "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar" app/android/gradle/wrapper/gradle-wrapper.jar
+          unzip -p "$d/wrapper.zip" wrapper.sha256 > "$d/wrapper.sha256"
+          (cd app;sha256sum -c "$d/wrapper.sha256")
+          flutter_bin="$(readlink -f "$(command -v flutter)")"
+          flutter_root="$(dirname "$(dirname "$flutter_bin")")"
+          printf 'sdk.dir=%s\nflutter.sdk=%s\nflutter.versionCode=355\nflutter.versionName=0.1.0\n' "$ANDROID_HOME" "$flutter_root" > app/android/local.properties
+          (cd app;flutter pub get)
+      - name: Compile actual complete Android Kotlin source and run direct idle and evidence unit tests without APK or signing
+        working-directory: app/android
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-kotlin-replay"
+          bash ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.playforge.playforge.DirectSessionEvidence355Test' --tests 'com.playforge.playforge.DirectHeaderWait356Test' --no-daemon | tee "$d/evidence/compile.log"
+          grep -F 'BUILD SUCCESSFUL' "$d/evidence/compile.log"
+          find ../build app/build -type f -name 'TEST-com.playforge.playforge.DirectSessionEvidence355Test.xml' -print -exec cp {} "$d/evidence/direct-unit.xml" \; 2>/dev/null || true
+          test -s "$d/evidence/direct-unit.xml"
+          find ../build app/build -type f -name 'TEST-com.playforge.playforge.DirectHeaderWait356Test.xml' -print -exec cp {} "$d/evidence/socket-unit.xml" \; 2>/dev/null || true
+          test -s "$d/evidence/socket-unit.xml"
+          python3 - "$d/evidence/socket-unit.xml" <<'PY356'
+          import xml.etree.ElementTree as ET,sys
+          x=ET.parse(sys.argv[1]).getroot()
+          assert x.attrib["tests"]=="3" and x.attrib["failures"]=="0" and x.attrib["errors"]=="0"
+          print("PF356_FULL_ANDROID_KOTLIN_DIRECT_SOCKET_TESTS_OK")
+          PY356
+          python3 - "$d/evidence/direct-unit.xml" <<'PY'
+          import xml.etree.ElementTree as ET,sys
+          x=ET.parse(sys.argv[1]).getroot()
+          assert x.attrib["tests"]=="2" and x.attrib["failures"]=="0" and x.attrib["errors"]=="0"
+          print("PF356_FULL_KOTLIN_AND_ORIGINAL_DIRECT_EVIDENCE_TESTS_OK")
+          PY
+          sha256sum app/src/main/kotlin/com/playforge/playforge/{FixedSession315.kt,MainActivity.kt,GameLibrary301.kt,GuestRead355.kt,AndroidDirectBridge355.kt} > "$d/evidence/compiled-sources.sha256"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf356-full-kotlin-compiler-proof
+          path: ${{ runner.temp }}/pf356-kotlin-replay/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+  transport:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Replay 12 original tests and 3 new header-poll regression tests
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-transport"; mkdir "$d"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends junit4
+          src=research/pf355-direct-storage
+          patch=research/pf356-socket-wait
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameSource355Test.kt" "$patch/GuestRead355.kt" "$src/GuestRead355Test.kt" "$src/DirectGameManifest355.kt" "$src/DirectGameManifest355Test.kt" "$patch/DirectHeaderWait356Test.kt" -jvm-target 17 -cp /usr/share/java/junit4.jar -include-runtime -d "$d/test.jar"
+          timeout 90 java -cp "$d/test.jar:/usr/share/java/junit4.jar:/usr/share/java/hamcrest.jar" org.junit.runner.JUnitCore com.playforge.playforge.DirectGameSource355Test com.playforge.playforge.GuestRead355Test com.playforge.playforge.DirectGameManifest355Test com.playforge.playforge.DirectHeaderWait356Test | tee "$d/tests.txt"
+          grep -F 'OK (15 tests)' "$d/tests.txt"
+          for x in PF355_DIRECT_OUTCOME_AND_IDLE_READ_OK PF355_GAME_TREE_40_FILES_IN_PLACE_BOUNDED_HANDLES_OK PF355_GAME_TREE_TRAVERSAL_AND_COLLISIONS_REJECTED PF355_GAME_TREE_TRANSPORT_CLOSES_ALL_HANDLES_OK PF356_ANDROID_IDLE_EAGAIN_AVOIDED_AT_HEADER_BOUNDARY PF356_PARTIAL_HEADER_IO_FAILURE_REMAINS_FAIL_CLOSED PF356_IDLE_GUARD_AND_POLL_ERRORS_REMAIN_FAIL_CLOSED; do grep -F "$x" "$d/tests.txt"; done
+      - name: Android SDK compile actual peer poll adapter at API34
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf356-transport"
+          sdk="$ANDROID_HOME/platforms/android-34/android.jar"
+          if ! test -s "$sdk"; then "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-34'; fi
+          test -s "$sdk"
+          src=research/pf355-direct-storage
+          patch=research/pf356-socket-wait
+          kotlinc "$src/DirectGameSource355.kt" "$src/SafGameSource355.kt" "$src/DirectGameManifest355.kt" "$patch/GuestRead355.kt" "$patch/AndroidDirectBridge355.kt" "$src/DirectChild355.kt" -cp "$sdk" -d "$d/saf-tree.jar"
+          sha256sum "$patch"/*.kt "$patch"/*.py > "$d/source.sha256"
+          printf '%s\n' 'Host framing regressions and actual Android SDK compile. No tablet runtime, APK or game claimed.' > "$d/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf356-direct-socket-proof
+          path: ${{ runner.temp }}/pf356-transport/
+          if-no-files-found: error
+          retention-days: 14
