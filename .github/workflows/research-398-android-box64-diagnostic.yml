@@ -1,0 +1,136 @@
+name: PF398 separate supervised dual-entrypoint Box64 Android diagnostic (unsigned)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-398-android-box64-diagnostic.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact candidate ABI and fixed fixture proof, no native rebuild
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398apk";mkdir -p "$d"/{evidence,native,abi,fixture,fixtureproof,dynproof,java,classes,dex,test} "$d/package"/{assets,lib/arm64-v8a}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17872395858 51846029621 15301472 0983eadc52639c231fcb5190748c123bf1b4338eb239d5a919fe6613521fec70 "$d/native.zip"
+          fetch 17872385991 51846029621 64818 471884ac5308a1e1a43504845f3d0822b5c4b14be817d1080266804dda0c14f0 "$d/abi.zip"
+          unzip -q "$d/native.zip" -d "$d/native";unzip -q "$d/abi.zip" -d "$d/abi"
+          (cd "$d/native";sha256sum -c "$d/abi/module.sha256")
+          jq -e '."libbox64.so".sha256=="e796bd2f4e10aa652a6f3a2b1bf83ef03e28b983beef57b8e71f3e67d37145a8" and ."libbox64.so".strong_import_count==355 and ."libbox64.so".unresolved==[] and ."libpf398-supervisor.so".sha256=="62f5ef267ce2a471ed189be9c9d127f3f416380fc681fdf6c12fe220566babc3" and ."libpf398-supervisor.so".strong_import_count==22 and ."libpf398-supervisor.so".unresolved==[]' "$d/abi/public-ndk-closure.json"
+          grep -Fx PF398_ONLY_UPSTREAM_64BIT_ENTRYPOINT_PREPROCESSOR_SCOPE_CHANGED "$d/abi/source-scope.txt"
+          for sym in my___libc_init my___libc_start_main;do grep -E "FUNC[[:space:]]+GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+$sym$" "$d/abi/libbox64.so.elf.txt";done
+          cp "$d/native/"*.so "$d/package/lib/arm64-v8a/";cp "$d/native/LICENSE-box64" "$d/package/assets/"
+          fetch 17871238261 51845957484 2203 96a9be5c29b5b1e29fc0ca0c1046ac6f7485a0c8d39d7ae0bac846cab8913c81 "$d/fixture.zip"
+          fetch 17871417843 51845957484 2134 c98033494bd47a4766506cc913f9340ea4cb14cdf2a1f33bea9d49d3547c547a "$d/fixtureproof.zip"
+          unzip -q "$d/fixture.zip" -d "$d/fixture";unzip -q "$d/fixtureproof.zip" -d "$d/fixtureproof"
+          pin=$(grep '/bench398.elf$' "$d/fixtureproof/fixture.sha256"|cut -d' ' -f1);test "${#pin}" = 64
+          echo "$pin  $d/fixture/bench398.elf" | sha256sum -c -
+          grep -Fx PF398_FREESTANDING_COMPLETE "$d/fixtureproof/freestanding-host.txt"
+          grep -Fx PF398_SUPERVISOR_CHILD_EXIT=159 "$d/fixtureproof/normal-exit.txt"
+          grep -Fx PF398_SUPERVISOR_CHILD_SIGNAL=31 "$d/fixtureproof/signal-exit.txt"
+          cp "$d/fixture/bench398.elf" "$d/package/assets/"
+          fetch 17869654258 51842972676 5226 ff0b8b42c6bdf8b039166261beb24674a71fe68423e89330bff920f36b4b52f5 "$d/dyn.zip"
+          fetch 17870980717 51842972676 3493 c74473879e9d530e1b83fafd8ac74314e561c2ca96292dacb9ce79b466ca6e4b "$d/dynproof.zip"
+          unzip -q "$d/dyn.zip" -d "$d/package/assets";unzip -q "$d/dynproof.zip" -d "$d/dynproof"
+          (cd "$d/package/assets";sha256sum -c "$d/dynproof/fixture.sha256")
+          grep -Fx PF396_X86_DYNAMIC_COMPLETE "$d/dynproof/host-positive.txt"
+          cp "$d/abi/public-ndk-closure.json" "$d/evidence/"
+          echo PF398_ALL_EXACT_CANDIDATE_SUPERVISOR_AND_HOST_FIXTURES_AUTHENTICATED
+      - name: Source preparation and canonical staging test, tiny Java-only compile
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf398apk";r=research/pf398-box64-entrypoint
+          old=research/pf396-android-box64-diagnostic/ProbeActivity.java
+          test "$(git hash-object "$old")" = 6f0dab0c9d7e91b5c504f4dfe18e96f0674055ce
+          python3 -B "$r/prepare398.py" "$old" research/pf397-box64-stage/prepare397.py research/pf397-box64-stage/StageTarget397.java "$d/java" | tee "$d/evidence/source-prepare.txt"
+          sed 's/com.playforge.diagnostics.box396/com.playforge.diagnostics.box398/g;s/bench\.elf/bench398.elf/g' research/pf397-box64-stage/StageTarget397Test.java > "$d/test/StageTarget397Test.java"
+          mkdir "$d/test/classes"
+          javac -d "$d/test/classes" "$d/java/StageTarget397.java" "$d/test/StageTarget397Test.java"
+          java -cp "$d/test/classes" com.playforge.diagnostics.box398.StageTarget397Test | tee "$d/evidence/stage-tests.txt"
+          grep -Fx PF397_STAGE_ATOMIC_FRESH_TARGETS_OK "$d/evidence/stage-tests.txt"
+          python3 - "$d/package" "$d/java/FixturePins.java" <<'PY'
+          import pathlib,hashlib,sys
+          p=pathlib.Path(sys.argv[1]);o=pathlib.Path(sys.argv[2]);s="package com.playforge.diagnostics.box398;\nfinal class FixturePins {\n"
+          for key,name in (("BOX","lib/arm64-v8a/libbox64.so"),("SUP","lib/arm64-v8a/libpf398-supervisor.so"),("BENCH","assets/bench398.elf"),("DYNAMIC","assets/pf396-dynamic.elf"),("DSO","assets/libpf396_fixture.so")):
+              b=(p/name).read_bytes();s+=f'    static final long {key}_BYTES={len(b)}L;\n    static final String {key}_SHA="{hashlib.sha256(b).hexdigest()}";\n'
+          o.write_text(s+"}\n")
+          PY
+          cp "$d/java/FixturePins.java" "$d/evidence/"
+          sha256sum "$d/java/"*.java > "$d/evidence/java-source.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$d/java/"*.java
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          cp "$d/dex/classes.dex" "$d/package/classes.dex"
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.box398" android:versionCode="398" android:versionName="398">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <application android:label="PlayForge Box64 Diagnostic 398" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/base.apk"
+          python3 - "$d/base.apk" "$d/package" <<'PY'
+          import pathlib,sys,zipfile
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              names=set(z.namelist());assert "AndroidManifest.xml" in names and names<={"AndroidManifest.xml","resources.arsc"},names
+              if "resources.arsc" in names:(pathlib.Path(sys.argv[2])/"resources.arsc").write_bytes(z.read("resources.arsc"))
+          PY
+          (cd "$d/package";zip -q -9 "$d/base.apk" classes.dex assets/* lib/arm64-v8a/*.so)
+          "$sdk/zipalign" -P 16 -f 4 "$d/base.apk" "$d/PlayForge-Box64-Diagnostic-398-UNSIGNED.apk"
+          apk="$d/PlayForge-Box64-Diagnostic-398-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.box398' versionCode='398'" "$d/evidence/badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$apk" "$d/package" "$d/evidence" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile
+          a,p,o=sys.argv[1:];p=pathlib.Path(p);o=pathlib.Path(o)
+          expected={"AndroidManifest.xml","classes.dex","assets/bench398.elf","assets/pf396-dynamic.elf","assets/libpf396_fixture.so","assets/LICENSE-box64","lib/arm64-v8a/libbox64.so","lib/arm64-v8a/libpf398-supervisor.so"}
+          if (p/"resources.arsc").is_file(): expected.add("resources.arsc")
+          with zipfile.ZipFile(a) as z:
+              files=[i for i in z.infolist() if not i.is_dir()];assert len(files)==len(expected) and {i.filename for i in files}==expected
+              records={}
+              for i in files:
+                  b=z.read(i);records[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+                  if i.filename!="AndroidManifest.xml":assert b==(p/i.filename).read_bytes(),i.filename
+              assert records["lib/arm64-v8a/libbox64.so"]["sha256"]=="e796bd2f4e10aa652a6f3a2b1bf83ef03e28b983beef57b8e71f3e67d37145a8"
+              assert records["lib/arm64-v8a/libpf398-supervisor.so"]["sha256"]=="62f5ef267ce2a471ed189be9c9d127f3f416380fc681fdf6c12fe220566babc3"
+              (o/"all-entry-pins.json").write_text(json.dumps(records,indent=2,sort_keys=True)+"\n")
+          PY
+          (cd "$d";sha256sum PlayForge-Box64-Diagnostic-398-UNSIGNED.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF398_UNSIGNED_DIAGNOSTIC_BYTES %s' "$apk"
+          echo PF398_STANDALONE_UNSIGNED_DUAL_ENTRYPOINT_AND_WAITPID_NO_PERMISSIONS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf398-supervised-android-diagnostic-proof
+          path: ${{ runner.temp }}/pf398apk/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf398apk/PlayForge-Box64-Diagnostic-398-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
