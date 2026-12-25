@@ -11,6 +11,7 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <linux/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -64,7 +65,7 @@ static int anchor_start(void){
 }
 static int anchor_owned(void){
     siginfo_t u;memset(&u,0,sizeof(u));
-    if(anchor<=1||waitid(P_PID,(id_t)anchor,&u,WEXITED|WNOHANG|WNOWAIT))return 0;
+    if(anchor<=1||waitid(P_PID,(id_t)anchor,&u,WEXITED|WNOHANG|WNOWAIT|__WALL))return 0;
     /* WNOWAIT verifies own unreaped child even if already a zombie. */
     return !u.si_pid||u.si_pid==anchor;
 }
@@ -98,7 +99,7 @@ static int wait_until(pid_t pid,int*status,long long deadline){
 static int harvest(void){
     for(;;){
         siginfo_t u;memset(&u,0,sizeof(u));
-        if(waitid(P_ALL,0,&u,WEXITED|WNOHANG|WNOWAIT))return 0;
+        if(waitid(P_ALL,0,&u,WEXITED|WNOHANG|WNOWAIT|__WALL))return 0;
         if(!u.si_pid)return 1;
         if(u.si_pid==anchor)return 0;
         int st;pid_t p=waitpid(u.si_pid,&st,WNOHANG);
@@ -119,7 +120,7 @@ static int cleanup(int normal){
     if(anchor_control>=0){close(anchor_control);anchor_control=-1;}
     began=ms();int saw_anchor=0;
     for(;;){
-        int st;pid_t p=waitpid(-1,&st,WNOHANG);
+        int st;pid_t p=waitpid(-1,&st,WNOHANG|__WALL);
         if(p>0){
             if(p==anchor){saw_anchor=1;if(!WIFSIGNALED(st)||WTERMSIG(st)!=SIGKILL)adopted_bad=1;puts("PF405_ANCHOR_REAPED");}
             else {report_wait("CLEANUP_CHILD",st);if(!okay(st))adopted_bad=1;}
@@ -162,7 +163,7 @@ int main(int argc,char**argv){
     else if(prctl(PR_SET_DUMPABLE,0,0,0,0)||prctl(PR_GET_DUMPABLE,0,0,0,0)!=0)preflight="guardian_nondumpable";
     else if(prctl(PR_SET_CHILD_SUBREAPER,1,0,0,0))preflight="subreaper_set";
     else if(prctl(PR_GET_CHILD_SUBREAPER,&is_sub,0,0,0)||is_sub!=1)preflight="subreaper_get";
-    else if(waitpid(-1,&probe_status,WNOHANG)!=-1||errno!=ECHILD)preflight="own_children_kernel_wait";
+    else if(waitpid(-1,&probe_status,WNOHANG|__WALL)!=-1||errno!=ECHILD)preflight="own_children_kernel_wait";
     else {probe_count=0;if(!anchor_start())preflight="private_session_anchor";}
     if(preflight){if(anchor>1){if(anchor_control>=0){close(anchor_control);anchor_control=-1;}kill(anchor,SIGKILL);waitpid(anchor,NULL,0);}printf("PF404_LIFECYCLE_PREFLIGHT_STAGE=%s errno=%d children_count=%d\n",preflight,errno,probe_count);puts("PF404_LIFECYCLE_PREFLIGHT_REJECTED");return 126;}
     puts("PF404_LIFECYCLE_PREFLIGHT_OK");
