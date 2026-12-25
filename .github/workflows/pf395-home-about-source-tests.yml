@@ -36,6 +36,7 @@ jobs:
           channel: stable
           cache: true
       - name: Reconstruct exact scoped UI source inputs
+        id: reconstruct
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf395-input"; mkdir "$d"
@@ -68,6 +69,7 @@ jobs:
           flutter test --no-pub --reporter expanded test/pf395_home_about_test.dart test/engine_options_test.dart test/widget_test.dart | tee "$RUNNER_TEMP/pf395-proof/widgets.log"
           echo PF395_SCOPED_WIDGET_TESTS_OK
       - name: Native whitelist Kotlin unit tests (no Android packaging)
+        if: ${{ !cancelled() && steps.reconstruct.outcome == 'success' }}
         run: |
           set -euo pipefail
           command -v kotlinc
