@@ -109,8 +109,8 @@ public final class ProbeActivity extends Activity {
     }
     private static boolean negative(Result r,String mode){
         if(!r.complete||r.exit!=134||r.count("PF406_SUPERVISOR_CHILD_SIGNAL=6")!=1||r.has("PF406_NEGATIVE_UNEXPECTED_RETURN"))return false;
-        if(mode.equals("utf8"))return r.count("PF406_GUEST_EXPLICIT_UTF8_SELECTED")==1&&r.count("PF399_GLIBC_CTYPE_LOCALE_UNSUPPORTED_FAIL_CLOSED")==1&&r.has("PF406_LOCALE stage=ctype_b_or_lower_rejected global=C.UTF-8 thread_global=1 mb_cur_max=");
-        return r.count("PF406_GUEST_EXPLICIT_THREAD_LOCALE_SELECTED")==1&&r.count("PF403_CTYPE_UPPER_UNSUPPORTED_LOCALE_FAIL_CLOSED")==1&&r.has("PF406_LOCALE stage=ctype_upper_rejected global=C thread_global=0 mb_cur_max=1");
+        if(mode.equals("utf8"))return r.count("PF406_GUEST_EXPLICIT_UTF8_SELECTED")==1&&r.count("PF399_GLIBC_CTYPE_LOCALE_UNSUPPORTED_FAIL_CLOSED")==1&&r.count.keySet().stream().anyMatch(x->x.matches("PF406_LOCALE stage=ctype_b_or_lower_rejected global=C\\.UTF-8 thread_global=1 mb_cur_max=([2-9]|[1-9][0-9]+) explicit_c_env=1"));
+        return r.count("PF406_GUEST_EXPLICIT_THREAD_LOCALE_SELECTED")==1&&r.count("PF403_CTYPE_UPPER_UNSUPPORTED_LOCALE_FAIL_CLOSED")==1&&r.count("PF406_LOCALE stage=ctype_upper_rejected global=C thread_global=0 mb_cur_max=1 explicit_c_env=1")==1;
     }
     private void test(){
         File root=null;boolean pass=false,clean=false;
@@ -138,7 +138,7 @@ public final class ProbeActivity extends Activity {
                 if(un&&safe&&!cancel.get()){Result t=execute(root,box,sup,home,tmp,"thread",true,"negative_thread");boolean tn=negative(t,"thread");line("PF406_EXPLICIT_THREAD_LOCALE_REFUSED="+tn);pass=tn;}
             }
             if(safe){require(sha(f).equals(Pins406.FIX_SHA)&&sha(box).equals(Pins406.BOX_SHA)&&sha(sup).equals(Pins406.SUP_SHA),"inputs changed");line("PF406_ALL_INPUTS_UNCHANGED");}
-        }catch(Exception e){String reason=e.getMessage();if(reason==null||reason.contains("/")||reason.length()>100)reason="see stage";line("PF406_STOP="+e.getClass().getSimpleName()+": "+reason);}
+        }catch(Exception e){pass=false;String reason=e.getMessage();if(reason==null||reason.contains("/")||reason.length()>100)reason="see stage";line("PF406_STOP="+e.getClass().getSimpleName()+": "+reason);}
         finally{
             java.lang.Process p=active.getAndSet(null);if(p!=null){p.destroy();try{if(!p.waitFor(5,TimeUnit.SECONDS))p.destroyForcibly();}catch(Exception ignored){}safe=false;}
             if(safe)clean=root==null||delete(root);
