@@ -20,10 +20,14 @@ class GraphicsInventory360Test {
         "PF360_GL_EXTENSIONS_META count=3 sha256="+hash(exts.joinToString("\n",postfix="\n")),"PF360_GL_EXTENSIONS_BEGIN")+
         exts+listOf("PF360_GL_EXTENSIONS_END","PF360_ONLY_FIXED_SYNTHETIC_EXECUTABLE","PF360_D3D_MATRIX_BEGIN",matrix,"PF360_D3D_MATRIX_END")).joinToString("\n")
     @Test fun exactSuccessfulInventoryAndActualLink() {
-        val result=GraphicsInventory360.report(good+"\n"+link(0)+"\n"+link(1,-1,0))
+        val result=GraphicsInventory360.report(good+"\n"+link(0)+"\n"+link(0,-1,0))
         assertTrue(result.startsWith("PF360_GRAPHICS_INVENTORY status=COMPLETE"))
         assertTrue(result.contains("PF360_NATIVE_LINK_TRACE status=OBSERVED records=2"))
         assertTrue(result.contains("egl_client=-1"))
+        val actual="PF348_LINK seq=0 status=1 program=9 egl_client=3 desktop=0 version=32 draw=8 attach=8 dual_ext=1 dual=1 gl=OpenGL ES 3.2 V@0800.80.1 (GIT@53a40df626, I4a8465d626, 1790589655) (Date:09/28/26) glsl=OpenGL ES GLSL ES 3.20"
+        assertTrue(GraphicsInventory360.report(good+"\n"+actual).contains(actual))
+        val unavailable=link(0,-1,0).replace("draw=8 attach=8","draw=-1 attach=-1").replace("dual=1","dual=-1")
+        assertTrue(GraphicsInventory360.report(good+"\n"+unavailable).contains(unavailable))
         assertTrue(result.contains(matrix))
         exts.forEach { assertTrue(result.contains(it)) }
     }
