@@ -82,7 +82,7 @@ internal object GraphicsInventory360 {
             recognized.addAll(positions)
             return true
         }
-        if(!group(atiHeader,atiFields,": [0-9]{1,10} MB, largest block: [0-9]{1,10} MB") ||
+        if(!group(atiHeader,atiFields," - total: [0-9]{1,10} MB, largest block: [0-9]{1,10} MB") ||
            !group(nvxHeader,nvxFields,": [0-9]{1,10} MB"))return null
         val ati=rows.indexOf(atiHeader);val nvx=rows.indexOf(nvxHeader)
         val after=rows.indexOfFirst { it.startsWith("    Max GLES[23] profile version: ") }
