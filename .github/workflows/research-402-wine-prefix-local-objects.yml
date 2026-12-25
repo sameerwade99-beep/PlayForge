@@ -1,0 +1,120 @@
+name: PF402 two exact Wine11 x86 guest objects with upstream Android prefix-local server paths
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-402-wine-prefix-local-objects.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  objects:
+    runs-on: ubuntu-24.04
+    container: debian:12
+    timeout-minutes: 50
+    steps:
+      - name: Exact original Debian Bookworm toolchain profile
+        shell: bash
+        run: |
+          set -euo pipefail
+          apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 update
+          apt-get -o Acquire::Retries=2 -o Acquire::http::Timeout=30 install -y --no-install-recommends ca-certificates curl jq unzip python3 file binutils build-essential flex bison gcc-mingw-w64-x86-64 gcc-mingw-w64-i686 git xvfb xauth libx11-dev libxext-dev libfreetype-dev libfontconfig-dev libvulkan-dev libgl-dev libxrender-dev libxi-dev libxcursor-dev libxrandr-dev libxfixes-dev libdbus-1-dev libgnutls28-dev libasound2-dev libcups2-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev libpulse-dev pkg-config
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate source and exact retained original pair
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf402";mkdir -p "$d"/{evidence,original,objects,build}
+          dpkg-query -W > "$d/evidence/debian-toolchain-versions.txt";ldd --version > "$d/evidence/glibc.txt"
+          git init "$d/source";git -C "$d/source" remote add origin https://github.com/wine-mirror/wine.git
+          git -C "$d/source" fetch --depth=1 origin db11d0fe6a169c457e23d007e20404643d067aa8
+          git -C "$d/source" checkout --detach FETCH_HEAD
+          test "$(git -C "$d/source" rev-parse HEAD)" = db11d0fe6a169c457e23d007e20404643d067aa8
+          git -C "$d/source" rev-parse HEAD > "$d/evidence/WINE_SOURCE_COMMIT"
+          python3 -B research/pf402-prefix-local-wine/patch402.py "$d/source" | tee "$d/evidence/source-scope.txt"
+          test "$(git -C "$d/source" diff --name-only | sort | paste -sd ' ')" = "dlls/ntdll/unix/server.c server/request.c"
+          git -C "$d/source" diff > "$d/evidence/exact-upstream-branch.patch"
+          cp "$d/source/include/wine/server_protocol.h" "$d/evidence/server_protocol.h"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 60 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17872901880" > "$d/evidence/original-artifact.json"
+          jq -e '.workflow_run.id==51848333527 and .size_in_bytes==3701749 and .digest=="sha256:5ab700d80fe6904fd007c0997823a2cfb072b5a09cfd58103f91a2db7f062a4f" and .expired==false' "$d/evidence/original-artifact.json"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize 3701749 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17872901880/zip" -o "$d/original.zip"
+          echo "5ab700d80fe6904fd007c0997823a2cfb072b5a09cfd58103f91a2db7f062a4f  $d/original.zip"|sha256sum -c -
+          unzip -q "$d/original.zip" -d "$d/original"
+          echo "88d422699839d38c0a92332b193a3d907f399b38e234af4d08bbd4eeff0a4074  $d/original/wine-wow64/bin/wineserver"|sha256sum -c -
+          echo "7504b0d47b1f885dcf11dd06a5856bf58fa45c96b9e06e3e78ab5f12f5336d68  $d/original/wine-wow64/lib/wine/x86_64-unix/ntdll.so"|sha256sum -c -
+      - name: Configure exact source then build only wineserver and ntdll Unix library
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf402";cd "$d/build"
+          "$d/source/configure" --enable-archs=i386,x86_64 --prefix="$HOME/wine-wow64" 2>&1 | tee "$d/evidence/configure.txt"
+          make -j4 server/wineserver dlls/ntdll/ntdll.so 2>&1 | tee "$d/evidence/compile-two-targets.txt"
+          test -s server/wineserver && test -s dlls/ntdll/ntdll.so
+          cp server/wineserver "$d/objects/wineserver";cp dlls/ntdll/ntdll.so "$d/objects/ntdll.so"
+          chmod 700 "$d/objects/wineserver";chmod 600 "$d/objects/ntdll.so"
+          echo PF402_EXACT_TWO_REQUESTED_GUEST_OBJECTS_COMPILED
+      - name: Audit x86 ABI, dynamic dependency and protocol source identity; no APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf402"
+          python3 - "$d" <<'PY'
+          import pathlib,hashlib,subprocess,re,json,sys
+          d=pathlib.Path(sys.argv[1]);result={}
+          def audit(p):
+              s=subprocess.check_output(["readelf","-W","-h","-l","-d","--dyn-syms","-V",str(p)],text=True)
+              assert "Advanced Micro Devices X86-64" in s and "RWE" not in s and "(TEXTREL)" not in s
+              assert not re.search(r"\((RPATH|RUNPATH)\)",s)
+              needed=sorted(set(re.findall(r"Shared library: \[([^\]]+)\]",s)))
+              versions={tuple(map(int,v.split("."))) for v in re.findall(r"GLIBC_([0-9]+(?:\.[0-9]+)+)",s)}
+              assert not versions or max(versions)<=(2,36)
+              exports=set();imports=set()
+              for l in s.splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+(\S+)\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if not m:continue
+                  typ,bind,idx,name=m.groups()
+                  if idx=="UND" and bind=="GLOBAL":imports.add(name)
+                  elif idx!="UND" and typ in ("FUNC","OBJECT"):exports.add(name)
+              return s,needed,sorted(exports),sorted(imports)
+          for name,rel in (("wineserver","wine-wow64/bin/wineserver"),("ntdll.so","wine-wow64/lib/wine/x86_64-unix/ntdll.so")):
+              old=d/"original"/rel;new=d/"objects"/name
+              os,od,oe,oi=audit(old);ns,nd,ne,ni=audit(new)
+              (d/"evidence"/(name+".original.elf.txt")).write_text(os)
+              (d/"evidence"/(name+".candidate.elf.txt")).write_text(ns)
+              assert od==nd,(name,od,nd)
+              assert oe==ne,(name,"exports",sorted(set(oe)-set(ne)),sorted(set(ne)-set(oe)))
+              assert set(ni)<=set(oi),(name,"new strong imports",sorted(set(ni)-set(oi)))
+              b=new.read_bytes()
+              result[name]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":nd,"export_count":len(ne),"new_strong_imports":sorted(set(ni)-set(oi)),"removed_strong_imports":sorted(set(oi)-set(ni))}
+          (d/"evidence/object-abi.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n")
+          print(json.dumps(result,sort_keys=True))
+          PY
+          grep -F '.wineserver/server-' <(strings "$d/objects/ntdll.so")
+          grep -F '%s/.wineserver' <(strings "$d/objects/wineserver")
+          if strings "$d/objects/ntdll.so" "$d/objects/wineserver"|grep -F '/tmp/.wine-%u';then exit 1;fi
+          cp "$d/source/"{COPYING.LIB,LICENSE,AUTHORS} "$d/objects/"
+          cp "$d/evidence/WINE_SOURCE_COMMIT" "$d/objects/"
+          (cd "$d/objects";sha256sum * > "$d/evidence/objects.sha256")
+          echo PF402_EXACT_TWO_OBJECT_ABI_PUBLIC_GLIBC_HOST_EXECUTION_STILL_REQUIRED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf402-two-wine-object-build-provenance
+          path: ${{ runner.temp }}/pf402/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf402-two-prefix-local-wine-objects-not-device-tested
+          path: ${{ runner.temp }}/pf402/objects/
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pf402-two-wine-objects-quarantine-not-approved
+          path: ${{ runner.temp }}/pf402/objects/
+          if-no-files-found: ignore
+          retention-days: 2
