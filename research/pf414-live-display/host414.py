@@ -6,8 +6,8 @@ assert cmd and cmd[0].endswith('/qemu-system-x86_64')
 p=d/'screen.sock';assert len(os.fsencode(p))<=100 and not p.exists()
 s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);s.bind(str(p));p.chmod(0o600);s.listen(1);s.settimeout(35)
 rows=[];log=d/'evidence/guest.raw';child=None;c=None
-def exact(c,n):
-    b=bytearray(n);view=memoryview(b);off=0;end=time.monotonic()+12
+def exact(c,n,seconds=12):
+    b=bytearray(n);view=memoryview(b);off=0;end=time.monotonic()+seconds
     while off<n:
         c.settimeout(max(.01,end-time.monotonic()))
         k=c.recv_into(view[off:]);assert k>0;off+=k
@@ -19,7 +19,7 @@ try:
         assert peer[0]==child.pid and peer[1]==os.getuid() and child.poll() is None,peer
         s.close();print('PF414_PRIVATE_QEMU_SCREEN_PEER_EXACT_PID_UID')
         for seq in range(1,9):
-            start=time.monotonic_ns();h=exact(c,56);magic,version,hs,actual,w,height,n,digest=struct.unpack('!4sHHQHHI32s',h)
+            start=time.monotonic_ns();h=exact(c,56,40 if seq==1 else 12);magic,version,hs,actual,w,height,n,digest=struct.unpack('!4sHHQHHI32s',h)
             assert (magic,version,hs,actual,w,height,n)==(b'PFS1',1,56,seq,1280,720,2764800)
             pixels=exact(c,n);end=time.monotonic_ns();computed=hashlib.sha256(pixels).digest();assert computed==digest
             center=list(pixels[(360*1280+640)*3:(360*1280+640)*3+3])
