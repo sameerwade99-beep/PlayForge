@@ -60,7 +60,9 @@ static int io(int f,void*buffer,size_t n,int write_mode,long long end){
     }return 1;
 }
 int main(int argc,char**argv){
-    if(argc!=2)return 1;struct stat st;if(lstat(argv[1],&st)||!S_ISCHR(st.st_mode))return 2;
+    if(argc!=2)return 1;
+    struct stat st;
+    if(lstat(argv[1],&st)||!S_ISCHR(st.st_mode))return 2;
     int fd=open(argv[1],O_RDWR|O_NONBLOCK|O_CLOEXEC|O_NOFOLLOW);if(fd<0)return 3;
     Display*d=XOpenDisplay(NULL);if(!d)return 4;int screen=DefaultScreen(d);
     int width=DisplayWidth(d,screen),height=DisplayHeight(d,screen),ev,err,major,minor;
