@@ -2,7 +2,7 @@ name: PF425 verified production live overlay and aggregate validation retained s
 on:
   push:
     branches: [research-355-direct-game-storage]
-    paths: ['.github/workflows/research-424-retained-shell.yml']
+    paths: ['.github/workflows/research-425-retained-shell.yml']
 permissions:
   contents: read
   actions: read
