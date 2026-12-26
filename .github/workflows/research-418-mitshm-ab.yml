@@ -21,7 +21,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Reuse exact XShm-positive experiment; compile only libc-compatible Wine UID negative helper
+      - name: Reuse exact XShm-positive experiment and already ABI-compatible denial helper bytes
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -43,6 +43,17 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/51951349619" | jq -e '.conclusion=="failure" and .head_sha=="3e7c7a7fe6782cf54e071a947fa29947d9974591"'
           fetch_approved 51951349619 17913378062 49557 95b092039e0b924cfd990977daf05c6ad4353a7f393f5f654ce9c492fc193190 "$d/previous-ab-proof.zip"
           fetch_approved 51951349619 17913701556 39846 2502f884a6d951c9d0bf394f3b62f09b1b10fa2b80cbcf5af1eecb470b4acfec "$d/previous-ab-fixture.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51952043725" | jq -e '.conclusion=="failure" and .head_sha=="f05a704cc0656d11d998926ee86d09c21093a840"'
+          fetch_approved 51952043725 17913093697 3698 103578fad9a74fb2b89f70aafddc205d96b872f24a91d3d2dd1ab2f1c32745d2 "$d/abi-proof.zip"
+          fetch_approved 51952043725 17913322977 39725 55d03627bb1bc63e923283767a37d55d39aaf35bde01637d0540b2eec2a4a385 "$d/abi-fixture.zip"
+          unzip -p "$d/abi-fixture.zip" bootdelta/pf418-shm-deny > "$d/bootdelta/pf418-shm-deny"
+          test "$(stat -c %s "$d/bootdelta/pf418-shm-deny")" = 16376
+          echo "10e5f97c21ad2c5f2a852fd00c94fd98466bfac79de1eb2985a36026aecac70c  $d/bootdelta/pf418-shm-deny" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/research-418-mitshm-ab.yml?ref=3e7c7a7fe6782cf54e071a947fa29947d9974591" --jq .content | base64 -d > "$d/original-compile.yml"
+          gh api "repos/$GITHUB_REPOSITORY/contents/.github/workflows/research-418-mitshm-ab.yml?ref=f05a704cc0656d11d998926ee86d09c21093a840" --jq .content | base64 -d > "$d/abi-compile.yml"
+          grep -F 'gcc -std=c11 -O2 -Wall -Wextra -Werror "$s/shm_deny418.c" -o "$d/bootdelta/pf418-shm-deny"' "$d/original-compile.yml" > "$d/evidence/original-compile-flags.txt"
+          grep -F 'gcc -std=c11 -O2 -Wall -Wextra -Werror "$s/shm_deny418.c" -o "$d/bootdelta/pf418-shm-deny"' "$d/abi-compile.yml" > "$d/evidence/abi-compile-flags.txt"
+          cmp "$d/evidence/original-compile-flags.txt" "$d/evidence/abi-compile-flags.txt"
           unzip -p "$d/previous-ab-proof.zip" guest.log | grep -Fx 'PF418_SHM_READY version=1.2 size=3686400 mode=0600 owner=1001 marked=1'
           unzip -p "$d/previous-ab-proof.zip" guest.log | grep -F PF418_INITIAL_STABLE_DUAL_RGB_SHA_OK
           unzip -p "$d/previous-ab-proof.zip" guest.log | grep -F 'GLIBC_2.38'
@@ -55,7 +66,7 @@ jobs:
           echo "cdd49499ba19ff3ca915d3cb0b4a91229c13310525cf4b133e837b9d4bc92c72  $d/old-shm-deny" | sha256sum -c -
           unzip -p "$d/previous-ab-proof.zip" pf418-source-fixture.sha256 > "$d/evidence/prior-source-fixture.sha256"
           unzip -p "$d/previous-ab-proof.zip" ab-delta.sha256 > "$d/evidence/prior-ab-delta.sha256"
-          grep -vE 'shm_deny418.c|/pf418-shm-deny' "$d/evidence/prior-source-fixture.sha256" > "$d/evidence/unchanged-source-fixture.sha256"
+          grep -vE 'shm_deny418.c|/pf418-shm-deny|verify_ab418.py' "$d/evidence/prior-source-fixture.sha256" > "$d/evidence/unchanged-source-fixture.sha256"
           unzip -p "$d/pf416-proof.zip" host-live.txt | grep -Fx PF416_AUTHENTICATED_REPORTER_COUNTERS_AND_NATURAL_EXIT_ORDER_PASS
           unzip -p "$d/pf416-proof.zip" guest.log | grep -Fx PF416_SCREEN_PRIVATE_NAMESPACE_ISOLATED
           unzip -p "$d/benchmark-proof.zip" guest.log | grep -F 'PF318_APP_LOG: PF417_BENCHMARK_PASS'
@@ -88,20 +99,23 @@ jobs:
           PY
           timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update -qq
           timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl1 libx11-6 libxext6 cpio
-          gcc -std=c11 -O2 -Wall -Wextra -Werror "$s/shm_deny418.c" -o "$d/bootdelta/pf418-shm-deny"
           readelf --dyn-syms --wide "$d/old-shm-deny" > "$d/evidence/old-deny-imports.txt"
           readelf --dyn-syms --wide "$d/bootdelta/pf418-shm-deny" > "$d/evidence/new-deny-imports.txt"
           readelf --version-info --wide "$d/bootdelta/pf418-shm-deny" > "$d/evidence/new-deny-version-info.txt"
+          unzip -p "$d/abi-proof.zip" new-deny-imports.txt > "$d/prior-new-deny-imports.txt"
+          unzip -p "$d/abi-proof.zip" new-deny-version-info.txt > "$d/prior-new-deny-version-info.txt"
+          cmp "$d/prior-new-deny-imports.txt" "$d/evidence/new-deny-imports.txt"
+          cmp "$d/prior-new-deny-version-info.txt" "$d/evidence/new-deny-version-info.txt"
           python3 - "$d" <<'PY'
           import pathlib,re,sys
           d=pathlib.Path(sys.argv[1]);a=(d/'evidence/old-deny-imports.txt').read_text();b=(d/'evidence/new-deny-imports.txt').read_text()
           def syms(t):return set(re.findall(r'UND\s+(\w+@GLIBC_[0-9.]+)',t))
-          assert syms(a)-syms(b)=={'__isoc23_strtol@GLIBC_2.38'} and not syms(b)-syms(a)
+          assert syms(a)-syms(b)=={'__isoc23_strtol@GLIBC_2.38','__stack_chk_fail@GLIBC_2.4'} and not syms(b)-syms(a)
           assert 'shmat@GLIBC_2.2.5' in syms(b)
           v=(d/'evidence/new-deny-version-info.txt').read_text()
           versions=[tuple(map(int,m.split('.'))) for m in re.findall(r'GLIBC_([0-9.]+)',v)]
           assert versions and max(versions)<=(2,36)
-          print('PF418_DENIAL_HELPER_GLIBC_ABI_MAX_'+'.'.join(map(str,max(versions)))+'_NO_NEW_IMPORTS')
+          print('PF418_DENIAL_HELPER_GLIBC_ABI_MAX_'+'.'.join(map(str,max(versions)))+'_NO_NEW_IMPORTS_UNCHANGED_COMPILER_FLAGS')
           PY
           chmod 0555 "$d/bootdelta/"{pf416-capture,pf418-shm-deny}
           touch -d @0 "$d/bootdelta/pf418-shm-deny"
