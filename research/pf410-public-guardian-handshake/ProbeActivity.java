@@ -35,7 +35,7 @@ public final class ProbeActivity extends Activity {
     private final StringBuilder report=new StringBuilder();
     private static final AtomicBoolean PROCESS_SESSION=new AtomicBoolean();
     private final AtomicBoolean uiQueued=new AtomicBoolean(),checkpointFailed=new AtomicBoolean();
-    private AtomicFile checkpointFile;private Checkpoint409 checkpoint;private volatile boolean allowStart=false;
+    private AtomicFile checkpointFile;private Checkpoint409 checkpoint;private volatile boolean allowStart=false,sessionCheckpointReady=false;
     private static final int REPORT_LIMIT=65536;
     private static final AtomicBoolean CRASH_HANDLER_INSTALLED=new AtomicBoolean();
     private static final String CRASH_FILE="diagnostic410.crash";
@@ -94,7 +94,7 @@ public final class ProbeActivity extends Activity {
         FileOutputStream out=null;try{byte[] data=checkpoint.encode();out=checkpointFile.startWrite();out.write(data);out.getFD().sync();checkpointFile.finishWrite(out);out=null;}finally{if(out!=null)checkpointFile.failWrite(out);}
     }
     private synchronized void recordMarker(String marker){
-        if(!busy.get()||checkpoint==null||checkpoint.complete||checkpointFailed.get())return;
+        if(!busy.get()||!sessionCheckpointReady||checkpoint==null||checkpoint.complete||checkpointFailed.get())return;
         String q=marker.replaceFirst("^(PF404_STAGED_FILES=[0-9]+)/264$","$1 of 264");
         if(!Checkpoint409.allowed(q))return;
         try{Checkpoint409 n=checkpoint.append(q);if(n!=checkpoint){checkpoint=n;saveCheckpoint();}}
@@ -153,7 +153,7 @@ public final class ProbeActivity extends Activity {
         Button copy=new Button(this);copy.setText("Copy report");panel.addView(copy);
         output=new TextView(this);output.setTextIsSelectable(true);output.setTextSize(13);
         ScrollView scroll=new ScrollView(this);scroll.addView(output);panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));setContentView(panel);
-        start.setOnClickListener(v->{if(!allowStart||!PROCESS_SESSION.compareAndSet(false,true))return;if(!busy.compareAndSet(false,true)){PROCESS_SESSION.set(false);return;}cancel.set(false);safeCleanup=true;synchronized(this){report.setLength(0);}start.setEnabled(false);stop.setEnabled(true);new Thread(this::run,"wine409-session").start();});
+        start.setOnClickListener(v->{if(!allowStart||!PROCESS_SESSION.compareAndSet(false,true))return;if(!busy.compareAndSet(false,true)){PROCESS_SESSION.set(false);return;}cancel.set(false);sessionCheckpointReady=false;safeCleanup=true;synchronized(this){report.setLength(0);}start.setEnabled(false);stop.setEnabled(true);new Thread(this::run,"wine409-session").start();});
         stop.setOnClickListener(v->requestStop());
         copy.setOnClickListener(v->((ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Wine409",snapshot())));
         new Thread(this::recover,"pf409-recovery").start();
@@ -391,9 +391,9 @@ public final class ProbeActivity extends Activity {
     }
     private void auxStage(String n){add("PF404_SESSION_BEGIN="+n);}
     private void run(){
-        File root=null;PublicSource source=null;boolean pe=false,cmd=false,clean=false,verified=false;
+        File root=null;PublicSource source=null;boolean pe=false,cmd=false,clean=false,verified=false,newCheckpointStarted=false;
         try{
-            checkpointFailed.set(false);synchronized(this){archiveInterrupted();checkpoint=new Checkpoint409(System.currentTimeMillis(),android.os.Process.myPid(),false,Collections.emptyList());saveCheckpoint();} 
+            checkpointFailed.set(false);synchronized(this){archiveInterrupted();checkpoint=new Checkpoint409(System.currentTimeMillis(),android.os.Process.myPid(),false,Collections.emptyList());saveCheckpoint();newCheckpointStarted=true;sessionCheckpointReady=true;} 
             add("PF410_ANDROID_OFFLINE_HEADLESS_DIAGNOSTIC_ONLY_NO_SECURITY_BYPASS");verifyIdentity();
             File box=exactNative("libbox64.so",Pins404.BOX_BYTES,Pins404.BOX_SHA),guardian=exactNative("libpf410-guardian.so",Pins404.GUARD_BYTES,Pins404.GUARD_SHA);
             add("PF404_EXACT_SIGNER_NATIVE_SHA_OK");resourceCheck();require(getCacheDir().getUsableSpace()>=512L*1024*1024,"space");
@@ -420,8 +420,8 @@ public final class ProbeActivity extends Activity {
             if(safeCleanup){try{clean=root==null||remove(root);}catch(Exception ignored){}}
             add("PF408_TEMP_CLEANUP="+clean);
             add("PF408_ANDROID_DIAGNOSTIC_RESULT="+(pe&&cmd&&clean&&verified&&!cancel.get()?"PASS":"FAIL")+" NO_GAME_GRAPHICS_FPS_OR_NETWORK_CERTIFICATION");
-            if(clean&&safeCleanup&&!checkpointFailed.get()&&checkpoint!=null)try{synchronized(this){checkpoint=checkpoint.finish();saveCheckpoint();}}catch(Exception e){checkpointFailed.set(true);displayOnly("PF409_CHECKPOINT_FINAL_WRITE_FAILED");}
-            busy.set(false);PROCESS_SESSION.set(false);allowStart=clean&&safeCleanup&&!checkpointFailed.get();runOnUiThread(()->{start.setEnabled(allowStart);stop.setEnabled(false);});
+            if(newCheckpointStarted&&clean&&safeCleanup&&!checkpointFailed.get()&&checkpoint!=null)try{synchronized(this){checkpoint=checkpoint.finish();saveCheckpoint();}}catch(Exception e){checkpointFailed.set(true);displayOnly("PF409_CHECKPOINT_FINAL_WRITE_FAILED");}
+            sessionCheckpointReady=false;busy.set(false);PROCESS_SESSION.set(false);allowStart=newCheckpointStarted&&clean&&safeCleanup&&!checkpointFailed.get();runOnUiThread(()->{start.setEnabled(allowStart);stop.setEnabled(false);});
         }
     }
 }
