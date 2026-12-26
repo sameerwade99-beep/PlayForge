@@ -87,17 +87,17 @@ int main(int argc,char**argv){
     unsigned char probe[32];sha((const unsigned char*)"abc",3,probe);
     static const unsigned char expected[32]={0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad};
     if(memcmp(probe,expected,32))return 7;
-    printf("PF416_CAPTURE_ROOT=%dx%d VIEWPORT=%dx%d XTEST=%d.%d\n",width,height,W,H,major,minor);fflush(stdout);
+    printf("PF416_CAPTURE_ROOT=%dx%d VIEWPORT=%dx%d XTEST=%d.%d\n",width,height,W,H,major,minor);puts("PF416_GUEST_SCREEN_CAPTURE_READY size=1280x720");fflush(stdout);
     long long initial_ns=ns();if(initial_ns<0)return 8;
     long long overall=initial_ns+(long long)SCREEN_SECONDS*1000000000LL;
-    uint64_t keys=0,deltas=0,payload_total=0,taps=0;unsigned emitted=0;
+    uint64_t keys=0,deltas=0,payload_total=0,taps=0;
     for(uint64_t seq=1;seq<UINT64_MAX;seq++){
         long long start=ns();if(start<0||start>=overall)return 8;
         XImage*im=XGetImage(d,RootWindow(d,screen),0,0,W,H,AllPlanes,ZPixmap);
         if(!im||im->width!=W||im->height!=H||im->bits_per_pixel!=32||im->depth!=24||im->bytes_per_line<W*4||
             im->red_mask!=0xff0000||im->green_mask!=0xff00||im->blue_mask!=0xff||im->byte_order!=LSBFirst)return 9;
         for(unsigned y=0;y<H;y++){const unsigned char*p=(const unsigned char*)im->data+y*(size_t)im->bytes_per_line;unsigned char*q=rgb+y*W*3;for(unsigned x=0;x<W;x++){q[x*3]=p[x*4+2];q[x*3+1]=p[x*4+1];q[x*3+2]=p[x*4];}}
-        XDestroyImage(im);long long acquired=ns();
+        XDestroyImage(im);
         unsigned char h[104]={0},changed[240]={0};
         unsigned count=0,payload=0;
         unsigned kind=(base_seq&&seq%60)?1:0;
@@ -127,16 +127,13 @@ int main(int argc,char**argv){
                 if(!io(fd,tile,4+rh*64*3,1,deadline))return 10;
             }
         }
-        long long sent=ns();unsigned char a[24];if(!io(fd,a,sizeof(a),0,deadline))return 11;
+        unsigned char a[24];if(!io(fd,a,sizeof(a),0,deadline))return 11;
         unsigned op=get16(a+16),x=get16(a+18),y=get16(a+20);
         if(memcmp(a,"PFA1",4)||get16(a+4)!=1||get16(a+6)!=24||get64(a+8)!=seq||get16(a+22)||op>2||
            (op==1?(x>=W||y>=H):(x!=0||y!=0)))return 12;
         if(kind)deltas++;else keys++;payload_total+=payload;
-        if(emitted<32&&(seq<=4||seq%120==0||op==2)){
-            emitted++;printf("PF416_FRAME_ACK seq=%llu op=%u kind=%u payload=%u tiles=%u capture_us=%lld delta_hash_us=%lld send_us=%lld ack_us=%lld\n",(unsigned long long)seq,op,kind,payload,count,(acquired-start)/1000,(captured-acquired)/1000,(sent-captured)/1000,(ns()-sent)/1000);fflush(stdout);
-        }
-        if(op==2){free(rgb);free(prev);close(fd);XCloseDisplay(d);printf("PF416_SCREEN_SUMMARY frames=%llu keys=%llu deltas=%llu payload_bytes=%llu taps=%llu\n",(unsigned long long)seq,(unsigned long long)keys,(unsigned long long)deltas,(unsigned long long)payload_total,(unsigned long long)taps);puts("PF416_CAPTURE_EXPLICIT_STOP");return 0;}
-        if(op==1){if(!XTestFakeMotionEvent(d,screen,(int)x,(int)y,CurrentTime)||!XTestFakeButtonEvent(d,1,True,CurrentTime)||!XTestFakeButtonEvent(d,1,False,CurrentTime))return 13;XSync(d,False);taps++;if(taps<=8){printf("PF416_CAPTURE_XTEST_TAP x=%u y=%u\n",x,y);fflush(stdout);}}
+        if(op==2){free(rgb);free(prev);close(fd);XCloseDisplay(d);printf("PF416_GUEST_SCREEN_STREAM_DONE frames=%llu taps=%llu stop=1 keys=%llu deltas=%llu payload_bytes=%llu\n",(unsigned long long)seq,(unsigned long long)taps,(unsigned long long)keys,(unsigned long long)deltas,(unsigned long long)payload_total);fflush(stdout);return 0;}
+        if(op==1){if(!XTestFakeMotionEvent(d,screen,(int)x,(int)y,CurrentTime)||!XTestFakeButtonEvent(d,1,True,CurrentTime)||!XTestFakeButtonEvent(d,1,False,CurrentTime))return 13;XSync(d,False);taps++;}
         unsigned char *old=prev;prev=rgb;rgb=old;memcpy(base_sha,h+64,32);base_seq=seq;
         struct timespec ts={0,50000000};nanosleep(&ts,NULL);
     }return 14;
