@@ -1,0 +1,54 @@
+name: PF416 exact retained DEX proof only, no compile or disassembly
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-416-dex-proof-only.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  proof:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate retained disassembly and compiler sources; review exact output guard lexical debug rename
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf416-proof";mkdir -p "$d"/{inv,source,work,evidence}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17908776345 51939011539 33270652 04a33387cbe48a24d3d9c43986bd2ea3367a4047507df386cc361fc8a7a7b16a "$d/inv.zip"
+          fetch 17908955127 51938155848 687348 35b268b12432c3726e785f36347480d0587f3a612555c868d900f8e3ef4adf2b "$d/source.zip"
+          unzip -q "$d/inv.zip" -d "$d/inv";unzip -q "$d/source.zip" -d "$d/source"
+          (cd "$d/inv";sha256sum -c disassembly-for-proof.sha256)
+          tar -xzf "$d/inv/disassembly-for-proof.tar.gz" -C "$d/work"
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);a=(d/'source/old-kotlin/FixedSession315.kt').read_text().splitlines();b=(d/'source/new-kotlin/FixedSession315.kt').read_text().splitlines()
+          assert a[355:359]==b[382:386]
+          assert 'check(output.size() + count <= 4 * MAX_OUTPUT) { "Guest output budget exceeded" }' in a[356]
+          print('PF416_EXACT_UNCHANGED_BRIDGE_OUTPUT_GUARD_SOURCE_SITE_357_TO_384')
+          PY
+          cp "$d/inv/code-entry-pins.json" "$d/inv/old-manifest.txt" "$d/inv/new-manifest.txt" "$d/evidence/"
+          python3 -B research/pf416-live-screen/inventory416.py unused unused "$d/work" "$d/evidence" "$d/source/old-kotlin" "$d/source/new-kotlin" retained | tee "$d/evidence/inventory.log"
+          python3 - "$d/evidence/dex-relocation-proof.json" <<'PY'
+          import json,sys
+          p=json.load(open(sys.argv[1]));assert p['failures']==[] and all(x['exact'] for x in p['classes']+p['methods'])
+          print('PF416_ALL_EXACT_RELOCATION_COMPARISONS_PASS',len(p['classes']),len(p['methods']))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf416-dex-proof-only-review
+          path: ${{ runner.temp }}/pf416-proof/evidence/
+          if-no-files-found: warn
+          retention-days: 14
