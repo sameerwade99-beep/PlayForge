@@ -95,7 +95,7 @@ internal class LiveScreen416 private constructor(
                 view.holder.addCallback(object:SurfaceHolder.Callback {
                     override fun surfaceCreated(holder:SurfaceHolder){surface.set(holder)}
                     override fun surfaceChanged(holder:SurfaceHolder,format:Int,w:Int,h:Int){
-                        if(holder.surface.isValid&&w>0&&h>0){surface.set(holder.surface);size.set(Size(w,h));ready.countDown()}
+                        if(holder.surface.isValid&&w>0&&h>0){surface.set(holder);size.set(Size(w,h));ready.countDown()}
                     }
                     override fun surfaceDestroyed(holder:SurfaceHolder){
                         surface.compareAndSet(holder,null);size.set(null);pendingTap.set(null)
@@ -253,7 +253,7 @@ internal class LiveScreen416 private constructor(
                     val previous=displayed.get()
                     if(first||frame.kind==LiveDelta415.KEY||frame.changedTiles>0){
                         paint(frame,checkNotNull(bitmap),pixels);submitted.incrementAndGet()
-                    }else check(surface.get()?.isValid==true&&previous>0){"Previous live surface unavailable"}
+                    }else check(surface.get()?.surface?.isValid==true&&previous>0){"Previous live surface unavailable"}
                     verified.incrementAndGet();displayed.set(frame.sequence)
                     stage.set("LIVE");updateStatus()
                     val tap=pendingTap.getAndSet(null)
