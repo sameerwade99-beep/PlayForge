@@ -21,29 +21,65 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Preflight only small fixture, exact Java PFS2 decoder and guest helper
+      - name: Authenticate retained exact screen boot, protocol proof and compile only corrected selected PE
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf395-direct-desktop"; s=research/pf415-wine-live-display
           mkdir -m700 "$d" "$d/evidence" "$d/bootdelta" "$d/fixtures" "$d/fixtures/data" "$d/control" "$d/classes"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51932774494" | jq -e '.conclusion=="failure" and .head_sha=="6e32508d190ebe99d1792d07fc236aa6f3edba68"'
+          fetch_failed() {
+            id="$1" bytes="$2" sha="$3" output="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==51932774494 and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"; echo "$sha  $output" | sha256sum -c -
+          }
+          fetch_failed 17905653445 58697 2d99ab68a2d82a8da97c4d0320b30302c1dab7d7d098d409dff02bedd13e1b31 "$d/previous-proof.zip"
+          fetch_failed 17906466202 194983 49e837dbec5a81e1659bcda14cb913ac3db898e4e180a4bf43619e778f3b8a82 "$d/previous-fixture.zip"
+          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx 'PF415_APP_LOG: PF415_GUI_DEVICE hr=00000000 fl=b000'
+          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx 'PF415_APP_LOG: PF415_GUI_STAGE stage=texture hr=80070057'
+          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx PF355_DIRECT_SOURCE_UNMOUNTED
+          unzip -p "$d/previous-proof.zip" java-wire.txt > "$d/evidence/prior-java-wire.txt"
+          grep -Fx 'PF415_JAVA_STRICT_KEYFRAME_DELTA_TESTS_PASS count=32' "$d/evidence/prior-java-wire.txt"
+          unzip -p "$d/previous-proof.zip" marker-lf-crlf-test.txt > "$d/evidence/prior-marker-lf-crlf-test.txt"
+          test "$(grep -c '^PF415_LIVE_SYNTHETIC_PRESENT_READY$' "$d/evidence/prior-marker-lf-crlf-test.txt")" = 2
+          test "$(grep -c '^PF415_LIVE_APP_LOG: ' "$d/evidence/prior-marker-lf-crlf-test.txt")" = 3
+          unzip -p "$d/previous-proof.zip" screen-delta.sha256 > "$d/evidence/screen-delta.sha256"
+          unzip -p "$d/previous-proof.zip" init-patched > "$d/bootdelta/init"
+          unzip -p "$d/previous-proof.zip" init-guest-patched > "$d/bootdelta/init-guest"
+          unzip -p "$d/previous-fixture.zip" bootdelta/pf415-capture > "$d/bootdelta/pf415-capture"
+          unzip -p "$d/previous-fixture.zip" screen-delta.cpio.gz > "$d/screen-delta.cpio.gz"
+          chmod 0555 "$d/bootdelta/"{init,init-guest,pf415-capture}
+          test "$(stat -c %s "$d/screen-delta.cpio.gz")" = 17686
+          test "$(stat -c %s "$d/bootdelta/pf415-capture")" = 26704
+          sha256sum -c "$d/evidence/screen-delta.sha256"
+          cp "$d/bootdelta/init" "$d/evidence/init-patched"; cp "$d/bootdelta/init-guest" "$d/evidence/init-guest-patched"
+          unzip -p "$d/previous-proof.zip" pf415-new-source-fixture.sha256 > "$d/evidence/prior-source-fixture.sha256"
+          grep -vE 'win64_live415.c|fixtures/DirectRead355.exe' "$d/evidence/prior-source-fixture.sha256" > "$d/evidence/unchanged-source-fixture.sha256"
+          sha256sum -c "$d/evidence/unchanged-source-fixture.sha256"
+          echo '28d90d02c78908d4bd94d880c140eb18299c37dc6e4ae33112c5c4d0ac5d6b80  research/pf414-live-display/LiveFrame414.java' | sha256sum -c -
+          python3 - "$s/win64_live415.c" <<'PY'
+          import pathlib,sys,hashlib
+          b=pathlib.Path(sys.argv[1]).read_bytes()
+          new=b'td.Usage=D3D11_USAGE_IMMUTABLE;td.BindFlags=D3D11_BIND_SHADER_RESOURCE;'
+          old=b'td.Usage=D3D11_USAGE_IMMUTABLE;'
+          assert b.count(new)==1
+          assert hashlib.sha256(b.replace(new,old)).hexdigest()=='035776b3226e30f8ab62303739b55170c2a671a9f7657940c76f04dd5e4df6d5'
+          print('PF415_ONLY_SYNTHETIC_IMMUTABLE_TEXTURE_READONLY_BIND_CORRECTED')
+          PY
           timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update -qq
-          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends gcc-mingw-w64-x86-64 libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl-dev libx11-dev libxtst-dev libxext-dev cpio
-          mkdir "$RUNNER_TEMP/pf415-java"
-          javac -d "$RUNNER_TEMP/pf415-java" research/pf414-live-display/LiveFrame414.java research/pf415-wine-live-display/LiveDelta415{,Test}.java
-          java -cp "$RUNNER_TEMP/pf415-java" com.playforge.playforge.LiveDelta415Test | tee "$d/evidence/java-wire.txt"
-          grep -Fx 'PF415_JAVA_STRICT_KEYFRAME_DELTA_TESTS_PASS count=32' "$d/evidence/java-wire.txt"
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends gcc-mingw-w64-x86-64 libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl1 libx11-6 libxext6
           x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -Wl,--no-insert-timestamp "$s/win64_live415.c" -o "$d/fixtures/DirectRead355.exe" -ld3d11 -ldxgi -ldxguid -luuid
           x86_64-w64-mingw32-objdump -f "$d/fixtures/DirectRead355.exe" | tee "$d/evidence/pe-file-format.txt"
           x86_64-w64-mingw32-objdump -p "$d/fixtures/DirectRead355.exe" | grep -E 'DLL Name:|AddressOfEntryPoint|Subsystem' | tee "$d/evidence/pe-imports-entry.txt"
           grep -F 'file format pei-x86-64' "$d/evidence/pe-file-format.txt"
           grep -i 'DLL Name: d3d11.dll' "$d/evidence/pe-imports-entry.txt"
-          xtst="$(gcc -print-file-name=libXtst.a)";test -f "$xtst"
-          dpkg-query -W libxtst-dev | tee "$d/evidence/xtst-provenance.txt"
-          sha256sum "$xtst" >> "$d/evidence/xtst-provenance.txt"
-          gcc -std=c11 -O2 -Wall -Wextra -Werror "$s/capture415.c" -o "$d/bootdelta/pf415-capture" "$xtst" -lX11 -lXext
+          unzip -p "$d/previous-proof.zip" pe-imports-entry.txt | grep 'DLL Name:' > "$d/previous-imports.txt"
+          grep 'DLL Name:' "$d/evidence/pe-imports-entry.txt" > "$d/current-imports.txt"
+          cmp "$d/previous-imports.txt" "$d/current-imports.txt"
           ldd "$d/bootdelta/pf415-capture" | tee "$d/evidence/capture-ldd.txt"
           ! grep -E 'libXtst.so|not found' "$d/evidence/capture-ldd.txt"
-          python3 -m py_compile "$s/host415.py" "$s/patch_boot415.py"
           sha256sum "$s/"*.c "$s/"*.py "$s/"*.java "$d/fixtures/DirectRead355.exe" "$d/bootdelta/pf415-capture" > "$d/evidence/pf415-new-source-fixture.sha256"
       - name: Fetch exact protected Wine guest and previously proven desktop host engine
         id: boots
@@ -123,7 +159,7 @@ jobs:
           a=s.index("internal object GameStage306 {")
           (d/"Writer.kt").write_text("package com.playforge.playforge\nimport java.io.File\nimport java.io.InputStream\nimport java.security.MessageDigest\nimport java.util.Locale\n"+s[a:])
           PY
-      - name: Authenticate exact direct writer source, compile host transport and add only the screen boot delta
+      - name: Authenticate exact direct writer source, prepare control metadata and reuse exact screen boot
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf395-direct-desktop"; src=research/pf355-direct-storage
@@ -142,21 +178,9 @@ jobs:
           chmod 0444 "$d/fixtures/DirectRead355.exe" "$d/fixtures/data/"*.rpf
           sha256sum "$src/"{DirectGameSource355.kt,DirectGameManifest355.kt,GuestRead355.kt,DirectControl355.kt,DirectConfig355.kt,IntegratedHost355.kt,win64_direct355.c} "$d/Writer.kt" research/game-launch313b/SessionConfig313.java > "$d/evidence/exact-source-inputs.sha256"
           cmp "$d/evidence/exact-source-inputs.sha256" "$d/evidence/pf395-source.sha256"
-          python3 research/pf415-wine-live-display/patch_boot415.py "$d/bootdelta"
+          sha256sum -c "$d/evidence/screen-delta.sha256"
           sh -n "$d/bootdelta/init"; sh -n "$d/bootdelta/init-guest"
-          marker='PF415_WIN64_D3D11_GUI_READY fl=b000'
-          printf '%s\n%s\r\n%s\r\r\n%s extra\nX%s\nPF415_GUI_METRICS width=1280 height=720\r\n' "$marker" "$marker" "$marker" "$marker" "$marker" |
-            awk -v screenapp=/dev/null -f "$d/bootdelta/marker-logic415.awk" | tee "$d/evidence/marker-lf-crlf-test.txt"
-          test "$(grep -c '^PF415_LIVE_SYNTHETIC_PRESENT_READY$' "$d/evidence/marker-lf-crlf-test.txt")" = 2
-          test "$(grep -c '^PF415_LIVE_APP_LOG: ' "$d/evidence/marker-lf-crlf-test.txt")" = 3
-          echo PF415_MARKER_LF_CRLF_EXACT_REJECT_SUFFIX_PREFIX_DOUBLE_CR_PASS
-          chmod 0555 "$d/bootdelta/"{init,init-guest,pf415-capture}
-          touch -d @0 "$d/bootdelta/"{init,init-guest,pf415-capture}
-          (cd "$d/bootdelta"; printf '%s\n' init init-guest pf415-capture | cpio --quiet -o -H newc --owner=0:0 --reproducible | gzip -n -9) > "$d/screen-delta.cpio.gz"
-          test "$(stat -c %s "$d/screen-delta.cpio.gz")" -le 131072
-          cp "$d/bootdelta/init" "$d/evidence/init-patched"
-          cp "$d/bootdelta/init-guest" "$d/evidence/init-guest-patched"
-          sha256sum "$d/bootdelta/"{init,init-guest,pf415-capture} "$d/screen-delta.cpio.gz" > "$d/evidence/screen-delta.sha256"
+          echo PF415_RETAINED_SCREEN_BOOT_AND_HELPER_EXACT_NO_RECOMPILE
       - name: Actual selected Windows D3D11 Wine GUI live full resolution delta proof
         run: |
           set -euo pipefail
