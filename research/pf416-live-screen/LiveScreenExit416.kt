@@ -46,7 +46,14 @@ internal class LiveScreenExit416 {
         }
         val guestExit=checkNotNull(exitCode()){"Missing selected Wine exit"}
         val e=pref(exitPrefix);check(e.second==exitPrefix+guestExit)
+        val staged=one("PF416_SCREEN_HELPER_STAGED")
+        val exec=one("PF315_GUEST_EXEC_BEGIN")
+        val rawDenied=one("PF416_SCREEN_WINE_UID_RAW_PORT_OPEN_DENIED")
+        val port=one("PF416_GUEST_SCREEN_PORT_READY")
+        val isolated=one("PF416_SCREEN_PRIVATE_NAMESPACE_ISOLATED")
         val ready=one("PF416_GUEST_SCREEN_CAPTURE_READY size=1280x720")
+        val fdsClosed=one("PF416_GUEST_SCREEN_PARENT_FDS_CLOSED")
+        val launch=one("PF416_SELECTED_WINE_EXEC_READY")
         val uid=one("PF416_SCREEN_DEDICATED_UID_INHERITED_CHAR_FD_OK")
         val root=pref("PF416_CAPTURE_ROOT=")
         check(root.second.matches(Regex("PF416_CAPTURE_ROOT=1280x720 VIEWPORT=1280x720 XTEST=[0-9]+[.][0-9]+")))
@@ -61,7 +68,7 @@ internal class LiveScreenExit416 {
         val wine=one("PF315_GUEST_WINESERVER_DRAINED")
         val source=one("PF355_DIRECT_SOURCE_UNMOUNTED")
         val end=one("PF315_GUEST_SESSION_COMPLETE")
-        val order=listOf(uid,root.first,ready,e.first,returned,done.first,clean,wine,source,end)
+        val order=listOf(staged,exec,rawDenied,port,isolated,uid,root.first,ready,fdsClosed,launch,e.first,returned,done.first,clean,wine,source,end)
         check(order.zipWithNext().all{(a,b)->a<b}){"Live screen guest terminal ordering"}
     }
 }
