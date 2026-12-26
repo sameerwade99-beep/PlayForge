@@ -1,0 +1,96 @@
+name: PF421 original key signing only after exact retained proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-421-retained-apk.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact prior signed entry pins and unsigned reviewed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf421sign";mkdir -p "$p"/{evidence,proof,oldproof,approved,quarantine}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51962190689" | jq -e '.conclusion=="success" and .head_sha=="5d07edfdf135c6159d2ad1253c929dfb0f5c298c"'
+          fetch 17916938429 51962190689 1342139514 f5f483ba9d8f6008f9208db8df1d09a5f1202d8d299a10fb2f162c9bd4422815 "$p/unsigned.apk"
+          fetch 17917451728 51962190689 150983 a4a5cc84e339ad43ec556d81ca972aa8edad23eef172d1ca867d200a86f3a036 "$p/proof.zip"
+          fetch 17908482887 51939855081 41333 6211e5fdc5753fff987c1c37476292752ef070a1ab4df93144e525193bf878cd "$p/oldproof.zip"
+          unzip -q "$p/proof.zip" -d "$p/proof";unzip -q "$p/oldproof.zip" -d "$p/oldproof"
+          grep -Fx 'f5f483ba9d8f6008f9208db8df1d09a5f1202d8d299a10fb2f162c9bd4422815  PF421-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned-apk.sha256"
+          grep -F 'PF421_STRICT_EXACT_SOURCE_ADDITIVE_PRODUCTION_SCREEN_AND_STOP_RETAINED_DEX_OK' "$p/proof/strict-review.log"
+          jq -e '.failures==[]' "$p/proof/dex-relocation-proof.json"
+          jq -e '.old_classes==9617 and .relocation_failures==[]' "$p/proof/dex-inventory.json"
+          jq -e '.retained_noncode==544 and .protected==298 and .native==62 and .flutter==12 and .resources==58 and .retained_compressed_streams==544 and .additive_bytes==22818 and .additive_sha256=="88e82e3f137aaa44cd1f4d835f3647d2fe32133340434c59287f778854905b33"' "$p/proof/retained-payload-proof.json"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          echo "PF421_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/unsigned.apk" > "$p/evidence/unsigned-alignment.txt"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='421'"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/oldproof/final-signer.txt"
+          if "$sdk/apksigner" verify "$p/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 -B research/pf421-production-screen/verify_signed421.py "$p" unsigned
+      - name: Original authorized signing key only (no compile)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf421sign";umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf416-key.XXXXXX");trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF421_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/quarantine/PF421-SIGNED-DO-NOT-INSTALL.apk" "$p/unsigned.apk"
+      - name: Verify final exact signer, package, manifest, alignment and all entries
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf421sign";signed="$p/quarantine/PF421-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF421_SDK/apksigner" verify --verbose --print-certs "$signed" | tee "$p/evidence/final-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/final-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/final-signer.txt"
+          diff <(grep '^Verified using v' "$p/oldproof/final-signer.txt") <(grep '^Verified using v' "$p/evidence/final-signer.txt")
+          "$PF421_SDK/aapt" dump badging "$signed" > "$p/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='421'" "$p/evidence/final-badging.txt"
+          "$PF421_SDK/zipalign" -c -P 16 -v 4 "$signed" > "$p/evidence/final-alignment.txt"
+          "$PF421_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$signed" > "$p/evidence/final-manifest.txt"
+          cmp "$p/proof/new-manifest.txt" "$p/evidence/final-manifest.txt"
+          python3 -B research/pf421-production-screen/verify_signed421.py "$p" signed
+          mv "$signed" "$p/approved/PlayForge-preview-421.apk"
+          (cd "$p/approved";sha256sum PlayForge-preview-421.apk | tee "$p/evidence/final-apk.sha256")
+          stat -c 'PF421_SIGNED_APK_BYTES %s' "$p/approved/PlayForge-preview-421.apk"
+          echo PF421_SIGNED_RETAINED_EXPLICIT_LIVE_SCREEN_APPROVED_NO_GAME_CERTIFICATION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf421-original-signer-and-retained-payload-proof
+          path: ${{ runner.temp }}/pf421sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf421sign/approved/PlayForge-preview-421.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf421sign/quarantine/PF421-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
