@@ -66,6 +66,7 @@ guest=one(guest,'{ line=substr($0,1,1023) "\\n"\n',
 '''{ line=substr($0,1,1023) "\\n"
         if (screen_count<12 && $0 ~ /^(PF355_WIN64_SOURCE_RANDOM_READ_OK|PF355_WIN64_SOURCE_MAPPING_READ_OK|PF355_WIN64_SOURCE_WRITE_REJECTED|PF355_WIN64_DIRECT_SOURCE_EXEC_OK|PF415_WIN64_D3D11_GUI_READY fl=b000|PF415_WIN64_REAL_LEFT_CLICK|PF415_WIN64_GUI_EXIT_OK present_count=[0-9]+)$/) {
           screen_count++; print $0 > screenapp
+          if ($0=="PF415_WIN64_D3D11_GUI_READY fl=b000") { print "PF415_LIVE_SYNTHETIC_PRESENT_READY"; fflush() }
         }
 ''')
 guest=one(guest,'  wait "$collector"\n  pf353_fixture_report\n',
