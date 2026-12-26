@@ -1,0 +1,108 @@
+name: PF421 strict retained DEX review and exact unsigned PlayForge repack (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-421-reviewed-repack.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Strict batch review from retained exact disassembly, no compiler or APK download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf421-final";mkdir -p "$d"/{inv,shell-proof,evidence,work,oldproof}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51961463839" | jq -e '.conclusion=="success"'
+          fetch 17917306949 51961463839 33228628 c10649baf8481c1b086fdc1d5ab1a2bda5214b9ed85d9d17ccf6409f5aa34057 "$d/inventory.zip"
+          fetch 17916988678 51960856134 712539 14398428cbf299b743c0acb082875701a223640bfcdbcb979bc287a0886a8ff4 "$d/shell-proof.zip"
+          mkdir "$d/prior";unzip -q "$d/inventory.zip" -d "$d/prior";unzip -q "$d/shell-proof.zip" -d "$d/shell-proof"
+          (cd "$d/prior";sha256sum -c disassembly-for-proof.sha256)
+          tar -xzf "$d/prior/disassembly-for-proof.tar.gz" -C "$d/work"
+          python3 - "$d" <<'PY421DEBUG'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);a=(d/'shell-proof/old-kotlin/FixedSession315.kt').read_text().splitlines();b=(d/'shell-proof/new-kotlin/FixedSession315.kt').read_text().splitlines()
+          assert a[333].strip()=='val screen=LiveScreen416.prepare(activity,dir,{selected.stop()}){checkDeadline(deadline)}'
+          assert b[342].strip()=='val screen=LiveScreen416.prepare(activity,dir,{cause->selected.stop(cause)}){checkDeadline(deadline)}'
+          print('PF421_EXACT_UNCHANGED_DEADLINE_GUARD_SOURCE_LINE_334_TO_343')
+          PY421DEBUG
+          cp "$d/prior/code-entry-pins.json" "$d/prior/old-manifest.txt" "$d/prior/new-manifest.txt" "$d/inv/"
+          python3 -B research/pf421-production-screen/inventory421.py unused unused "$d/work" "$d/inv" "$d/shell-proof/old-kotlin" "$d/shell-proof/new-kotlin" retained | tee "$d/evidence/retained-inventory.log"
+          python3 -B research/pf421-production-screen/approve421.py "$d/inv" "$d/shell-proof" research/pf421-production-screen/residual421-reviewed.json research/pf421-production-screen 22818 88e82e3f137aaa44cd1f4d835f3647d2fe32133340434c59287f778854905b33 | tee "$d/evidence/strict-review.log"
+          grep -F 'PF421_STRICT_EXACT_SOURCE_ADDITIVE_PRODUCTION_SCREEN_AND_STOP_RETAINED_DEX_OK' "$d/evidence/strict-review.log"
+          cp "$d/inv/dex-inventory.json" "$d/inv/dex-relocation-proof.json" "$d/inv/unmatched-old-collision-aliases.json" "$d/inv/code-entry-pins.json" "$d/evidence/"
+          cp research/pf421-production-screen/residual421-reviewed.json "$d/evidence/strict-reviewed.json"
+      - name: Authenticate exact prior signed payload and approved shell, repack only after strict DEX review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf421-final"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17909081098 51939855081 1342109676 38a05eaa7f5041a4494ff38a98ab9ef2c7c2d644d10b71b9b64265482a27d362 "$d/old.apk"
+          fetch 17908482887 51939855081 41333 6211e5fdc5753fff987c1c37476292752ef070a1ab4df93144e525193bf878cd "$d/oldproof.zip"
+          fetch 17917645722 51960856134 124912217 55f1736cc37d6ffc9fd783e71ccc03f3e65b9d0dc6a521b20ab2f93ce808a457 "$d/shell.apk"
+          fetch 17915834252 51959823999 22960 541b1b158e607b9b7b426da22f76a7fb87bac982e8bdcf1138cd2894baaa6ca8 "$d/capsule.zip"
+          fetch 17916133288 51959823999 68190 8d2de0d44823b8c275ceff2939f9377ac54c799f21bd4ad48c44e85f17e01cd1 "$d/capsule-proof.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51959823999" | jq -e '.conclusion=="success"'
+          unzip -p "$d/capsule-proof.zip" host-live.txt | grep -Fx 'PF416_AUTHENTICATED_REPORTER_COUNTERS_AND_NATURAL_EXIT_ORDER_PASS'
+          unzip -p "$d/capsule-proof.zip" host-live.txt | grep -F 'PF416_ACTUAL_WINE_LIVE_DELTA_TAP_STOP_PASS frames=139 visible=116 unique=10'
+          unzip -p "$d/capsule-proof.zip" host.log | grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF
+          unzip -p "$d/capsule.zip" production420.cpio.gz > "$d/production-screen-delta.bin"
+          test "$(stat -c %s "$d/production-screen-delta.bin")" = 22818
+          echo "88e82e3f137aaa44cd1f4d835f3647d2fe32133340434c59287f778854905b33  $d/production-screen-delta.bin" | sha256sum -c -
+          unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/old.apk" | tee "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$d/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='416'"
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='421'"
+          if "$sdk/apksigner" verify "$d/shell.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 -B research/pf421-production-screen/repack421.py repack "$d/old.apk" "$d/shell.apk" "$d/unaligned.apk" "$d/evidence" "$sdk/aapt2" "$d/oldproof/all-entry-pins.json" "$d/evidence/code-entry-pins.json" "$d/production-screen-delta.bin" 22818 88e82e3f137aaa44cd1f4d835f3647d2fe32133340434c59287f778854905b33
+          "$sdk/zipalign" -P 16 -f 4 "$d/unaligned.apk" "$d/PF421-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/PF421-UNSIGNED-DO-NOT-INSTALL.apk" > "$d/evidence/alignment.txt"
+          rm "$d/unaligned.apk"
+          python3 -B research/pf421-production-screen/repack421.py verify "$d/old.apk" "$d/PF421-UNSIGNED-DO-NOT-INSTALL.apk" "$d/shell.apk" "$d/evidence" "$d/oldproof/all-entry-pins.json" "$d/evidence/code-entry-pins.json" "$d/production-screen-delta.bin" 22818 88e82e3f137aaa44cd1f4d835f3647d2fe32133340434c59287f778854905b33
+          "$sdk/aapt" dump badging "$d/PF421-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$d/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='421'" "$d/evidence/final-badging.txt"
+          if "$sdk/apksigner" verify "$d/PF421-UNSIGNED-DO-NOT-INSTALL.apk" >/dev/null 2>&1;then exit 1;fi
+          (cd "$d";sha256sum PF421-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned-apk.sha256)
+          stat -c 'PF421_UNSIGNED_APK_BYTES %s' "$d/PF421-UNSIGNED-DO-NOT-INSTALL.apk"
+          echo PF421_UNSIGNED_RETAINED_APP_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf421-strict-dex-retained-repack-proof
+          path: ${{ runner.temp }}/pf421-final/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf421-final/PF421-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
