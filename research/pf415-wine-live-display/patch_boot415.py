@@ -58,6 +58,22 @@ guest=guest[:a]+'''  test -n "@{screen_pid:-}"
   wait "$screen_pid"
   echo PF415_GUEST_SCREEN_STREAM_CLEAN
 '''.replace('@{',chr(36)+'{')+guest[b:]
+
+# Retain the fixed synthetic fixture's tiny exact marker stream independent of verbose Wine trace.
+guest=one(guest,'-v game_diag="$pf353_fixture" \'',
+    '-v game_diag="$pf353_fixture" -v screenapp="$capture/screenapp" \'')
+guest=one(guest,'{ line=substr($0,1,1023) "\\n"\n',
+'''{ line=substr($0,1,1023) "\\n"
+        if (screen_count<12 && $0 ~ /^(PF355_WIN64_SOURCE_RANDOM_READ_OK|PF355_WIN64_SOURCE_MAPPING_READ_OK|PF355_WIN64_SOURCE_WRITE_REJECTED|PF355_WIN64_DIRECT_SOURCE_EXEC_OK|PF415_WIN64_D3D11_GUI_READY fl=b000|PF415_WIN64_REAL_LEFT_CLICK|PF415_WIN64_GUI_EXIT_OK present_count=[0-9]+)$/) {
+          screen_count++; print $0 > screenapp
+        }
+''')
+guest=one(guest,'  wait "$collector"\n  pf353_fixture_report\n',
+'''  wait "$collector"
+  if test -f "$capture/screenapp"; then sed 's/^/PF415_APP_LOG: /' "$capture/screenapp"; fi
+  pf353_fixture_report
+''')
+
 assert 'xwd -root' not in guest and '/pf326-live-probe <' not in guest
 assert guest.count('echo PF355_DIRECT_SOURCE_UNMOUNTED')==1
 assert guest.count('run_wine /github/home/wine-wow64/bin/wineserver -w >/dev/null 2>&1')==1
