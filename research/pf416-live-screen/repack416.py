@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """PF416 retained PF395 payload, exact reviewed Android DEX and one separately proven live-screen capsule."""
-import pathlib,sys,zipfile,hashlib,copy,shutil,json,re,struct
+import pathlib,sys,zipfile,hashlib,copy,shutil,json,re,struct,subprocess
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"pf356-socket-wait"))
 from repack_unsigned356 import records,sha,item,dex,signer_meta,protected,manifest_tree
 ASSET="assets/library416/live-screen-delta.bin"
@@ -62,7 +62,13 @@ def verify(base,candidate,shell,evidence,oldproof,codeproof,capsule,size,capsha)
         print("PF416_EXACT_RETAINED_543_NONCODE_297_PROTECTED_62_NATIVE_12_FLUTTER_58_RESOURCES_ONE_ADDITIVE_CAPSULE",r)
 def repack(base,shell,candidate,evidence,aapt2,oldproof,codeproof,capsule,size,capsha):
     validate_capsule(capsule,size,capsha);verify_manifest(base,shell,aapt2,evidence)
-    with zipfile.ZipFile(base) as a,zipfile.ZipFile(shell) as b,zipfile.ZipFile(candidate,"x",allowZip64=True) as out:
+    # Retain compressed bytes directly: copy the original signed ZIP, delete
+    # only code/manifest (and any legacy signature metadata), then append
+    # reviewed code and the capsule. Info-ZIP rewrites the central directory
+    # and removes the old signing block, and exact raw payload checks below
+    # fail closed if any retained bytes changed.
+    assert not candidate.exists()
+    with zipfile.ZipFile(base) as a,zipfile.ZipFile(shell) as b:
         ar,br=records(a),records(b);retain,code=exact_sets(a,b,oldproof,codeproof)
         res={n for n in ar if n=="resources.arsc" or n.startswith("res/")}
         assert res=={n for n in br if n=="resources.arsc" or n.startswith("res/")} and len(res)==58
@@ -70,12 +76,18 @@ def repack(base,shell,candidate,evidence,aapt2,oldproof,codeproof,capsule,size,c
         flutter={n for n in ar if n.startswith("assets/flutter_assets/")}
         assert flutter=={n for n in br if n.startswith("assets/flutter_assets/")} and len(flutter)==12
         assert all(item(a,n)==item(b,n) for n in flutter)
-        if ASSET in br:
-            assert item(b,ASSET)[:2]==(size,capsha),ASSET
-        for src,names in ((a,[n for n in ar if n in retain]),(b,sorted(code))):
-            for n in names:
-                i=copy.copy(src.getinfo(n));i.extra=b"";i.flag_bits=0;i._compresslevel=1
-                with src.open(n) as inp,out.open(i,"w") as dst:shutil.copyfileobj(inp,dst,1024*1024)
+        if ASSET in br:assert item(b,ASSET)[:2]==(size,capsha),ASSET
+        remove=sorted(set(ar)-retain);assert remove and all(changed(n) or signer_meta(n) for n in remove)
+    with base.open("rb") as inp,candidate.open("xb") as dst:shutil.copyfileobj(inp,dst,1024*1024)
+    subprocess.run(["zip","-qd",str(candidate)]+remove,check=True)
+    with zipfile.ZipFile(candidate) as z:
+        assert set(records(z))==retain
+        with candidate.open("rb") as f:
+            f.seek(z.start_dir-16);assert f.read(16)!=b"APK Sig Block 42","old APK signing block retained"
+    with zipfile.ZipFile(shell) as b,zipfile.ZipFile(candidate,"a",allowZip64=True) as out:
+        for n in sorted(code):
+            i=copy.copy(b.getinfo(n));i.extra=b"";i.flag_bits=0;i._compresslevel=1
+            with b.open(n) as inp,out.open(i,"w") as dst:shutil.copyfileobj(inp,dst,1024*1024)
         i=zipfile.ZipInfo(ASSET);i.compress_type=zipfile.ZIP_DEFLATED;i.external_attr=0o100644<<16;i._compresslevel=1
         with capsule.open("rb") as inp,out.open(i,"w") as dst:shutil.copyfileobj(inp,dst,1024*1024)
     verify(base,candidate,shell,evidence,oldproof,codeproof,capsule,size,capsha)
