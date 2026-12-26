@@ -1,0 +1,472 @@
+{
+  "review_version": 421,
+  "evidence_sha256": {
+    "dex-inventory.json": "8eb670bf40f618c12ff920d5c379347603b2adcd7a63b512b6297f99c1339c8f",
+    "dex-relocation-proof.json": "0efd78c8f5efd05d5c3a4d657280df88b1967200c530f0066409c6e2308811d9",
+    "unmatched-old-collision-aliases.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "residual": {
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda11.smali": {
+      "fields": [
+        ".field public final synthetic f$3:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$4:Ljava/lang/Process;",
+        ".field public final synthetic f$4:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$5:J",
+        ".field public final synthetic f$5:Ljava/lang/Process;",
+        ".field public final synthetic f$6:J"
+      ],
+      "key": "d37bce7aea9466b9",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;ILjava/util/concurrent/atomic/AtomicBoolean;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;J)V",
+        "<init>(Lcom/playforge/playforge/FixedSession315;ILjava/util/concurrent/atomic/AtomicBoolean;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;J)V",
+        "run()V"
+      ],
+      "new_sha256": "bd53efb5e3f512ee0e90361e145f9481c95902980914c840dabcc2b55f8e4e89",
+      "old_sha256": "a521f28da297466e6c850863c7c187b0576e7d83040b30a89fd9a29fc6ac5444"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali": {
+      "fields": [
+        ".field public final synthetic f$3:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$4:Ljava/lang/Process;",
+        ".field public final synthetic f$4:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$5:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$5:Ljava/lang/Process;",
+        ".field public final synthetic f$6:Lcom/playforge/playforge/FixedSession315;"
+      ],
+      "key": "83f0478e1a66743e",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveScreen416;IJLjava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "<init>(Lcom/playforge/playforge/LiveScreen416;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run()V"
+      ],
+      "new_sha256": "a139aa707e2f3f83087fec2ab7607ee7881c171a4b5887c75eb64a516a8af683",
+      "old_sha256": "8d4aeea61ef2b8deef17392f655543d59b25c84262829901e1d855d8a25bcb38"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda3.smali": {
+      "fields": [
+        ".field public final synthetic f$1:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$1:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$2:Lcom/playforge/playforge/LibraryLive328;",
+        ".field public final synthetic f$2:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lcom/playforge/playforge/LibraryLive328;",
+        ".field public final synthetic f$3:Ljava/io/ByteArrayOutputStream;",
+        ".field public final synthetic f$4:Ljava/io/ByteArrayOutputStream;",
+        ".field public final synthetic f$4:Z",
+        ".field public final synthetic f$5:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$5:Z",
+        ".field public final synthetic f$6:Lkotlin/jvm/internal/Ref$ObjectRef;"
+      ],
+      "key": "c4d5b4dc330dc488",
+      "methods": [
+        "<init>(Ljava/lang/Process;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "<init>(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()V"
+      ],
+      "new_sha256": "b0f1709f1d4b9bfe1b2360000eb74d303f1e6b9873d40775fe2899d9cf239642",
+      "old_sha256": "7165ab04f4b247175314f22ae5b73e3d217d3e5ba3c11680d67a996497ac8519"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda8.smali": {
+      "fields": [],
+      "key": "1dab8e7c4efafadc",
+      "methods": [
+        "invoke()Ljava/lang/Object;",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "3dd21c3e09a124723564e3483b761a9cf6869d56dc105b8e2360d6273836ec22",
+      "old_sha256": "56b064c9be9596bb333b564fc5db45f9dc1f04736552d775edb63907d9f709b5"
+    },
+    "com/playforge/playforge/FixedSession315.smali": {
+      "fields": [],
+      "key": "5da66b68089c3ce2",
+      "methods": [
+        "$r8$lambda$RHZrqpxONQI811angc_1x1n5Nq8(Lcom/playforge/playforge/LiveScreen416;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "$r8$lambda$vm7-Tal9WE3y5Jsy7PGxXKmYDZk(Lcom/playforge/playforge/LiveScreen416;IJLjava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run$lambda$20(Lcom/playforge/playforge/SelectedDesktopSession395$State;)Lkotlin/Unit;",
+        "run$lambda$21(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;",
+        "run$lambda$23(Lcom/playforge/playforge/FixedSession315;ILjava/util/concurrent/atomic/AtomicBoolean;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;J)V",
+        "run$lambda$24(Lcom/playforge/playforge/FixedSession315;ILjava/util/concurrent/atomic/AtomicBoolean;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;J)V",
+        "run$lambda$25$0(Lcom/playforge/playforge/LiveScreen416;IJLjava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run$lambda$26$0(Lcom/playforge/playforge/LiveScreen416;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run$lambda$26(Ljava/lang/Process;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run$lambda$27(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run$lambda$45$alive(Ljava/lang/Thread;)Ljava/lang/String;",
+        "run()Ljava/util/Map;"
+      ],
+      "new_sha256": "d625cd0f26868413b098c36fd4e5f60b816e595196b13ea1205acd6327220baf",
+      "old_sha256": "66a9f2f4e03c24b3610247911f4e6b6ea266c68c76b99287c0351844a6676f8c"
+    },
+    "com/playforge/playforge/LiveScreen416$Companion.smali": {
+      "fields": [],
+      "key": "baff4b8268eacc09",
+      "methods": [
+        "prepare(Landroid/app/Activity;Ljava/io/File;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/LiveScreen416;",
+        "prepare(Landroid/app/Activity;Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/LiveScreen416;"
+      ],
+      "new_sha256": "214473983111006cf3c56f2574850b655cf3b0aa284a1e396b5f2f336f54c478",
+      "old_sha256": "45b9d3ab607774ee53bf0ec869185b97e8ff5ed5cc0e0113872ae92e7d4ecb3a"
+    },
+    "com/playforge/playforge/LiveScreen416$show$1$2.smali": {
+      "fields": [],
+      "key": "1e01a2b9ac073a2f",
+      "methods": [
+        "surfaceDestroyed(Landroid/view/SurfaceHolder;)V"
+      ],
+      "new_sha256": "1e904289b6eaf3d8e0461f6df5a4ef08628e65baa6bfcab93e7550f8597425eb",
+      "old_sha256": "df4d9a03a5b1a792eee2dcfc4a7e1482c534643db6e638a5bf3129b947444be7"
+    },
+    "com/playforge/playforge/LiveScreen416.smali": {
+      "fields": [
+        ".field private final stopSession:Lkotlin/jvm/functions/Function0;",
+        ".field private final stopSession:Lkotlin/jvm/functions/Function1;"
+      ],
+      "key": "9b5744be7ababbf4",
+      "methods": [
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function0;)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "access$getStopSession$p(Lcom/playforge/playforge/LiveScreen416;)Lkotlin/jvm/functions/Function0;",
+        "access$getStopSession$p(Lcom/playforge/playforge/LiveScreen416;)Lkotlin/jvm/functions/Function1;",
+        "requireClean(Ljava/lang/String;)V",
+        "show$lambda$0$4(Lcom/playforge/playforge/LiveScreen416;Landroid/content/DialogInterface;)V",
+        "stopFromUi()V"
+      ],
+      "new_sha256": "38d90895f8103efbda1b9bc7161b06c65bf858113044f8be0366ddfccd2f80a3",
+      "old_sha256": "a8c475a770ac4890bacc1469784985b218bbae3965cc98067ea3902e3521351b"
+    },
+    "com/playforge/playforge/LiveStop421$Snapshot.smali": {
+      "fields": [
+        ".field private final cancellationObserved:Z",
+        ".field private final cause:Lcom/playforge/playforge/LiveStopCause421;",
+        ".field private final fault:Ljava/lang/String;",
+        ".field private final userRequested:Z"
+      ],
+      "key": "f5a9dd1c3adf1fed",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveStopCause421;ZZLjava/lang/String;)V",
+        "component1()Lcom/playforge/playforge/LiveStopCause421;",
+        "component2()Z",
+        "component3()Z",
+        "component4()Ljava/lang/String;",
+        "copy$default(Lcom/playforge/playforge/LiveStop421$Snapshot;Lcom/playforge/playforge/LiveStopCause421;ZZLjava/lang/String;ILjava/lang/Object;)Lcom/playforge/playforge/LiveStop421$Snapshot;",
+        "copy(Lcom/playforge/playforge/LiveStopCause421;ZZLjava/lang/String;)Lcom/playforge/playforge/LiveStop421$Snapshot;",
+        "equals(Ljava/lang/Object;)Z",
+        "getCancellationObserved()Z",
+        "getCause()Lcom/playforge/playforge/LiveStopCause421;",
+        "getFault()Ljava/lang/String;",
+        "getUserRequested()Z",
+        "hashCode()I",
+        "label(Z)Ljava/lang/String;",
+        "phase(Z)Ljava/lang/String;",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "e778e847883c779de1fd195891b26fe1739b900ca2c60c064332cb32e3a1555b",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveStop421.smali": {
+      "fields": [
+        ".field private explicitUser:Z",
+        ".field private first:Lcom/playforge/playforge/LiveStopCause421;",
+        ".field private firstFault:Ljava/lang/String;",
+        ".field private observed:Z"
+      ],
+      "key": "c3791a84efada84b",
+      "methods": [
+        "<init>()V",
+        "check()V",
+        "failure(Ljava/lang/String;Ljava/lang/Exception;)V",
+        "fault(Ljava/lang/String;Ljava/lang/String;)V",
+        "observed(Lcom/playforge/playforge/LiveStopCause421;)Z",
+        "request(Lcom/playforge/playforge/LiveStopCause421;)V",
+        "requested()Lcom/playforge/playforge/LiveStopCause421;",
+        "snapshot()Lcom/playforge/playforge/LiveStop421$Snapshot;"
+      ],
+      "new_sha256": "75b48f07d8c47c751ceca37995fe3079140c4d272656c6a9c7bc101d6ecaf10e",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveStopCause421.smali": {
+      "fields": [
+        ".field private final explicitUser:Z",
+        ".field private static final synthetic $ENTRIES:Lkotlin/enums/EnumEntries;",
+        ".field private static final synthetic $VALUES:[Lcom/playforge/playforge/LiveStopCause421;",
+        ".field public static final enum BACKGROUND:Lcom/playforge/playforge/LiveStopCause421;",
+        ".field public static final enum DIALOG_DISMISSED:Lcom/playforge/playforge/LiveStopCause421;",
+        ".field public static final enum SURFACE_LOST:Lcom/playforge/playforge/LiveStopCause421;",
+        ".field public static final enum UNSPECIFIED:Lcom/playforge/playforge/LiveStopCause421;",
+        ".field public static final enum USER_LIVE_BUTTON:Lcom/playforge/playforge/LiveStopCause421;",
+        ".field public static final enum USER_PREFLIGHT:Lcom/playforge/playforge/LiveStopCause421;"
+      ],
+      "key": "8279580c768888dd",
+      "methods": [
+        "$values()[Lcom/playforge/playforge/LiveStopCause421;",
+        "<clinit>()V",
+        "<init>(Ljava/lang/String;IZ)V",
+        "getEntries()Lkotlin/enums/EnumEntries;",
+        "getExplicitUser()Z",
+        "valueOf(Ljava/lang/String;)Lcom/playforge/playforge/LiveStopCause421;",
+        "values()[Lcom/playforge/playforge/LiveStopCause421;"
+      ],
+      "new_sha256": "510ea023f93873b877d4f453721f42523e75c52d48f796bbc18fd37b1a3316ed",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveStopRequested421.smali": {
+      "fields": [
+        ".field private final cause421:Lcom/playforge/playforge/LiveStopCause421;"
+      ],
+      "key": "0cff931a4d1127bc",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveStopCause421;)V",
+        "getCause421()Lcom/playforge/playforge/LiveStopCause421;"
+      ],
+      "new_sha256": "6d8e74ba721b67970985f830338c70dc4b9ce0dd19a2f052675ca76dc3942393",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/ProductionScreen421.smali": {
+      "fields": [
+        ".field public static final INSTANCE:Lcom/playforge/playforge/ProductionScreen421;"
+      ],
+      "key": "4bd3eb11a727355e",
+      "methods": [
+        "<clinit>()V",
+        "<init>()V",
+        "verify$exact(Ljava/util/List;Ljava/lang/String;)I",
+        "verify$one(Ljava/util/List;Ljava/lang/String;Lkotlin/text/Regex;)I",
+        "verify(Ljava/lang/String;J)V"
+      ],
+      "new_sha256": "ee8533cac907df28d57abf023eec0b579ef58e34d8c3e904670f0bc1f4a62aca",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/SelectedDesktopSession395$State.smali": {
+      "fields": [
+        ".field private final stop421:Lcom/playforge/playforge/LiveStop421;"
+      ],
+      "key": "6c9150295a78caec",
+      "methods": [
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;Z)V",
+        "check()V",
+        "failure(Ljava/lang/Exception;)Ljava/util/Map;",
+        "getStop421()Lcom/playforge/playforge/LiveStop421;",
+        "report(Ljava/util/Map;)Ljava/util/Map;",
+        "show$lambda$0$0(Lcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/app/AlertDialog;Landroid/view/View;)V",
+        "stop()V",
+        "stop(Lcom/playforge/playforge/LiveStopCause421;)V"
+      ],
+      "new_sha256": "7c898b208acfcb62802aaabe1d7fd6bb8d40e35849c36afba9b4e728a9d5d483",
+      "old_sha256": "d7842b712aa7d644991f0f49d1c3f1d9c0396c6ad95fcc8868b115661c9ddeae"
+    },
+    "com/playforge/playforge/SelectedDesktopSession395.smali": {
+      "fields": [],
+      "key": "12e92ccfd9a84419",
+      "methods": [
+        "stopActiveOnBackground()V"
+      ],
+      "new_sha256": "2b6c8f6ce090f74811d7de52611c5642f42f07900a2c27c8311ee69c5c680d48",
+      "old_sha256": "fb3d36ad652d6cd526d2c385b4d779006f74dd5b0f8873ea3596ca3d0b94fe5e"
+    }
+  },
+  "inventory": {
+    "old_classes": 9617,
+    "new_classes": 9622,
+    "exact_relocated_classes": 664,
+    "mapped_methods": 1102,
+    "exact_debug_remaps": [
+      "com/playforge/playforge/FixedSessionEvidence315.smali",
+      "com/playforge/playforge/LibraryAccel331.smali",
+      "com/playforge/playforge/LibraryCpu321.smali",
+      "com/playforge/playforge/LibraryDiskGuard335$Pin.smali",
+      "com/playforge/playforge/LibraryDiskGuard335.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335$Identity.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335.smali",
+      "com/playforge/playforge/LibraryGraphics319.smali",
+      "com/playforge/playforge/LibraryGraphics320.smali",
+      "com/playforge/playforge/LibraryLaunch322.smali",
+      "com/playforge/playforge/LibraryObservation323.smali",
+      "com/playforge/playforge/LibraryOutput318.smali",
+      "com/playforge/playforge/LibraryRender334.smali",
+      "com/playforge/playforge/LibraryRoot338.smali",
+      "com/playforge/playforge/LibraryX11324$Reading.smali",
+      "com/playforge/playforge/LibraryX11324$report$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/LibraryX11324.smali"
+    ],
+    "unchanged_semantic": []
+  },
+  "aliases": [],
+  "unmatched_new_classes": [
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda11.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda3.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda8.smali"
+  ],
+  "unmatched_new_methods": [
+    [
+      "FixedSession315",
+      "$r8$lambda$RHZrqpxONQI811angc_1x1n5Nq8(Lcom/playforge/playforge/LiveScreen416;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$21(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$24(Lcom/playforge/playforge/FixedSession315;ILjava/util/concurrent/atomic/AtomicBoolean;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;J)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$26$0(Lcom/playforge/playforge/LiveScreen416;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$27(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$45$alive(Ljava/lang/Thread;)Ljava/lang/String;"
+    ],
+    [
+      "LiveScreen416",
+      "show$lambda$0$4(Lcom/playforge/playforge/LiveScreen416;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "SelectedDesktopSession395$State",
+      "show$lambda$0$0(Lcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/app/AlertDialog;Landroid/view/View;)V"
+    ]
+  ],
+  "unmatched_old_classes": [
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda11.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda3.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda8.smali"
+  ],
+  "unmatched_old_methods": [
+    [
+      "FixedSession315",
+      "$r8$lambda$vm7-Tal9WE3y5Jsy7PGxXKmYDZk(Lcom/playforge/playforge/LiveScreen416;IJLjava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$20(Lcom/playforge/playforge/SelectedDesktopSession395$State;)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$23(Lcom/playforge/playforge/FixedSession315;ILjava/util/concurrent/atomic/AtomicBoolean;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;J)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$25$0(Lcom/playforge/playforge/LiveScreen416;IJLjava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$26(Ljava/lang/Process;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V"
+    ],
+    [
+      "LiveScreen416",
+      "show$lambda$0$4(Lcom/playforge/playforge/LiveScreen416;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "SelectedDesktopSession395$State",
+      "show$lambda$0$0(Lcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/app/AlertDialog;Landroid/view/View;)V"
+    ]
+  ],
+  "old_kotlin_sha256": {
+    "AndroidDirectBridge355.kt": "2b59d309593772cdf6e5e771a4237c0fb5931196b1d0efcc9c753695a514d167",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "1a7e3f7945d31dd1be9ef357571ef6ef49834076bac5c157082fe2528e310f84",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "8173781fef3f9d6b2c7de382dd7e92be905958db80346769cc4b09775e394764",
+    "GameLibrary301.kt": "cffc7e239a8b0563ff373572b5bc709366fadaad2e79db7241daeb4797de1453",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "LiveScreen416.kt": "be68faa4964865896d2d24b2c31bb60ed9188f06423bebd09e46603316ee7040",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "MainActivity.kt": "f3ef747a3ae6cfe3f012a72ad295fd77850e120bdbedfbcad7f4b4a732db0201",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SelectedDesktopSession395.kt": "b6f096f4ab7b233a61299ac1a973b75e7a39e54eff906d9509f758b2e828c38c",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "new_kotlin_sha256": {
+    "AndroidDirectBridge355.kt": "2b59d309593772cdf6e5e771a4237c0fb5931196b1d0efcc9c753695a514d167",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "0d2a56f75ff511271bea86b18c34910b13cf508b0d82f975dc67991075a3f78d",
+    "GameLibrary301.kt": "cffc7e239a8b0563ff373572b5bc709366fadaad2e79db7241daeb4797de1453",
+    "DirectChoiceStyle394.kt": "1a7e3f7945d31dd1be9ef357571ef6ef49834076bac5c157082fe2528e310f84",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "LiveScreen416.kt": "1599ade9fd2ababcb946c29b49be64727e6f953189bb04fa20f2b6467e8bd71f",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "f3ef747a3ae6cfe3f012a72ad295fd77850e120bdbedfbcad7f4b4a732db0201",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "SelectedDesktopSession395.kt": "2eba6a02f98d6446052d3b6c7a6b4f13d0e8ff37021718ed9c98aebf781757e3",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "new_java_sha256": {
+    "LiveDelta415.java": "2313c922ec1dd845cf8207fa9bb1de53a62111996dff800ee9a4df81d046c174",
+    "LiveFrame414.java": "28d90d02c78908d4bd94d880c140eb18299c37dc6e4ae33112c5c4d0ac5d6b80"
+  },
+  "explicit_residual_exceptions": {},
+  "residual_review_notes": {
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda11.smali": "Direct worker wrapper adds optional session ledger reference, preserves original direct transport and process termination.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali": "Screen thread wrapper adds optional session ledger reference, preserves authenticated screen serve, error and force-stop.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda3.smali": "Output worker wrapper captures optional ledger for genuine reader exceptions, same stdout/filter/observer and budget.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda8.smali": "Explicit stop callback changes zero-argument function to one typed cause argument, invoking original selected state stop with provenance.",
+    "com/playforge/playforge/FixedSession315.smali": "Only approved live route appends exact old PF416 and new PF420 after config, guarded pins/staging/rehash; worker failure provenance and termination facts, identical non-live boot path and cleanup guard preserved.",
+    "com/playforge/playforge/LiveScreen416$Companion.smali": "Private local socket setup and surface preparation unchanged; callback parameter changes from Function0 to Function1 for typed termination cause.",
+    "com/playforge/playforge/LiveScreen416$show$1$2.smali": "SurfaceDestroyed callback passes SURFACE_LOST, existing closing/closed guard and surface reset unchanged.",
+    "com/playforge/playforge/LiveScreen416.smali": "Explicit user button and dismiss reasons distinguished, callback constructor/accessor type changed; natural clean route adds actual production SHM/pacing/security proof.",
+    "com/playforge/playforge/LiveStop421$Snapshot.smali": "Immutable new cancellation/failure snapshot and truthful labels, no success flags changed and no clean exit claim for incomplete or fault.",
+    "com/playforge/playforge/LiveStop421.smali": "New synchronized first-request and independently preserved first-fault ledger only, typed cancellation observation, bounded diagnostic string.",
+    "com/playforge/playforge/LiveStopCause421.smali": "New pure enum with distinct explicit user, lifecycle and fallback reasons.",
+    "com/playforge/playforge/LiveStopRequested421.smali": "New typed cancellation exception carrying exact first recorded request, not a success marker.",
+    "com/playforge/playforge/ProductionScreen421.smali": "New proof parser requiring unique ordered real private shared-memory preparation, denied Wine UID access, scalar SHA pacing, frame count and actual cleanup.",
+    "com/playforge/playforge/SelectedDesktopSession395$State.smali": "Ledger created only for live opt-in, explicit preflight Stop, same cancellation signal and LibraryLive stop; typed guard check and report only.",
+    "com/playforge/playforge/SelectedDesktopSession395.smali": "Existing on-background stop callback passes BACKGROUND reason; same session stop and cleanup function."
+  }
+}
