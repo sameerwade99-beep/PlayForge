@@ -54,21 +54,37 @@ guest=one(guest,'    pf336_emit echo PF325_GUEST_DIAGNOSTIC_POLICY=timeout:2400,
 guest=one(guest,'  if test -n "$pf326_live"; then exec 3</dev/null; else exec 3<&0; fi\n','  exec 3</dev/null\n')
 a=guest.index('  if test -n "$pf326_live"; then\n',guest.index('  exec 3<&-\n'))
 b=guest.index('  unset PF325_WINE_LIMIT\n',a)
-guest=guest[:a]+'''  test -n "@{screen_pid:-}"
-  wait "$screen_pid"
-  echo PF415_GUEST_SCREEN_STREAM_CLEAN
+guest=guest[:a]+'''  printf 'PF315_GUEST_PROCESS_EXIT=%s\\n' "$code"
+  echo PF415_SELECTED_WINE_RETURNED
+  test -n "@{screen_pid:-}"
+  screen_rc=0
+  wait "$screen_pid" || screen_rc=$?
+  if test "$screen_rc" -eq 0; then
+    echo PF415_GUEST_SCREEN_STREAM_CLEAN
+  else
+    printf 'PF415_GUEST_SCREEN_STREAM_FAILURE=%s\\n' "$screen_rc"
+  fi
 '''.replace('@{',chr(36)+'{')+guest[b:]
+# The original exit marker must move before the screen wait, not be duplicated.
+guest=one(guest,'  printf \'PF315_GUEST_PROCESS_EXIT=%s\\n\' "$code"\n  run_wine /github/home/wine-wow64/bin/wineserver -w >/dev/null 2>&1\n',
+               '  run_wine /github/home/wine-wow64/bin/wineserver -w >/dev/null 2>&1\n')
+# Defer a screen-helper failure until original Wine/FUSE cleanup has completed.
+guest=one(guest,'  echo PF355_DIRECT_SOURCE_UNMOUNTED\n)',
+               '  echo PF355_DIRECT_SOURCE_UNMOUNTED\n  test "$screen_rc" -eq 0\n)')
 
 # Retain the fixed synthetic fixture's tiny exact marker stream independent of verbose Wine trace.
 guest=one(guest,'-v game_diag="$pf353_fixture" \'',
     '-v game_diag="$pf353_fixture" -v screenapp="$capture/screenapp" \'')
-guest=one(guest,'{ line=substr($0,1,1023) "\\n"\n',
-'''{ line=substr($0,1,1023) "\\n"
-        if (screen_count<12 && $0 ~ /^(PF355_WIN64_SOURCE_RANDOM_READ_OK|PF355_WIN64_SOURCE_MAPPING_READ_OK|PF355_WIN64_SOURCE_WRITE_REJECTED|PF355_WIN64_DIRECT_SOURCE_EXEC_OK|PF415_WIN64_D3D11_GUI_READY fl=b000|PF415_WIN64_REAL_LEFT_CLICK|PF415_WIN64_GUI_EXIT_OK present_count=[0-9]+)$/) {
-          screen_count++; print $0 > screenapp
-          if ($0=="PF415_WIN64_D3D11_GUI_READY fl=b000") { print "PF415_LIVE_SYNTHETIC_PRESENT_READY"; fflush() }
+marker_logic=r'''
+        marker415=$0; sub(/\r$/,"",marker415)
+        if (screen_count<24 && length(marker415)<=128 && marker415 ~ /^(PF355_WIN64_SOURCE_RANDOM_READ_OK|PF355_WIN64_SOURCE_MAPPING_READ_OK|PF355_WIN64_SOURCE_WRITE_REJECTED|PF355_WIN64_DIRECT_SOURCE_EXEC_OK|PF415_WIN64_ENTRY|PF415_GUI_METRICS width=[0-9]+ height=[0-9]+|PF415_GUI_WINDOW_CREATED|PF415_GUI_DEVICE hr=[[:xdigit:]]+ fl=[[:xdigit:]]+|PF415_GUI_STAGE stage=(buffer|rtv|texture|present) hr=[[:xdigit:]]+|PF415_GUI_STAGE_FAIL stage=(register_or_metrics|window|wm_quit|click_timeout) code=[0-9]+|PF415_WIN64_D3D11_GUI_READY fl=b000|PF415_WIN64_REAL_LEFT_CLICK|PF415_WIN64_GUI_EXIT_OK present_count=[0-9]+)$/) {
+          screen_count++; print marker415 > screenapp; fflush(screenapp)
+          print "PF415_LIVE_APP_LOG: " marker415; fflush()
+          if (marker415=="PF415_WIN64_D3D11_GUI_READY fl=b000") { print "PF415_LIVE_SYNTHETIC_PRESENT_READY"; fflush() }
         }
-''')
+'''
+guest=one(guest,'{ line=substr($0,1,1023) "\\n"\n','{ line=substr($0,1,1023) "\\n"\n'+marker_logic)
+(d/'marker-logic415.awk').write_text('{'+marker_logic+'}\n')
 guest=one(guest,'  wait "$collector"\n  pf353_fixture_report\n',
 '''  wait "$collector"
   if test -f "$capture/screenapp"; then sed 's/^/PF415_APP_LOG: /' "$capture/screenapp"; fi
@@ -77,6 +93,8 @@ guest=one(guest,'  wait "$collector"\n  pf353_fixture_report\n',
 
 assert 'xwd -root' not in guest and '/pf326-live-probe <' not in guest
 assert guest.count('echo PF355_DIRECT_SOURCE_UNMOUNTED')==1
+assert guest.count('PF315_GUEST_PROCESS_EXIT=%s')==1
+assert guest.index('PF315_GUEST_PROCESS_EXIT=%s')<guest.index('wait "$screen_pid"')
 assert guest.count('run_wine /github/home/wine-wow64/bin/wineserver -w >/dev/null 2>&1')==1
 assert guest.count('echo PF309_GAME_FILES_VERIFIED')==0
 assert outer.count('echo PF309_GAME_FILES_VERIFIED')==1
