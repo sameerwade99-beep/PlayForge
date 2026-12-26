@@ -70,7 +70,7 @@ static int gui(void){
     ID3D11Texture2D *back=NULL,*accent=NULL;ID3D11RenderTargetView*rt=NULL;
     hr=IDXGISwapChain_GetBuffer(swap,0,&IID_ID3D11Texture2D,(void**)&back);printf("PF415_GUI_STAGE stage=buffer hr=%08lx\n",(unsigned long)hr);fflush(stdout);if(FAILED(hr))return 23;
     hr=ID3D11Device_CreateRenderTargetView(device,(ID3D11Resource*)back,NULL,&rt);printf("PF415_GUI_STAGE stage=rtv hr=%08lx\n",(unsigned long)hr);fflush(stdout);if(FAILED(hr))return 24;
-    D3D11_TEXTURE2D_DESC td={0};td.Width=64;td.Height=64;td.MipLevels=1;td.ArraySize=1;td.Format=DXGI_FORMAT_R8G8B8A8_UNORM;td.SampleDesc.Count=1;td.Usage=D3D11_USAGE_IMMUTABLE;
+    D3D11_TEXTURE2D_DESC td={0};td.Width=64;td.Height=64;td.MipLevels=1;td.ArraySize=1;td.Format=DXGI_FORMAT_R8G8B8A8_UNORM;td.SampleDesc.Count=1;td.Usage=D3D11_USAGE_IMMUTABLE;td.BindFlags=D3D11_BIND_SHADER_RESOURCE;
     uint32_t pixels[64*64];for(unsigned i=0;i<64*64;i++)pixels[i]=0xff1a33e6U;
     D3D11_SUBRESOURCE_DATA initial={0};initial.pSysMem=pixels;initial.SysMemPitch=64*4;
     hr=ID3D11Device_CreateTexture2D(device,&td,&initial,&accent);printf("PF415_GUI_STAGE stage=texture hr=%08lx\n",(unsigned long)hr);fflush(stdout);if(FAILED(hr))return 25;
