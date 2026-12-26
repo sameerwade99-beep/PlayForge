@@ -95,6 +95,7 @@ guest=guest[:a]+screen+guest[b:]
 guest=one(guest,'    pf336_emit echo PF325_GUEST_DIAGNOSTIC_POLICY=timeout:2400,verbose:yes,winedebug:+timestamp,+loaddll 7<"$capture/pf336.serial.lock" || exit 74\n',
            '    echo PF325_GUEST_DIAGNOSTIC_POLICY=timeout:2400,verbose:yes,winedebug:+timestamp,+loaddll\n')
 guest=one(guest,'  if test -n "$pf326_live"; then exec 3</dev/null; else exec 3<&0; fi\n','  exec 3</dev/null\n')
+guest=one(guest,'  if run_wine "$@" <&3 >"$capture/pipe" 2>&1; then\n','  echo PF416_SELECTED_WINE_EXEC_READY\n  if run_wine "$@" <&3 >"$capture/pipe" 2>&1; then\n')
 a=guest.index('  if test -n "$pf326_live"; then\n',guest.index('  exec 3<&-\n'))
 b=guest.index('  unset PF325_WINE_LIMIT\n',a)
 guest=guest[:a]+'''  printf 'PF315_GUEST_PROCESS_EXIT=%s\\n' "$code"
