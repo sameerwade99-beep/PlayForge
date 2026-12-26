@@ -21,28 +21,33 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Authenticate retained exact screen boot, protocol proof and compile only corrected selected PE
+      - name: Authenticate exact already visible PE and screen boot; validate only corrected terminal host deadline
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf395-direct-desktop"; s=research/pf415-wine-live-display
           mkdir -m700 "$d" "$d/evidence" "$d/bootdelta" "$d/fixtures" "$d/fixtures/data" "$d/control" "$d/classes"
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51932774494" | jq -e '.conclusion=="failure" and .head_sha=="6e32508d190ebe99d1792d07fc236aa6f3edba68"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51933736567" | jq -e '.conclusion=="failure" and .head_sha=="0745d83b47b7c9b0846d4dc5df5e09697aed7eea"'
           fetch_failed() {
             id="$1" bytes="$2" sha="$3" output="$4"
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==51932774494 and .size_in_bytes==$b and .digest==$h and .expired==false'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==51933736567 and .size_in_bytes==$b and .digest==$h and .expired==false'
             curl -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
             test "$(stat -c %s "$output")" = "$bytes"; echo "$sha  $output" | sha256sum -c -
           }
-          fetch_failed 17905653445 58697 2d99ab68a2d82a8da97c4d0320b30302c1dab7d7d098d409dff02bedd13e1b31 "$d/previous-proof.zip"
-          fetch_failed 17906466202 194983 49e837dbec5a81e1659bcda14cb913ac3db898e4e180a4bf43619e778f3b8a82 "$d/previous-fixture.zip"
-          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx 'PF415_APP_LOG: PF415_GUI_DEVICE hr=00000000 fl=b000'
-          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx 'PF415_APP_LOG: PF415_GUI_STAGE stage=texture hr=80070057'
-          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx PF355_DIRECT_SOURCE_UNMOUNTED
-          unzip -p "$d/previous-proof.zip" java-wire.txt > "$d/evidence/prior-java-wire.txt"
+          fetch_failed 17907160734 50913 0be1047d11e814c6ed84f302a6d50b0ecde0f6e6df8b2b031da113e3905c3bfd "$d/previous-proof.zip"
+          fetch_failed 17906583422 194972 240f2a0a966dc61970dc58063b2efa6c2da6aa8f18448fb40df1399ed7ae56a6 "$d/previous-fixture.zip"
+          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx 'PF415_LIVE_APP_LOG: PF415_GUI_DEVICE hr=00000000 fl=b000'
+          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx 'PF415_LIVE_APP_LOG: PF415_GUI_STAGE stage=texture hr=00000000'
+          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx 'PF415_LIVE_APP_LOG: PF415_WIN64_REAL_LEFT_CLICK'
+          unzip -p "$d/previous-proof.zip" guest.log | grep -Fx PF415_CAPTURE_EXPLICIT_STOP
+          unzip -p "$d/previous-proof.zip" host-live.txt | grep -F 'PF415_REAL_FRAME seq=19 kind=1 tiles=4 payload=49168 center=[26, 51, 204] tag=blue'
+          unzip -p "$d/previous-proof.zip" host-live.txt | grep -F 'PF415_REAL_FRAME seq=24 kind=1 tiles=4 payload=49168 center=[0, 191, 26] tag=green'
+          unzip -p "$d/previous-proof.zip" host.log | grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF
+          unzip -p "$d/previous-proof.zip" cleanup.txt | grep -Fx "$d/root.ext4: OK"
+          unzip -p "$d/previous-proof.zip" prior-java-wire.txt > "$d/evidence/prior-java-wire.txt"
           grep -Fx 'PF415_JAVA_STRICT_KEYFRAME_DELTA_TESTS_PASS count=32' "$d/evidence/prior-java-wire.txt"
-          unzip -p "$d/previous-proof.zip" marker-lf-crlf-test.txt > "$d/evidence/prior-marker-lf-crlf-test.txt"
+          unzip -p "$d/previous-proof.zip" prior-marker-lf-crlf-test.txt > "$d/evidence/prior-marker-lf-crlf-test.txt"
           test "$(grep -c '^PF415_LIVE_SYNTHETIC_PRESENT_READY$' "$d/evidence/prior-marker-lf-crlf-test.txt")" = 2
           test "$(grep -c '^PF415_LIVE_APP_LOG: ' "$d/evidence/prior-marker-lf-crlf-test.txt")" = 3
           unzip -p "$d/previous-proof.zip" screen-delta.sha256 > "$d/evidence/screen-delta.sha256"
@@ -50,36 +55,36 @@ jobs:
           unzip -p "$d/previous-proof.zip" init-guest-patched > "$d/bootdelta/init-guest"
           unzip -p "$d/previous-fixture.zip" bootdelta/pf415-capture > "$d/bootdelta/pf415-capture"
           unzip -p "$d/previous-fixture.zip" screen-delta.cpio.gz > "$d/screen-delta.cpio.gz"
+          unzip -p "$d/previous-fixture.zip" fixtures/DirectRead355.exe > "$d/fixtures/DirectRead355.exe"
           chmod 0555 "$d/bootdelta/"{init,init-guest,pf415-capture}
           test "$(stat -c %s "$d/screen-delta.cpio.gz")" = 17686
           test "$(stat -c %s "$d/bootdelta/pf415-capture")" = 26704
+          test "$(stat -c %s "$d/fixtures/DirectRead355.exe")" = 473943
+          echo "60616e7a34ec9efd6024e9c7ad922f598b5161f1a40e27d0e13f248f1df7d5ea  $d/fixtures/DirectRead355.exe" | sha256sum -c -
           sha256sum -c "$d/evidence/screen-delta.sha256"
           cp "$d/bootdelta/init" "$d/evidence/init-patched"; cp "$d/bootdelta/init-guest" "$d/evidence/init-guest-patched"
           unzip -p "$d/previous-proof.zip" pf415-new-source-fixture.sha256 > "$d/evidence/prior-source-fixture.sha256"
-          grep -vE 'win64_live415.c|fixtures/DirectRead355.exe' "$d/evidence/prior-source-fixture.sha256" > "$d/evidence/unchanged-source-fixture.sha256"
+          grep -v 'host415.py' "$d/evidence/prior-source-fixture.sha256" > "$d/evidence/unchanged-source-fixture.sha256"
           sha256sum -c "$d/evidence/unchanged-source-fixture.sha256"
           echo '28d90d02c78908d4bd94d880c140eb18299c37dc6e4ae33112c5c4d0ac5d6b80  research/pf414-live-display/LiveFrame414.java' | sha256sum -c -
-          python3 - "$s/win64_live415.c" <<'PY'
+          python3 - "$s/host415.py" <<'PY'
           import pathlib,sys,hashlib
           b=pathlib.Path(sys.argv[1]).read_bytes()
-          new=b'td.Usage=D3D11_USAGE_IMMUTABLE;td.BindFlags=D3D11_BIND_SHADER_RESOURCE;'
-          old=b'td.Usage=D3D11_USAGE_IMMUTABLE;'
+          old="        c.settimeout(10);assert c.recv(1)==b'', 'data after STOP';c.close();c=None\n        child_rc=child.wait(timeout=120)".encode()
+          new="        # VirtIO chardev stays connected until the real QEMU process exits.\n        # The Win64 fixture intentionally waits 15s after the click before exit.\n        # One shared terminal deadline; never accept any post-STOP payload.\n        stop_start=time.monotonic();stop_deadline=stop_start+120\n        while True:\n            remaining=stop_deadline-time.monotonic();assert remaining>0,'terminal EOF deadline after STOP'\n            c.settimeout(min(1.0,remaining))\n            try: extra=c.recv(1)\n            except TimeoutError: continue\n            assert extra==b'', 'data after STOP';break\n        c.close();c=None\n        remaining=stop_deadline-time.monotonic();assert remaining>0,'terminal QEMU exit deadline'\n        child_rc=child.wait(timeout=remaining)\n        print('PF415_POST_STOP_EOF_QEMU_EXIT_BOUNDED exit=%d elapsed_ms=%d'%(child_rc,(time.monotonic()-stop_start)*1000),flush=True)".encode()
           assert b.count(new)==1
-          assert hashlib.sha256(b.replace(new,old)).hexdigest()=='035776b3226e30f8ab62303739b55170c2a671a9f7657940c76f04dd5e4df6d5'
-          print('PF415_ONLY_SYNTHETIC_IMMUTABLE_TEXTURE_READONLY_BIND_CORRECTED')
+          assert hashlib.sha256(b.replace(new,old)).hexdigest()=='efc65e8c649d0af41017aead3811b94cc25a9c9dc2a10d6163ee05f13bbb26d2'
+          print('PF415_ONLY_HOST_TERMINAL_DEADLINE_CHANGED')
           PY
           timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update -qq
-          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends gcc-mingw-w64-x86-64 libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl1 libx11-6 libxext6
-          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -Wl,--no-insert-timestamp "$s/win64_live415.c" -o "$d/fixtures/DirectRead355.exe" -ld3d11 -ldxgi -ldxguid -luuid
-          x86_64-w64-mingw32-objdump -f "$d/fixtures/DirectRead355.exe" | tee "$d/evidence/pe-file-format.txt"
-          x86_64-w64-mingw32-objdump -p "$d/fixtures/DirectRead355.exe" | grep -E 'DLL Name:|AddressOfEntryPoint|Subsystem' | tee "$d/evidence/pe-imports-entry.txt"
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl1 libx11-6 libxext6
+          unzip -p "$d/previous-proof.zip" pe-file-format.txt > "$d/evidence/pe-file-format.txt"
+          unzip -p "$d/previous-proof.zip" pe-imports-entry.txt > "$d/evidence/pe-imports-entry.txt"
           grep -F 'file format pei-x86-64' "$d/evidence/pe-file-format.txt"
           grep -i 'DLL Name: d3d11.dll' "$d/evidence/pe-imports-entry.txt"
-          unzip -p "$d/previous-proof.zip" pe-imports-entry.txt | grep 'DLL Name:' > "$d/previous-imports.txt"
-          grep 'DLL Name:' "$d/evidence/pe-imports-entry.txt" > "$d/current-imports.txt"
-          cmp "$d/previous-imports.txt" "$d/current-imports.txt"
           ldd "$d/bootdelta/pf415-capture" | tee "$d/evidence/capture-ldd.txt"
           ! grep -E 'libXtst.so|not found' "$d/evidence/capture-ldd.txt"
+          python3 -m py_compile "$s/host415.py"
           sha256sum "$s/"*.c "$s/"*.py "$s/"*.java "$d/fixtures/DirectRead355.exe" "$d/bootdelta/pf415-capture" > "$d/evidence/pf415-new-source-fixture.sha256"
       - name: Fetch exact protected Wine guest and previously proven desktop host engine
         id: boots
@@ -197,6 +202,8 @@ jobs:
           grep -F 'PF355_INTEGRATED_HOST_READY' "$d/evidence/host.log"
           data="$d/control/game.raw"; scratch="$d/scratch.raw"
           sha256sum "$data" > "$d/evidence/control.sha256"
+          unzip -p "$d/previous-proof.zip" control.sha256 > "$d/prior-control.sha256"
+          cmp "$d/evidence/control.sha256" "$d/prior-control.sha256"
           cat "$d/trusted-direct.bin" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" > "$d/boot.cpio.gz"
           cmp "$d/trusted-direct.bin" <(head -c 36994324 "$d/boot.cpio.gz")
           cmp "$d/control/direct-config.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip=36994324 count="$(stat -c %s "$d/control/direct-config.cpio.gz")" status=none)
@@ -210,6 +217,7 @@ jobs:
           tail -110 "$d/evidence/guest.log"
           test "$rc" = 0
           grep -F PF415_ACTUAL_WINE_LIVE_DELTA_TAP_STOP_PASS "$d/evidence/host-live.txt"
+          grep -E '^PF415_POST_STOP_EOF_QEMU_EXIT_BOUNDED exit=0 elapsed_ms=[0-9]+$' "$d/evidence/host-live.txt"
           for marker in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF309B_SCRATCH_FORMATTED_IN_GUEST PF309_GAME_FILES_VERIFIED PF355_CONTROL_METADATA_ONLY PF309_GUEST_PROFILE_OK PF250C_GLX_VIRGL_OK PF353_NATIVE_X11_REFERENCE_PASS PF353_GAME_ACCELERATED_READY PF355_DIRECT_SOURCE_MOUNT_READY PF355_DIRECT_ENTRY_READY PF315_GUEST_EXEC_BEGIN PF315_GUEST_PROCESS_EXIT=0 PF315_GUEST_WINESERVER_DRAINED PF355_DIRECT_SOURCE_UNMOUNTED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$marker" "$d/evidence/guest.log"; done
           for marker in PF355_WIN64_SOURCE_RANDOM_READ_OK PF355_WIN64_SOURCE_MAPPING_READ_OK PF355_WIN64_SOURCE_WRITE_REJECTED PF355_WIN64_DIRECT_SOURCE_EXEC_OK 'PF415_WIN64_D3D11_GUI_READY fl=b000' PF415_WIN64_REAL_LEFT_CLICK; do grep -Fx "PF415_APP_LOG: $marker" "$d/evidence/guest.log"; done
           grep -E '^PF415_APP_LOG: PF415_WIN64_GUI_EXIT_OK present_count=[1-9][0-9]*$' "$d/evidence/guest.log"
@@ -245,7 +253,10 @@ jobs:
         if: success()
         with:
           name: pf415-screen-boot-delta-host-only
-          path: ${{ runner.temp }}/pf395-direct-desktop/screen-delta.cpio.gz
+          path: |
+            ${{ runner.temp }}/pf395-direct-desktop/screen-delta.cpio.gz
+            ${{ runner.temp }}/pf395-direct-desktop/bootdelta/pf415-capture
+            ${{ runner.temp }}/pf395-direct-desktop/fixtures/DirectRead355.exe
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
