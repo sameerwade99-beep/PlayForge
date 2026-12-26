@@ -1,0 +1,61 @@
+#!/bin/sh
+set -eu
+export PATH=/usr/bin:/bin
+test -x /pf250c/load-module
+while IFS= read -r module; do
+    /pf250c/load-module "$module"
+done < /pf250c/modules/load
+echo PF250C_DRM_MODULES_LOADED
+tries=0
+while ! test -c /dev/dri/renderD128 || ! test -c /dev/dri/card0; do
+    tries=$((tries+1)); test "$tries" -lt 30; sleep 1
+done
+/usr/bin/chown root:1000 /dev/dri/renderD128 /dev/dri/card0
+/usr/bin/chmod 0660 /dev/dri/renderD128 /dev/dri/card0
+echo PF250C_DRM_READY
+Xorg :99 -config /pf250c/xorg.conf -logfile /tmp/pf250c-xorg.log -noreset -nolisten tcp -ac vt1 > /tmp/pf250c-xorg-stdout.log 2>&1 &
+xorgpid=$!
+cleanup(){ rc=$?; trap - EXIT; if test "$rc" -ne 0; then cat /tmp/pf250c-xorg-stdout.log /tmp/pf250c-xorg.log || true; fi; kill "$xorgpid" 2>/dev/null || true; exit "$rc"; }
+trap cleanup EXIT
+tries=0
+while ! test -S /tmp/.X11-unix/X99; do
+    kill -0 "$xorgpid" || exit 1
+    tries=$((tries+1));test "$tries" -lt 60;sleep 1
+done
+test -r /usr/lib/x86_64-linux-gnu/dri/virtio_gpu_dri.so
+# The real root display remains original 1280x800 if driver cannot set 720p;
+# a fully mapped 1280x720 viewport at (0,0) is the exact captured region.
+port=''
+tries=0
+while test -z "$port"; do
+    for n in /sys/class/virtio-ports/*/name; do
+        test -r "$n" || continue
+        if test "$(cat "$n")" = playforge.screen414; then
+            dev="/dev/$(basename "$(dirname "$n")")"
+            test -z "$port" || exit 1
+            test -c "$dev" && port="$dev"
+        fi
+    done
+    if test -z "$port";then tries=$((tries+1));test "$tries" -lt 30;sleep 1;fi
+done
+chown root:1000 "$port";chmod 0660 "$port"
+echo PF414_GUEST_VIRTIO_SCREEN_PORT_READY
+setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 GALLIUM_DRIVER=virgl /tmp/pf414-view > /tmp/pf414-view.log 2>&1 &
+viewpid=$!
+cleanup_view(){
+    rc=$?;trap - EXIT
+    kill -TERM "$viewpid" 2>/dev/null || true
+    wait "$viewpid" || true
+    cat /tmp/pf414-view.log
+    if test "$rc" -ne 0;then cat /tmp/pf250c-xorg-stdout.log /tmp/pf250c-xorg.log || true;fi
+    kill "$xorgpid" 2>/dev/null || true
+    exit "$rc"
+}
+trap cleanup_view EXIT
+tries=0
+while ! grep -q '^PF414_GLX_VIEWPORT_READY ' /tmp/pf414-view.log; do
+    kill -0 "$viewpid";tries=$((tries+1));test "$tries" -lt 30;sleep 1
+done
+timeout -k 3 60 setpriv --reuid=1000 --regid=1000 --clear-groups env -i HOME=/home/pfprobe PATH=/usr/bin:/bin DISPLAY=:99 /tmp/pf414-capture "$port"
+grep -F 'PF414_GLX_VIEWPORT_USER_EVENT x=640 y=360 toggled=1' /tmp/pf414-view.log
+echo PF414_GUEST_LIVE_VIEWPORT_STREAM_COMPLETE
