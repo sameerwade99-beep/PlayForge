@@ -1,0 +1,215 @@
+name: PF412 isolated installed PE measurement with exact noexec profile (one hosted boot)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-412-installed-profile-measurement.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  profile-measurement:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Authenticate exact synthetic PF355 integration inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-fuse"; mkdir "$d" "$d/evidence" "$d/host" "$d/boots"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          test "$(git hash-object research/pf411-installed-profile-pe/ProfileExec411.c)" = 26a55feb0351386d03a3778ea8b0294ac24d3781
+          test "$(git hash-object research/pf411-installed-profile-pe/IntegratedHost411.kt)" = 35563ad9275c65da8160aaf58ca2b62226c05269
+          test "$(git hash-object research/pf411-installed-profile-pe/prepare_profile411.py)" = 8dfff362cf4cdf4ce64d6d88ce27d979876b4fd1
+          test "$(git hash-object research/pf396-wine-profile/prepare_profile396.py)" = 2d9e6f8c760e666cb471cb2871babd8c8e81d417
+          grep -F 'ulimit -f 1024' research/pf411-installed-profile-pe/prepare_profile411.py
+          python3 -B research/pf412-profile-measurement/test_drain412.py | tee "$d/evidence/bounded-drain-proof.txt"
+          grep -Fx PF412_EXACT_BOUNDED_DRAIN_5_CASES_PRODUCER_WRITES_3M_NO_RLIMIT_EOF_PASS "$d/evidence/bounded-drain-proof.txt"
+          fetch 51871675022 f3c39c93d3f9f7637b14956b869d1aaeb82083cd 17882725497 149129 6d906f3f3e90bc67bc86771859cc2a8fed9c14f22614c4195e5c9f5464635c13 "$d/previous.zip"
+          unzip -p "$d/previous.zip" persisted-profile.exe > "$d/previous-profile.exe"
+          unzip -p "$d/previous.zip" original.sha256 > "$d/evidence/previous-source.sha256"
+          oldsha=$(awk '$2=="data/ProfileExec411.exe"{print $1}' "$d/evidence/previous-source.sha256")
+          test "${#oldsha}" = 64
+          echo "$oldsha  $d/previous-profile.exe" | sha256sum -c -
+          unzip -p "$d/previous.zip" guest-A.log | grep -A3 -F PF411_PROFILE_INSTALLED_PE_EXIT=1 > "$d/evidence/previous-actual-failure.txt"
+          grep -F 'wineserver crashed' "$d/evidence/previous-actual-failure.txt"
+          grep -F 'recvmsg: Connection reset by peer' "$d/evidence/previous-actual-failure.txt"
+          fetch 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -p "$d/root.zip" bzImage > "$d/boots/bzImage"
+          unzip -p "$d/root.zip" root-bootstrap.cpio.gz > "$d/boots/root-bootstrap.cpio.gz"
+          unzip -q "$d/root.zip" 'firmware/*' -d "$d/boots"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $d/boots/root-bootstrap.cpio.gz" | sha256sum -c -
+          echo "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  $d/boots/firmware/bios-256k.bin" | sha256sum -c -
+          (cd "$d/boots"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/boot-inputs.sha256")
+          unzip -p "$d/root.zip" wine-root.ext4.gz | gzip -dc | dd of="$d/root.ext4" bs=4M conv=sparse status=none
+          test "$(stat -c %s "$d/root.ext4")" = 8589934592
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          rm "$d/root.zip" "$d/host.zip"
+          fetch 51665233057 8633b6263c3c97aed4a1a75628918f12a71636ba 17799777832 37553982 a183e8d967020a8b46b30741add87bc5b8566bcd42de5fa35d544107ad94b5c2 "$d/direct.zip"
+          fetch 51608436831 1ba3fccd20fcc1b5a430076d4e357470672b10e8 17777233582 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/old.zip"
+          unzip -p "$d/direct.zip" trusted-direct.bin > "$d/trusted-direct.bin"
+          unzip -p "$d/direct.zip" init-guest > "$d/evidence/candidate-init-guest"
+          unzip -p "$d/old.zip" fixture.exe > "$d/control.exe"
+          test "$(stat -c %s "$d/trusted-direct.bin")" = 36994324
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          echo "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  $d/control.exe" | sha256sum -c -
+          g=16664341314; repo=sameerwade99-beep/PlayForge-Runtimes
+          gh api "repos/$repo/actions/artifacts/$g" | jq -e '.workflow_run.id==49085208471 and .expired==false and .size_in_bytes==98678025 and .digest=="sha256:7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 98678025 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$g/zip" -o "$d/virgl.zip"
+          echo "7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787  $d/virgl.zip" | sha256sum -c -
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile
+          d=pathlib.Path(sys.argv[1])
+          with zipfile.ZipFile(d/"virgl.zip") as z:
+              names=[n for n in z.namelist() if n.endswith("/vgabios-virtio.bin") or n=="vgabios-virtio.bin"]
+              assert len(names)==1,names
+              (d/"boots/firmware/vgabios-virtio.bin").write_bytes(z.read(names[0]))
+          PY
+          sha256sum "$d/boots/firmware/vgabios-virtio.bin" > "$d/evidence/extra-firmware.sha256"
+          gh api "repos/$GITHUB_REPOSITORY/contents/android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt?ref=ff9ec6e1074fc851c462e40256c8e8bdf34388e8" --jq .content | base64 -d > "$d/library.kt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"library.kt").read_text()
+          a=s.index("internal object GameStage306 {")
+          (d/"Writer.kt").write_text("package com.playforge.playforge\nimport java.io.File\nimport java.io.InputStream\nimport java.security.MessageDigest\nimport java.util.Locale\n"+s[a:])
+          PY
+      - name: Preserve exact prior profile executable and compile one guest measurement delta
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-fuse"; src=research/pf355-direct-storage
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64 libglib2.0-dev libpixman-1-dev libfdt-dev libffi-dev zlib1g-dev libegl-dev libgles-dev libgbm-dev libepoxy-dev libdrm-dev libsdl2-dev xvfb xauth libgl1-mesa-dri e2fsprogs util-linux
+          mkdir "$d/classes" "$d/fixtures" "$d/fixtures/data" "$d/control-A" "$d/control-B"
+          javac -d "$d/classes" research/game-launch313b/SessionConfig313.java
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameManifest355.kt" "$src/GuestRead355.kt" "$src/DirectControl355.kt" "$src/DirectConfig355.kt" research/pf411-installed-profile-pe/IntegratedHost411.kt "$d/Writer.kt" -cp "$d/classes" -jvm-target 17 -include-runtime -d "$d/host.jar"
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -Wl,--no-insert-timestamp "$src/win64_direct355.c" -o "$d/fixtures/DirectRead355.exe"
+          cp "$d/previous-profile.exe" "$d/fixtures/data/ProfileExec411.exe"
+          python3 -B research/pf412-profile-measurement/prepare_profile412.py "$d/trusted-direct.bin" "$d/boots/root-bootstrap.cpio.gz" "$d/fixtures/data/ProfileExec411.exe" "$d/profile-guests" | tee "$d/evidence/guest-delta.txt"
+          sha256sum "$d/profile-guests/"*.bin > "$d/evidence/profile-guests.sha256"
+          python3 - "$d/fixtures" <<'PY'
+          import pathlib,sys
+          p=pathlib.Path(sys.argv[1])
+          (p/"data/large.rpf").write_bytes(bytes((i*19)%256 for i in range(2097152+777)))
+          (p/"data/empty.rpf").write_bytes(b"")
+          PY
+          (cd "$d/fixtures"; sha256sum DirectRead355.exe data/large.rpf data/empty.rpf data/ProfileExec411.exe) > "$d/evidence/original.sha256"
+      - name: Single boot - isolated output and foreground Wine server shutdown proof
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf355-fuse"
+          profile="$d/profile.raw"; lock="$d/profile.lock"
+          server=""
+          cleanup() {
+            rc=$?
+            if test -n "$server"; then kill "$server" 2>/dev/null || true; fi
+            (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256") > "$d/evidence/final-source-after-any-outcome.txt" || rc=1
+            echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - > "$d/evidence/final-root-after-any-outcome.txt" || rc=1
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          exec 9>"$lock"
+          flock -n 9
+          if (exec 9>&-; flock -n "$lock" true); then
+            echo "PF396_EXCLUSIVE_LOCK_UNEXPECTED_SECOND_OWNER"; exit 1
+          else
+            lockrc=$?;test "$lockrc" -eq 1
+          fi
+          echo PF396_EXCLUSIVE_HOST_LOCK_CONTENTION_DENIED
+          truncate -s 2147483648 "$profile"
+          mkfs.ext4 -F -q -m 0 -L PF396PROFILE -U 39600000-0000-4000-8000-000000000396 "$profile"
+          test "$(stat -c %s "$profile")" = 2147483648
+          sha256sum "$profile" > "$d/evidence/profile-initial.sha256"
+          boot() {
+            local phase="$1" rc=0 control="$d/control-$1" socket="$d/private-$1.sock" scratch="$d/scratch-$1.raw"
+            java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost411Kt "$d/fixtures" "$socket" "$control" "$d/control.exe" > "$d/evidence/host-$phase.log" 2>&1 &
+            server=$!
+            for i in $(seq 1 120); do
+              if test -S "$socket" && test -s "$control/direct-config.cpio.gz"; then break; fi
+              kill -0 "$server";sleep 1
+            done
+            test -S "$socket" && test -s "$control/direct-config.cpio.gz"
+            grep -F PF355_INTEGRATED_HOST_READY "$d/evidence/host-$phase.log"
+            local data="$control/game.raw"
+            sha256sum "$data" > "$d/evidence/control-$phase.sha256"
+            cat "$d/profile-guests/synthetic-profile-$phase.bin" "$control/direct-config.cpio.gz" > "$d/boot-$phase.cpio.gz"
+            truncate -s 3221225472 "$scratch"
+            timeout -k 10 650 xvfb-run -a -s '-screen 0 1280x800x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe SDL_VIDEODRIVER=x11 PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl -display sdl,gl=es -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot-$phase.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -drive "file=$profile,format=raw,if=ide,index=3,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$socket,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 < /dev/null > "$d/evidence/guest-$phase.raw" 2>&1 || rc=$?
+            python3 -c 'import sys; b=open(sys.argv[1],"rb").read(); open(sys.argv[2],"wb").write(b.replace(b"\r",b"").replace(b"\x1b[?25h",b"").replace(b"\x1b[?25l",b""))' "$d/evidence/guest-$phase.raw" "$d/evidence/guest-$phase.log"
+            tail -110 "$d/evidence/guest-$phase.log"
+            test "$rc" = 0
+            for marker in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF309B_SCRATCH_FORMATTED_IN_GUEST PF309_GAME_FILES_VERIFIED PF355_CONTROL_METADATA_ONLY PF309_GUEST_PROFILE_OK PF353_GAME_ACCELERATED_READY PF355_DIRECT_SOURCE_MOUNT_READY PF355_DIRECT_ENTRY_READY PF315_GUEST_EXEC_BEGIN PF315_GUEST_PROCESS_EXIT=0 PF315_GUEST_WINESERVER_DRAINED PF355_DIRECT_SOURCE_UNMOUNTED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$marker" "$d/evidence/guest-$phase.log"; done
+            for marker in PF355_WIN64_SOURCE_RANDOM_READ_OK PF355_WIN64_SOURCE_MAPPING_READ_OK PF355_WIN64_SOURCE_WRITE_REJECTED PF355_WIN64_DIRECT_SOURCE_EXEC_OK; do grep -F "$marker" "$d/evidence/guest-$phase.log"; done
+            grep -Fx "PF396_WINE_PROFILE_MOUNT_CAPPED phase=$phase sectors=4194304" "$d/evidence/guest-$phase.log"
+            grep -Fx "PF396_WINE_PROFILE_ROOT_SENTINEL_DENIED phase=$phase" "$d/evidence/guest-$phase.log"
+            grep -Fx "PF396_WINE_PROFILE_CLEAN_UNMOUNT phase=$phase" "$d/evidence/guest-$phase.log"
+            grep -Fx "PF396_WINE_PROFILE_REGISTRY_READ_PHASE=$phase" "$d/evidence/guest-$phase.log"
+            grep -Fx PF396_WINE_PROFILE_WINDOWS_CMD_OK "$d/evidence/guest-$phase.log"
+            grep -Fx PF411_PROFILE_INSTALLED_EXE_EXACT_SOURCE_SHA_OK "$d/evidence/guest-$phase.log"
+            grep -Fx PF412_ORIGINAL_FILE_SIZE_LIMIT_UNLIMITED "$d/evidence/guest-$phase.log"
+            grep -Fx PF412_FOREGROUND_WINESERVER_SOCKET_READY "$d/evidence/guest-$phase.log"
+            grep -E '^PF412_FOREGROUND_SERVER_EXIT=[0-9]+ socket_same_after_client=[01] wineserver_wait=0$' "$d/evidence/guest-$phase.log"
+            grep -Fx 'PF412_CAPTURE_DRAINS server=0 client=0' "$d/evidence/guest-$phase.log"
+            grep -E '^PF412_CAPTURE side=(server|client) retained=[0-9]+ excess=[0-9]+$' "$d/evidence/guest-$phase.log"
+            grep -Fx PF412_WINESERVER_WAIT_AND_SOCKET_ABSENT "$d/evidence/guest-$phase.log"
+            if grep -Fx PF411_PROFILE_INSTALLED_PE_ACTUAL_PASS "$d/evidence/guest-$phase.log";then
+              grep -Fx 'PF412_FOREGROUND_SERVER_EXIT=0 socket_same_after_client=1 wineserver_wait=0' "$d/evidence/guest-$phase.log"
+              grep -Fx PF412_FOREGROUND_WINESERVER_NORMAL_EXIT_PROVEN "$d/evidence/guest-$phase.log"
+            fi
+            test "$(grep -Ec '^PF411_PROFILE_INSTALLED_PE_ACTUAL_(PASS|DENIED_OR_FAILED)$' "$d/evidence/guest-$phase.log")" = 1
+            grep -E '^PF411_PROFILE_INSTALLED_PE_EXIT=[0-9]+$' "$d/evidence/guest-$phase.log"
+            grep -E '^PF411_PROFILE_INSTALLED_PE_ACTUAL_(PASS|DENIED_OR_FAILED)$' "$d/evidence/guest-$phase.log"
+            grep -Fx PF411_NOEXEC_PROFILE_MOUNT_AND_INSTALLED_EXE_UNCHANGED "$d/evidence/guest-$phase.log"
+            if test "$phase" = A; then
+              grep -Fx PF396_WINE_PROFILE_FRESH_PREFIX_CREATED "$d/evidence/guest-A.log"
+              grep -Fx PF396_WINE_PROFILE_REGISTRY_WRITE_A "$d/evidence/guest-A.log"
+            else
+              grep -Fx PF396_WINE_PROFILE_EXISTING_PREFIX_B_NO_WINEBOOT "$d/evidence/guest-B.log"
+              if grep -Fx PF396_WINE_PROFILE_FRESH_PREFIX_CREATED "$d/evidence/guest-B.log";then exit 1;fi
+            fi
+            wait "$server";server=""
+            grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF "$d/evidence/host-$phase.log"
+            (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256"; test "$(find . -type f | wc -l)" = 4) | tee "$d/evidence/source-$phase-unchanged.txt"
+            sha256sum -c "$d/evidence/control-$phase.sha256"
+            echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - | tee "$d/evidence/root-$phase-unchanged.txt"
+            test "$(od -An -tx1 -j1080 -N2 "$scratch" | tr -d ' \n')" = 53ef
+            test "$(stat -c %s "$profile")" = 2147483648
+            e2fsck -f -n "$profile" > "$d/evidence/profile-$phase-fsck.txt" 2>&1
+            debugfs -R 'cat /client/prefix/user.reg' "$profile" 2> "$d/evidence/profile-$phase-debugfs.txt" | grep -F 'PF396_SYNTHETIC_PERSISTENT_REGISTRY_V1' > "$d/evidence/profile-$phase-marker.txt"
+            grep -F PF396_SYNTHETIC_PERSISTENT_REGISTRY_V1 "$d/evidence/profile-$phase-marker.txt"
+            debugfs -R "dump /client/prefix/drive_c/PlayForgeSynthetic/ProfileExec411.exe $d/evidence/persisted-profile.exe" "$profile" > "$d/evidence/profile-$phase-exe-debugfs.txt" 2>&1
+            cmp "$d/fixtures/data/ProfileExec411.exe" "$d/evidence/persisted-profile.exe"
+            sha256sum "$profile" > "$d/evidence/profile-after-$phase.sha256"
+            grep -E '^PF(396|411|412)_' "$d/evidence/guest-$phase.log" > "$d/evidence/profile-$phase-markers.txt"
+            rm "$scratch" "$d/boot-$phase.cpio.gz"
+            echo "PF396_BOOT_AND_ORIGINAL_INTEGRITY_OK phase=$phase"
+          }
+          boot A
+          test "$(cut -d' ' -f1 "$d/evidence/profile-initial.sha256")" != "$(cut -d' ' -f1 "$d/evidence/profile-after-A.sha256")"
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          echo PF412_HOST_ONE_BOOT_ISOLATED_LOGS_INSTALLED_PE_AND_PROFILE_PROTECTIONS_VERIFIED
+          printf '%s\n' 'Host-only one synthetic boot via exact PF411 entrypoint and unchanged noexec,nosuid,nodev profile. Only guest measurement changed: separate output drain/no inherited RLIMIT_FSIZE and foreground wineserver actual exit. Exact prior fixture bytes reused; no real launcher/game/credentials/network/Android certification. Installed PE outcome separately recorded.' > "$d/evidence/SCOPE.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf412-isolated-profile-measurement-evidence
+          path: ${{ runner.temp }}/pf355-fuse/evidence/
+          if-no-files-found: warn
+          retention-days: 14
