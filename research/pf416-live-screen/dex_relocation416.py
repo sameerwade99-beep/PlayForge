@@ -125,6 +125,14 @@ def prove(a,b,maps,width,evidence,strict=True):
             if m is not None:
                 try:before=debug_shift(before,m)
                 except ValueError:pass
+        # The unchanged bridge.filter output-budget lambda moved lexical run block 14 to 15.
+        # Exact source site and all remaining debug/instruction bytes must still match.
+        if (x[0],x[1],y[1])==("FixedSession315","run$lambda$21$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;","run$lambda$26$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;"):
+            assert "Guest output budget exceeded" in before and "Guest output budget exceeded" in after
+            old_site="$i$a$-check-FixedSession315$run$14$1$2$1"
+            new_site="$i$a$-check-FixedSession315$run$15$1$2$1"
+            assert before.count(old_site)==2 and after.count(new_site)==2
+            before=before.replace(old_site,new_site)
         ok=width(before)==width(after)
         if not ok:
             import difflib
