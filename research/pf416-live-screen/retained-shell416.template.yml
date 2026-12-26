@@ -341,8 +341,8 @@ jobs:
           cp "$s416/"{LiveScreen416.kt,LiveScreenExit416.kt} "$k/"
           cp "$s416/"{LiveScreenExit416Test.kt,LiveScreenMode416Test.kt} "$t416/"
           mkdir -p "$javaSource"
-          cp research/pf414-live-display/LiveFrame414.java research/pf415-wine-live-display/LiveDelta415.java "$javaSource/"
-          # Validate exact previously proven decoder sources and run their compact host regressions.
+          cp research/pf414-live-display/LiveFrame414.java "$s416/LiveDelta415.java" "$javaSource/"
+          # Reuse exact wire semantics; test the bounded batched Android receiver against all 32 prior delta negatives and 23 keyframe tests.
           mkdir "$d/javac416"
           javac -d "$d/javac416" "$javaSource/"{LiveFrame414.java,LiveDelta415.java} research/pf414-live-display/LiveFrame414Test.java research/pf415-wine-live-display/LiveDelta415Test.java
           java -cp "$d/javac416" com.playforge.playforge.LiveFrame414Test > "$d/evidence/PF414-wire-regression.txt"
