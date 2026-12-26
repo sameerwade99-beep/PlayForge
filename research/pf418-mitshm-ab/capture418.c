@@ -101,7 +101,7 @@ static int shm_close(Display*d,struct shm_capture*c){
         c->info.shmid=-1;
     }return ok;
 }
-static int shm_open(Display*d,int screen,struct shm_capture*c){
+static int xshm_prepare(Display*d,int screen,struct shm_capture*c){
     memset(c,0,sizeof(*c));c->info.shmid=-1;c->info.shmaddr=(char*)-1;
     int major_ver=0,minor_ver=0;Bool pixmaps=False;
     if(!XShmQueryExtension(d)||!XShmQueryVersion(d,&major_ver,&minor_ver,&pixmaps))return 0;
@@ -150,11 +150,13 @@ int main(int argc,char**argv){
     if(memcmp(probe,expected,32))return 7;
     XSetErrorHandler(capture_x_error);
     struct shm_capture shared;
-    if(!shm_open(d,screen,&shared))return 15;
+    if(!xshm_prepare(d,screen,&shared))return 15;
     if(!plain_frame(d,screen,rgb)||!shm_frame(d,screen,&shared,prev)||memcmp(rgb,prev,BYTES)){
         puts("PF418_INITIAL_DUAL_RGB_MISMATCH");fflush(stdout);(void)shm_close(d,&shared);return 16;
     }
-    puts("PF418_INITIAL_STABLE_DUAL_RGB_EXACT");fflush(stdout);
+    unsigned char first_plain[32],first_shm[32];sha(rgb,BYTES,first_plain);sha(prev,BYTES,first_shm);
+    if(memcmp(first_plain,first_shm,32)){(void)shm_close(d,&shared);return 16;}
+    printf("PF418_INITIAL_STABLE_DUAL_RGB_SHA_OK sha256=");for(unsigned i=0;i<32;i++)printf("%02x",first_plain[i]);puts("");fflush(stdout);
     printf("PF416_CAPTURE_ROOT=%dx%d VIEWPORT=%dx%d XTEST=%d.%d\n",width,height,W,H,major,minor);puts("PF416_GUEST_SCREEN_CAPTURE_READY size=1280x720");fflush(stdout);
     ssize_t ready_sent;do{ready_sent=write(READY_FD,"R\n",2);}while(ready_sent<0&&errno==EINTR);if(ready_sent!=2)return 7;close(READY_FD);
     long long initial_ns=ns();if(initial_ns<0)return 8;
