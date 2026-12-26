@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""Authenticated QEMU child, exact PFS2 live viewport reconstruction; no pixel files."""
+import sys,os,socket,struct,subprocess,time,hashlib,pathlib,json
+d=pathlib.Path(sys.argv[1]);cmd=sys.argv[2:]
+assert cmd and cmd[0].endswith('/qemu-system-x86_64')
+p=d/'screen415.sock';assert len(os.fsencode(p))<=100 and not p.exists()
+s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM);s.bind(str(p));p.chmod(0o600);s.listen(1);s.settimeout(35)
+RGB=1280*720*3;rows=[];log=d/'evidence/guest.raw';child=None;c=None
+def exact(c,n,seconds=12):
+    assert 0<=n<=RGB
+    b=bytearray(n);view=memoryview(b);off=0;end=time.monotonic()+seconds
+    while off<n:
+        remain=end-time.monotonic();assert remain>0,'frame deadline'
+        c.settimeout(remain);k=c.recv_into(view[off:]);assert k>0,'screen EOF';off+=k
+    return b
+def color(rgb):
+    center=list(rgb[(360*1280+640)*3:(360*1280+640)*3+3])
+    if all(abs(x-y)<=2 for x,y in zip(center,[26,51,204])): tag='blue'
+    elif all(abs(x-y)<=2 for x,y in zip(center,[0,191,26])): tag='green'
+    else: tag='other'
+    return center,tag
+try:
+    with log.open('wb') as f:
+        child=subprocess.Popen(cmd+['-chardev','socket,id=pf415screen,path='+str(p)+',server=off','-device','virtserialport,bus=pf355files.0,chardev=pf415screen,name=playforge.screen415'],stdout=f,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL)
+        c,_=s.accept();peer=struct.unpack('3i',c.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
+        assert peer[0]==child.pid and peer[1]==os.getuid() and child.poll() is None,peer
+        s.close();print('PF415_PRIVATE_QEMU_SCREEN_PEER_EXACT_PID_UID',flush=True)
+        base=None;base_sha=None;base_seq=0;blue=green=0;tapped=False;stopped=False
+        for seq in range(1,501):
+            start=time.monotonic_ns();h=exact(c,104,180 if seq==1 else 12)
+            magic,ver,hs,actual,w,height,n,bs,bsha,digest,kind,count,reserved=struct.unpack('!4sHHQHHIQ32s32sHHI',h)
+            assert (magic,ver,hs,actual,w,height,reserved)==(b'PFS2',2,104,seq,1280,720,0)
+            assert kind in (0,1)
+            if kind==0:
+                assert bs==0 and bsha==bytes(32) and count==0 and n==RGB
+                pixels=exact(c,n)
+            else:
+                assert base is not None and bs==base_seq and bsha==base_sha
+                assert 0<=n<RGB and 0<=count<=240 and ((count==0)==(n==0))
+                pixels=bytearray(base);payload=exact(c,n);off=0;last=-1
+                for _ in range(count):
+                    assert off+4<=n
+                    tile,zero=struct.unpack_from('!HH',payload,off);off+=4
+                    assert last<tile<240 and zero==0;last=tile
+                    x=(tile%20)*64;y=(tile//20)*64;rh=min(64,720-y);bytes_tile=64*rh*3
+                    assert off+bytes_tile<=n
+                    for row in range(rh):
+                        dest=((y+row)*1280+x)*3
+                        pixels[dest:dest+64*3]=payload[off+row*64*3:off+(row+1)*64*3]
+                    off+=bytes_tile
+                assert off==n
+            computed=hashlib.sha256(pixels).digest();assert computed==digest
+            end=time.monotonic_ns();center,tag=color(pixels)
+            if tag=='blue' and not tapped:blue+=1
+            if tag=='green' and tapped:green+=1
+            op=0;x=y=0
+            if blue>=3 and not tapped:
+                op=1;x=640;y=360;tapped=True
+            elif tapped and green>=5:
+                op=2;stopped=True
+            c.sendall(struct.pack('!4sHHQHHHH',b'PFA1',1,24,seq,op,x,y,0))
+            rows.append(dict(seq=seq,sha256=digest.hex(),center=center,tag=tag,kind=kind,tiles=count,payload=n,wire=n+104,receive_verify_us=(end-start)//1000,verified_ns=end,op=op))
+            if tag!='other' or seq%20==0:
+                print('PF415_REAL_FRAME seq=%d kind=%d tiles=%d payload=%d center=%s tag=%s rx_verify_us=%d op=%d'%(seq,kind,count,n,center,tag,(end-start)//1000,op),flush=True)
+            base=pixels;base_sha=digest;base_seq=seq
+            if stopped:break
+        assert stopped and tapped and blue>=3 and green>=5
+        c.settimeout(10);assert c.recv(1)==b'', 'data after STOP';c.close();c=None
+        assert child.wait(timeout=120)==0
+    visible=[r for r in rows if r['tag'] in ('blue','green')]
+    assert rows[0]['kind']==0 and len({r['sha256'] for r in visible if r['tag']=='blue'})>=2
+    assert len({r['sha256'] for r in visible if r['tag']=='green'})>=2
+    assert any(r['kind']==1 and r['tiles']>0 for r in visible), 'no actual changed-tile delta'
+    span=(visible[-1]['verified_ns']-visible[0]['verified_ns'])/1e9;assert span>0
+    actual=sum(r['wire'] for r in visible);full=len(visible)*(RGB+104)
+    report={'frames':rows,'visible_frames':len(visible),'visible_unique':len({r['sha256'] for r in visible}),'visible_wire_bytes':actual,'visible_full_frame_equivalent_bytes':full,'wire_reduction':1-actual/full,'visible_transport_fps':(len(visible)-1)/span,'scope':'host exact accelerated Wine selected synthetic PE, full RGB viewport transport only; no tablet, GTA, game or physical scanout FPS'}
+    (d/'evidence/frames.json').write_text(json.dumps(report,indent=2)+'\n')
+    print('PF415_ACTUAL_WINE_LIVE_DELTA_TAP_STOP_PASS frames=%d visible=%d unique=%d wire_bytes=%d full_equivalent=%d reduction=%.4f transport_fps=%.3f'%(len(rows),len(visible),report['visible_unique'],actual,full,report['wire_reduction'],report['visible_transport_fps']),flush=True)
+finally:
+    if c:c.close()
+    s.close()
+    if child and child.poll() is None:
+        child.terminate()
+        try:child.wait(timeout=5)
+        except subprocess.TimeoutExpired:child.kill();child.wait(timeout=5)
+    if p.exists():p.unlink()
