@@ -1,0 +1,199 @@
+name: PF413 bounded old libslirp dependency qualification, no QEMU build or public network
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-413-slirp-dependency.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  dependency:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact official pinned source and notice
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf413";mkdir -p "$d/evidence" "$d/candidate"
+          rev=26be815b86e8d49add8c9a8b320239b9594ff03d
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 20 --max-time 120 --max-filesize 146533 "https://gitlab.freedesktop.org/slirp/libslirp/-/archive/$rev/libslirp-$rev.tar.gz" -o "$d/slirp.tar.gz"
+          test "$(stat -c %s "$d/slirp.tar.gz")" = 146533
+          echo "abd190c8213f259ab9fc1a411b8dd87c54b7aeba329d3f87f4f4aa82d921bbc9  $d/slirp.tar.gz" | sha256sum -c -
+          tar -xzf "$d/slirp.tar.gz" -C "$d"
+          mv "$d/libslirp-$rev" "$d/slirp"
+          echo "b28aecf4796a6a22054167f0a976de13d9db335669d37afd2dc7ea4c335e1e13  $d/slirp/COPYRIGHT" | sha256sum -c -
+          echo "7276b26a265bdaf83e8623ba39d458d294ab09712fc1f3ab47326e0041039a7d  $d/slirp/src/libslirp.h" | sha256sum -c -
+          grep -F "version : '4.7.0'" "$d/slirp/meson.build"
+          cp "$d/slirp/COPYRIGHT" "$d/evidence/LIBSLIRP-COPYRIGHT"
+          printf '%s\n' "Official GitLab revision $rev" 'Historical QEMU pin libslirp4.7.0; known later-fixed security defects; RESTRICTED TRUSTED SYNTHETIC HOST/ABI TEST ONLY; no public Internet suitability.' > "$d/evidence/SCOPE.txt"
+          (cd "$d/slirp";find . -type f -print0 | sort -z | xargs -0 sha256sum) > "$d/evidence/libslirp-source.sha256"
+          sha256sum "$d/slirp.tar.gz" > "$d/evidence/source-archive.sha256"
+      - name: Host dependencies and pure public IPv4 policy fixture
+        run: |
+          set -euo pipefail
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update
+          sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends gcc make pkg-config ninja-build python3-venv autoconf automake libtool texinfo gettext libglib2.0-dev iproute2 strace
+          d="$RUNNER_TEMP/pf413";r=research/pf413-network-policy
+          gcc -std=c11 -O2 -Wall -Wextra -Werror "$r/public_policy413.c" "$r/test_public_policy413.c" -o "$d/policytest"
+          "$d/policytest" | tee "$d/evidence/public-policy.txt"
+          grep -Fx PF413_PUBLIC_ONLY_IPV4_SPECIAL_LOCAL_ROUTE_GENERATION_DNS_RAW_AND_MALFORMED_NEGATIVES_PASS_NO_SOCKET_CALLS "$d/evidence/public-policy.txt"
+          sha256sum "$r/"*.c "$r/"*.h > "$d/evidence/fixture-source.sha256"
+          python3 -m venv "$d/meson-env"
+          "$d/meson-env/bin/pip" install 'meson==1.8.5'
+          "$d/meson-env/bin/meson" --version | tee "$d/evidence/meson-version.txt"
+      - name: Exact libslirp host fixture in loopback-only network namespace
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf413";meson="$d/meson-env/bin/meson"
+          "$meson" setup "$d/slirp-host" "$d/slirp" --wrap-mode=nodownload --prefix="$d/host-install" --libdir=lib --buildtype=release -Ddefault_library=static > "$d/evidence/slirp-host-configure.log"
+          ninja -C "$d/slirp-host" -j2 > "$d/evidence/slirp-host-build.log" 2>&1
+          "$meson" install -C "$d/slirp-host" --no-rebuild > "$d/evidence/slirp-host-install.log"
+          PKG_CONFIG_PATH="$d/host-install/lib/pkgconfig" gcc -std=c11 -O2 -Wall -Wextra -Werror $(PKG_CONFIG_PATH="$d/host-install/lib/pkgconfig" pkg-config --cflags slirp) research/pf413-network-policy/slirp_restricted_fixture413.c -o "$d/slirp-host-fixture" "$d/host-install/lib/libslirp.a" $(pkg-config --libs glib-2.0)
+          sudo unshare --net -- bash -euo pipefail -c '
+            d="$1";ip link set lo up
+            ip -o link show > "$d/evidence/namespace-links.txt";ip -4 route show > "$d/evidence/namespace-routes.txt"
+            test "$(ip -o link show|wc -l)" = 1;test -z "$(ip -4 route show)"
+            strace -f -e trace=network -o "$d/evidence/network-syscalls.txt" "$d/slirp-host-fixture" > "$d/evidence/host-local-fixture.txt"
+            ! grep -E "socket\\(AF_INET6?,|connect\\(|sendto\\(" "$d/evidence/network-syscalls.txt"
+          ' sh "$d"
+          cat "$d/evidence/host-local-fixture.txt"
+          grep -F PF413_SLIRP_ACTUAL_VERSION=4.7.0 "$d/evidence/host-local-fixture.txt"
+          grep -Fx PF413_SLIRP_SYNTHETIC_LOCAL_ARP_REPLY_EXACT "$d/evidence/host-local-fixture.txt"
+          grep -Fx PF413_SLIRP_RESTRICTED_TEST_NET_NO_HOST_SOCKET "$d/evidence/host-local-fixture.txt"
+          echo PF413_EXACT_OLD_SLIRP_LOCAL_SYNTHETIC_ONLY_PASS
+      - name: Authenticate exact retained Android dependency recipe and signed compiled stream engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf413"
+          fetch(){
+            id="$1" bytes="$2" sha="$3" out="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson b "$bytes" --arg h "sha256:$sha" '.size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 1 --connect-timeout 20 --max-time 300 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$out"
+            test "$(stat -c %s "$out")" = "$bytes";echo "$sha  $out"|sha256sum -c -
+          }
+          fetch 17859049391 179317093 81c4cf82ed4937f2e74dff099ff117614ca1ff425fd17113a3b2f9f74f0ae7e6 "$d/base.zip"
+          unzip -p "$d/base.zip" corresponding-source.tar.xz > "$d/base-source.tar.xz"
+          unzip -p "$d/base.zip" build-recipe.yml > "$d/evidence/base-build-recipe.yml"
+          echo "0aae9816739e58c4c176868973086c1795824379addb0d9a57f1c4b62a0911cc  $d/evidence/base-build-recipe.yml"|sha256sum -c -
+          tar -xJf "$d/base-source.tar.xz" -C "$d" libffi glib-source qemu-11.1.4/subprojects/slirp.wrap
+          cp "$d/qemu-11.1.4/subprojects/slirp.wrap" "$d/evidence/slirp.wrap"
+          grep -Fx 'revision = 26be815b86e8d49add8c9a8b320239b9594ff03d' "$d/evidence/slirp.wrap"
+          grep -F '2.84.4' "$d/glib-source/meson.build"
+          cp "$d/libffi/LICENSE" "$d/evidence/libffi-LICENSE"
+          find "$d/glib-source" -type f \( -iname 'COPYING*' -o -iname 'LICENSE*' \) -print > "$d/evidence/glib-notice-paths.txt"
+          (cd "$d";tar -czf "$d/evidence/glib-notices.tar.gz" $(find glib-source -type f \( -iname 'COPYING*' -o -iname 'LICENSE*' \) -print))
+          # Original signed APK is a retained raw artifact in this repository.
+          fetch 17862293722 27103786 92713b8248910a096e02cb33bdba7a516ab005850c93382d3fb3ffe37f6764da "$d/signed394.apk"
+          unzip -p "$d/signed394.apk" lib/arm64-v8a/libplayforge_qemu_desktop394.so > "$d/engine394"
+          test "$(stat -c %s "$d/engine394")" = 68326640
+          echo "dd11002cb60bbc17aaf05b42835960e0e529f94e5d275b345aa3a3eafcd6b663  $d/engine394"|sha256sum -c -
+          strings "$d/engine394" | grep -E '^-netdev stream,.*addr.type=unix|^net_init_stream$|^net_stream_(send|receive|cleanup)$|qapi_event_send_netdev_stream_connected|qemu-11.1.4/net/stream.c' > "$d/evidence/engine-stream-symbols.txt"
+          grep -F 'addr.type=unix,addr.path=path' "$d/evidence/engine-stream-symbols.txt"
+          grep -Fx net_init_stream "$d/evidence/engine-stream-symbols.txt"
+          echo PF413_EXACT_EXISTING_ENGINE_COMPILED_STREAM_STATIC_EVIDENCE_ONLY
+      - name: Exact Android libffi and GLib static PIC only
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf413";ndk="$ANDROID_HOME/ndk/30.0.16248370";bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin";meson="$d/meson-env/bin/meson"
+          grep -Fx 'Pkg.Revision = 30.0.16248370' "$ndk/source.properties"
+          cp "$ndk/source.properties" "$d/evidence/ndk.txt"
+          mkdir "$d/ffi-android";cd "$d/ffi-android"
+          CC="$bin/aarch64-linux-android34-clang" AR="$bin/llvm-ar" RANLIB="$bin/llvm-ranlib" STRIP="$bin/llvm-strip" "$d/libffi/configure" --host=aarch64-linux-android --disable-shared --enable-static --with-pic --prefix="$d/ffi-install" > "$d/evidence/ffi-configure.log" 2>&1
+          make -j2 > "$d/evidence/ffi-build.log" 2>&1;make install > "$d/evidence/ffi-install.log" 2>&1
+          ffipc=$(find "$d/ffi-install" -name libffi.pc -type f -print -quit);test -n "$ffipc";pcdir=$(dirname "$ffipc")
+          export PKG_CONFIG_LIBDIR="$pcdir" PKG_CONFIG_PATH=
+          pkg-config --modversion libffi | tee "$d/evidence/ffi-version.txt"
+          cat > "$d/android-cross.ini" <<EOF
+          [binaries]
+          c = '$bin/aarch64-linux-android34-clang'
+          cpp = '$bin/aarch64-linux-android34-clang++'
+          ar = '$bin/llvm-ar'
+          strip = '$bin/llvm-strip'
+          pkg-config = '/usr/bin/pkg-config'
+          [host_machine]
+          system = 'android'
+          cpu_family = 'aarch64'
+          cpu = 'aarch64'
+          endian = 'little'
+          [properties]
+          needs_exe_wrapper = true
+          pkg_config_libdir = ['$pcdir']
+          [built-in options]
+          default_library = 'static'
+          c_args = ['-fPIC']
+          EOF
+          "$meson" setup "$d/glib-build" "$d/glib-source" --wrap-mode=nodownload --cross-file "$d/android-cross.ini" --prefix="$d/glib-install" --libdir=lib --buildtype=release -Dtests=false -Dinstalled_tests=false -Dintrospection=disabled -Ddocumentation=false -Dman-pages=disabled -Dnls=disabled -Dselinux=disabled -Dlibmount=disabled -Dlibelf=disabled -Dsysprof=disabled -Ddtrace=disabled -Dsystemtap=disabled > "$d/evidence/glib-configure.log" 2>&1
+          ninja -C "$d/glib-build" -j2 > "$d/evidence/glib-build.log" 2>&1 || { tail -100 "$d/evidence/glib-build.log";exit 1; }
+          "$meson" install -C "$d/glib-build" --no-rebuild > "$d/evidence/glib-install.log" 2>&1
+          test -s "$d/glib-install/lib/libglib-2.0.a";test -s "$d/glib-install/lib/libgobject-2.0.a"
+          sha256sum "$d/glib-install/lib/"*.a > "$d/evidence/glib-static.sha256"
+          cp "$d/android-cross.ini" "$d/evidence/"
+      - name: Cross-build exact historical libslirp static PIC and public API34 closure
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf413";ndk="$ANDROID_HOME/ndk/30.0.16248370";bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin";meson="$d/meson-env/bin/meson"
+          ffipc=$(find "$d/ffi-install" -name libffi.pc -type f -print -quit);pcdir=$(dirname "$ffipc")
+          export PKG_CONFIG_PATH= PKG_CONFIG_LIBDIR="$d/glib-install/lib/pkgconfig:$pcdir"
+          test "$(pkg-config --modversion glib-2.0)" = 2.84.4
+          sed "s|pkg_config_libdir = .*|pkg_config_libdir = ['$d/glib-install/lib/pkgconfig','$pcdir']|" "$d/android-cross.ini" > "$d/slirp-cross.ini"
+          "$meson" setup "$d/slirp-android" "$d/slirp" --wrap-mode=nodownload --cross-file "$d/slirp-cross.ini" --prefix="$d/slirp-install" --libdir=lib --buildtype=release > "$d/evidence/slirp-android-configure.log" 2>&1
+          ninja -C "$d/slirp-android" -j2 > "$d/evidence/slirp-android-build.log" 2>&1 || { tail -100 "$d/evidence/slirp-android-build.log";exit 1; }
+          "$meson" install -C "$d/slirp-android" --no-rebuild > "$d/evidence/slirp-android-install.log" 2>&1
+          test -s "$d/slirp-install/lib/libslirp.a"
+          export PKG_CONFIG_LIBDIR="$d/slirp-install/lib/pkgconfig:$d/glib-install/lib/pkgconfig:$pcdir"
+          test "$(pkg-config --modversion slirp)" = 4.7.0
+          pkg-config --static --cflags --libs slirp | tee "$d/evidence/static-link-flags.txt"
+          "$bin/aarch64-linux-android34-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384,-z,common-page-size=16384,-z,noexecstack,-z,relro,-z,now research/pf413-network-policy/slirp_restricted_fixture413.c $(pkg-config --static --cflags --libs slirp) -o "$d/candidate/libpf413-slirp-local-fixture.so"
+          cp "$d/slirp-install/lib/libslirp.a" "$d/candidate/"
+          cp "$d/slirp/COPYRIGHT" "$d/candidate/"
+          cp "$d/slirp-cross.ini" "$d/evidence/"
+          python3 - "$d" "$ndk" <<'PY'
+          import pathlib,subprocess,json,re,struct,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);ndk=pathlib.Path(sys.argv[2]);p=d/"candidate/libpf413-slirp-local-fixture.so";b=p.read_bytes();tool=ndk/"toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          def read(x,*opts):return subprocess.check_output([str(tool),*opts,"--wide",str(x)],text=True)
+          h=struct.unpack_from("<HHIQQQIHHHHHH",b,16);assert b[:6]==b"\x7fELF\x02\x01" and h[:3]==(3,183,1)
+          stacks=[];relro=0;interps=[]
+          for i in range(h[9]):
+              t,f,o,v,_,fs,ms,a=struct.unpack_from("<IIQQQQQQ",b,h[4]+i*h[8]);assert o+fs<=len(b)
+              if t==1:assert fs<=ms and a>=16384 and a&(a-1)==0 and o%a==v%a and f&3!=3
+              if t==3:interps.append(b[o:o+fs].rstrip(b"\0").decode())
+              if t==0x6474e551:stacks.append(f)
+              if t==0x6474e552:relro+=1
+          assert interps==["/system/bin/linker64"] and len(stacks)==1 and not stacks[0]&1 and relro
+          dyn=read(p,"-d");needed=set(re.findall(r"Shared library: \[([^\]]+)\]",dyn))
+          assert needed and needed<= {"libc.so","libdl.so","libm.so","libz.so","liblog.so","libandroid.so"} and "BIND_NOW" in dyn and "PIE" in dyn and not re.search(r"\((?:RPATH|RUNPATH|TEXTREL)\)",dyn),needed
+          def syms(x):
+              out=[]
+              for l in read(x,"--dyn-syms").splitlines():
+                  m=re.match(r"\s*\d+:\s+[0-9a-fA-F]+\s+\d+\s+\S+\s+(GLOBAL|WEAK)\s+\S+\s+(\S+)\s+(\S+)",l)
+                  if m:out.append(m.groups())
+              return out
+          strong={n.replace("@@","@") for bind,idx,n in syms(p) if idx=="UND" and bind=="GLOBAL"}
+          pub={n.replace("@@","@") for lib in needed for bind,idx,n in syms(ndk/"toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/aarch64-linux-android/34"/lib) if idx!="UND"}
+          base={n.split("@",1)[0] for n in pub};missing=sorted(n for n in strong if ("@" in n and n not in pub) or ("@" not in n and n not in base))
+          assert strong and not missing,missing
+          result={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"needed":sorted(needed),"strong_import_count":len(strong),"unresolved":missing,"alignment":16384,"wx_load_segments":0,"non_executable_stack":True,"scope":"historical libslirp4.7.0 synthetic local fixture ONLY; no network production/device proof"}
+          (d/"evidence/public-ndk-slirp.json").write_text(json.dumps(result,indent=2,sort_keys=True)+"\n");print(result)
+          (d/"evidence/fixture.elf.txt").write_text(read(p,"-h","-l","-d","--dyn-syms","--version-info"))
+          PY
+          (cd "$d/candidate";sha256sum * > "$d/evidence/candidate.sha256")
+          echo PF413_HISTORICAL_LIBSLIRP_STATIC_PIC_PUBLIC_NDK34_LOCAL_FIXTURE_ABI_PASS_NOT_ANDROID
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf413-slirp-local-only-dependency-proof
+          path: ${{ runner.temp }}/pf413/evidence/
+          retention-days: 14
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf413-historical-slirp-local-only-abi-candidate
+          path: ${{ runner.temp }}/pf413/candidate/
+          retention-days: 14
+          if-no-files-found: error
