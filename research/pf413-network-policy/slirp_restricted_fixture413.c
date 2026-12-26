@@ -1,7 +1,7 @@
 /* Exact libslirp public ABI restricted local synthetic ARP and deny fixture.
  * No external endpoint, no game, no credentials. Host test runs only in a
  * loopback-only network namespace with syscall observation. */
-#include <slirp/libslirp.h>
+#include <libslirp.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
