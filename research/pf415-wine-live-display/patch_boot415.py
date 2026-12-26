@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""PF415 research-only exact additive boot patch. No protected guest root edits outside snapshot."""
+import hashlib,pathlib,sys
+d=pathlib.Path(sys.argv[1])
+def exact(n,expected,size):
+ b=(d/n).read_bytes()
+ assert len(b)==size and hashlib.sha256(b).hexdigest()==expected,n
+ return b.decode("utf-8")
+def one(text,old,new):
+ assert text.count(old)==1,old[:100]
+ return text.replace(old,new)
+outer=exact("init-original415","3c27fa8ffb5c65581611ecf1443e774f198bed816bff137bef0554bf844916bc",5106)
+guest=exact("init-guest-original415","814814edbc8923b694ce591b0f3130fd0d81ff8591866155420f301e00dbe5e0",19003)
+outer=one(outer,'/bin/busybox cp /init-guest /newroot/init\n',
+'''test -s /pf415-capture
+test ! -e /newroot/pf415-capture
+/bin/busybox cp /pf415-capture /newroot/pf415-capture
+/bin/busybox chmod 0555 /newroot/pf415-capture
+/bin/busybox cmp /pf415-capture /newroot/pf415-capture
+echo PF415_SCREEN_HELPER_STAGED
+/bin/busybox cp /init-guest /newroot/init
+''')
+# Only explicit diagnostic route replaces previous screenshot/serial sample.
+# All direct FUSE, disk hashes, Wine evidence, process/wineserver cleanup stay exact.
+start='    # Private, root-owned lock. Open each writer'
+end='    PF325_WINE_LIMIT=2400\n'
+assert guest.count(start)==guest.count(end)==1
+a=guest.index(start);b=guest.index(end,a)
+screen='''    echo PF353_GUEST_CLIENT_POLICY=virgl,display=:99
+    screen_port=
+    screen_tries=0
+    while test "$screen_tries" -lt 30; do
+      for screen_name in /sys/class/virtio-ports/*/name; do
+        if test -f "$screen_name" && test "$(cat "$screen_name")" = playforge.screen415; then
+          screen_dir=@{screen_name%/name}
+          test -z "$screen_port" || exit 74
+          screen_port=/dev/@{screen_dir##*/}
+        fi
+      done
+      if test -n "$screen_port" && test -c "$screen_port"; then break; fi
+      screen_port=
+      screen_tries=$((screen_tries+1)); sleep 1
+    done
+    test -n "$screen_port" && test -c "$screen_port" && test "$screen_port" != "$pf355_port"
+    chown root:1000 "$screen_port"
+    chmod 0660 "$screen_port"
+    echo PF415_GUEST_SCREEN_PORT_READY
+    timeout -k 3 250 setpriv --reuid=1000 --regid=1000 --clear-groups env -i PATH=/usr/bin:/bin HOME=/home/pfprobe LC_ALL=C DISPLAY=:99 /pf415-capture "$screen_port" &
+    screen_pid=$!
+'''.replace('@{',chr(36)+'{')
+guest=guest[:a]+screen+guest[b:]
+guest=one(guest,'    pf336_emit echo PF325_GUEST_DIAGNOSTIC_POLICY=timeout:2400,verbose:yes,winedebug:+timestamp,+loaddll 7<"$capture/pf336.serial.lock" || exit 74\n',
+           '    echo PF325_GUEST_DIAGNOSTIC_POLICY=timeout:2400,verbose:yes,winedebug:+timestamp,+loaddll\n')
+guest=one(guest,'  if test -n "$pf326_live"; then exec 3</dev/null; else exec 3<&0; fi\n','  exec 3</dev/null\n')
+a=guest.index('  if test -n "$pf326_live"; then\n',guest.index('  exec 3<&-\n'))
+b=guest.index('  unset PF325_WINE_LIMIT\n',a)
+guest=guest[:a]+'''  test -n "@{screen_pid:-}"
+  wait "$screen_pid"
+  echo PF415_GUEST_SCREEN_STREAM_CLEAN
+'''.replace('@{',chr(36)+'{')+guest[b:]
+assert 'xwd -root' not in guest and '/pf326-live-probe <' not in guest
+assert guest.count('echo PF355_DIRECT_SOURCE_UNMOUNTED')==1
+assert guest.count('run_wine /github/home/wine-wow64/bin/wineserver -w >/dev/null 2>&1')==1
+assert guest.count('echo PF309_GAME_FILES_VERIFIED')==0
+assert outer.count('echo PF309_GAME_FILES_VERIFIED')==1
+(d/'init').write_text(outer)
+(d/'init-guest').write_text(guest)
