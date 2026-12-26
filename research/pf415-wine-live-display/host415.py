@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Authenticated QEMU child, exact PFS2 live viewport reconstruction; no pixel files."""
-import sys,os,socket,struct,subprocess,time,hashlib,pathlib,json
+import sys,os,socket,struct,subprocess,time,hashlib,pathlib,json,re
 d=pathlib.Path(sys.argv[1]);cmd=sys.argv[2:]
 assert cmd and cmd[0].endswith('/qemu-system-x86_64')
 p=d/'screen415.sock';assert len(os.fsencode(p))<=100 and not p.exists()
@@ -26,6 +26,7 @@ try:
         assert peer[0]==child.pid and peer[1]==os.getuid() and child.poll() is None,peer
         s.close();print('PF415_PRIVATE_QEMU_SCREEN_PEER_EXACT_PID_UID',flush=True)
         base=None;base_sha=None;base_seq=0;blue=green=0;tapped=False;stopped=False;present_ready=False
+        first_capture=None;wine_exit=None;stop_reason=None
         for seq in range(1,501):
             start=time.monotonic_ns();h=exact(c,104,180 if seq==1 else 12)
             magic,ver,hs,actual,w,height,n,bs,bsha,digest,kind,count,reserved=struct.unpack('!4sHHQHHIQ32s32sHHI',h)
@@ -51,35 +52,51 @@ try:
                 assert off==n
             computed=hashlib.sha256(pixels).digest();assert computed==digest
             end=time.monotonic_ns();center,tag=color(pixels)
-            if not present_ready:
-                with log.open('rb') as observed:
-                    observed.seek(max(0,log.stat().st_size-65536))
-                    present_ready=b'PF415_LIVE_SYNTHETIC_PRESENT_READY' in observed.read(65536)
+            if first_capture is None:first_capture=time.monotonic()
+            with log.open('rb') as observed:
+                offset=max(0,log.stat().st_size-65536);observed.seek(offset)
+                lines=observed.read(65536).splitlines()
+                if offset:lines=lines[1:]
+                if b'PF415_LIVE_SYNTHETIC_PRESENT_READY' in lines:present_ready=True
+                for line in lines:
+                    m=re.fullmatch(rb'PF315_GUEST_PROCESS_EXIT=([0-9]{1,3})',line)
+                    if m:wine_exit=int(m[1])
             if not present_ready:tag='other'
             if tag=='blue' and not tapped:blue+=1
             if tag=='green' and tapped:green+=1
             op=0;x=y=0
-            if blue>=3 and not tapped:
+            if tapped and green>=5:
+                op=2;stopped=True;stop_reason='verified_live_tap'
+            elif wine_exit is not None:
+                op=2;stopped=True;stop_reason='wine_exit_before_live_tap'
+                print('PF415_SELECTED_WINE_EXIT_BEFORE_SCREEN_PROOF code=%d'%wine_exit,flush=True)
+            elif not present_ready and time.monotonic()-first_capture>=150:
+                op=2;stopped=True;stop_reason='present_deadline'
+                print('PF415_PRESENT_DEADLINE_EXPIRED',flush=True)
+            elif blue>=3 and not tapped:
                 op=1;x=640;y=360;tapped=True
-            elif tapped and green>=5:
-                op=2;stopped=True
+            # Avoid saturating guest Xorg/TCG while the selected process starts.
+            if not present_ready and op==0:time.sleep(0.5)
             c.sendall(struct.pack('!4sHHQHHHH',b'PFA1',1,24,seq,op,x,y,0))
             rows.append(dict(seq=seq,sha256=digest.hex(),center=center,tag=tag,kind=kind,tiles=count,payload=n,wire=n+104,receive_verify_us=(end-start)//1000,verified_ns=end,op=op))
-            if tag!='other' or seq%20==0:
+            if tag!='other' or n>0 or seq%20==0:
                 print('PF415_REAL_FRAME seq=%d kind=%d tiles=%d payload=%d center=%s tag=%s rx_verify_us=%d op=%d'%(seq,kind,count,n,center,tag,(end-start)//1000,op),flush=True)
             base=pixels;base_sha=digest;base_seq=seq
             if stopped:break
-        assert stopped and tapped and blue>=3 and green>=5
+        assert stopped,'bounded stream exhausted without STOP'
         c.settimeout(10);assert c.recv(1)==b'', 'data after STOP';c.close();c=None
-        assert child.wait(timeout=120)==0
+        child_rc=child.wait(timeout=120)
     visible=[r for r in rows if r['tag'] in ('blue','green')]
+    span=(visible[-1]['verified_ns']-visible[0]['verified_ns'])/1e9 if len(visible)>1 else 0
+    actual=sum(r['wire'] for r in visible);full=len(visible)*(RGB+104)
+    report={'frames':rows,'visible_frames':len(visible),'visible_unique':len({r['sha256'] for r in visible}),'visible_wire_bytes':actual,'visible_full_frame_equivalent_bytes':full,'wire_reduction':1-actual/full if full else 0,'visible_transport_fps':(len(visible)-1)/span if span>0 else 0,'stop_reason':stop_reason,'wine_exit_before_stop':wine_exit,'qemu_exit':child_rc,'scope':'host exact accelerated Wine selected synthetic PE, full RGB viewport transport only; no tablet, GTA, game or physical scanout FPS'}
+    (d/'evidence/frames.json').write_text(json.dumps(report,indent=2)+'\n')
+    assert child_rc==0
+    assert stop_reason=='verified_live_tap' and tapped and blue>=3 and green>=5, stop_reason
     assert rows[0]['kind']==0 and len({r['sha256'] for r in visible if r['tag']=='blue'})>=2
     assert len({r['sha256'] for r in visible if r['tag']=='green'})>=2
     assert any(r['kind']==1 and r['tiles']>0 for r in visible), 'no actual changed-tile delta'
-    span=(visible[-1]['verified_ns']-visible[0]['verified_ns'])/1e9;assert span>0
-    actual=sum(r['wire'] for r in visible);full=len(visible)*(RGB+104)
-    report={'frames':rows,'visible_frames':len(visible),'visible_unique':len({r['sha256'] for r in visible}),'visible_wire_bytes':actual,'visible_full_frame_equivalent_bytes':full,'wire_reduction':1-actual/full,'visible_transport_fps':(len(visible)-1)/span,'scope':'host exact accelerated Wine selected synthetic PE, full RGB viewport transport only; no tablet, GTA, game or physical scanout FPS'}
-    (d/'evidence/frames.json').write_text(json.dumps(report,indent=2)+'\n')
+    assert span>0
     print('PF415_ACTUAL_WINE_LIVE_DELTA_TAP_STOP_PASS frames=%d visible=%d unique=%d wire_bytes=%d full_equivalent=%d reduction=%.4f transport_fps=%.3f'%(len(rows),len(visible),report['visible_unique'],actual,full,report['wire_reduction'],report['visible_transport_fps']),flush=True)
 finally:
     if c:c.close()
