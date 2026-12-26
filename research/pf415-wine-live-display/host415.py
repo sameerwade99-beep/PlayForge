@@ -25,7 +25,7 @@ try:
         c,_=s.accept();peer=struct.unpack('3i',c.getsockopt(socket.SOL_SOCKET,socket.SO_PEERCRED,12))
         assert peer[0]==child.pid and peer[1]==os.getuid() and child.poll() is None,peer
         s.close();print('PF415_PRIVATE_QEMU_SCREEN_PEER_EXACT_PID_UID',flush=True)
-        base=None;base_sha=None;base_seq=0;blue=green=0;tapped=False;stopped=False
+        base=None;base_sha=None;base_seq=0;blue=green=0;tapped=False;stopped=False;present_ready=False
         for seq in range(1,501):
             start=time.monotonic_ns();h=exact(c,104,180 if seq==1 else 12)
             magic,ver,hs,actual,w,height,n,bs,bsha,digest,kind,count,reserved=struct.unpack('!4sHHQHHIQ32s32sHHI',h)
@@ -51,6 +51,11 @@ try:
                 assert off==n
             computed=hashlib.sha256(pixels).digest();assert computed==digest
             end=time.monotonic_ns();center,tag=color(pixels)
+            if not present_ready:
+                with log.open('rb') as observed:
+                    observed.seek(max(0,log.stat().st_size-65536))
+                    present_ready=b'PF415_LIVE_SYNTHETIC_PRESENT_READY' in observed.read(65536)
+            if not present_ready:tag='other'
             if tag=='blue' and not tapped:blue+=1
             if tag=='green' and tapped:green+=1
             op=0;x=y=0
