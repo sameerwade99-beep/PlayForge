@@ -17,7 +17,6 @@ import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
 import android.view.MotionEvent
-import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import android.view.ViewConfiguration
@@ -56,7 +55,7 @@ internal class LiveScreen416 private constructor(
     private val displayed=AtomicLong(0)
     private val stage=AtomicReference("BOUND")
     private val pendingTap=AtomicReference<Tap?>(null)
-    private val surface=AtomicReference<Surface?>(null)
+    private val surface=AtomicReference<SurfaceHolder?>(null)
     private val size=AtomicReference<Size?>(null)
     private val ready=CountDownLatch(1)
     private val uiFailure=AtomicBoolean(false)
@@ -94,12 +93,12 @@ internal class LiveScreen416 private constructor(
                 };root.addView(status)
                 val view=SurfaceView(activity)
                 view.holder.addCallback(object:SurfaceHolder.Callback {
-                    override fun surfaceCreated(holder:SurfaceHolder){surface.set(holder.surface)}
+                    override fun surfaceCreated(holder:SurfaceHolder){surface.set(holder)}
                     override fun surfaceChanged(holder:SurfaceHolder,format:Int,w:Int,h:Int){
                         if(holder.surface.isValid&&w>0&&h>0){surface.set(holder.surface);size.set(Size(w,h));ready.countDown()}
                     }
                     override fun surfaceDestroyed(holder:SurfaceHolder){
-                        surface.set(null);size.set(null);pendingTap.set(null)
+                        surface.compareAndSet(holder,null);size.set(null);pendingTap.set(null)
                         if(!closingUi.get()&&!closed.get())stopSession()
                     }
                 })
@@ -144,7 +143,7 @@ internal class LiveScreen416 private constructor(
         while(!ready.await(100,TimeUnit.MILLISECONDS)){
             guard();check(SystemClock.elapsedRealtime()<end){"Live screen surface unavailable"}
         }
-        guard();check(!uiFailure.get()&&surface.get()?.isValid==true&&size.get()!=null){"Live screen surface unavailable"}
+        guard();check(!uiFailure.get()&&surface.get()?.surface?.isValid==true&&size.get()!=null){"Live screen surface unavailable"}
     }
     private fun updateStatus(){
         val now=SystemClock.elapsedRealtime()
@@ -159,7 +158,7 @@ internal class LiveScreen416 private constructor(
     private fun paint(frame:LiveDelta415.Frame,bitmap:Bitmap,pixels:IntArray){
         val s=checkNotNull(surface.get()){ "Live surface lost" }
         val geometry=checkNotNull(size.get()){ "Live surface size unavailable" }
-        check(s.isValid)
+        check(s.surface.isValid)
         frame.copyArgb(pixels)
         bitmap.setPixels(pixels,0,LiveDelta415.WIDTH,0,0,LiveDelta415.WIDTH,LiveDelta415.HEIGHT)
         val canvas=s.lockHardwareCanvas()
@@ -171,7 +170,7 @@ internal class LiveScreen416 private constructor(
             val left=(canvas.width-w)/2f;val top=(canvas.height-h)/2f
             canvas.drawBitmap(bitmap,null,RectF(left,top,left+w,top+h),Paint(Paint.FILTER_BITMAP_FLAG))
         }finally{s.unlockCanvasAndPost(canvas)}
-        check(s.isValid&&surface.get()===s){"Live surface changed during presentation"}
+        check(s.surface.isValid&&surface.get()===s){"Live surface changed during presentation"}
     }
     private fun poll(fd:java.io.FileDescriptor,event:Int,deadline:Long,guard:()->Unit){
         val p=StructPollfd().apply{this.fd=fd;events=event.toShort()}
