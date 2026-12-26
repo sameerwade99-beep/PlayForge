@@ -21,7 +21,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Authenticate approved PF416 capsule and exact PF417 benchmark; compile only experimental capture and denial helpers
+      - name: Reuse exact XShm-positive experiment; compile only libc-compatible Wine UID negative helper
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -40,6 +40,22 @@ jobs:
           fetch_approved 51937508767 17907429619 19226 3968efa2abc2c25bf012552e264336fddf5cff75edb16b84443d75651037d39b "$d/previous-delta.zip"
           fetch_approved 51946392318 17911940323 54090 57ebd513e2a54a496975fc35fa9007e939b8cbb1c36f604aa9d1b52b99deea24 "$d/benchmark-proof.zip"
           fetch_approved 51946392318 17911890406 163300 d04766467e914829bdbfe0ad18342e1d636e81433f46c88f5054eeaeb55d3e1c "$d/benchmark-outer.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51951349619" | jq -e '.conclusion=="failure" and .head_sha=="3e7c7a7fe6782cf54e071a947fa29947d9974591"'
+          fetch_approved 51951349619 17913378062 49557 95b092039e0b924cfd990977daf05c6ad4353a7f393f5f654ce9c492fc193190 "$d/previous-ab-proof.zip"
+          fetch_approved 51951349619 17913701556 39846 2502f884a6d951c9d0bf394f3b62f09b1b10fa2b80cbcf5af1eecb470b4acfec "$d/previous-ab-fixture.zip"
+          unzip -p "$d/previous-ab-proof.zip" guest.log | grep -Fx 'PF418_SHM_READY version=1.2 size=3686400 mode=0600 owner=1001 marked=1'
+          unzip -p "$d/previous-ab-proof.zip" guest.log | grep -F PF418_INITIAL_STABLE_DUAL_RGB_SHA_OK
+          unzip -p "$d/previous-ab-proof.zip" guest.log | grep -F 'GLIBC_2.38'
+          unzip -p "$d/previous-ab-proof.zip" guest.log | grep -Fx PF355_DIRECT_SOURCE_UNMOUNTED
+          unzip -p "$d/previous-ab-fixture.zip" ab-delta.cpio.gz > "$d/ab-delta.cpio.gz"
+          unzip -p "$d/previous-ab-fixture.zip" bootdelta/pf416-capture > "$d/bootdelta/pf416-capture"
+          unzip -p "$d/previous-ab-fixture.zip" bootdelta/pf418-shm-deny > "$d/old-shm-deny"
+          echo "4df17230241272967cf009f36d550731b28f3ec0a5ed5eeef75456c9df8d70e4  $d/ab-delta.cpio.gz" | sha256sum -c -
+          echo "0da5f5aabf44590643674e4480cfa2e9cbc7b21d9e9ccf232cc5392f533432e5  $d/bootdelta/pf416-capture" | sha256sum -c -
+          echo "cdd49499ba19ff3ca915d3cb0b4a91229c13310525cf4b133e837b9d4bc92c72  $d/old-shm-deny" | sha256sum -c -
+          unzip -p "$d/previous-ab-proof.zip" pf418-source-fixture.sha256 > "$d/evidence/prior-source-fixture.sha256"
+          unzip -p "$d/previous-ab-proof.zip" ab-delta.sha256 > "$d/evidence/prior-ab-delta.sha256"
+          grep -vE 'shm_deny418.c|/pf418-shm-deny' "$d/evidence/prior-source-fixture.sha256" > "$d/evidence/unchanged-source-fixture.sha256"
           unzip -p "$d/pf416-proof.zip" host-live.txt | grep -Fx PF416_AUTHENTICATED_REPORTER_COUNTERS_AND_NATURAL_EXIT_ORDER_PASS
           unzip -p "$d/pf416-proof.zip" guest.log | grep -Fx PF416_SCREEN_PRIVATE_NAMESPACE_ISOLATED
           unzip -p "$d/benchmark-proof.zip" guest.log | grep -F 'PF318_APP_LOG: PF417_BENCHMARK_PASS'
@@ -60,19 +76,38 @@ jobs:
           echo '20219e53a42831be5c941b67ec085bc0087f023fe63522246131ad17f05a7390  research/pf416-live-screen/capture416.c' | sha256sum -c -
           echo '08bb2a8994c1448b7563b716c89a535a64b7bc4bbe0094bb3509a45d751176ac  research/pf416-live-screen/host416.py' | sha256sum -c -
           echo '5cdb3d006124c19cde13c689dc6b7a81f33ad42340df639dafea8de24920ab46  research/pf417-screen-benchmark/verify_bench417.py' | sha256sum -c -
+          sha256sum -c "$d/evidence/unchanged-source-fixture.sha256"
+          python3 - "$s/shm_deny418.c" <<'PY'
+          import pathlib,sys,hashlib
+          b=pathlib.Path(sys.argv[1]).read_bytes()
+          new=b"    unsigned id=0;const unsigned char*pnum=(const unsigned char*)argv[1];\n    if(!*pnum)return 2;\n    for(;*pnum;pnum++){if(*pnum<'0'||*pnum>'9'||id>((unsigned)INT_MAX-(unsigned)(*pnum-'0'))/10U)return 2;id=id*10U+(unsigned)(*pnum-'0');}"
+          old=b"    char *end=NULL;errno=0;long id=strtol(argv[1],&end,10);\n    if(errno||end==argv[1]||*end||id<0||id>INT_MAX)return 2;"
+          assert b.count(new)==1
+          assert hashlib.sha256(b.replace(new,old)).hexdigest()=='00c5d52f12232a9e0557167cb43d82921861a71353e618bb62fa95956dd2d4e8'
+          print('PF418_ONLY_DENIAL_HELPER_PORTABLE_DECIMAL_ABI_CHANGED')
+          PY
           timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update -qq
-          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl-dev libx11-dev libxtst-dev libxext-dev cpio
-          xtst="$(gcc -print-file-name=libXtst.a)";test -f "$xtst"
-          dpkg-query -W libxtst-dev libxext-dev | tee "$d/evidence/xtst-xext-provenance.txt"
-          sha256sum "$xtst" >> "$d/evidence/xtst-xext-provenance.txt"
-          gcc -std=c11 -O2 -Wall -Wextra -Werror "$s/capture418.c" -o "$d/bootdelta/pf416-capture" "$xtst" -lX11 -lXext
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl1 libx11-6 libxext6 cpio
           gcc -std=c11 -O2 -Wall -Wextra -Werror "$s/shm_deny418.c" -o "$d/bootdelta/pf418-shm-deny"
-          ldd "$d/bootdelta/pf416-capture" | tee "$d/evidence/capture-ldd.txt"
-          ! grep -E 'libXtst.so|not found' "$d/evidence/capture-ldd.txt"
-          grep -F 'libXext.so.6' "$d/evidence/capture-ldd.txt"
+          readelf --dyn-syms --wide "$d/old-shm-deny" > "$d/evidence/old-deny-imports.txt"
+          readelf --dyn-syms --wide "$d/bootdelta/pf418-shm-deny" > "$d/evidence/new-deny-imports.txt"
+          readelf --version-info --wide "$d/bootdelta/pf418-shm-deny" > "$d/evidence/new-deny-version-info.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,re,sys
+          d=pathlib.Path(sys.argv[1]);a=(d/'evidence/old-deny-imports.txt').read_text();b=(d/'evidence/new-deny-imports.txt').read_text()
+          def syms(t):return set(re.findall(r'UND\s+(\w+@GLIBC_[0-9.]+)',t))
+          assert syms(a)-syms(b)=={'__isoc23_strtol@GLIBC_2.38'} and not syms(b)-syms(a)
+          assert 'shmat@GLIBC_2.2.5' in syms(b)
+          v=(d/'evidence/new-deny-version-info.txt').read_text()
+          versions=[tuple(map(int,m.split('.'))) for m in re.findall(r'GLIBC_([0-9.]+)',v)]
+          assert versions and max(versions)<=(2,36)
+          print('PF418_DENIAL_HELPER_GLIBC_ABI_MAX_'+'.'.join(map(str,max(versions)))+'_NO_NEW_IMPORTS')
+          PY
           chmod 0555 "$d/bootdelta/"{pf416-capture,pf418-shm-deny}
-          python3 -m py_compile "$s/"*.py
-          sha256sum "$s/"*.c "$s/"*.py "$d/bootdelta/"{pf416-capture,pf418-shm-deny} "$d/fixtures/DirectRead355.exe" > "$d/evidence/pf418-source-fixture.sha256"
+          touch -d @0 "$d/bootdelta/pf418-shm-deny"
+          (cd "$d/bootdelta";printf '%s\n' pf418-shm-deny | cpio --quiet -o -H newc --owner=0:0 --reproducible | gzip -n -9) > "$d/deny-delta.cpio.gz"
+          test "$(stat -c %s "$d/deny-delta.cpio.gz")" -le 32768
+          sha256sum "$s/"*.c "$s/"*.py "$d/bootdelta/"{pf416-capture,pf418-shm-deny} "$d/fixtures/DirectRead355.exe" "$d/deny-delta.cpio.gz" > "$d/evidence/pf418-source-fixture.sha256"
       - name: Fetch exact protected Wine guest and previously proven desktop host engine
         id: boots
         env:
@@ -173,19 +208,10 @@ jobs:
           cmp "$d/evidence/exact-source-inputs.sha256" "$d/evidence/pf395-source.sha256"
           echo "b97859c42335e54fefb5e6ac97e76adc662273ae0a1cdd1e9317251fd15c3781  $d/screen-delta.cpio.gz" | sha256sum -c -
           echo PF418_APPROVED_GENERIC_SCREEN_DELTA_UNCHANGED
-          (cd "$d/pf416-approved";gzip -dc "$d/screen-delta.cpio.gz" | cpio --quiet -id --no-absolute-filenames)
-          test "$(find "$d/pf416-approved" -type f | wc -l)" = 4
-          cp "$d/pf416-approved/init" "$d/bootdelta/init-original418"
-          cp "$d/pf416-approved/init-guest" "$d/bootdelta/init-guest-original418"
-          echo "942da5a1146f40adaea1b40a1fe5e1cedb16414e53c858e6160f433338ee4143  $d/pf416-approved/pf416-launch" | sha256sum -c -
-          python3 research/pf418-mitshm-ab/patch_ab418.py "$d/bootdelta"
-          sh -n "$d/bootdelta/init";sh -n "$d/bootdelta/init-guest"
-          chmod 0555 "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny}
-          touch -d @0 "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny}
-          (cd "$d/bootdelta";printf '%s\n' init init-guest pf416-capture pf418-shm-deny | cpio --quiet -o -H newc --owner=0:0 --reproducible | gzip -n -9) > "$d/ab-delta.cpio.gz"
-          test "$(stat -c %s "$d/ab-delta.cpio.gz")" -le 131072
-          sha256sum "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny} "$d/ab-delta.cpio.gz" > "$d/evidence/ab-delta.sha256"
-          cp "$d/bootdelta/init" "$d/evidence/init-ab";cp "$d/bootdelta/init-guest" "$d/evidence/init-guest-ab"
+          echo "4df17230241272967cf009f36d550731b28f3ec0a5ed5eeef75456c9df8d70e4  $d/ab-delta.cpio.gz" | sha256sum -c -
+          echo "0da5f5aabf44590643674e4480cfa2e9cbc7b21d9e9ccf232cc5392f533432e5  $d/bootdelta/pf416-capture" | sha256sum -c -
+          sha256sum "$d/ab-delta.cpio.gz" "$d/deny-delta.cpio.gz" > "$d/evidence/ab-delta.sha256"
+          echo PF418_RETAINED_XSHM_POSITIVE_OVERLAY_EXACT_ONLY_DENIAL_OVERRIDE
       - name: Actual same Wine benchmark alternating adjacent XGetImage and XShmGetImage with protected cleanup
         run: |
           set -euo pipefail
@@ -205,12 +231,13 @@ jobs:
           unzip -p "$d/benchmark-proof.zip" control.sha256 > "$d/pf417-control.sha256"
           cmp "$d/evidence/control.sha256" "$d/pf417-control.sha256"
 
-          cat "$d/trusted-direct.bin" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$d/ab-delta.cpio.gz" > "$d/boot.cpio.gz"
+          cat "$d/trusted-direct.bin" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$d/ab-delta.cpio.gz" "$d/deny-delta.cpio.gz" > "$d/boot.cpio.gz"
           cmp "$d/trusted-direct.bin" <(head -c 36994324 "$d/boot.cpio.gz")
           cmp "$d/control/direct-config.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip=36994324 count="$(stat -c %s "$d/control/direct-config.cpio.gz")" status=none)
           delta_offset=$((36994324+$(stat -c %s "$d/control/direct-config.cpio.gz")))
           cmp "$d/screen-delta.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip="$delta_offset" count=19062 status=none)
-          sha256sum "$d/boot.cpio.gz" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$d/ab-delta.cpio.gz" > "$d/evidence/new-boot.sha256"
+          cmp "$d/ab-delta.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip="$((delta_offset+19062))" count=23011 status=none)
+          sha256sum "$d/boot.cpio.gz" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$d/ab-delta.cpio.gz" "$d/deny-delta.cpio.gz" > "$d/evidence/new-boot.sha256"
           truncate -s 3221225472 "$scratch"
           mkdir -m 700 "$d/xdg"
           icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
@@ -262,6 +289,7 @@ jobs:
           name: pf418-failed-experiment-host-only-quarantine
           path: |
             ${{ runner.temp }}/pf395-direct-desktop/ab-delta.cpio.gz
+            ${{ runner.temp }}/pf395-direct-desktop/deny-delta.cpio.gz
             ${{ runner.temp }}/pf395-direct-desktop/bootdelta/pf416-capture
             ${{ runner.temp }}/pf395-direct-desktop/bootdelta/pf418-shm-deny
           if-no-files-found: warn
