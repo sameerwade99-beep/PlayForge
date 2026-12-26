@@ -23,6 +23,7 @@
 #define BYTES (W*H*3)
 #define SCREEN_UID 1001
 #define SCREEN_FD 8
+#define READY_FD 9
 #define SCREEN_SECONDS 2400
 static const uint32_t K[64]={
 0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
@@ -78,6 +79,7 @@ int main(int argc,char**argv){
     struct stat st;int fd=SCREEN_FD;
     if(fstat(fd,&st)||!S_ISCHR(st.st_mode)||st.st_uid!=0||st.st_gid!=0||(st.st_mode&0777)!=0600||major(st.st_rdev)!=expected_major||minor(st.st_rdev)!=expected_minor)return 3;
     int flags=fcntl(fd,F_GETFL);if(flags<0||(flags&O_ACCMODE)!=O_RDWR||fcntl(fd,F_SETFL,flags|O_NONBLOCK)||fcntl(fd,F_SETFD,FD_CLOEXEC))return 3;
+    struct stat ready;if(fstat(READY_FD,&ready)||!S_ISFIFO(ready.st_mode)||ready.st_uid!=0||ready.st_gid!=0||(ready.st_mode&0777)!=0600||fcntl(READY_FD,F_SETFD,FD_CLOEXEC))return 3;
     puts("PF416_SCREEN_DEDICATED_UID_INHERITED_CHAR_FD_OK");fflush(stdout);
     Display*d=XOpenDisplay(NULL);if(!d)return 4;int screen=DefaultScreen(d);
     int width=DisplayWidth(d,screen),height=DisplayHeight(d,screen),ev,err,major,minor;
@@ -88,6 +90,7 @@ int main(int argc,char**argv){
     static const unsigned char expected[32]={0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad};
     if(memcmp(probe,expected,32))return 7;
     printf("PF416_CAPTURE_ROOT=%dx%d VIEWPORT=%dx%d XTEST=%d.%d\n",width,height,W,H,major,minor);puts("PF416_GUEST_SCREEN_CAPTURE_READY size=1280x720");fflush(stdout);
+    ssize_t ready_sent;do{ready_sent=write(READY_FD,"R\n",2);}while(ready_sent<0&&errno==EINTR);if(ready_sent!=2)return 7;close(READY_FD);
     long long initial_ns=ns();if(initial_ns<0)return 8;
     long long overall=initial_ns+(long long)SCREEN_SECONDS*1000000000LL;
     uint64_t keys=0,deltas=0,payload_total=0,taps=0;
