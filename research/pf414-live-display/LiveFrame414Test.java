@@ -66,7 +66,7 @@ public final class LiveFrame414Test {
         ok("invalid_header_size",()->{byte[] p=packet(1);p[7]=55;rejection(p);});
         ok("invalid_initial_sequence",()->rejection(packet(2)));
         ok("negative_sequence",()->rejection(packet(-1)));
-        ok("forged_dimension",()->{byte[] p=packet(1);p[17]=0;rejection(p);});
+        ok("forged_dimension",()->{byte[] p=packet(1);p[16]=4;rejection(p);});
         ok("oversized_payload",()->{byte[] p=Arrays.copyOf(packet(1),56);alter(p,20,Integer.MAX_VALUE);rejection(p);});
         ok("short_payload",()->{byte[] p=Arrays.copyOf(packet(1),56);alter(p,20,3);rejection(p);});
         ok("digest_corruption",()->{byte[] p=packet(1);p[p.length-1]^=1;rejection(p);});
