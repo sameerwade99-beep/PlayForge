@@ -95,7 +95,7 @@ jobs:
           (p/"data/empty.rpf").write_bytes(b"")
           PY
           (cd "$d/fixtures"; sha256sum DirectRead355.exe data/large.rpf data/empty.rpf data/ProfileExec411.exe) > "$d/evidence/original.sha256"
-      - name: Single boot: installed PE attempt, unchanged noexec/source integrity
+      - name: Single boot - installed PE attempt, unchanged noexec/source integrity
         run: |
           set -euo pipefail
           d="$RUNNER_TEMP/pf355-fuse"
