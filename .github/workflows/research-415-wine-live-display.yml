@@ -33,6 +33,10 @@ jobs:
           java -cp "$RUNNER_TEMP/pf415-java" com.playforge.playforge.LiveDelta415Test | tee "$d/evidence/java-wire.txt"
           grep -Fx 'PF415_JAVA_STRICT_KEYFRAME_DELTA_TESTS_PASS count=32' "$d/evidence/java-wire.txt"
           x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -Wl,--no-insert-timestamp "$s/win64_live415.c" -o "$d/fixtures/DirectRead355.exe" -ld3d11 -ldxgi -ldxguid -luuid
+          x86_64-w64-mingw32-objdump -f "$d/fixtures/DirectRead355.exe" | tee "$d/evidence/pe-file-format.txt"
+          x86_64-w64-mingw32-objdump -p "$d/fixtures/DirectRead355.exe" | grep -E 'DLL Name:|AddressOfEntryPoint|Subsystem' | tee "$d/evidence/pe-imports-entry.txt"
+          grep -F 'file format pei-x86-64' "$d/evidence/pe-file-format.txt"
+          grep -i 'DLL Name: d3d11.dll' "$d/evidence/pe-imports-entry.txt"
           xtst="$(gcc -print-file-name=libXtst.a)";test -f "$xtst"
           dpkg-query -W libxtst-dev | tee "$d/evidence/xtst-provenance.txt"
           sha256sum "$xtst" >> "$d/evidence/xtst-provenance.txt"
@@ -140,6 +144,12 @@ jobs:
           cmp "$d/evidence/exact-source-inputs.sha256" "$d/evidence/pf395-source.sha256"
           python3 research/pf415-wine-live-display/patch_boot415.py "$d/bootdelta"
           sh -n "$d/bootdelta/init"; sh -n "$d/bootdelta/init-guest"
+          marker='PF415_WIN64_D3D11_GUI_READY fl=b000'
+          printf '%s\n%s\r\n%s\r\r\n%s extra\nX%s\nPF415_GUI_METRICS width=1280 height=720\r\n' "$marker" "$marker" "$marker" "$marker" "$marker" |
+            awk -v screenapp=/dev/null -f "$d/bootdelta/marker-logic415.awk" | tee "$d/evidence/marker-lf-crlf-test.txt"
+          test "$(grep -c '^PF415_LIVE_SYNTHETIC_PRESENT_READY$' "$d/evidence/marker-lf-crlf-test.txt")" = 2
+          test "$(grep -c '^PF415_LIVE_APP_LOG: ' "$d/evidence/marker-lf-crlf-test.txt")" = 3
+          echo PF415_MARKER_LF_CRLF_EXACT_REJECT_SUFFIX_PREFIX_DOUBLE_CR_PASS
           chmod 0555 "$d/bootdelta/"{init,init-guest,pf415-capture}
           touch -d @0 "$d/bootdelta/"{init,init-guest,pf415-capture}
           (cd "$d/bootdelta"; printf '%s\n' init init-guest pf415-capture | cpio --quiet -o -H newc --owner=0:0 --reproducible | gzip -n -9) > "$d/screen-delta.cpio.gz"
@@ -213,4 +223,14 @@ jobs:
           name: pf415-screen-boot-delta-host-only
           path: ${{ runner.temp }}/pf395-direct-desktop/screen-delta.cpio.gz
           if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pf415-failed-stage-fixtures-quarantine-host-only
+          path: |
+            ${{ runner.temp }}/pf395-direct-desktop/screen-delta.cpio.gz
+            ${{ runner.temp }}/pf395-direct-desktop/bootdelta/pf415-capture
+            ${{ runner.temp }}/pf395-direct-desktop/fixtures/DirectRead355.exe
+          if-no-files-found: warn
           retention-days: 14
