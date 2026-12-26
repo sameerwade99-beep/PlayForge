@@ -1,0 +1,13 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.updater.wine410" android:versionCode="410" android:versionName="410">
+  <uses-sdk android:minSdkVersion="34" android:targetSdkVersion="36"/>
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+  <queries><package android:name="com.playforge.diagnostics.wine408"/></queries>
+  <application android:label="PlayForge Windows Error Diagnostic Update 410" android:allowBackup="false" android:debuggable="false" android:usesCleartextTraffic="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <provider android:name=".VerifiedApkProvider" android:authorities="com.playforge.updater.wine410.verified" android:exported="false" android:grantUriPermissions="true">
+      <grant-uri-permission android:path="/verified/PF410.apk"/>
+    </provider>
+  </application>
+</manifest>
