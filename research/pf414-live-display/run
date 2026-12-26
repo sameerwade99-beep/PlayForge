@@ -31,7 +31,8 @@ while test -z "$port"; do
     for n in /sys/class/virtio-ports/*/name; do
         test -r "$n" || continue
         if test "$(cat "$n")" = playforge.screen414; then
-            dev="/dev/$(basename "$(dirname "$n")")"
+            portpath=${n%/name}
+            dev="/dev/${portpath##*/}"
             test -z "$port" || exit 1
             test -c "$dev" && port="$dev"
         fi
