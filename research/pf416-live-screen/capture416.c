@@ -1,0 +1,143 @@
+/* Generic bounded live X11 capture via local VirtIO serial.
+ * PFS2 full RGB or ordered 64x64 tile deltas, exact SHA256, one validated PFA1 response in flight.
+ * No screenshot files, external network, fixture-specific pixel generation. */
+#define _GNU_SOURCE
+#include <X11/Xlib.h>
+#include <X11/Xutil.h>
+#include <X11/extensions/XTest.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <time.h>
+#include <sys/stat.h>
+#include <sys/prctl.h>
+#include <sys/sysmacros.h>
+#include <limits.h>
+#define W 1280
+#define H 720
+#define BYTES (W*H*3)
+#define SCREEN_UID 1001
+#define SCREEN_FD 8
+#define SCREEN_SECONDS 2400
+static const uint32_t K[64]={
+0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
+static uint32_t rotr(uint32_t x,unsigned n){return (x>>n)|(x<<(32-n));}
+static uint32_t get32(const unsigned char*p){return ((uint32_t)p[0]<<24)|((uint32_t)p[1]<<16)|((uint32_t)p[2]<<8)|p[3];}
+static void put32(unsigned char*p,uint32_t x){p[0]=(unsigned char)(x>>24);p[1]=(unsigned char)(x>>16);p[2]=(unsigned char)(x>>8);p[3]=(unsigned char)x;}
+static void put16(unsigned char*p,unsigned x){p[0]=(unsigned char)(x>>8);p[1]=(unsigned char)x;}
+static unsigned get16(const unsigned char*p){return ((unsigned)p[0]<<8)|p[1];}
+static void put64(unsigned char*p,uint64_t x){put32(p,(uint32_t)(x>>32));put32(p+4,(uint32_t)x);}
+static uint64_t get64(const unsigned char*p){return ((uint64_t)get32(p)<<32)|get32(p+4);}
+static void block(uint32_t*s,const unsigned char*p){
+    uint32_t w[64];for(unsigned i=0;i<16;i++)w[i]=get32(p+i*4);
+    for(unsigned i=16;i<64;i++){uint32_t a=w[i-15],b=w[i-2];w[i]=w[i-16]+(rotr(a,7)^rotr(a,18)^(a>>3))+w[i-7]+(rotr(b,17)^rotr(b,19)^(b>>10));}
+    uint32_t a=s[0],b=s[1],c=s[2],d=s[3],e=s[4],f=s[5],g=s[6],h=s[7];
+    for(unsigned i=0;i<64;i++){uint32_t t=h+(rotr(e,6)^rotr(e,11)^rotr(e,25))+((e&f)^(~e&g))+K[i]+w[i];uint32_t u=(rotr(a,2)^rotr(a,13)^rotr(a,22))+((a&b)^(a&c)^(b&c));h=g;g=f;f=e;e=d+t;d=c;c=b;b=a;a=t+u;}
+    s[0]+=a;s[1]+=b;s[2]+=c;s[3]+=d;s[4]+=e;s[5]+=f;s[6]+=g;s[7]+=h;
+}
+static void sha(const unsigned char*p,size_t n,unsigned char*out){
+    uint32_t s[8]={0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+    size_t full=n&~(size_t)63;for(size_t i=0;i<full;i+=64)block(s,p+i);
+    unsigned char tail[128]={0};size_t rest=n-full;memcpy(tail,p+full,rest);tail[rest]=128;size_t len=rest<56?64:128;put64(tail+len-8,(uint64_t)n*8);
+    block(s,tail);if(len==128)block(s,tail+64);for(unsigned i=0;i<8;i++)put32(out+4*i,s[i]);
+}
+static long long ns(void){struct timespec t;if(clock_gettime(CLOCK_MONOTONIC,&t))return -1;return (long long)t.tv_sec*1000000000LL+t.tv_nsec;}
+static int io(int f,void*buffer,size_t n,int write_mode,long long end){
+    unsigned char*p=buffer;size_t got=0;
+    while(got<n){long long now=ns();if(now<0||now>=end)return 0;
+        struct pollfd q={.fd=f,.events=(short)(write_mode?POLLOUT:POLLIN)};
+        int ms=(int)((end-now+999999)/1000000);if(ms>100)ms=100;
+        int r=poll(&q,1,ms);if(r<0&&errno==EINTR)continue;if(r<0||(q.revents&(POLLERR|POLLNVAL|POLLHUP)))return 0;
+        if(!r)continue;
+        ssize_t k=write_mode?write(f,p+got,n-got):read(f,p+got,n-got);
+        if(k>0){got+=(size_t)k;continue;}if(k<0&&(errno==EINTR||errno==EAGAIN||errno==EWOULDBLOCK))continue;return 0;
+    }return 1;
+}
+static int decimal(const char*s,unsigned*out){
+    if(!s||!*s)return 0;
+    unsigned n=0;for(;*s;s++){if(*s<'0'||*s>'9'||n>(UINT_MAX-(unsigned)(*s-'0'))/10)return 0;n=n*10+(unsigned)(*s-'0');}
+    *out=n;return 1;
+}
+int main(int argc,char**argv){
+    unsigned expected_major,expected_minor;
+    if(argc!=3||!decimal(argv[1],&expected_major)||!decimal(argv[2],&expected_minor))return 1;
+    if(getuid()!=SCREEN_UID||geteuid()!=SCREEN_UID||getgid()!=SCREEN_UID||getegid()!=SCREEN_UID||getgroups(0,NULL)!=0)return 2;
+    if(prctl(PR_GET_NO_NEW_PRIVS,0L,0L,0L,0L)!=1||prctl(PR_SET_DUMPABLE,0L,0L,0L,0L)||prctl(PR_GET_DUMPABLE,0L,0L,0L,0L)!=0)return 2;
+    struct stat st;int fd=SCREEN_FD;
+    if(fstat(fd,&st)||!S_ISCHR(st.st_mode)||st.st_uid!=0||st.st_gid!=0||(st.st_mode&0777)!=0600||major(st.st_rdev)!=expected_major||minor(st.st_rdev)!=expected_minor)return 3;
+    int flags=fcntl(fd,F_GETFL);if(flags<0||(flags&O_ACCMODE)!=O_RDWR||fcntl(fd,F_SETFL,flags|O_NONBLOCK)||fcntl(fd,F_SETFD,FD_CLOEXEC))return 3;
+    puts("PF416_SCREEN_DEDICATED_UID_INHERITED_CHAR_FD_OK");fflush(stdout);
+    Display*d=XOpenDisplay(NULL);if(!d)return 4;int screen=DefaultScreen(d);
+    int width=DisplayWidth(d,screen),height=DisplayHeight(d,screen),ev,err,major,minor;
+    if(width!=W||height!=H||!XTestQueryExtension(d,&ev,&err,&major,&minor))return 5;
+    unsigned char *rgb=malloc(BYTES),*prev=malloc(BYTES);if(!rgb||!prev)return 6;
+    unsigned char base_sha[32]={0};uint64_t base_seq=0;
+    unsigned char probe[32];sha((const unsigned char*)"abc",3,probe);
+    static const unsigned char expected[32]={0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad};
+    if(memcmp(probe,expected,32))return 7;
+    printf("PF416_CAPTURE_ROOT=%dx%d VIEWPORT=%dx%d XTEST=%d.%d\n",width,height,W,H,major,minor);fflush(stdout);
+    long long initial_ns=ns();if(initial_ns<0)return 8;
+    long long overall=initial_ns+(long long)SCREEN_SECONDS*1000000000LL;
+    uint64_t keys=0,deltas=0,payload_total=0,taps=0;unsigned emitted=0;
+    for(uint64_t seq=1;seq<UINT64_MAX;seq++){
+        long long start=ns();if(start<0||start>=overall)return 8;
+        XImage*im=XGetImage(d,RootWindow(d,screen),0,0,W,H,AllPlanes,ZPixmap);
+        if(!im||im->width!=W||im->height!=H||im->bits_per_pixel!=32||im->depth!=24||im->bytes_per_line<W*4||
+            im->red_mask!=0xff0000||im->green_mask!=0xff00||im->blue_mask!=0xff||im->byte_order!=LSBFirst)return 9;
+        for(unsigned y=0;y<H;y++){const unsigned char*p=(const unsigned char*)im->data+y*(size_t)im->bytes_per_line;unsigned char*q=rgb+y*W*3;for(unsigned x=0;x<W;x++){q[x*3]=p[x*4+2];q[x*3+1]=p[x*4+1];q[x*3+2]=p[x*4];}}
+        XDestroyImage(im);long long acquired=ns();
+        unsigned char h[104]={0},changed[240]={0};
+        unsigned count=0,payload=0;
+        unsigned kind=(base_seq&&seq%60)?1:0;
+        if(kind){
+            for(unsigned id=0;id<240;id++){
+                unsigned x=(id%20)*64,y=(id/20)*64,rh=H-y<64?H-y:64;
+                for(unsigned row=0;row<rh;row++){
+                    size_t off=((size_t)(y+row)*W+x)*3;
+                    if(memcmp(rgb+off,prev+off,64*3)){changed[id]=1;count++;payload+=4+64*rh*3;break;}
+                }
+            }
+            if(payload>=BYTES)kind=0;
+        }
+        if(!kind){count=0;payload=BYTES;}
+        memcpy(h,"PFS2",4);put16(h+4,2);put16(h+6,104);put64(h+8,seq);put16(h+16,W);put16(h+18,H);put32(h+20,payload);
+        if(kind){put64(h+24,base_seq);memcpy(h+32,base_sha,32);}
+        sha(rgb,BYTES,h+64);put16(h+96,kind);put16(h+98,count);
+        long long captured=ns(),deadline=captured+7000000000LL;if(deadline>overall)deadline=overall;
+        if(!io(fd,h,sizeof(h),1,deadline))return 10;
+        if(!kind){if(!io(fd,rgb,BYTES,1,deadline))return 10;}
+        else {
+            unsigned char tile[4+64*64*3];
+            for(unsigned id=0;id<240;id++)if(changed[id]){
+                unsigned x=(id%20)*64,y=(id/20)*64,rh=H-y<64?H-y:64;
+                put16(tile,id);put16(tile+2,0);
+                for(unsigned row=0;row<rh;row++)memcpy(tile+4+row*64*3,rgb+((size_t)(y+row)*W+x)*3,64*3);
+                if(!io(fd,tile,4+rh*64*3,1,deadline))return 10;
+            }
+        }
+        long long sent=ns();unsigned char a[24];if(!io(fd,a,sizeof(a),0,deadline))return 11;
+        unsigned op=get16(a+16),x=get16(a+18),y=get16(a+20);
+        if(memcmp(a,"PFA1",4)||get16(a+4)!=1||get16(a+6)!=24||get64(a+8)!=seq||get16(a+22)||op>2||
+           (op==1?(x>=W||y>=H):(x!=0||y!=0)))return 12;
+        if(kind)deltas++;else keys++;payload_total+=payload;
+        if(emitted<32&&(seq<=4||seq%120==0||op==2)){
+            emitted++;printf("PF416_FRAME_ACK seq=%llu op=%u kind=%u payload=%u tiles=%u capture_us=%lld delta_hash_us=%lld send_us=%lld ack_us=%lld\n",(unsigned long long)seq,op,kind,payload,count,(acquired-start)/1000,(captured-acquired)/1000,(sent-captured)/1000,(ns()-sent)/1000);fflush(stdout);
+        }
+        if(op==2){free(rgb);free(prev);close(fd);XCloseDisplay(d);printf("PF416_SCREEN_SUMMARY frames=%llu keys=%llu deltas=%llu payload_bytes=%llu taps=%llu\n",(unsigned long long)seq,(unsigned long long)keys,(unsigned long long)deltas,(unsigned long long)payload_total,(unsigned long long)taps);puts("PF416_CAPTURE_EXPLICIT_STOP");return 0;}
+        if(op==1){if(!XTestFakeMotionEvent(d,screen,(int)x,(int)y,CurrentTime)||!XTestFakeButtonEvent(d,1,True,CurrentTime)||!XTestFakeButtonEvent(d,1,False,CurrentTime))return 13;XSync(d,False);taps++;if(taps<=8){printf("PF416_CAPTURE_XTEST_TAP x=%u y=%u\n",x,y);fflush(stdout);}}
+        unsigned char *old=prev;prev=rgb;rgb=old;memcpy(base_sha,h+64,32);base_seq=seq;
+        struct timespec ts={0,50000000};nanosleep(&ts,NULL);
+    }return 14;
+}
