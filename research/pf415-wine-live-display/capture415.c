@@ -80,7 +80,7 @@ int main(int argc,char**argv){
         if(!im||im->width!=W||im->height!=H||im->bits_per_pixel!=32||im->depth!=24||im->bytes_per_line<W*4||
             im->red_mask!=0xff0000||im->green_mask!=0xff00||im->blue_mask!=0xff||im->byte_order!=LSBFirst)return 9;
         for(unsigned y=0;y<H;y++){const unsigned char*p=(const unsigned char*)im->data+y*(size_t)im->bytes_per_line;unsigned char*q=rgb+y*W*3;for(unsigned x=0;x<W;x++){q[x*3]=p[x*4+2];q[x*3+1]=p[x*4+1];q[x*3+2]=p[x*4];}}
-        XDestroyImage(im);
+        XDestroyImage(im);long long acquired=ns();
         unsigned char h[104]={0},changed[240]={0};
         unsigned count=0,payload=0;
         unsigned kind=(base_seq&&seq%60)?1:0;
@@ -114,7 +114,7 @@ int main(int argc,char**argv){
         unsigned op=get16(a+16),x=get16(a+18),y=get16(a+20);
         if(memcmp(a,"PFA1",4)||get16(a+4)!=1||get16(a+6)!=24||get64(a+8)!=seq||get16(a+22)||op>2||
            (op==1?(x>=W||y>=H):(x!=0||y!=0)))return 12;
-        printf("PF415_FRAME_ACK seq=%llu op=%u kind=%u payload=%u tiles=%u capture_hash_us=%lld send_us=%lld ack_us=%lld\n",(unsigned long long)seq,op,kind,payload,count,(captured-start)/1000,(sent-captured)/1000,(ns()-sent)/1000);fflush(stdout);
+        printf("PF415_FRAME_ACK seq=%llu op=%u kind=%u payload=%u tiles=%u capture_us=%lld delta_hash_us=%lld send_us=%lld ack_us=%lld\n",(unsigned long long)seq,op,kind,payload,count,(acquired-start)/1000,(captured-acquired)/1000,(sent-captured)/1000,(ns()-sent)/1000);fflush(stdout);
         if(op==2){free(rgb);free(prev);close(fd);XCloseDisplay(d);puts("PF415_CAPTURE_EXPLICIT_STOP");return 0;}
         if(op==1){if(!XTestFakeMotionEvent(d,screen,(int)x,(int)y,CurrentTime)||!XTestFakeButtonEvent(d,1,True,CurrentTime)||!XTestFakeButtonEvent(d,1,False,CurrentTime))return 13;XSync(d,False);printf("PF415_CAPTURE_XTEST_TAP x=%u y=%u\n",x,y);fflush(stdout);}
         unsigned char *old=prev;prev=rgb;rgb=old;memcpy(base_sha,h+64,32);base_seq=seq;
