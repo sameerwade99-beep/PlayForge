@@ -1,0 +1,110 @@
+name: PF409 separate Windows error diagnostic exact original signer only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-409-evidence-recovery.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Authenticate exact unsigned candidate and proof; no compilation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf409sign";mkdir -p "$d"/{evidence,proof,approved,quarantine}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17880541594 51867674083 14968362 4e4dfa1c2df88370cec8d761bdef1402c4067f9ed9749b39909b1d33817eb228 "$d/unsigned.apk"
+          fetch 17880198986 51867674083 5555 eab5f795ccbcec1be2376306edb471db7dd70797df4a1976820fe22fec368a4d "$d/proof.zip"
+          unzip -q "$d/proof.zip" -d "$d/proof"
+          grep -Fx PF409_CHECKPOINT_CODEC_REAL_ATOMIC_REPLACE_INTERRUPTION_BOUNDS_AND_LIVE_MARKER_PASS_HOST_ONLY "$d/proof/recovery-tests.txt"
+          grep -Fx PF409_EXACT_15_UNCHANGED_COMPRESSED_STREAMS_ONLY_DEX_MANIFEST_CHANGED "$d/proof/compressed-retention.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/proof/prior-signer.txt"
+          grep -F '4e4dfa1c2df88370cec8d761bdef1402c4067f9ed9749b39909b1d33817eb228 ' "$d/proof/unsigned.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);echo "PF409_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/unsigned.apk" > "$d/evidence/unsigned-alignment.txt"
+          if "$sdk/apksigner" verify "$d/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          cat > "$d/verify.py" <<'PY'
+          import pathlib,zipfile,json,hashlib,sys
+          d=pathlib.Path(sys.argv[1]);apk=pathlib.Path(sys.argv[2])
+          p=json.loads((d/"proof/all-entry-pins.json").read_text())
+          with zipfile.ZipFile(apk) as z:
+              infos=[i for i in z.infolist() if not i.is_dir()]
+              assert len(infos)==len(p)==17 and {i.filename for i in infos}==set(p)
+              r={}
+              for i in infos:
+                  b=z.read(i);r[i.filename]={"bytes":len(b),"sha256":hashlib.sha256(b).hexdigest(),"compression":i.compress_type}
+              assert r==p and not any(n.startswith('assets/payload/') for n in r)
+              assert r["lib/arm64-v8a/libbox64.so"]["sha256"]=="68af60773279bbf5e6e01922fd7af2aeb276764e2eecc0e30a36a3430075d229"
+              assert r["lib/arm64-v8a/libpf408-guardian.so"]["sha256"]=="c1c0bf0f6c5b321270669ab59389c00a6338fa3dfc4768933fd018d77b181dcb"
+              (d/"evidence/all-entry-pins.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+          print("PF409_EXACT_ALL_ENTRIES_UNCHANGED",len(p))
+          PY
+          python3 -B "$d/verify.py" "$d" "$d/unsigned.apk"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/unsigned.apk" > "$d/evidence/unsigned-manifest.txt"
+          cmp "$d/proof/manifest.txt" "$d/evidence/unsigned-manifest.txt"
+          test "$(grep -c 'com.playforge.diagnostics.wine404' "$d/evidence/unsigned-manifest.txt")" = 1
+          if grep -E 'E: (service|provider|receiver|uses-permission)' "$d/evidence/unsigned-manifest.txt";then exit 1;fi
+          "$sdk/aapt" dump badging "$d/unsigned.apk" > "$d/evidence/unsigned-badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.wine408' versionCode='409'" "$d/evidence/unsigned-badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/unsigned-badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/unsigned-badging.txt";then exit 1;fi
+      - name: Original authorized signing key only
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf409sign";umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf408-key.XXXXXX");trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF409_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$d/quarantine/PF409-ERROR-DIAGNOSTIC-SIGNED-DO-NOT-INSTALL.apk" "$d/unsigned.apk"
+      - name: Verify original single v2 signer, exact bytes and manifest, no permissions
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf409sign";apk="$d/quarantine/PF409-ERROR-DIAGNOSTIC-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF409_SDK/apksigner" verify --verbose --print-certs "$apk" | tee "$d/evidence/signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/signer.txt"
+          grep -Fx 'Verified using v2 scheme (APK Signature Scheme v2): true' "$d/evidence/signer.txt"
+          "$PF409_SDK/aapt" dump badging "$apk" > "$d/evidence/badging.txt";cmp "$d/evidence/unsigned-badging.txt" "$d/evidence/badging.txt"
+          "$PF409_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt";cmp "$d/evidence/unsigned-manifest.txt" "$d/evidence/manifest.txt"
+          "$PF409_SDK/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          python3 -B "$d/verify.py" "$d" "$apk"
+          mv "$apk" "$d/approved/PlayForge-Windows-Error-Diagnostic-409.apk"
+          (cd "$d/approved";sha256sum PlayForge-Windows-Error-Diagnostic-409.apk | tee "$d/evidence/signed-apk.sha256")
+          stat -c 'PF409_SIGNED_DIAGNOSTIC_BYTES %s' "$d/approved/PlayForge-Windows-Error-Diagnostic-409.apk"
+          echo PF409_STANDALONE_SIGNED_EXACT_ERROR_DIAGNOSTIC_NO_PERMISSIONS_DEVICE_TEST_PENDING
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf409-error-diagnostic-original-signer-proof
+          path: ${{ runner.temp }}/pf409sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf409sign/approved/PlayForge-Windows-Error-Diagnostic-409.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf409sign/quarantine/PF409-ERROR-DIAGNOSTIC-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
