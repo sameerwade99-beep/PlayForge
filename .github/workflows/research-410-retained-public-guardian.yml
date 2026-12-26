@@ -1,0 +1,166 @@
+name: PF410 retained PF410 public guardian handshake and recovery only
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-410-retained-public-guardian.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact signed and unsigned PF408 and retained Java pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf410apk";mkdir -p "$d"/{evidence,native,abi,guardian,guardproof,sem,prior,package/lib/arm64-v8a,package/assets,java,classes,dex,test}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17880676817 51867767875 14972472 65ad40f30cd99743de37afb2626fa969f5012d5f654c20e43a44f49fa3b7b76c "$d/prior-signed.apk"
+          fetch 17880028429 51867767875 5245 05572c3a5c3a95faac524bcba15b1feccc0bdc50c641a221bd248037270e73fe "$d/prior.zip"
+          fetch 17880541594 51867674083 14968362 4e4dfa1c2df88370cec8d761bdef1402c4067f9ed9749b39909b1d33817eb228 "$d/prior-unsigned.apk"
+          fetch 17880043125 51866688792 8116 429ba83da6e5449c900e80bb3d76b1fb94eaf3743f0ab19a061efaf094dae75a "$d/abi.zip"
+          fetch 17881080743 51868636609 11463 a2c430b54d1f5bc32b6e5b2afa7b9744e23f92528129dea808383bbc672b4e16 "$d/guardian.zip"
+          fetch 17881260650 51868636609 7768 26222078eb21ca46eeda5b76d27d42a75185d0b0f0543d54dded9b41a9e21ad7 "$d/guardproof.zip"
+          unzip -q "$d/prior.zip" -d "$d/prior";unzip -q "$d/abi.zip" -d "$d/abi";unzip -q "$d/guardian.zip" -d "$d/guardian";unzip -q "$d/guardproof.zip" -d "$d/guardproof"
+          (cd "$d/guardian";sha256sum -c "$d/guardproof/module.sha256")
+          jq -e '.sha256=="307cefa653874832d6019cd94c1af8385d483a8c82ed8232a669477c1a0bdea0" and .bytes==25008 and .strong_import_count==50 and .unresolved==[] and .alignment==16384' "$d/guardproof/public-ndk-guardian.json"
+          sha256sum -c "$d/guardproof/source.sha256"
+          grep -Fx PF410_HOST_AUTHENTIC_PRE_ANCHOR_HANDSHAKE_LIFECYCLE_PASS_NOT_ANDROID "$d/guardproof/host-guardian.txt"
+          test "$(grep -Ec '^PF(408|410)_HOST_' "$d/guardproof/host-guardian.txt")" = 19
+          cp "$d/guardproof/"{public-ndk-guardian.json,host-guardian.txt} "$d/evidence/"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/prior-signed.apk" | tee "$d/evidence/prior-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/prior-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/prior-signer.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/prior-signed.apk" > "$d/evidence/old-manifest.txt"
+          cmp "$d/prior/manifest.txt" "$d/evidence/old-manifest.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,zipfile,hashlib
+          d=pathlib.Path(sys.argv[1]);p=json.loads((d/"prior/all-entry-pins.json").read_text())
+          for a in ("prior-signed.apk","prior-unsigned.apk"):
+              with zipfile.ZipFile(d/a) as z:
+                  i=[i for i in z.infolist() if not i.is_dir()]
+                  assert len(i)==len(p)==17 and {v.filename for v in i}==set(p)
+                  assert {v.filename:{"bytes":len(z.read(v)),"sha256":hashlib.sha256(z.read(v)).hexdigest(),"compression":v.compress_type} for v in i}==p
+          assert p["lib/arm64-v8a/libbox64.so"]["sha256"]=="68af60773279bbf5e6e01922fd7af2aeb276764e2eecc0e30a36a3430075d229"
+          assert p["lib/arm64-v8a/libpf408-guardian.so"]["sha256"]=="c1c0bf0f6c5b321270669ab59389c00a6338fa3dfc4768933fd018d77b181dcb"
+          print("PF410_EXACT_PF408_RETAINED_NATIVE_AND_17_ENTRIES")
+          PY
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"abi/Pins404.java").read_text()
+          assert s.count("23928L")==1 and s.count("c1c0bf0f6c5b321270669ab59389c00a6338fa3dfc4768933fd018d77b181dcb")==1
+          s=s.replace("23928L","25008L").replace("c1c0bf0f6c5b321270669ab59389c00a6338fa3dfc4768933fd018d77b181dcb","307cefa653874832d6019cd94c1af8385d483a8c82ed8232a669477c1a0bdea0")
+          (d/"java/Pins404.java").write_text(s)
+          PY
+      - name: Test exact Java handshake/reboot and retained repack; only guardian change
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf410apk";r=research/pf410-public-guardian-handshake
+          javac -d "$d/test" "$r/"{GuardianHello410.java,GuardianHello410Test.java,BootGate410.java,BootGate410Test.java,CrashStamp410.java,CrashStamp410Test.java,Checkpoint409.java} research/pf409-evidence-recovery/{Checkpoint409Test.java,BoundedDrain408.java}
+          for t in GuardianHello410Test BootGate410Test CrashStamp410Test Checkpoint409Test;do java -cp "$d/test" "com.playforge.diagnostics.wine408.$t" | tee "$d/evidence/$t.txt";done
+          grep -Fx PF410_JAVA_FIRST_EXCLUSIVE_HELLO_EXACT_PEER_NONCE_AND_13_NEGATIVES_PASS "$d/evidence/GuardianHello410Test.txt"
+          grep -Fx PF410_BOOT_GATE_BINDING_MONOTONIC_RESET_AND_FAIL_CLOSED_NEGATIVES_PASS "$d/evidence/BootGate410Test.txt"
+          grep -Fx PF410_FATAL_JAVA_CLASS_OWN_FRAME_ONLY_NO_MESSAGE_PATH_OR_UNRELATED_STACK_PASS "$d/evidence/CrashStamp410Test.txt"
+          grep -Fx PF409_CHECKPOINT_CODEC_REAL_ATOMIC_REPLACE_INTERRUPTION_BOUNDS_AND_LIVE_MARKER_PASS_HOST_ONLY "$d/evidence/Checkpoint409Test.txt"
+          cp "$r/"{ProbeActivity.java,GuardianHello410.java,BootGate410.java,CrashStamp410.java,Checkpoint409.java} research/pf409-evidence-recovery/BoundedDrain408.java research/pf408-device-diagnostic/GuardianStatus408.java "$d/java/"
+          for f in research/pf405-bounded-group/HeadlessMenu405.java research/pf404-device-headless/StageTarget404.java;do sed 's/^package com.playforge.diagnostics.wine404;$/package com.playforge.diagnostics.wine408;/' "$f" > "$d/java/$(basename "$f")";done
+          if grep -E 'child\.pid\(|ProcessHandle|getDeclaredField|/proc/' "$r/ProbeActivity.java" "$r/GuardianHello410.java";then exit 1;fi
+          grep -F 'if(newCheckpointStarted&&clean&&safeCleanup' "$r/ProbeActivity.java"
+          grep -F 'safeCleanup=false;p=pb.start()' "$r/ProbeActivity.java"
+          sha256sum "$d/java/"*.java > "$d/evidence/java-source.sha256"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1);jar="$ANDROID_HOME/platforms/android-36/android.jar";test -f "$jar"
+          javac -source 8 -target 8 -classpath "$jar" -d "$d/classes" "$d/java/"*.java
+          "$sdk/d8" --lib "$jar" --min-api 31 --output "$d/dex" $(find "$d/classes" -name '*.class')
+          mkdir -p "$d/changes";cp "$d/dex/classes.dex" "$d/changes/classes.dex"
+          cat > "$d/manifest.xml" <<'XML'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.playforge.diagnostics.wine408" android:versionCode="410" android:versionName="410">
+            <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="37"/>
+            <queries><package android:name="com.playforge.diagnostics.wine404"/></queries>
+            <application android:label="PlayForge Windows Error Diagnostic 410" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:extractNativeLibs="true" android:debuggable="false">
+              <activity android:name=".ProbeActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+            </application>
+          </manifest>
+          XML
+          "$sdk/aapt2" link -I "$jar" --manifest "$d/manifest.xml" -o "$d/manifest.apk"
+          unzip -p "$d/manifest.apk" AndroidManifest.xml > "$d/changes/AndroidManifest.xml"
+          cp "$d/prior-unsigned.apk" "$d/repack.apk"
+          zip -qd "$d/repack.apk" AndroidManifest.xml classes.dex assets/SOURCE.txt lib/arm64-v8a/libpf408-guardian.so
+          mkdir -p "$d/changes/assets" "$d/changes/lib/arm64-v8a"
+          unzip -p "$d/prior-unsigned.apk" assets/SOURCE.txt > "$d/changes/assets/SOURCE.txt"
+          printf '\nPF410 reviewed guardian pre-ACK source: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf410-guardian-handshake; Java integration: https://github.com/sameerwade99-beep/PlayForge/tree/research-355-direct-game-storage/research/pf410-public-guardian-handshake\n' >> "$d/changes/assets/SOURCE.txt"
+          cp "$d/guardproof/guardian-source.diff" "$d/changes/assets/guardian410-source.diff"
+          cp "$d/guardian/libpf410-guardian.so" "$d/changes/lib/arm64-v8a/"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,subprocess
+          d=pathlib.Path(sys.argv[1]);p=json.loads((d/"prior/all-entry-pins.json").read_text())
+          for n in ("AndroidManifest.xml","classes.dex","assets/SOURCE.txt","assets/guardian410-source.diff","lib/arm64-v8a/libpf410-guardian.so"):
+              original={"assets/guardian410-source.diff":"assets/guardian-source.diff","lib/arm64-v8a/libpf410-guardian.so":"lib/arm64-v8a/libpf408-guardian.so"}.get(n,n)
+              comp=p[original]["compression"];assert comp in (0,8)
+              subprocess.run(["zip","-q","-0" if comp==0 else "-9",str(d/"repack.apk"),n],cwd=d/"changes",check=True)
+          PY
+          "$sdk/zipalign" -P 16 -f 4 "$d/repack.apk" "$d/PlayForge-Windows-Error-Diagnostic-410-UNSIGNED.apk"
+          apk="$d/PlayForge-Windows-Error-Diagnostic-410-UNSIGNED.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$apk" > "$d/evidence/alignment.txt"
+          "$sdk/aapt" dump badging "$apk" | tee "$d/evidence/badging.txt"
+          grep -E "^package: name='com.playforge.diagnostics.wine408' versionCode='410'" "$d/evidence/badging.txt"
+          grep -Fx "targetSdkVersion:'37'" "$d/evidence/badging.txt"
+          if grep -q '^uses-permission:' "$d/evidence/badging.txt";then exit 1;fi
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$apk" > "$d/evidence/manifest.txt"
+          if "$sdk/apksigner" verify "$apk" >/dev/null 2>&1;then exit 1;fi
+          python3 - "$d" <<'PY'
+          import hashlib,json,pathlib,sys,zipfile,struct
+          d=pathlib.Path(sys.argv[1]);o=d/"evidence";p=json.loads((d/"prior/all-entry-pins.json").read_text());a=d/"PlayForge-Windows-Error-Diagnostic-410-UNSIGNED.apk";allowed={"AndroidManifest.xml","classes.dex","assets/SOURCE.txt"};removed={"lib/arm64-v8a/libpf408-guardian.so"};added={"lib/arm64-v8a/libpf410-guardian.so","assets/guardian410-source.diff"}
+          with zipfile.ZipFile(a) as z:
+              infos=[i for i in z.infolist() if not i.is_dir()];assert len(infos)==18 and {i.filename for i in infos}==(set(p)-removed)|added
+              r={i.filename:{"bytes":len(z.read(i)),"sha256":hashlib.sha256(z.read(i)).hexdigest(),"compression":i.compress_type} for i in infos}
+              assert {n for n in set(p)-removed if r[n]!=p[n]}==allowed
+              for n in allowed|added:assert z.read(n)==(d/"changes"/n).read_bytes()
+              assert r["lib/arm64-v8a/libpf410-guardian.so"]["sha256"]=="307cefa653874832d6019cd94c1af8385d483a8c82ed8232a669477c1a0bdea0"
+              (o/"all-entry-pins.json").write_text(json.dumps(r,indent=2,sort_keys=True)+"\n")
+          def compressed(a):
+              b=a.read_bytes()
+              with zipfile.ZipFile(a) as z:
+                  out={}
+                  for i in z.infolist():
+                      if i.is_dir():continue
+                      h=i.header_offset;assert b[h:h+4]==b"PK\x03\x04"
+                      nl,xl=struct.unpack_from("<HH",b,h+26);start=h+30+nl+xl
+                      out[i.filename]=hashlib.sha256(b[start:start+i.compress_size]).hexdigest()
+                  return out
+          base=compressed(d/"prior-unsigned.apk");target=compressed(a);signed=compressed(d/"prior-signed.apk")
+          assert all(base[n]==target[n]==signed[n] for n in p if n not in allowed|removed)
+          old=(o/"old-manifest.txt").read_text().splitlines();new=(o/"manifest.txt").read_text().splitlines();assert len(old)==len(new)
+          diff=[(x,y) for x,y in zip(old,new) if x!=y];assert len(diff)==3,diff
+          assert all(any(k in x and k in y for k in ("android:versionCode","android:versionName","android:label")) for x,y in diff),diff
+          (o/"exact-manifest-delta.json").write_text(json.dumps(diff,indent=2)+"\n")
+          print("PF410_EXACT_13_UNCHANGED_COMPRESSED_STREAMS_ONLY_GUARDIAN_DEX_VERSION_SOURCE_CHANGED")
+          PY
+          echo PF410_EXACT_13_UNCHANGED_COMPRESSED_STREAMS_ONLY_GUARDIAN_DEX_VERSION_SOURCE_CHANGED > "$d/evidence/compressed-retention.txt"
+          (cd "$d";sha256sum PlayForge-Windows-Error-Diagnostic-410-UNSIGNED.apk | tee evidence/unsigned.sha256)
+          stat -c 'PF410_UNSIGNED_DIAGNOSTIC_BYTES %s' "$apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf410-retained-guardian-handshake-proof
+          path: ${{ runner.temp }}/pf410apk/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf410apk/PlayForge-Windows-Error-Diagnostic-410-UNSIGNED.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
