@@ -234,7 +234,7 @@ internal class LiveScreen416 private constructor(
         var bitmap:Bitmap?=null
         try{
             stage.set("WAIT_PEER")
-            poll(binding.fileDescriptor,OsConstants.POLLIN,minOf(bootDeadline,SystemClock.elapsedRealtime()+30000L),guard)
+            poll(checkNotNull(binding.fileDescriptor),OsConstants.POLLIN,minOf(bootDeadline,SystemClock.elapsedRealtime()+30000L),guard)
             val p=server.accept();peer=p
             p.use {
                 val cred=p.peerCredentials
@@ -250,7 +250,7 @@ internal class LiveScreen416 private constructor(
                 while(true){
                     guard()
                     val first=verified.get()==0L
-                    val frame=parser.read(FrameInput(fd,minOf(bootDeadline,SystemClock.elapsedRealtime()+if(first)900000L else 15000L),guard))
+                    val frame=parser.read(FrameInput(fd,minOf(bootDeadline,SystemClock.elapsedRealtime()+(if(first)900000L else 15000L)),guard))
                     val previous=displayed.get()
                     if(first||frame.kind==LiveDelta415.KEY||frame.changedTiles>0){
                         paint(frame,checkNotNull(bitmap),pixels);submitted.incrementAndGet()
@@ -301,14 +301,14 @@ internal class LiveScreen416 private constructor(
             require(path.absolutePath.toByteArray(Charsets.UTF_8).size<=100&&',' !in path.absolutePath)
             var b:LocalSocket?=null;var listener:LocalServerSocket?=null;var session:LiveScreen416?=null
             try{
-                b=LocalSocket(LocalSocket.SOCKET_STREAM)
-                b.bind(LocalSocketAddress(path.absolutePath,LocalSocketAddress.Namespace.FILESYSTEM))
+                val bind=LocalSocket(LocalSocket.SOCKET_STREAM);b=bind
+                bind.bind(LocalSocketAddress(path.absolutePath,LocalSocketAddress.Namespace.FILESYSTEM))
                 Os.chmod(path.absolutePath,384)
                 val stat=Os.lstat(path.absolutePath)
-                check(OsConstants.S_ISSOCK(stat.st_mode)&&stat.st_uid==Process.myUid()&&stat.st_mode and 511==384)
-                listener=LocalServerSocket(b.fileDescriptor)
-                session=LiveScreen416(activity,path,b,listener,stop)
-                session.show(guard);return session
+                check(OsConstants.S_ISSOCK(stat.st_mode)&&stat.st_uid==Process.myUid()&&(stat.st_mode and 511)==384)
+                val listen=LocalServerSocket(bind.fileDescriptor);listener=listen
+                val live=LiveScreen416(activity,path,bind,listen,stop);session=live
+                live.show(guard);return live
             }catch(e:Exception){runCatching{session?.close()};runCatching{listener?.close()};runCatching{b?.close()};throw e}
         }
         fun displayArgs(base:List<String>):List<String>{
