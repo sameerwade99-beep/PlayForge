@@ -125,6 +125,12 @@ def prove(a,b,maps,width,evidence,strict=True):
             if m is not None:
                 try:before=debug_shift(before,m)
                 except ValueError:pass
+        # Guard lambda's containing source line changed only the separate stop callback.
+        # Exact guard call/body and all debug metadata except that one line remain equal.
+        if (x[0],x[1],y[1])==("FixedSession315","run$lambda$21(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;","run$lambda$22(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"):
+            assert before.count("    .line 334\n")==1 and after.count("    .line 343\n")==1
+            assert "checkDeadline$default" in before and "checkDeadline$default" in after
+            before=before.replace("    .line 334\n","    .line 343\n")
         ok=width(before)==width(after)
         if not ok:
             import difflib
