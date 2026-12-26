@@ -125,6 +125,15 @@ def prove(a,b,maps,width,evidence,strict=True):
             if m is not None:
                 try:before=debug_shift(before,m)
                 except ValueError:pass
+        # Unchanged PE-header verification moved after the expanded direct dialog.
+        # Full body + mapped source debug metadata must match except this exact lexical index.
+        if (x[0],x[1],y[1])==("GameLibrary301","handle$lambda$28(Lcom/playforge/playforge/GameLibrary301;Lorg/json/JSONObject;)Ljava/lang/Object;","handle$lambda$29(Lcom/playforge/playforge/GameLibrary301;Lorg/json/JSONObject;)Ljava/lang/Object;"):
+            old_site="$i$a$-check-GameLibrary301$handle$21$"
+            new_site="$i$a$-check-GameLibrary301$handle$20$"
+            assert before.count(old_site)==4 and after.count(new_site)==4
+            assert "Executable architecture changed" in before and "Executable architecture changed" in after
+            assert "Folder or file permission expired; add it again" in before and "Folder or file permission expired; add it again" in after
+            before=before.replace(old_site,new_site)
         ok=width(before)==width(after)
         if not ok:
             import difflib
