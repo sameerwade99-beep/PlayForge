@@ -1,0 +1,319 @@
+package com.playforge.playforge
+
+import android.app.Activity
+import android.app.Dialog
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.net.LocalServerSocket
+import android.net.LocalSocket
+import android.net.LocalSocketAddress
+import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
+import android.view.MotionEvent
+import android.view.Surface
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.ViewConfiguration
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import java.io.Closeable
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.io.OutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
+
+/** Explicit offline live-screen route. Only one authenticated selected-QEMU
+ * socket and frame worker. The Surface receives actual full-resolution verified
+ * guest pixels, not screenshot files or a claimed game / scan-out FPS. */
+internal class LiveScreen416 private constructor(
+    private val activity:Activity, private val socketFile:File,
+    private val binding:LocalSocket, private val server:LocalServerSocket,
+    private val stopSession:()->Unit
+):Closeable {
+    private data class Tap(val seq:Long,val x:Int,val y:Int,val time:Long)
+    private data class Size(val w:Int,val h:Int)
+    private val closed=AtomicBoolean(false)
+    private val served=AtomicBoolean(false)
+    private val peerOk=AtomicBoolean(false)
+    private val clean=AtomicBoolean(false)
+    private val stopSent=AtomicBoolean(false)
+    private val verified=AtomicLong(0)
+    private val submitted=AtomicLong(0)
+    private val taps=AtomicLong(0)
+    private val displayed=AtomicLong(0)
+    private val stage=AtomicReference("BOUND")
+    private val pendingTap=AtomicReference<Tap?>(null)
+    private val surface=AtomicReference<Surface?>(null)
+    private val size=AtomicReference<Size?>(null)
+    private val ready=CountDownLatch(1)
+    private val uiFailure=AtomicBoolean(false)
+    private val closingUi=AtomicBoolean(false)
+    private val serial=LiveScreenExit416()
+    @Volatile private var peer:LocalSocket?=null
+    // These UI references are touched only on the main thread.
+    private var dialog:Dialog?=null
+    private var status:TextView?=null
+    private var stopButton:Button?=null
+    private var lastStatus=0L
+
+    fun qemuArgs():List<String>{
+        check(!closed.get())
+        return listOf("-chardev","socket,id=pf416screen,path="+socketFile.absolutePath+",server=off",
+            "-device","virtserialport,bus=pf355files.0,chardev=pf416screen,name=playforge.screen416")
+    }
+    fun observe(bytes:ByteArray,n:Int){serial.observe(bytes,n)}
+    private fun stopFromUi(){
+        pendingTap.set(null)
+        stopButton?.isEnabled=false
+        status?.text="Stopping the offline session / إيقاف الجلسة"
+        stopSession()
+    }
+    private fun show(guard:()->Unit){
+        activity.runOnUiThread {
+            try {
+                check(!closed.get()&&!activity.isFinishing&&!activity.isDestroyed)
+                val root=LinearLayout(activity).apply {
+                    orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.BLACK)
+                }
+                status=TextView(activity).apply {
+                    setTextColor(Color.WHITE);text="720p Live Screen • waiting for guest / بانتظار الشاشة"
+                    setPadding(12,8,12,8)
+                };root.addView(status)
+                val view=SurfaceView(activity)
+                view.holder.addCallback(object:SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder:SurfaceHolder){surface.set(holder.surface)}
+                    override fun surfaceChanged(holder:SurfaceHolder,format:Int,w:Int,h:Int){
+                        if(holder.surface.isValid&&w>0&&h>0){surface.set(holder.surface);size.set(Size(w,h));ready.countDown()}
+                    }
+                    override fun surfaceDestroyed(holder:SurfaceHolder){
+                        surface.set(null);size.set(null);pendingTap.set(null)
+                        if(!closingUi.get()&&!closed.get())stopSession()
+                    }
+                })
+                var pointer=-1
+                var downX=0f;var downY=0f
+                val slop=ViewConfiguration.get(activity).scaledTouchSlop
+                view.setOnTouchListener { v,e ->
+                    when(e.actionMasked){
+                        MotionEvent.ACTION_DOWN -> {
+                            pointer=if(e.pointerCount==1&&displayed.get()>0&&!closed.get()&&!stopSent.get())e.getPointerId(0) else -1
+                            downX=e.x;downY=e.y
+                        }
+                        MotionEvent.ACTION_MOVE -> if(pointer>=0&&(kotlin.math.abs(e.x-downX)>slop||kotlin.math.abs(e.y-downY)>slop))pointer=-1
+                        MotionEvent.ACTION_UP -> {
+                            if(pointer>=0&&e.getPointerId(e.actionIndex)==pointer&&
+                                kotlin.math.abs(e.x-downX)<=slop&&kotlin.math.abs(e.y-downY)<=slop&&
+                                !closed.get()&&!stopSent.get()){
+                                val frame=displayed.get()
+                                val mapped=LiveFrame414.mapTap(e.x.toDouble(),e.y.toDouble(),v.width,v.height)
+                                val geometry=size.get()
+                                if(frame>0&&mapped!=null&&geometry!=null&&v.width==geometry.w&&v.height==geometry.h){
+                                    pendingTap.compareAndSet(null,Tap(frame,mapped[0],mapped[1],SystemClock.elapsedRealtime()))
+                                }
+                            };pointer=-1
+                        }
+                        MotionEvent.ACTION_CANCEL,MotionEvent.ACTION_POINTER_DOWN,MotionEvent.ACTION_POINTER_UP -> pointer=-1
+                    };true
+                }
+                root.addView(view,LinearLayout.LayoutParams(-1,0,1f))
+                stopButton=Button(activity).apply {
+                    text="Stop session / إيقاف الجلسة";setOnClickListener{stopFromUi()}
+                };root.addView(stopButton)
+                val d=Dialog(activity,android.R.style.Theme_Material_NoActionBar_Fullscreen)
+                d.setCancelable(false);d.setCanceledOnTouchOutside(false)
+                d.setContentView(root);d.setOnDismissListener{
+                    if(!closingUi.get()&&!closed.get())stopSession()
+                }
+                dialog=d;d.show();d.window?.setLayout(-1,-1)
+            }catch(_:Exception){uiFailure.set(true);ready.countDown()}
+        }
+        val end=SystemClock.elapsedRealtime()+15000L
+        while(!ready.await(100,TimeUnit.MILLISECONDS)){
+            guard();check(SystemClock.elapsedRealtime()<end){"Live screen surface unavailable"}
+        }
+        guard();check(!uiFailure.get()&&surface.get()?.isValid==true&&size.get()!=null){"Live screen surface unavailable"}
+    }
+    private fun updateStatus(){
+        val now=SystemClock.elapsedRealtime()
+        if(now-lastStatus<1500)return
+        lastStatus=now
+        val n=submitted.get()
+        activity.runOnUiThread{
+            if(!closed.get()&&!closingUi.get()&&!stopSent.get())
+                status?.text="720p Live Screen • displayed updates: "+n+" / عرض مباشر"
+        }
+    }
+    private fun paint(frame:LiveDelta415.Frame,bitmap:Bitmap,pixels:IntArray){
+        val s=checkNotNull(surface.get()){ "Live surface lost" }
+        val geometry=checkNotNull(size.get()){ "Live surface size unavailable" }
+        check(s.isValid)
+        frame.copyArgb(pixels)
+        bitmap.setPixels(pixels,0,LiveDelta415.WIDTH,0,0,LiveDelta415.WIDTH,LiveDelta415.HEIGHT)
+        val canvas=s.lockHardwareCanvas()
+        try{
+            check(canvas.width==geometry.w&&canvas.height==geometry.h){"Live screen geometry changed"}
+            canvas.drawColor(Color.BLACK)
+            val scale=minOf(canvas.width.toFloat()/LiveDelta415.WIDTH,canvas.height.toFloat()/LiveDelta415.HEIGHT)
+            val w=LiveDelta415.WIDTH*scale;val h=LiveDelta415.HEIGHT*scale
+            val left=(canvas.width-w)/2f;val top=(canvas.height-h)/2f
+            canvas.drawBitmap(bitmap,null,RectF(left,top,left+w,top+h),Paint(Paint.FILTER_BITMAP_FLAG))
+        }finally{s.unlockCanvasAndPost(canvas)}
+        check(s.isValid&&surface.get()===s){"Live surface changed during presentation"}
+    }
+    private fun poll(fd:java.io.FileDescriptor,event:Int,deadline:Long,guard:()->Unit){
+        val p=StructPollfd().apply{this.fd=fd;events=event.toShort()}
+        while(true){
+            guard();check(SystemClock.elapsedRealtime()<deadline){"Live screen I/O deadline"}
+            p.revents=0
+            val n=try{Os.poll(arrayOf(p),250)}catch(e:ErrnoException){
+                if(e.errno==OsConstants.EINTR)0 else throw IOException("Live screen poll failed",e)
+            }
+            if(n==0)continue
+            val flags=p.revents.toInt() and 0xffff
+            check(flags and (OsConstants.POLLNVAL or OsConstants.POLLERR)==0){"Live screen socket error"}
+            if(flags and (event or OsConstants.POLLHUP)!=0)return
+            error("Unexpected live screen poll result")
+        }
+    }
+    /** Initial wait may span boot. Once any frame byte arrives, partial header
+     * and payload must finish under one independent bounded deadline. */
+    private inner class FrameInput(private val fd:java.io.FileDescriptor,initialDeadline:Long,
+                                   private val guard:()->Unit):InputStream(){
+        private var deadline=initialDeadline
+        private var started=false
+        override fun read():Int{val one=ByteArray(1);return if(read(one,0,1)<0)-1 else one[0].toInt() and 255}
+        override fun read(b:ByteArray,off:Int,len:Int):Int{
+            if(len==0)return 0
+            while(true){
+                poll(fd,OsConstants.POLLIN,deadline,guard)
+                try{
+                    val n=Os.read(fd,b,off,len)
+                    if(n==0)return -1
+                    if(!started){started=true;deadline=minOf(deadline,SystemClock.elapsedRealtime()+15000L)}
+                    return n
+                }catch(e:ErrnoException){
+                    if(e.errno!=OsConstants.EAGAIN&&e.errno!=OsConstants.EINTR)throw IOException("Live screen read failed",e)
+                }
+            }
+        }
+    }
+    private fun responseOutput(fd:java.io.FileDescriptor,deadline:Long,guard:()->Unit):OutputStream=
+        object:OutputStream(){
+            override fun write(b:Int){write(byteArrayOf(b.toByte()),0,1)}
+            override fun write(b:ByteArray,off:Int,len:Int){
+                check(off>=0&&len in 1..LiveDelta415.CONTROL&&off<=b.size-len)
+                var done=0
+                while(done<len){
+                    poll(fd,OsConstants.POLLOUT,deadline,guard)
+                    try{
+                        val n=Os.write(fd,b,off+done,len-done)
+                        check(n in 1..(len-done));done+=n
+                    }catch(e:ErrnoException){
+                        if(e.errno!=OsConstants.EAGAIN&&e.errno!=OsConstants.EINTR)throw IOException("Live screen write failed",e)
+                    }
+                }
+            }
+        }
+
+    fun serve(pid:Int,bootDeadline:Long,checkSession:()->Unit){
+        check(pid>0&&served.compareAndSet(false,true))
+        val guard:()->Unit={check(!closed.get());checkSession();check(SystemClock.elapsedRealtime()<bootDeadline)}
+        var bitmap:Bitmap?=null
+        try{
+            stage.set("WAIT_PEER")
+            poll(binding.fileDescriptor,OsConstants.POLLIN,minOf(bootDeadline,SystemClock.elapsedRealtime()+30000L),guard)
+            val p=server.accept();peer=p
+            p.use {
+                val cred=p.peerCredentials
+                check(cred.uid==Process.myUid()&&cred.pid==pid){"Unexpected live screen peer"}
+                peerOk.set(true)
+                val fd=checkNotNull(p.fileDescriptor)
+                val flags=Os.fcntlInt(fd,OsConstants.F_GETFL,0)
+                Os.fcntlInt(fd,OsConstants.F_SETFL,flags or OsConstants.O_NONBLOCK)
+                val parser=LiveDelta415()
+                bitmap=Bitmap.createBitmap(LiveDelta415.WIDTH,LiveDelta415.HEIGHT,Bitmap.Config.ARGB_8888)
+                val pixels=IntArray(LiveDelta415.WIDTH*LiveDelta415.HEIGHT)
+                stage.set("WAIT_FIRST")
+                while(true){
+                    guard()
+                    val first=verified.get()==0L
+                    val frame=parser.read(FrameInput(fd,minOf(bootDeadline,SystemClock.elapsedRealtime()+if(first)900000L else 15000L),guard))
+                    val previous=displayed.get()
+                    if(first||frame.kind==LiveDelta415.KEY||frame.changedTiles>0){
+                        paint(frame,checkNotNull(bitmap),pixels);submitted.incrementAndGet()
+                    }else check(surface.get()?.isValid==true&&previous>0){"Previous live surface unavailable"}
+                    verified.incrementAndGet();displayed.set(frame.sequence)
+                    stage.set("LIVE");updateStatus()
+                    val tap=pendingTap.getAndSet(null)
+                    val exiting=serial.exitCode()!=null
+                    val validTap=!exiting&&tap!=null&&tap.seq in previous..frame.sequence&&tap.seq>0&&SystemClock.elapsedRealtime()-tap.time<=2000
+                    val op=if(exiting)LiveDelta415.STOP else if(validTap)LiveDelta415.TAP else LiveDelta415.ACK
+                    parser.respond(responseOutput(fd,minOf(bootDeadline,SystemClock.elapsedRealtime()+5000L),guard),frame,op,
+                        if(validTap)checkNotNull(tap).x else 0,if(validTap)checkNotNull(tap).y else 0)
+                    if(validTap)taps.incrementAndGet()
+                    if(exiting){
+                        stopSent.set(true);stage.set("WAIT_EOF")
+                        // VirtIO endpoint may stay open until the guest's normal
+                        // Wine/FUSE/QEMU cleanup. No post-STOP bytes allowed.
+                        val eof=FrameInput(fd,minOf(bootDeadline,SystemClock.elapsedRealtime()+120000L),guard)
+                        check(eof.read()==-1){"Unexpected live screen bytes after STOP"}
+                        clean.set(true);stage.set("CLEAN_EOF");break
+                    }
+                }
+            }
+        }catch(e:Exception){stage.set("FAILED_"+stage.get());throw e}
+        finally{bitmap?.recycle();peer=null;finishUi()}
+    }
+    fun requireClean(raw:String){
+        check(peerOk.get()&&clean.get()&&stopSent.get()&&verified.get()>0&&submitted.get()>0){"Live screen transport incomplete"}
+        serial.verify(raw,verified.get(),taps.get())
+    }
+    fun summary():String="PF416_ANDROID_LIVE_SCREEN stage="+stage.get()+" peer="+peerOk.get()+
+        " verified_frames="+verified.get()+" surface_updates="+submitted.get()+" requested_taps="+taps.get()+
+        " stop="+stopSent.get()+" eof="+clean.get()+" no_game_fps_claim=1"
+    private fun finishUi(){
+        if(!closingUi.compareAndSet(false,true))return
+        activity.runOnUiThread{dialog?.dismiss();dialog=null;status=null;stopButton=null}
+    }
+    override fun close(){
+        if(!closed.compareAndSet(false,true))return
+        pendingTap.set(null);runCatching{peer?.close()};runCatching{server.close()};runCatching{binding.close()};finishUi()
+    }
+    companion object{
+        fun prepare(activity:Activity,work:File,stop:()->Unit,guard:()->Unit):LiveScreen416{
+            check(Looper.myLooper()!=Looper.getMainLooper());guard()
+            check(work.isDirectory&&work.canonicalFile==work.absoluteFile)
+            val path=File(work,"s416.sock")
+            check(path.canonicalFile==path.absoluteFile&&!path.exists())
+            require(path.absolutePath.toByteArray(Charsets.UTF_8).size<=100&&',' !in path.absolutePath)
+            var b:LocalSocket?=null;var listener:LocalServerSocket?=null;var session:LiveScreen416?=null
+            try{
+                b=LocalSocket(LocalSocket.SOCKET_STREAM)
+                b.bind(LocalSocketAddress(path.absolutePath,LocalSocketAddress.Namespace.FILESYSTEM))
+                Os.chmod(path.absolutePath,384)
+                val stat=Os.lstat(path.absolutePath)
+                check(OsConstants.S_ISSOCK(stat.st_mode)&&stat.st_uid==Process.myUid()&&stat.st_mode and 511==384)
+                listener=LocalServerSocket(b.fileDescriptor)
+                session=LiveScreen416(activity,path,b,listener,stop)
+                session.show(guard);return session
+            }catch(e:Exception){runCatching{session?.close()};runCatching{listener?.close()};runCatching{b?.close()};throw e}
+        }
+        fun displayArgs(base:List<String>):List<String>{
+            check(base.count{it=="virtio-vga-gl"}==1)
+            return base.map{if(it=="virtio-vga-gl")"virtio-vga-gl,xres=1280,yres=720" else it}
+        }
+    }
+}
