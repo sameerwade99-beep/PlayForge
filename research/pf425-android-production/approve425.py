@@ -65,7 +65,7 @@ assert not re.search(r"(?m)^> Task .*?compileFlutterBuildDebug(?:$| )",(src/"and
 scope={n.removesuffix(".kt") for n in changed|added_k}
 res=p["residual"];issues=review["explicit_residual_exceptions"];notes=review["residual_review_notes"]
 assert set(notes)==set(res) and all(isinstance(v,str) and len(v.strip())>=20 for v in notes.values())
-texts={}
+texts={};oldtexts={}
 for n,v in res.items():
     assert n.startswith("com/playforge/playforge/") and n.endswith(".smali"),n
     rootname=n.rsplit("/",1)[1].split("$",1)[0].removesuffix(".smali")
@@ -74,11 +74,18 @@ for n,v in res.items():
     if rootname not in scope or not(v["methods"] or v["fields"]):
         assert n in issues and issues[n]["old_sha256"]==v["old_sha256"] and issues[n]["new_sha256"]==v["new_sha256"] and len(issues[n]["reason"].strip())>=30,n
     else:assert n not in issues,n
-    texts[n.rsplit("/",1)[-1]]=y
+    texts[n.rsplit("/",1)[-1]]=y;oldtexts[n.rsplit("/",1)[-1]]=x
 assert set(issues)=={n for n,v in res.items() if n.rsplit("/",1)[1].split("$",1)[0].removesuffix(".smali") not in scope or not(v["methods"] or v["fields"])}
 # Verify compiled live-only route exact candidate and strict aggregate validator.
 def text(n):return texts[n+".smali"]
 fixed=text("FixedSession315");screen=text("LiveScreen416");stats=text("ProductionScreen425")
+x=oldtexts["FixedSession315.smali"]
+for old,new in (("88e82e3f137aaa44cd1f4d835f3647d2fe32133340434c59287f778854905b33","e4948a02322e4d075c0246e665afc260c69d3e061d56001c2d0433aac16cbbe0"),("const-wide/16 v11, 0x5922","const-wide/16 v11, 0x5ed5"),("productionPin421","productionPin425"),("production421","production425"),("library421/production-screen-delta.bin","library425/production-screen-delta.bin"),("PF421_ANDROID_EXACT_ADDITIVE_PRODUCTION_CAPSULE_OK","PF425_ANDROID_EXACT_REPLACEMENT_PRODUCTION_CAPSULE_OK")):
+    assert x.count(old)>=1,old
+    x=x.replace(old,new)
+assert x==fixed,"Only exact authorized production pin, path, marker and debug variable name changes"
+x=oldtexts["LiveScreen416.smali"]
+assert x.count("ProductionScreen421;")==3 and x.replace("ProductionScreen421;","ProductionScreen425;")==screen
 for token in ("library425/production-screen-delta.bin","PF425_ANDROID_EXACT_REPLACEMENT_PRODUCTION_CAPSULE_OK","e4948a02322e4d075c0246e665afc260c69d3e061d56001c2d0433aac16cbbe0","library416/live-screen-delta.bin"):
     assert token in fixed,token
 assert "ProductionScreen425;->verify" in screen
