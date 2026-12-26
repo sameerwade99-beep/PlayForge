@@ -150,3 +150,5 @@ jobs:
           path: ${{ runner.temp }}/pf386/newboot/minimal-boot.cpio.gz
           retention-days: 14
           if-no-files-found: error
+
+# Targeted retry: POSIX-only named virtio-port lookup; protected candidate unchanged.
