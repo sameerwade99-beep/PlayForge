@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""PF416 retained PF395 payload, exact reviewed Android DEX and one separately proven live-screen capsule."""
+import pathlib,sys,zipfile,hashlib,copy,shutil,json,re,struct
+sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[1]/"pf356-socket-wait"))
+from repack_unsigned356 import records,sha,item,dex,signer_meta,protected,manifest_tree
+ASSET="assets/library416/live-screen-delta.bin"
+def pins(z):
+    out={}
+    for n in records(z):
+        size,digest,compression=item(z,n);out[n]={"bytes":size,"sha256":digest,"compression":compression}
+    return out
+def compressed_sha(z,n):
+    i=z.getinfo(n);f=z.fp;f.seek(i.header_offset);h=f.read(30)
+    assert len(h)==30 and h[:4]==b"PK\x03\x04",n
+    name,extra=struct.unpack_from("<HH",h,26);f.seek(i.header_offset+30+name+extra)
+    digest=hashlib.sha256();left=i.compress_size
+    while left:
+        data=f.read(min(left,1048576));assert data,n;digest.update(data);left-=len(data)
+    return digest.hexdigest()
+def validate_capsule(path,size,sha256):
+    assert path.is_file() and path.stat().st_size==size and size>0
+    with path.open("rb") as f:assert hashlib.file_digest(f,"sha256").hexdigest()==sha256
+def verify_manifest(base,shell,aapt2,evidence):
+    old,new=manifest_tree(base,aapt2),manifest_tree(shell,aapt2)
+    def scrub(text,v):
+        rows=[re.sub(r' \(line=[0-9]+\)$','',x) for x in text.splitlines()]
+        idx=[i for i,l in enumerate(rows) if re.search(r'A:\s+(?:android:|http://schemas\.android\.com/apk/res/android:)versionCode\(0x0101021b\)=',l)]
+        assert len(idx)==1 and re.search(r'(?:0x'+format(v,'x')+r'|\b'+str(v)+r')\s*$',rows[idx[0]])
+        rows[idx[0]]=re.sub(r'(?:0x'+format(v,'x')+r'|\b'+str(v)+r')\s*$','<VERSION>',rows[idx[0]])
+        return rows
+    assert scrub(old,395)==scrub(new,416),"Only versionCode may change in manifest"
+    (evidence/'old-manifest.txt').write_text(old);(evidence/'new-manifest.txt').write_text(new)
+def changed(n):return dex(n) or n=="AndroidManifest.xml"
+def exact_sets(a,s,oldproof,codeproof):
+    ar,sr=records(a),records(s)
+    old=json.loads(oldproof.read_text());assert pins(a)==old
+    retain={n for n in ar if not changed(n) and not signer_meta(n)}
+    assert len(retain)==543 and len(ar)==550 and ASSET not in ar
+    assert len({n for n in ar if changed(n)})==7
+    # Actual reviewed inventory/compiled shell must supply exact DEX+manifest names and bytes, no inferred count.
+    code=json.loads(codeproof.read_text())
+    assert set(code)=={n for n in sr if changed(n)}
+    assert set(code)=={"AndroidManifest.xml"}|{"classes"+("" if n==1 else str(n))+".dex" for n in range(1,len(code))}
+    for n,v in code.items():
+        size,digest,compression=item(s,n);assert v=={"bytes":size,"sha256":digest,"compression":compression},n
+    return retain,set(code)
+def verify(base,candidate,shell,evidence,oldproof,codeproof,capsule,size,capsha):
+    validate_capsule(capsule,size,capsha)
+    with zipfile.ZipFile(base) as a,zipfile.ZipFile(candidate) as b,zipfile.ZipFile(shell) as s:
+        retain,code=exact_sets(a,s,oldproof,codeproof);br=records(b)
+        assert set(br)==retain|code|{ASSET}
+        for n in retain:
+            assert item(a,n)==item(b,n),n
+            assert compressed_sha(a,n)==compressed_sha(b,n),("Retained compressed stream changed",n)
+        for n in code:assert item(s,n)==item(b,n),n
+        assert item(b,ASSET)==(size,capsha,zipfile.ZIP_DEFLATED)
+        r={"retained_noncode":len(retain),"protected":sum(protected(n) for n in retain),"native":sum(n.startswith("lib/") for n in retain),"flutter":sum(n.startswith("assets/flutter_assets/") for n in retain),"resources":sum(n=="resources.arsc" or n.startswith("res/") for n in retain),"code_entries":len(code),"additive_asset":ASSET,"additive_bytes":size,"additive_sha256":capsha,"retained_compressed_streams":len(retain)}
+        assert (r["protected"],r["native"],r["flutter"],r["resources"])==(297,62,12,58),r
+        assert item(a,"assets/library355/trusted-direct.bin")==item(b,"assets/library355/trusted-direct.bin")
+        (evidence/"all-entry-pins.json").write_text(json.dumps(pins(b),indent=2,sort_keys=True)+"\n")
+        (evidence/"retained-payload-proof.json").write_text(json.dumps(r,indent=2)+"\n")
+        print("PF416_EXACT_RETAINED_543_NONCODE_297_PROTECTED_62_NATIVE_12_FLUTTER_58_RESOURCES_ONE_ADDITIVE_CAPSULE",r)
+def repack(base,shell,candidate,evidence,aapt2,oldproof,codeproof,capsule,size,capsha):
+    validate_capsule(capsule,size,capsha);verify_manifest(base,shell,aapt2,evidence)
+    with zipfile.ZipFile(base) as a,zipfile.ZipFile(shell) as b,zipfile.ZipFile(candidate,"x",allowZip64=True) as out:
+        ar,br=records(a),records(b);retain,code=exact_sets(a,b,oldproof,codeproof)
+        res={n for n in ar if n=="resources.arsc" or n.startswith("res/")}
+        assert res=={n for n in br if n=="resources.arsc" or n.startswith("res/")} and len(res)==58
+        assert all(ar[n].file_size==br[n].file_size and sha(a,n)==sha(b,n) for n in res)
+        flutter={n for n in ar if n.startswith("assets/flutter_assets/")}
+        assert flutter=={n for n in br if n.startswith("assets/flutter_assets/")} and len(flutter)==12
+        assert all(item(a,n)==item(b,n) for n in flutter)
+        if ASSET in br:
+            assert item(b,ASSET)[:2]==(size,capsha),ASSET
+        for src,names in ((a,[n for n in ar if n in retain]),(b,sorted(code))):
+            for n in names:
+                i=copy.copy(src.getinfo(n));i.extra=b"";i.flag_bits=0;i._compresslevel=1
+                with src.open(n) as inp,out.open(i,"w") as dst:shutil.copyfileobj(inp,dst,1024*1024)
+        i=zipfile.ZipInfo(ASSET);i.compress_type=zipfile.ZIP_DEFLATED;i.external_attr=0o100644<<16;i._compresslevel=1
+        with capsule.open("rb") as inp,out.open(i,"w") as dst:shutil.copyfileobj(inp,dst,1024*1024)
+    verify(base,candidate,shell,evidence,oldproof,codeproof,capsule,size,capsha)
+if __name__=="__main__":
+    mode=sys.argv[1]
+    if mode=="repack":
+        base,shell,candidate,evidence=map(pathlib.Path,sys.argv[2:6])
+        aapt2=sys.argv[6];oldproof,codeproof,capsule=map(pathlib.Path,sys.argv[7:10]);size=int(sys.argv[10]);capsha=sys.argv[11]
+        repack(base,shell,candidate,evidence,aapt2,oldproof,codeproof,capsule,size,capsha)
+    elif mode=="verify":
+        base,candidate,shell,evidence,oldproof,codeproof,capsule=map(pathlib.Path,sys.argv[2:9]);size=int(sys.argv[9]);capsha=sys.argv[10]
+        verify(base,candidate,shell,evidence,oldproof,codeproof,capsule,size,capsha)
+    else:raise ValueError(mode)
