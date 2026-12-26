@@ -61,8 +61,12 @@ jobs:
               old={n for n in a.namelist() if n=='resources.arsc' or n.startswith("res/") and not n.endswith("/")}
               new={n for n in b.namelist() if n=='resources.arsc' or n.startswith("res/") and not n.endswith("/")}
               assert old==new and len(old)==58 and all(a.read(n)==b.read(n) for n in old)
-              for n,h in [('assets/library360/trusted-graphics.bin','f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb'),('assets/library355/trusted-direct.bin','d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586')]:
-                  assert hashlib.sha256(a.read(n)).hexdigest()==hashlib.sha256(b.read(n)).hexdigest()==h,n
+              n='assets/library360/trusted-graphics.bin';assert hashlib.sha256(a.read(n)).hexdigest()==hashlib.sha256(b.read(n)).hexdigest()=='f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb'
+              n='assets/library355/trusted-direct.bin'
+              assert pins[n]=={"bytes":36994324,"sha256":"d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586","compression":8}
+              # The compiler shell omits this large retained production asset;
+              # the exact prior signed proof pins it and repack verifies bytes.
+              assert n not in a.namelist() and n not in b.namelist(),n
               n='assets/library416/live-screen-delta.bin'
               assert n not in a.namelist() and b.getinfo(n).file_size==19062 and hashlib.sha256(b.read(n)).hexdigest()=='b97859c42335e54fefb5e6ac97e76adc662273ae0a1cdd1e9317251fd15c3781'
               code={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(b.read(i)).hexdigest(),"compression":i.compress_type} for i in b.infolist() if re.fullmatch(r'classes(?:[0-9]+)?\.dex',i.filename) or i.filename=='AndroidManifest.xml'}
