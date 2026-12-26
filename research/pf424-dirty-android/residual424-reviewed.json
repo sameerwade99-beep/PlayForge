@@ -1,0 +1,338 @@
+{
+  "review_version": 424,
+  "evidence_sha256": {
+    "dex-inventory.json": "12e05249099bd21b0cfcf4122531394734a6f1d6a31e9c2530bc55f9ad7a35dc",
+    "dex-relocation-proof.json": "0a4eee4a062220306b79ea002d5f4a76d068438cb3e094988bd592bdd55d8f2b",
+    "unmatched-old-collision-aliases.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "residual": {
+    "com/playforge/playforge/LiveDelta415$Frame.smali": {
+      "fields": [
+        ".field private final dirtyIds:[I"
+      ],
+      "key": "3e8d8f6cc1bc2932",
+      "methods": [
+        "<init>(J[B[BIII)V",
+        "<init>(J[B[BIIILcom/playforge/playforge/LiveDelta415-IA;)V",
+        "<init>(J[B[BIII[I)V",
+        "<init>(J[B[BIII[ILcom/playforge/playforge/LiveDelta415-IA;)V",
+        "updateArgb([IJZ)Lcom/playforge/playforge/LiveDelta415$Update;"
+      ],
+      "new_sha256": "26ef52aab35cb9de5cd336b953018773c8dcac12a1ba99a9dfa3cb3044758a0f",
+      "old_sha256": "caabb75b97904ba1733aca6f43b38cc37e42b123b057a140e630cb7b3e9c5b7f"
+    },
+    "com/playforge/playforge/LiveDelta415$Region.smali": {
+      "fields": [
+        ".field final height:I",
+        ".field final width:I",
+        ".field final x:I",
+        ".field final y:I"
+      ],
+      "key": "2cc0ca30765eb889",
+      "methods": [
+        "<init>(IIII)V",
+        "<init>(IIIILcom/playforge/playforge/LiveDelta415-IA;)V"
+      ],
+      "new_sha256": "b086fb579e52e26e304fdb773b8da2981e433c8d0e17ffb75c7152528c2b45f0",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDelta415$Update.smali": {
+      "fields": [
+        ".field final convertedPixels:I",
+        ".field final fallbackFull:Z",
+        ".field final full:Z",
+        ".field private final regions:[Lcom/playforge/playforge/LiveDelta415$Region;"
+      ],
+      "key": "ebbc1f2fda06e515",
+      "methods": [
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDelta415$Region;)V",
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDelta415$Region;Lcom/playforge/playforge/LiveDelta415-IA;)V",
+        "region(I)Lcom/playforge/playforge/LiveDelta415$Region;",
+        "regionCount()I"
+      ],
+      "new_sha256": "6b18d327778917437dfab01b12b5b6563e3efa4c9d29f7e191c40b93c54a8181",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDelta415.smali": {
+      "fields": [
+        ".field private static final EMPTY_UPDATE:Lcom/playforge/playforge/LiveDelta415$Update;",
+        ".field private static final FULL_FALLBACK:Lcom/playforge/playforge/LiveDelta415$Update;",
+        ".field private static final FULL_REGION:[Lcom/playforge/playforge/LiveDelta415$Region;",
+        ".field private static final FULL_UPDATE:Lcom/playforge/playforge/LiveDelta415$Update;"
+      ],
+      "key": "4174fbf730612fc3",
+      "methods": [
+        "-$$Nest$sfgetEMPTY_UPDATE()Lcom/playforge/playforge/LiveDelta415$Update;",
+        "-$$Nest$sfgetFULL_FALLBACK()Lcom/playforge/playforge/LiveDelta415$Update;",
+        "-$$Nest$sfgetFULL_UPDATE()Lcom/playforge/playforge/LiveDelta415$Update;",
+        "<clinit>()V",
+        "read(Ljava/io/InputStream;)Lcom/playforge/playforge/LiveDelta415$Frame;"
+      ],
+      "new_sha256": "9f2633a7d9f2d80e82dc227af34fddeeffa8f429a4eeef801685cc6c1faca1fc",
+      "old_sha256": "b65dabcb7e5652dd5619f8132d1998d567e16f0226f29a8e331163248f04cdf2"
+    },
+    "com/playforge/playforge/LiveEpoch424.smali": {
+      "fields": [
+        ".field private final published:Ljava/util/concurrent/atomic/AtomicReference;"
+      ],
+      "key": "ea020b8de6f6c098",
+      "methods": [
+        "<init>()V",
+        "clear()V",
+        "current()Ljava/lang/Object;",
+        "needsFull(ZLjava/lang/Object;Ljava/lang/Object;JJ)Z",
+        "publish(Ljava/lang/Object;)V",
+        "requireCurrent(Ljava/lang/Object;Lkotlin/jvm/functions/Function0;)V"
+      ],
+      "new_sha256": "87666d904bfe729afbd4325a3ae355c9a6dc3f2cb8ba6f904116edcce7d8fb34",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveScreen416$$ExternalSyntheticLambda2.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/LiveScreen416;",
+        ".field public final synthetic f$2:Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;"
+      ],
+      "key": "d3b415877001803b",
+      "methods": [
+        "<init>(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/LiveScreen416;Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "fafdcd6400a1c955ab57a4011898684b068d35b57750a59c543a0518625d9e46",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveScreen416$$ExternalSyntheticLambda9.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/LiveScreen416;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;"
+      ],
+      "key": "cf195b5dc946f479",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveScreen416;Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "76687de3b72d8d9d527b5afae1951651325fccbe8c0a4486f135f85ad3e7ce6c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveScreen416$SurfaceEpoch424.smali": {
+      "fields": [
+        ".field private final geometry:Lcom/playforge/playforge/LiveScreen416$Size;",
+        ".field private final holder:Landroid/view/SurfaceHolder;"
+      ],
+      "key": "a8e41e0ab7d30e44",
+      "methods": [
+        "<init>(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/LiveScreen416$Size;)V",
+        "component1()Landroid/view/SurfaceHolder;",
+        "component2()Lcom/playforge/playforge/LiveScreen416$Size;",
+        "copy$default(Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;Landroid/view/SurfaceHolder;Lcom/playforge/playforge/LiveScreen416$Size;ILjava/lang/Object;)Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;",
+        "copy(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/LiveScreen416$Size;)Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;",
+        "equals(Ljava/lang/Object;)Z",
+        "getGeometry()Lcom/playforge/playforge/LiveScreen416$Size;",
+        "getHolder()Landroid/view/SurfaceHolder;",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "d2ebfb63c076ec55241b7dcb7235e1add2f6e79561adb474aef1bcccf8c119f1",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveScreen416$show$1$2.smali": {
+      "fields": [],
+      "key": "1e01a2b9ac073a2f",
+      "methods": [
+        "surfaceChanged(Landroid/view/SurfaceHolder;III)V",
+        "surfaceCreated(Landroid/view/SurfaceHolder;)V",
+        "surfaceDestroyed(Landroid/view/SurfaceHolder;)V"
+      ],
+      "new_sha256": "734f0507b4c1dda0e417c044d7636a6162fd368e28063feb33f7e09ec7d5d802",
+      "old_sha256": "d2af77f208527b70d35bcb948a8cf848b79f8a82e6d86f592542d9e436ff3a24"
+    },
+    "com/playforge/playforge/LiveScreen416.smali": {
+      "fields": [
+        ".field private final ackCount424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final ackNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final bitmapRegions424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final canvasNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final convertBitmapNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final convertedPixels424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final dirtyUpdates424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final epoch424:Lcom/playforge/playforge/LiveEpoch424;",
+        ".field private final fallbackFull424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final fullUpdates424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final readVerifyNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final staticSkipped424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final timedReads424:Ljava/util/concurrent/atomic/AtomicLong;"
+      ],
+      "key": "9b5744be7ababbf4",
+      "methods": [
+        "$r8$lambda$L03k568Y65p0atPzWtIrKmojJGQ(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/LiveScreen416;Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)Lkotlin/Unit;",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;)V",
+        "access$getEpoch424$p(Lcom/playforge/playforge/LiveScreen416;)Lcom/playforge/playforge/LiveEpoch424;",
+        "close()V",
+        "finishUi$lambda$0(Lcom/playforge/playforge/LiveScreen416;)V",
+        "paint(Lcom/playforge/playforge/LiveDelta415$Frame;Landroid/graphics/Bitmap;[I)V",
+        "paint(Lcom/playforge/playforge/LiveDelta415$Frame;Landroid/graphics/Bitmap;[IJZLcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)V",
+        "requireEpoch424$lambda$0(Lcom/playforge/playforge/LiveScreen416;Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)Z",
+        "requireEpoch424(Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)V",
+        "serve$lambda$1$3(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/LiveScreen416;Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)Lkotlin/Unit;",
+        "serve(IJLkotlin/jvm/functions/Function0;)V",
+        "show$lambda$0$4(Lcom/playforge/playforge/LiveScreen416;Landroid/content/DialogInterface;)V",
+        "summary()Ljava/lang/String;"
+      ],
+      "new_sha256": "3adb67a9ff5745ca073e2027947ad6fbd59a06448beee43aac9d3f4d166befab",
+      "old_sha256": "05fab03337e15bd92798a94bbbff12c54f2bf8fa667b532223f2d9e2827bc5fe"
+    }
+  },
+  "inventory": {
+    "old_classes": 9627,
+    "new_classes": 9633,
+    "exact_relocated_classes": 670,
+    "mapped_methods": 1110,
+    "exact_debug_remaps": [
+      "com/playforge/playforge/LiveScreen416$Companion.smali",
+      "com/playforge/playforge/LiveScreen416$FrameInput.smali",
+      "com/playforge/playforge/LiveScreen416$responseOutput$1.smali"
+    ],
+    "unchanged_semantic": []
+  },
+  "aliases": [],
+  "unmatched_old_classes": [],
+  "unmatched_new_classes": [
+    "com/playforge/playforge/LiveScreen416$$ExternalSyntheticLambda2.smali",
+    "com/playforge/playforge/LiveScreen416$$ExternalSyntheticLambda9.smali"
+  ],
+  "unmatched_old_methods": [
+    [
+      "LiveScreen416",
+      "finishUi$lambda$0(Lcom/playforge/playforge/LiveScreen416;)V"
+    ],
+    [
+      "LiveScreen416",
+      "show$lambda$0$4(Lcom/playforge/playforge/LiveScreen416;Landroid/content/DialogInterface;)V"
+    ]
+  ],
+  "unmatched_new_methods": [
+    [
+      "LiveScreen416",
+      "$r8$lambda$L03k568Y65p0atPzWtIrKmojJGQ(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/LiveScreen416;Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)Lkotlin/Unit;"
+    ],
+    [
+      "LiveScreen416",
+      "finishUi$lambda$0(Lcom/playforge/playforge/LiveScreen416;)V"
+    ],
+    [
+      "LiveScreen416",
+      "requireEpoch424$lambda$0(Lcom/playforge/playforge/LiveScreen416;Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)Z"
+    ],
+    [
+      "LiveScreen416",
+      "serve$lambda$1$3(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/LiveScreen416;Lcom/playforge/playforge/LiveScreen416$SurfaceEpoch424;)Lkotlin/Unit;"
+    ],
+    [
+      "LiveScreen416",
+      "show$lambda$0$4(Lcom/playforge/playforge/LiveScreen416;Landroid/content/DialogInterface;)V"
+    ]
+  ],
+  "old_kotlin_sha256": {
+    "AndroidDirectBridge355.kt": "2b59d309593772cdf6e5e771a4237c0fb5931196b1d0efcc9c753695a514d167",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "1a7e3f7945d31dd1be9ef357571ef6ef49834076bac5c157082fe2528e310f84",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "GameLibrary301.kt": "d2f7700a7ff5583ac34d119507a4a7c154a2c9c8347181efa7a6c480d0cbe467",
+    "FixedSession315.kt": "0d2a56f75ff511271bea86b18c34910b13cf508b0d82f975dc67991075a3f78d",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "LiveScreen416.kt": "f5e44fdd7d9bb49fc43deb604ba812a9266d7901c716e82290fca94faf406216",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "f3ef747a3ae6cfe3f012a72ad295fd77850e120bdbedfbcad7f4b4a732db0201",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "SelectedDesktopSession395.kt": "2eba6a02f98d6446052d3b6c7a6b4f13d0e8ff37021718ed9c98aebf781757e3",
+    "SelectedLaunch422Test.kt": "d494be72aee6015add63df17ee812442226894b0fb6452c9eba3c226516404f8",
+    "SelectedLaunch422.kt": "5f239753e16fa397412446602dfeba589f46ce25f9ce1fd238e61848d9625f61",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "new_kotlin_sha256": {
+    "AndroidDirectBridge355.kt": "2b59d309593772cdf6e5e771a4237c0fb5931196b1d0efcc9c753695a514d167",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "1a7e3f7945d31dd1be9ef357571ef6ef49834076bac5c157082fe2528e310f84",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "0d2a56f75ff511271bea86b18c34910b13cf508b0d82f975dc67991075a3f78d",
+    "GameLibrary301.kt": "d2f7700a7ff5583ac34d119507a4a7c154a2c9c8347181efa7a6c480d0cbe467",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "a9bc75b44fcbf65d5bb51fe02d8d5fd26a656cce00ed1a9baa0e120afe7f5eb4",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "f3ef747a3ae6cfe3f012a72ad295fd77850e120bdbedfbcad7f4b4a732db0201",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "SelectedDesktopSession395.kt": "2eba6a02f98d6446052d3b6c7a6b4f13d0e8ff37021718ed9c98aebf781757e3",
+    "SelectedLaunch422.kt": "5f239753e16fa397412446602dfeba589f46ce25f9ce1fd238e61848d9625f61",
+    "SelectedLaunch422Test.kt": "d494be72aee6015add63df17ee812442226894b0fb6452c9eba3c226516404f8",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "new_java_sha256": {
+    "LiveDelta415.java": "846d6219e358d671db022dce102ac97bda346b0ff18c41c1e2347c40c330b09a",
+    "LiveFrame414.java": "28d90d02c78908d4bd94d880c140eb18299c37dc6e4ae33112c5c4d0ac5d6b80"
+  },
+  "explicit_residual_exceptions": {},
+  "residual_review_notes": {
+    "com/playforge/playforge/LiveDelta415$Frame.smali": "Constructor adds private dirty-ID array. Existing full RGB conversion remains, new adaptive conversion checks exact buffer size, reset/key/nonadjacent falls back; computes bounded horizontal tile runs, validates full area and fallback thresholds before writing pixels. No prior ACK or digest method change.",
+    "com/playforge/playforge/LiveDelta415$Region.smali": "New immutable four-coordinate rectangle class, fields and synthetic constructor only, exact tile region derived from verified parser data.",
+    "com/playforge/playforge/LiveDelta415$Update.smali": "New immutable result stores converted count/full/fallback flags and private region array, only count/index access. No new external IO.",
+    "com/playforge/playforge/LiveDelta415.smali": "New constant result objects and read path stores validated sorted tile IDs; original key and reconstructed full image hash checks precede Frame creation, static digest checks remain, malformed/trailing errors and parser closure unchanged, respond body unchanged.",
+    "com/playforge/playforge/LiveEpoch424.smali": "Atomic identity publication/clear/current plus fail-closed validity comparison before and after predicate; needsFull forces on first/new identity/mismatched sequence. Pure Kotlin tests six pass.",
+    "com/playforge/playforge/LiveScreen416$$ExternalSyntheticLambda2.smali": "Generated function wrapper invokes serve epoch guard using captured original guard, screen and expected epoch before response; does not bypass original guard.",
+    "com/playforge/playforge/LiveScreen416$$ExternalSyntheticLambda9.smali": "Generated function wrapper invokes actual holder/geometry/surface validity predicate used by epoch double identity check.",
+    "com/playforge/playforge/LiveScreen416$SurfaceEpoch424.smali": "Generated data class captures holder and Size only; epoch comparison uses identity in actual LiveEpoch424 not data equality.",
+    "com/playforge/playforge/LiveScreen416$show$1$2.smali": "Surface callbacks clear epoch before creation/change/destroy, publish fresh valid geometry and preserve keep-screen-awake and surface-loss cancellation path.",
+    "com/playforge/playforge/LiveScreen416.smali": "Constructor adds aggregate timing counters/epoch, paint uses adaptive verified pixel tiles then full canvas draw and exact epoch check post, serve retains PID/UID and deadline guards, real frame parse/one response guarded by current epoch, static matches prior identity or full redraw; dismissal/close/finishUi clear epoch and retain prior cleanup. Summary adds aggregate sanitized counters only."
+  }
+}
