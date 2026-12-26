@@ -84,7 +84,7 @@ for token in ('LiveScreen416','DesktopGameRoute416','DesktopGameRoute395','libra
 assert "Live Screen 720p + Zink Desktop Adreno" in lib and "Run selected game + Zink Desktop Adreno" in lib
 assert "RadioGroup;->check(I)V" in lib
 all_live="\n".join(y for n,y in texts.items() if n.startswith("LiveScreen416"))
-for token in ("LocalSocket;->getPeerCredentials", "Credentials;->getUid", "Credentials;->getPid", "Os;->poll", "Surface;->lockHardwareCanvas", "Surface;->unlockCanvasAndPost", "LiveDelta415;->read", "LiveDelta415;->respond"):
+for token in ("LocalSocket;->getPeerCredentials", "Credentials;->getUid", "Credentials;->getPid", "Os;->poll", "SurfaceHolder;->lockHardwareCanvas", "SurfaceHolder;->unlockCanvasAndPost", "LiveDelta415;->read", "LiveDelta415;->respond"):
     assert token in all_live,token
 for n in ("LiveFrame414","LiveDelta415","LiveScreen416","LiveScreenExit416","DesktopGameRoute416"):
     assert any(k==n+".smali" for k in texts),n
