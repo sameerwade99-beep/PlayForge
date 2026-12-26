@@ -84,8 +84,20 @@ try:
             base=pixels;base_sha=digest;base_seq=seq
             if stopped:break
         assert stopped,'bounded stream exhausted without STOP'
-        c.settimeout(10);assert c.recv(1)==b'', 'data after STOP';c.close();c=None
-        child_rc=child.wait(timeout=120)
+        # VirtIO chardev stays connected until the real QEMU process exits.
+        # The Win64 fixture intentionally waits 15s after the click before exit.
+        # One shared terminal deadline; never accept any post-STOP payload.
+        stop_start=time.monotonic();stop_deadline=stop_start+120
+        while True:
+            remaining=stop_deadline-time.monotonic();assert remaining>0,'terminal EOF deadline after STOP'
+            c.settimeout(min(1.0,remaining))
+            try: extra=c.recv(1)
+            except TimeoutError: continue
+            assert extra==b'', 'data after STOP';break
+        c.close();c=None
+        remaining=stop_deadline-time.monotonic();assert remaining>0,'terminal QEMU exit deadline'
+        child_rc=child.wait(timeout=remaining)
+        print('PF415_POST_STOP_EOF_QEMU_EXIT_BOUNDED exit=%d elapsed_ms=%d'%(child_rc,(time.monotonic()-stop_start)*1000),flush=True)
     visible=[r for r in rows if r['tag'] in ('blue','green')]
     span=(visible[-1]['verified_ns']-visible[0]['verified_ns'])/1e9 if len(visible)>1 else 0
     actual=sum(r['wire'] for r in visible);full=len(visible)*(RGB+104)
