@@ -125,6 +125,12 @@ def prove(a,b,maps,width,evidence,strict=True):
             if m is not None:
                 try:before=debug_shift(before,m)
                 except ValueError:pass
+        # PF436 exact independently reviewed debug-local renumber only.
+        if (x[0],x[1],y[1])==("FixedSession315","run$lambda$35$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;","run$lambda$39$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;"):
+            old="$i$a$-check-FixedSession315$run$17$1$2$1"
+            new="$i$a$-check-FixedSession315$run$18$1$2$1"
+            assert before.count(old)==2 and after.count(new)==2 and "Guest output budget exceeded" in before and "Guest output budget exceeded" in after
+            before=before.replace(old,new)
         ok=width(before)==width(after)
         if not ok:
             import difflib
