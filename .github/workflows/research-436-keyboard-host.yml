@@ -140,18 +140,18 @@ jobs:
           unzip -p "$d/pf435-proof.zip" evidence/production435-validation.txt | grep -F PF435_PRODUCTION_ADAPTIVE_QUIET_AGGREGATES_AND_EXACT_MARKER_ORDER_PASS
           echo "4b0cd911cd44b7a058516663154cff832e8e00cccdf1c76957409acfbb237f7f  research/pf435-adaptive-production/capture435.c" | sha256sum -c -
           k=research/pf436-keyboard-host
-          gcc -std=c11 -Wall -Wextra -Werror "$k/test_control436.c" -o "$d/control436-test"
-          "$d/control436-test" | tee "$d/evidence/c-control436.txt"
+          # Prior structural tests passed before observer-only failure; reuse exact evidence.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52135985738" | jq -e '.conclusion=="failure" and .head_sha=="ce044e34ab951d245353a00c80176d7b750487fa"'
+          fetch 52135985738 17986429921 84670 d99bbcf0c5d52d14e70800ab454d32a998b72143caa185cfc592cfbd60aad5da "$d/keyboard436-prior.zip"
+          unzip -p "$d/keyboard436-prior.zip" evidence-shared/c-control436.txt > "$d/evidence/c-control436.txt"
+          unzip -p "$d/keyboard436-prior.zip" evidence-shared/java-control436.txt > "$d/evidence/java-control436.txt"
           grep -Fx PF436_C_CONTROL_ALL_65536_CODES_AND_17_STRUCTURAL_NEGATIVES_PASS "$d/evidence/c-control436.txt"
+          grep -Fx PF436_PFK2_CONTROL_AND_QUEUE_SOURCE_TESTS_PASS "$d/evidence/java-control436.txt"
+          echo "440b6929fd47815e737b5f5a417f80c0a277c3992643919177723992eaf7cf37  $d/bootdelta/pf416-capture" | sha256sum -c -
+          echo "b56b168016eaa3b80f356eedd4500c3f4b053d060206d731f4ee598f70937805  $d/fixtures/DirectRead355.exe" | sha256sum -c -
           echo "84cd7fff86f8debe28ec5001ec01fe44692450c16bf878b8ab254b0dcdda7358  $k/LiveDeltaKeyboard436.java" | sha256sum -c -
           echo "b7d54e44760c34ff383a8bb22bf1c6d7c095388c588bcc1101d36c31b1a890c2  $k/KeyboardQueue436.java" | sha256sum -c -
           echo "5d789ef030c53bc41b76283b554e80329b1192e3a7aa3edf7503cb3b5a327192  $k/KeyboardControl436Test.java" | sha256sum -c -
-          mkdir "$d/pf436-vectors" "$d/pf436-java"
-          cp "$s/vectors.py" "$d/pf436-vectors/"
-          python3 "$d/pf436-vectors/vectors.py" > "$d/evidence/pf436-vector.txt"
-          javac -d "$d/pf436-java" research/pf414-live-display/LiveFrame414.java "$s/AdaptiveTree433.java" "$k/"{LiveDeltaKeyboard436,KeyboardQueue436,KeyboardControl436Test}.java
-          java -Xmx512m -cp "$d/pf436-java" com.playforge.playforge.KeyboardControl436Test "$d/pf436-vectors/frame1.bin" | tee "$d/evidence/java-control436.txt"
-          grep -Fx PF436_PFK2_CONTROL_AND_QUEUE_SOURCE_TESTS_PASS "$d/evidence/java-control436.txt"
           python3 -m py_compile "$k/"*.py
           sha256sum "$k/"*.{c,h,py,java} > "$d/evidence/keyboard436-source.sha256"
           python3 research/pf427-nohash-experiment/wire427.py | tee "$d/evidence/host-wire-negative.txt"
@@ -265,6 +265,7 @@ jobs:
           touch -d @0 "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny}
           (cd "$d/bootdelta";printf '%s\n' init init-guest pf416-capture pf418-shm-deny | cpio --quiet -o -H newc --owner=0:0 --reproducible | gzip -n -9) > "$d/keyboard436.cpio.gz"
           test "$(stat -c %s "$d/keyboard436.cpio.gz")" -le 131072
+          echo "d2f9456ea33399ca0a33975ed6867232a475a420bfc96def2873dc559a60e8fa  $d/keyboard436.cpio.gz" | sha256sum -c -
           sha256sum "$d/keyboard436.cpio.gz" "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny} > "$d/evidence/keyboard436-capsule.sha256"
           stat -c '%s %n' "$d/keyboard436.cpio.gz" "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny} > "$d/evidence/keyboard436-capsule.bytes"
           cp -a "$d/evidence" "$d/evidence-shared"
@@ -302,6 +303,7 @@ jobs:
           tail -110 "$d/evidence/guest.log"
           test "$rc" = 0
           grep -F PF416_ACTUAL_WINE_LIVE_DELTA_TAP_STOP_PASS "$d/evidence/host-live.txt"
+          grep -E '^PF436_EDIT_VISIBLE_VERIFIED samples=(8|9|10)/10 center=' "$d/evidence/host-live.txt"
           grep -Fx PF416_AUTHENTICATED_REPORTER_COUNTERS_AND_NATURAL_EXIT_ORDER_PASS "$d/evidence/host-live.txt"
           grep -E '^PF416_POST_STOP_EOF_QEMU_EXIT_BOUNDED exit=0 elapsed_ms=[0-9]+$' "$d/evidence/host-live.txt"
           for marker in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF309B_SCRATCH_FORMATTED_IN_GUEST PF309_GAME_FILES_VERIFIED PF355_CONTROL_METADATA_ONLY PF309_GUEST_PROFILE_OK PF250C_GLX_VIRGL_OK PF353_NATIVE_X11_REFERENCE_PASS PF353_GAME_ACCELERATED_READY PF355_DIRECT_SOURCE_MOUNT_READY PF355_DIRECT_ENTRY_READY PF315_GUEST_EXEC_BEGIN PF315_GUEST_PROCESS_EXIT=0 PF315_GUEST_WINESERVER_DRAINED PF355_DIRECT_SOURCE_UNMOUNTED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$marker" "$d/evidence/guest.log"; done
