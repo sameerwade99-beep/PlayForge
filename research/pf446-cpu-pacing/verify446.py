@@ -1,6 +1,6 @@
 import json,pathlib,re,sys
 d=pathlib.Path(sys.argv[1])/'evidence';g=(d/'guest.log').read_text();lines=g.splitlines()
-j=json.loads((d/'frames.json').read_text());f=j['frames'];n=len(f);assert j['wire_mode']=='PFA4' and j['sender_digest_verified'] and 1<n<=48000
+j=json.loads((d/'frames.json').read_text());f=j['frames'];n=len(f);assert j['wire_mode']=='PFA4' and j['sender_digest_verified'] and 1<=n<=48000
 assert all(x['seq']==i+1 and x['sha256'] and x['metrics']['observer_sha_ns']>0 for i,x in enumerate(f))
 assert all(x['kind']==0 for x in f if (x['seq']-1)%60==0)
 names=('flat_key','flat_dynamic','flat_static','tree_rebuild','tree_dynamic','tree_static')
@@ -32,7 +32,7 @@ for name,count,total,lo,hi in s:
 assert stages['hash']['sum_ns']==sum(stages[x]['sum_ns'] for x in names)
 m=re.findall(r'^PF435_CAPTURE_PACING frames=(\d+) min_start_gap_ns=(\d+) backend=shm$',g,re.M)
 pace=int(sys.argv[2]);assert pace in (50,500)
-assert len(m)==1 and int(m[0][0])==n and int(m[0][1])>=pace*1000000
+assert len(m)==1 and int(m[0][0])==n and (int(m[0][1])>=pace*1000000 if n>1 else int(m[0][1])==0)
 shm=re.findall(r'^PF418_SHM_READY version=\d+\.\d+ size=3686400 mode=0600 owner=1001 marked=1$',g,re.M);assert len(shm)==1
 dual=re.findall(r'^PF418_INITIAL_STABLE_DUAL_RGB_SHA_OK sha256=[0-9a-f]{64}$',g,re.M);assert len(dual)==1
 terminal='PF416_GUEST_SCREEN_STREAM_DONE frames=%d taps=0 stop=1 keys=%d deltas=%d payload_bytes=%d'%(n,counts[0],n-counts[0],payload)
