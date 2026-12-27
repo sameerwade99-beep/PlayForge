@@ -107,7 +107,7 @@ assert screen.count("PerfWire426$Frame;->respond")==1 and screen.index("PerfWire
 assert all(token in screen for token in ("getPeerCredentials","getUid()","getPid()","PerfCorrectness426;->needsObserver","PerfAggregate426;->record","requireEpoch424"))
 assert all(not n.startswith(("com/playforge/playforge/LiveDelta415","com/playforge/playforge/LiveScreen416","com/playforge/playforge/ProductionScreen425")) for n in res)
 for n in ("LiveDeltaCalTimed426-IA","LiveDeltaPerfTimed426-IA"):
-    assert text(n)==".class public final synthetic Lcom/playforge/playforge/"+n+";\n.super Ljava/lang/Object;\n.source \"D8$SyntheticClass\"\n"
+    assert text(n)==".class public final synthetic Lcom/playforge/playforge/"+n+";\n.super Ljava/lang/Object;\n.source \"D8$$SyntheticClass\"\n"
 import xml.etree.ElementTree as ET
 for name,count in (("PerfFixture426Test",5),("PerfAggregate426Test",7),("PerfAdmission426Test",2),("PerfGuestEvidence426Test",5)):
     x=ET.parse(src/(name+".xml")).getroot()
