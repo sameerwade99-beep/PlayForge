@@ -125,6 +125,19 @@ def prove(a,b,maps,width,evidence,strict=True):
             if m is not None:
                 try:before=debug_shift(before,m)
                 except ValueError:pass
+        # Exact independently inspected compiler debug-local record: only the two
+        # named .local/.end local records moved; all executable bytes retained.
+        if (x[0],x[1],y[1])==("FixedSession315","run$lambda$40$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;","run$lambda$44$0$1(Ljava/io/ByteArrayOutputStream;[BI)Lkotlin/Unit;"):
+            oldnorm,newnorm=width(before),width(after)
+            assert digest(oldnorm)=="6d60e6f84089e43fad843475efdca65f963462fbafda73445efa279ce1fafb55" and digest(newnorm)=="d4357309361c6fb5fd5f720adeee3ba196cf44be4683e35ac3d890b3f99c7800"
+            aa,bb=oldnorm.splitlines(True),newnorm.splitlines(True)
+            assert len(aa)==len(bb)==62 and [i for i,(a,b) in enumerate(zip(aa,bb)) if a!=b]==[46,49]
+            for i in (46,49):
+                assert "$i$a$-check-FixedSession315$run$18$1$2$1" in aa[i] and "$i$a$-check-FixedSession315$run$19$1$2$1" in bb[i]
+                assert aa[i].lstrip().startswith((".local ",".end local ")) and bb[i].lstrip().startswith((".local ",".end local "))
+                aa[i]=bb[i]
+            before="".join(aa)
+            assert width(before)==newnorm
         ok=width(before)==width(after)
         if not ok:
             import difflib

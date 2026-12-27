@@ -1,0 +1,1365 @@
+{
+  "aliases": [],
+  "evidence_sha256": {
+    "dex-inventory.json": "b2068a9328ef3367b91e3190b196f5d6d56647da83ac41852711a319cb664a53",
+    "dex-relocation-proof.json": "dbf419d878fda59db91b05d944f83b8ae548c83364d714f26e6ef1a15f1a399b",
+    "unmatched-old-collision-aliases.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "explicit_residual_exceptions": {
+    "com/playforge/playforge/LiveDeltaEscape439-IA.smali": {
+      "new_sha256": "2d79cde9967a8fb9a9e077adfe8f74b0cb638f5ca65d27c314f1540fc3ca611a",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "Exact methodless D8 synthetic constructor marker for new parser clone, no fields or executable behavior."
+    }
+  },
+  "inventory": {
+    "exact_debug_remaps": [
+      "com/playforge/playforge/FixedSessionEvidence315.smali",
+      "com/playforge/playforge/GameDisk307$Entry.smali",
+      "com/playforge/playforge/GameDisk307$Proof.smali",
+      "com/playforge/playforge/GameDisk307$write$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameDisk307$write$lambda$3$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameDisk307.smali",
+      "com/playforge/playforge/GameLibrary301$prepare$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameLibrary301$scanFolder$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GamePe301.smali",
+      "com/playforge/playforge/GameStage306.smali",
+      "com/playforge/playforge/LibraryAccel331.smali",
+      "com/playforge/playforge/LibraryCpu321.smali",
+      "com/playforge/playforge/LibraryDiskGuard335$Pin.smali",
+      "com/playforge/playforge/LibraryDiskGuard335.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335$Identity.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335.smali",
+      "com/playforge/playforge/LibraryGraphics319.smali",
+      "com/playforge/playforge/LibraryGraphics320.smali",
+      "com/playforge/playforge/LibraryLaunch322.smali",
+      "com/playforge/playforge/LibraryObservation323.smali",
+      "com/playforge/playforge/LibraryOutput318.smali",
+      "com/playforge/playforge/LibraryRender334.smali",
+      "com/playforge/playforge/LibraryRoot338.smali",
+      "com/playforge/playforge/LibraryX11324$Reading.smali",
+      "com/playforge/playforge/LibraryX11324$report$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/LibraryX11324.smali",
+      "com/playforge/playforge/LiveAwake422.smali",
+      "com/playforge/playforge/MainActivity$LiveFrameSession.smali",
+      "com/playforge/playforge/MainActivity$Wine11Live180Session.smali",
+      "com/playforge/playforge/MainActivity$auditWineIntegration$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/MainActivity$auditWineIntegration$$inlined$sortedByDescending$1.smali",
+      "com/playforge/playforge/MainActivity$auditWineIntegration$Usage.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$30$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$31$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$32$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$33$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$34$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$35$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$36$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$37$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$38$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$39$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$40$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$41$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$42$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$43$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$44$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$45$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$46$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$47$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$48$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$49$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$50$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$51$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$52$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$53$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$54$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$55$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$56$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$57$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$58$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$59$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$60$report$3$1$1.smali",
+      "com/playforge/playforge/SelectedLaunch422.smali"
+    ],
+    "exact_relocated_classes": 749,
+    "mapped_methods": 1216,
+    "new_classes": 9831,
+    "old_classes": 9792,
+    "unchanged_semantic": []
+  },
+  "new_java_sha256": {
+    "AdaptiveTree433.java": "16befcfc942c33d534b9ef61db902c68c8d96418aacd998a7cee4e58ef52c17b",
+    "KeyboardQueue436.java": "b7d54e44760c34ff383a8bb22bf1c6d7c095388c588bcc1101d36c31b1a890c2",
+    "KeyboardQueue439.java": "b1221318183a9bd07db48707c395826954e81ddcfb50b413fe2017c6035a02df",
+    "LiveDelta415.java": "846d6219e358d671db022dce102ac97bda346b0ff18c41c1e2347c40c330b09a",
+    "LiveDeltaAdaptive433.java": "3dd9a9b1d9f8032224f9b36934654dfbf82291cf70a0fec9e2effa151ff7c905",
+    "LiveDeltaCalTimed426.java": "1f46481988a9df0ca048f251a366544798d13cad7949d7e476e36a09c66f3be4",
+    "LiveDeltaEscape439.java": "766a42d81f9b92b89116430555ca8339138d992afcf6c52059f624cac94e4077",
+    "LiveDeltaKeyboard436.java": "84cd7fff86f8debe28ec5001ec01fe44692450c16bf878b8ab254b0dcdda7358",
+    "LiveDeltaPerfTimed426.java": "b23413c29b975ac712fcd70c1fd91f71af250bc426ccecea8b84200c13db91b6",
+    "LiveFrame414.java": "28d90d02c78908d4bd94d880c140eb18299c37dc6e4ae33112c5c4d0ac5d6b80",
+    "PerfReadTiming426.java": "2fc47a9511aab7c506d0bfa8531da0aa958c7bd3729e306067ca246c91733627"
+  },
+  "new_kotlin_sha256": {
+    "AdaptiveScreen435.kt": "c6c9bfb2465b79d2604fcc795c3dc93507b9446630a097d334f1a54bc0903ba2",
+    "AdaptiveScreenEvidence435.kt": "87cb69863784095de9be86c26682952893b756a6ff709d0b63ce93d380a47e0e",
+    "AdaptiveScreenEvidence435Test.kt": "ed120828f02d2cdc0fce73f005fbf9e89ffd0293f3be19a6437becaf822c3117",
+    "AndroidDirectBridge355.kt": "2156aed14d8eb03ae394aebf70900b9aeeb09ea869720d3301a4109186403cf7",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DeveloperLinks395.kt": "467a880c017f8c5a8db65ea4eee23c4b01e5aa9ab92d7001a7a0c31bafe0e1af",
+    "DeveloperLinks395Test.kt": "a719166bed710795238ebaf9b06d47324435892e7e290a71475b1f10ddd32124",
+    "DirectChoiceStyle394.kt": "f8ff84e2ae72cb957d6ac208da4d26d3d8269670b4e7ae13e83268cd6426c1df",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "fc0ad61ab6a9b56e794e4fadf21fefe4fb735c935961f0fc3a76fc59147a2ef5",
+    "GameLibrary301.kt": "d307c71037594229b77aa4272f05b70f0e98261894ab51896d9e3c777169638c",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "KeyboardEvidence436.kt": "3e3d71207925de2bb8673072b74435572c859ce02bc47e7f3c367a58305e9c81",
+    "KeyboardEvidence436Test.kt": "a00df6e598f0b924cbda7f18eb5780a90cdac05504243164ad9afe5a8221b849",
+    "KeyboardEvidence439.kt": "b7b68c7de6ba4c76e778d8c54d7df5d36edc1f8598be09bc29ff3b3dfa930bfd",
+    "KeyboardScreen436.kt": "9ff49e7fd0c617c97db97d5e204f25f4df515761f892710cd4fa0b6c0efe8691",
+    "KeyboardScreen443.kt": "e450957ce2540d3114ab63fb9cc885a00724587cde433a6db4b0fe543f2717e4",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "d819a1bc52a47f4d0e62dba1042cb37efd7fc935b7f5b80082a47f46a7ab781b",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "6cf57b646aa8773c8a8e3a1cb2a957776856f1f05bbdd67f45dd49a902bd11fb",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "Optimization443Test.kt": "2e65ae336103d5576594af274475138ca5eab1b1ff4e8ed784eedbb82a8378f2",
+    "PerfAdmission426.kt": "6b48c2bbf1ff1599d06c8e4b9dbf2cfc660fe537e5e72c440429dff8d2979809",
+    "PerfAdmission426Test.kt": "4d4c24c484f285629efc8c860280693e8e35920ae9a900c6942e39d21ea6efdc",
+    "PerfAggregate426.kt": "99207e4f014c9670c923cfbd52c29a99136df08d57f899cdeaf75cb589ec7b32",
+    "PerfAggregate426Test.kt": "cee7c0230ac7c7debdbb06163c968fcce50e172a407d2e68f154139c20f0a30b",
+    "PerfCorrectness426.kt": "abed5c46f82cd26470b309384c9d4ba1f0ff1f9fedc02b6ee7e10975d8c1351a",
+    "PerfFixture426.kt": "7feee5f2058c22571572d03e0ef093d0fac8eefd802d6a5d421b89566b30f349",
+    "PerfFixture426Test.kt": "18b0255ec6e6d0e5c25c89983691ebd2c736e2ed23412c742c40462ed8c4e23c",
+    "PerfGuestEvidence426.kt": "aa430b03872ea65b8084ce9cd2fb2f33d31787970e1125ee7c7934f67853a79e",
+    "PerfGuestEvidence426Test.kt": "fe2ee650560cc6d746d59d082eeb2423f2a7e6b33664aaf9a5faf9402878bd19",
+    "PerfScreen426.kt": "bc60e31107c4cf0bf612d227e96f602da0463a166125d575588119ace9bffc19",
+    "PerfSerial426.kt": "0727b3702a168a03e0bd924c41f6200b2d9483a59875b175dbfeb87a6016171c",
+    "PerfSession426.kt": "20e74f3c45144981688748635e10f4aba35f7de5129c921d510fe65afdd8ac94",
+    "PerfWire426.kt": "bc85a7a3254b7df1e9c2495db6461407a19ef14f2183a4641a3a09cbd4082fca",
+    "PrivateUser438.kt": "0a33df487adc229bc3b90ce4e9682c9a9c3c868ac8888646b9b682e8ff67d513",
+    "PrivateUser438Test.kt": "636178ff590c0f1f3450248aab7bb86bf5eef42573213a053e62af2b5f8aae2f",
+    "ProductionScreen425.kt": "2c049b49012bde1cb77c95568018645e63e818f0f1382cf89ffc7f0d2fa3bb45",
+    "ProductionScreen425Test.kt": "7aa63920490f6c4667e1eadad23d57f31d494d2e5f8f17e5bd9ac96deaa0703c",
+    "RawEvidence443.kt": "812d89e6c53d9d8c7326b67614fa270d17b6851ac64917a58fc3522b2957abdb",
+    "SelectedDesktopSession395.kt": "f59f8a7e348c13ca390b988ced2b962e908ef1cf182b11d4f7b7f7bc37db2610",
+    "SelectedLaunch422.kt": "369360af539dac7877663d100775c143fbad07e1e73303093126caf85758b6ec",
+    "SelectedLaunch422Test.kt": "26e767d4e2448e13da82d75cf503463290c5e7ff2d5218ce02ffe2d0ab4afe6a",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "old_kotlin_sha256": {
+    "AdaptiveScreen435.kt": "c6c9bfb2465b79d2604fcc795c3dc93507b9446630a097d334f1a54bc0903ba2",
+    "AdaptiveScreenEvidence435.kt": "87cb69863784095de9be86c26682952893b756a6ff709d0b63ce93d380a47e0e",
+    "AdaptiveScreenEvidence435Test.kt": "ed120828f02d2cdc0fce73f005fbf9e89ffd0293f3be19a6437becaf822c3117",
+    "AndroidDirectBridge355.kt": "2156aed14d8eb03ae394aebf70900b9aeeb09ea869720d3301a4109186403cf7",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "e66b7651578a366d7fba411aab3270f036c8aa4971cccf2f4ba57b876e7f3c90",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "623c6b6041cff13e5070487a319c631295c9e7b14355998c8735bf64d767f7e9",
+    "GameLibrary301.kt": "a9bf0e2ceae545eb56617b7f889a93c0808916577f769c558213769909c1fcae",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "KeyboardEvidence436.kt": "3e3d71207925de2bb8673072b74435572c859ce02bc47e7f3c367a58305e9c81",
+    "KeyboardEvidence436Test.kt": "a00df6e598f0b924cbda7f18eb5780a90cdac05504243164ad9afe5a8221b849",
+    "KeyboardScreen436.kt": "9ff49e7fd0c617c97db97d5e204f25f4df515761f892710cd4fa0b6c0efe8691",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "d819a1bc52a47f4d0e62dba1042cb37efd7fc935b7f5b80082a47f46a7ab781b",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "acae8d4eff6232346f0c6df58577de091cbbfe8813a0593e003c005393dbdeda",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "PerfAdmission426.kt": "6b48c2bbf1ff1599d06c8e4b9dbf2cfc660fe537e5e72c440429dff8d2979809",
+    "PerfAdmission426Test.kt": "4d4c24c484f285629efc8c860280693e8e35920ae9a900c6942e39d21ea6efdc",
+    "PerfAggregate426.kt": "99207e4f014c9670c923cfbd52c29a99136df08d57f899cdeaf75cb589ec7b32",
+    "PerfAggregate426Test.kt": "cee7c0230ac7c7debdbb06163c968fcce50e172a407d2e68f154139c20f0a30b",
+    "PerfCorrectness426.kt": "abed5c46f82cd26470b309384c9d4ba1f0ff1f9fedc02b6ee7e10975d8c1351a",
+    "PerfFixture426.kt": "7feee5f2058c22571572d03e0ef093d0fac8eefd802d6a5d421b89566b30f349",
+    "PerfFixture426Test.kt": "18b0255ec6e6d0e5c25c89983691ebd2c736e2ed23412c742c40462ed8c4e23c",
+    "PerfGuestEvidence426.kt": "aa430b03872ea65b8084ce9cd2fb2f33d31787970e1125ee7c7934f67853a79e",
+    "PerfGuestEvidence426Test.kt": "fe2ee650560cc6d746d59d082eeb2423f2a7e6b33664aaf9a5faf9402878bd19",
+    "PerfScreen426.kt": "bc60e31107c4cf0bf612d227e96f602da0463a166125d575588119ace9bffc19",
+    "PerfSerial426.kt": "0727b3702a168a03e0bd924c41f6200b2d9483a59875b175dbfeb87a6016171c",
+    "PerfSession426.kt": "20e74f3c45144981688748635e10f4aba35f7de5129c921d510fe65afdd8ac94",
+    "PerfWire426.kt": "bc85a7a3254b7df1e9c2495db6461407a19ef14f2183a4641a3a09cbd4082fca",
+    "PrivateUser438.kt": "0a33df487adc229bc3b90ce4e9682c9a9c3c868ac8888646b9b682e8ff67d513",
+    "PrivateUser438Test.kt": "636178ff590c0f1f3450248aab7bb86bf5eef42573213a053e62af2b5f8aae2f",
+    "ProductionScreen425.kt": "2c049b49012bde1cb77c95568018645e63e818f0f1382cf89ffc7f0d2fa3bb45",
+    "ProductionScreen425Test.kt": "7aa63920490f6c4667e1eadad23d57f31d494d2e5f8f17e5bd9ac96deaa0703c",
+    "SelectedDesktopSession395.kt": "ff9d83f53f4505afca29d6e69d117c0441ea38dc79c03fae8b20e92c53ef36bb",
+    "SelectedLaunch422.kt": "c97cedab1bbd264ba9357ebe64265de22a3c65e08f939ac683ebf1c45feb317f",
+    "SelectedLaunch422Test.kt": "8a6fe05b62892b4c2307a053d8d9e755ed3e296405aa58bc1cba26d24a5a514b",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "residual": {
+    "com/playforge/playforge/DeveloperLinks395.smali": {
+      "fields": [
+        ".field public static final INSTANCE:Lcom/playforge/playforge/DeveloperLinks395;"
+      ],
+      "key": "273885a99d7f1179",
+      "methods": [
+        "<clinit>()V",
+        "<init>()V",
+        "target(Ljava/lang/Object;)Ljava/lang/String;"
+      ],
+      "new_sha256": "8e9de4de1ddeaa8e1c74b9590c6949f532774f51ba904887f44f724c54ca3699",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/DirectChoiceStyle394.smali": {
+      "fields": [],
+      "key": "f28e0f2e2896499d",
+      "methods": [
+        "content(Landroid/widget/RadioGroup;Ljava/util/List;)Landroid/widget/ScrollView;"
+      ],
+      "new_sha256": "76fe112e8fef7a2a5aa6e038706a8aa97cf918bb589d38b8608ae26c7bcb51ea",
+      "old_sha256": "576ec631c0b418311ccb49c57e05dbaffc29c39e1cc90995494683fc60bd1c8e"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field public final synthetic f$0:Ljava/lang/Process;",
+        ".field public final synthetic f$1:I",
+        ".field public final synthetic f$1:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$2:J",
+        ".field public final synthetic f$2:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lcom/playforge/playforge/LibraryLive328;",
+        ".field public final synthetic f$3:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$4:Ljava/io/ByteArrayOutputStream;",
+        ".field public final synthetic f$4:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$5:Ljava/lang/Process;",
+        ".field public final synthetic f$5:Z",
+        ".field public final synthetic f$6:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$6:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$7:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$8:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$9:Lkotlin/jvm/internal/Ref$ObjectRef;"
+      ],
+      "key": "83f0478e1a66743e",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "<init>(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()V"
+      ],
+      "new_sha256": "cea6fdc7ae8fb5bcce3bbafdbc92a4639a6a30d3e95a318b52072d778b89b42e",
+      "old_sha256": "3c146931367fd7b519f948dc6379f19791c52ca13b561905e5623f4756a0562e"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda17.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Ljava/lang/Process;",
+        ".field public final synthetic f$10:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$1:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$2:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lcom/playforge/playforge/LibraryLive328;",
+        ".field public final synthetic f$4:Ljava/io/ByteArrayOutputStream;",
+        ".field public final synthetic f$5:Z",
+        ".field public final synthetic f$6:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$7:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$8:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$9:Lkotlin/jvm/internal/Ref$ObjectRef;"
+      ],
+      "key": "b6debce32896a72c",
+      "methods": [
+        "<init>(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()V"
+      ],
+      "new_sha256": "c7e19030f28f75a46a285355e5aca19cd271b5fcd10335f63460690d19b83f72",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda21.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/SelectedDesktopSession395$State;"
+      ],
+      "key": "2a9790f673dd6389",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/SelectedDesktopSession395$State;)V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "6f286a383223aa1a159be600097650232a347bde3f89e898c8caa1218bffd8ec",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda22.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "df6e4555672eba2b",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "693006ea816317ed2fe74b43d4edabbce3b34ca9ca8795cad60a64fb2f44ae7a",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda30.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "0a00e7c993a5883b",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "6fa5da2eda6a02cc470b0ce15ac38ba0cf8c1ca46b306e0f26e82ff3386b22cc",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315.smali": {
+      "fields": [],
+      "key": "5da66b68089c3ce2",
+      "methods": [
+        "$r8$lambda$YY-NBxC5qK4Mc55deAI5qYWJPS0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "$r8$lambda$doYDcUyU6s6eOHc36L35aF4LuXU(Lcom/playforge/playforge/KeyboardScreen443;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run$lambda$26(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;",
+        "run$lambda$27(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "run$lambda$40$0$0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "run$lambda$40$0(Lcom/playforge/playforge/KeyboardScreen443;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run$lambda$40(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run$lambda$44(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()Ljava/util/Map;"
+      ],
+      "new_sha256": "264afa79592e1502048db62c8eb1acb3289c4514abe3c81456a27b1014d99d6d",
+      "old_sha256": "5526d24a204562918abc71ccbd332b73374665972c775420beecce3d4c10d5af"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda17.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/internal/Ref$BooleanRef;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$2:Lio/flutter/plugin/common/MethodChannel$Result;",
+        ".field public final synthetic f$3:Landroid/widget/RadioGroup;",
+        ".field public final synthetic f$4:Ljava/util/List;",
+        ".field public final synthetic f$5:Landroid/net/Uri;",
+        ".field public final synthetic f$6:Ljava/lang/String;",
+        ".field public final synthetic f$7:Landroid/net/Uri;"
+      ],
+      "key": "95bb03417593c9aa",
+      "methods": [
+        "<init>(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)V",
+        "onClick(Landroid/content/DialogInterface;I)V"
+      ],
+      "new_sha256": "a01df303e76c5569302e352a6d321006110c8d1a5c74f46a0c1863290774cead",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda20.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/internal/Ref$BooleanRef;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$2:Lio/flutter/plugin/common/MethodChannel$Result;",
+        ".field public final synthetic f$3:Landroid/widget/RadioGroup;",
+        ".field public final synthetic f$4:Ljava/util/List;",
+        ".field public final synthetic f$5:Landroid/net/Uri;",
+        ".field public final synthetic f$6:Ljava/lang/String;",
+        ".field public final synthetic f$7:Landroid/net/Uri;"
+      ],
+      "key": "1282d9f7a814b6d4",
+      "methods": [
+        "<init>(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)V",
+        "onClick(Landroid/content/DialogInterface;I)V"
+      ],
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "old_sha256": "bea788aabbbc02054141c42fcb922bdab820fdd2e271ba381c3588923c27ee36"
+    },
+    "com/playforge/playforge/GameLibrary301.smali": {
+      "fields": [],
+      "key": "424fdd3ec61a72e4",
+      "methods": [
+        "handle$lambda$24(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V",
+        "handle$lambda$25(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V",
+        "handle(Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V"
+      ],
+      "new_sha256": "9a441ecde3826c8e83db96a8b2bed1f1670674604f4358351f24bc121c5c6865",
+      "old_sha256": "1628f2d8e844316227abfd0982b20510ec32e051c200b2e99a6b3ef529f91948"
+    },
+    "com/playforge/playforge/KeyboardEvidence439$Counts.smali": {
+      "fields": [
+        ".field private backspace:J",
+        ".field private enter:J",
+        ".field private escape:J",
+        ".field private printable:J"
+      ],
+      "key": "31b17344a2119b8f",
+      "methods": [
+        "<init>()V",
+        "accept(I)V",
+        "snapshot()Lcom/playforge/playforge/KeyboardEvidence439$Snapshot;"
+      ],
+      "new_sha256": "9fd44c5ae018fce74b5ea176e38f17dc45d7e682b68762257ef4748e116d3ebe",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardEvidence439$Snapshot.smali": {
+      "fields": [
+        ".field private final backspace:J",
+        ".field private final enter:J",
+        ".field private final escape:J",
+        ".field private final printable:J"
+      ],
+      "key": "eabf4e7d03bf22c1",
+      "methods": [
+        "<init>(JJJJ)V",
+        "component1()J",
+        "component2()J",
+        "component3()J",
+        "component4()J",
+        "copy$default(Lcom/playforge/playforge/KeyboardEvidence439$Snapshot;JJJJILjava/lang/Object;)Lcom/playforge/playforge/KeyboardEvidence439$Snapshot;",
+        "copy(JJJJ)Lcom/playforge/playforge/KeyboardEvidence439$Snapshot;",
+        "equals(Ljava/lang/Object;)Z",
+        "getBackspace()J",
+        "getEnter()J",
+        "getEscape()J",
+        "getPrintable()J",
+        "getTotal()J",
+        "hashCode()I",
+        "report()Ljava/lang/String;",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "d87defd9f5cdadc43da9df6621430924482bea26a42c61e4fe311fa9733f4e29",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardEvidence439.smali": {
+      "fields": [
+        ".field public static final INSTANCE:Lcom/playforge/playforge/KeyboardEvidence439;"
+      ],
+      "key": "7f3b8f5e1921fb92",
+      "methods": [
+        "<clinit>()V",
+        "<init>()V",
+        "verify$one(Ljava/util/List;Ljava/lang/String;)I",
+        "verify(Ljava/lang/String;JJLcom/playforge/playforge/KeyboardEvidence439$Snapshot;)V"
+      ],
+      "new_sha256": "0bbcd3a6b78ee6cfdc1079c1d6c2a9f3eafc6b2af7e992b419040a19ef384109",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardQueue439.smali": {
+      "fields": [
+        ".field private count:I",
+        ".field private deadline:J",
+        ".field private epoch:Ljava/lang/Object;",
+        ".field private final codes:[I",
+        ".field private pos:I",
+        ".field static final MAX:I = 0x20",
+        ".field static final TTL_MS:J = 0x2710L"
+      ],
+      "key": "6ffd31e7e8ce4b14",
+      "methods": [
+        "<init>()V",
+        "allowed(I)Z",
+        "clear()V",
+        "offerSpecial(IJLjava/lang/Object;)Z",
+        "offerText(Ljava/lang/String;JLjava/lang/Object;)Z",
+        "pending(JLjava/lang/Object;)I",
+        "printable(I)Z",
+        "take(JLjava/lang/Object;)I"
+      ],
+      "new_sha256": "7c3bc6b2e42387c175cc8bb01cde654c97bc7289e04429ec445263316922d33d",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda1.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field public final synthetic f$1:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$2:J"
+      ],
+      "key": "46c068c857febc0e",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/functions/Function0;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "6b116dc955cdae7bf3c0e0575a9ae32bd691c246edfd2834edbf14067d791e68",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda10.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "cacb225c09e78d31",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "onClick(Landroid/view/View;)V"
+      ],
+      "new_sha256": "5264f5788c8ab2a184e86f5349bf9690ffebcab5be8ee9ebf6685e5c0016886f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda11.smali": {
+      "fields": [],
+      "key": "932e616735f3f4ec",
+      "methods": [
+        "<init>()V",
+        "onEditorAction(Landroid/widget/TextView;ILandroid/view/KeyEvent;)Z"
+      ],
+      "new_sha256": "32c51f6e02baba07de0b651211fe67ab38377772a475f3b7aebe9b17a5568c91",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda12.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field public final synthetic f$1:Ljava/lang/Integer;"
+      ],
+      "key": "9072633771e24abf",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;Ljava/lang/Integer;)V",
+        "onClick(Landroid/view/View;)V"
+      ],
+      "new_sha256": "f5647f01bd100b2ee775f0303ccca1044bad78e53dd6fa5a0ff41ce4e66b2efa",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda13.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/internal/Ref$IntRef;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field public final synthetic f$2:Lkotlin/jvm/internal/Ref$FloatRef;",
+        ".field public final synthetic f$3:Lkotlin/jvm/internal/Ref$FloatRef;",
+        ".field public final synthetic f$4:I"
+      ],
+      "key": "94a1ec5af7289199",
+      "methods": [
+        "<init>(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;I)V",
+        "onTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z"
+      ],
+      "new_sha256": "991f6c3378d26cc5b0ae298ece3e176b1054e1640ef3172f93aad9ddf20f523c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda14.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "f439c15bafae90c4",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "onClick(Landroid/view/View;)V"
+      ],
+      "new_sha256": "f951ea3b4c2c65e3fea75af13c84bdc1643675768eca9ab20405e88179897db3",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda15.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "78d86a21498ec8b0",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "onDismiss(Landroid/content/DialogInterface;)V"
+      ],
+      "new_sha256": "d6ee897409cc86ab80366bfb37e58609e29e3dd55205e9ac28cb39656e905fe1",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda16.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "cf10a261ecd915c5",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "run()V"
+      ],
+      "new_sha256": "ef5713ba415554c365b26def4f0baea103847bae830050c0723843cf2a1fda31",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda2.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field public final synthetic f$2:Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;"
+      ],
+      "key": "b8f2f06e5338210e",
+      "methods": [
+        "<init>(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "1451cd0a0d1c696a329427bea48756f5fd916216a2a7cb5e43e550ae3dfa2ff9",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda3.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field public final synthetic f$1:Landroid/widget/EditText;"
+      ],
+      "key": "41d151267e0aaa27",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;Landroid/widget/EditText;)V",
+        "run()V"
+      ],
+      "new_sha256": "f2f980a47280c2e01489144b5b6a47aac372962aee44041154149b652de153dd",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda4.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "e95f15bdbcf3464d",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "run()V"
+      ],
+      "new_sha256": "6809de1c21a02f08c45c6409fa1b2f2ee8e0e9244df1acd8048d41f2a7fe9c3f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda5.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "041028910d1bd41b",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "run()V"
+      ],
+      "new_sha256": "a6777fb0d41e0e7e962d269810c95a0e1a058c63d71d8e05e01c97a86a387f25",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda6.smali": {
+      "fields": [],
+      "key": "ac84249c468de68f",
+      "methods": [
+        "<init>()V",
+        "invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "84885b561c7090a5b29f73e86dfe12f13bade2cf239f90d772be66af6641c85f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda7.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;"
+      ],
+      "key": "139b6b4555d47ca6",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "d5aae21c5e709341862327f666156b8e269a2a068623039e84a74b02f9ce5fc1",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda8.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "58804b36c3ab9a03",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;J)V",
+        "run()V"
+      ],
+      "new_sha256": "441561b74283724cc4d0f5e75b8c861a953f8a777acbfee1267da0c09f60d3b7",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda9.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "c25b9d7482548c18",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "onClick(Landroid/view/View;)V"
+      ],
+      "new_sha256": "2e412f01ad8a3c9abf297248007691330c7d46b74cd4e0a14e48e582b91ec5e0",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$Companion.smali": {
+      "fields": [],
+      "key": "ad2bd7db736a14f9",
+      "methods": [
+        "<init>()V",
+        "<init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "displayArgs(Ljava/util/List;)Ljava/util/List;",
+        "prepare(Landroid/app/Activity;Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "new_sha256": "f426e06a3b3ad11a62d144980e83f526a644559f6c79c67cf790c118a1148070",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$FrameInput.smali": {
+      "fields": [
+        ".field final synthetic this$0:Lcom/playforge/playforge/KeyboardScreen443;",
+        ".field private deadline:J",
+        ".field private final fd:Ljava/io/FileDescriptor;",
+        ".field private final guard:Lkotlin/jvm/functions/Function0;",
+        ".field private started:Z"
+      ],
+      "key": "aab5c8a6489e94bc",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)V",
+        "read()I",
+        "read([BII)I"
+      ],
+      "new_sha256": "db25629f1d134992d91bf17c3c8161bc78e03f7498e7f11e8c15464096060b9a",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$Size.smali": {
+      "fields": [
+        ".field private final h:I",
+        ".field private final w:I"
+      ],
+      "key": "c218531f39c671cd",
+      "methods": [
+        "<init>(II)V",
+        "component1()I",
+        "component2()I",
+        "copy$default(Lcom/playforge/playforge/KeyboardScreen443$Size;IIILjava/lang/Object;)Lcom/playforge/playforge/KeyboardScreen443$Size;",
+        "copy(II)Lcom/playforge/playforge/KeyboardScreen443$Size;",
+        "equals(Ljava/lang/Object;)Z",
+        "getH()I",
+        "getW()I",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "11dd057dea04b135a4b8b573133b1654e941e34cb2314bbb60ab0c2261236218",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$SurfaceEpoch424.smali": {
+      "fields": [
+        ".field private final geometry:Lcom/playforge/playforge/KeyboardScreen443$Size;",
+        ".field private final holder:Landroid/view/SurfaceHolder;"
+      ],
+      "key": "512c0aa8b437800c",
+      "methods": [
+        "<init>(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/KeyboardScreen443$Size;)V",
+        "component1()Landroid/view/SurfaceHolder;",
+        "component2()Lcom/playforge/playforge/KeyboardScreen443$Size;",
+        "copy$default(Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;Landroid/view/SurfaceHolder;Lcom/playforge/playforge/KeyboardScreen443$Size;ILjava/lang/Object;)Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;",
+        "copy(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/KeyboardScreen443$Size;)Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;",
+        "equals(Ljava/lang/Object;)Z",
+        "getGeometry()Lcom/playforge/playforge/KeyboardScreen443$Size;",
+        "getHolder()Landroid/view/SurfaceHolder;",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "57e1999ce0103a58cab683d4c7810947e2b27a87c1a41fb2e4abd0043d8caa1d",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$Tap.smali": {
+      "fields": [
+        ".field private final seq:J",
+        ".field private final time:J",
+        ".field private final x:I",
+        ".field private final y:I"
+      ],
+      "key": "0b46ab3cb3b24b89",
+      "methods": [
+        "<init>(JIIJ)V",
+        "component1()J",
+        "component2()I",
+        "component3()I",
+        "component4()J",
+        "copy$default(Lcom/playforge/playforge/KeyboardScreen443$Tap;JIIJILjava/lang/Object;)Lcom/playforge/playforge/KeyboardScreen443$Tap;",
+        "copy(JIIJ)Lcom/playforge/playforge/KeyboardScreen443$Tap;",
+        "equals(Ljava/lang/Object;)Z",
+        "getSeq()J",
+        "getTime()J",
+        "getX()I",
+        "getY()I",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "49b9194aa8c610d17794c8e6f7f4b50d4ce471352344a90d355c22415f9340bb",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$responseOutput$1.smali": {
+      "fields": [
+        ".field final synthetic $deadline:J",
+        ".field final synthetic $fd:Ljava/io/FileDescriptor;",
+        ".field final synthetic $guard:Lkotlin/jvm/functions/Function0;",
+        ".field final synthetic this$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "48e0d164bd7cb1ef",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)V",
+        "write(I)V",
+        "write([BII)V"
+      ],
+      "new_sha256": "e0a88d3f9bdd21ba69160319d6bc02cc694aa4cfcddded13dcc8a9b8444ddf3f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443$show$1$6.smali": {
+      "fields": [
+        ".field final synthetic this$0:Lcom/playforge/playforge/KeyboardScreen443;"
+      ],
+      "key": "877ba4994f48fe1e",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "surfaceChanged(Landroid/view/SurfaceHolder;III)V",
+        "surfaceCreated(Landroid/view/SurfaceHolder;)V",
+        "surfaceDestroyed(Landroid/view/SurfaceHolder;)V"
+      ],
+      "new_sha256": "2d32e25c5989998cf16866156a12f6b702ea3a55cfe38a022ee665839600ff9a",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/KeyboardScreen443.smali": {
+      "fields": [
+        ".field private dialog:Landroid/app/Dialog;",
+        ".field private final ackCount424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final ackNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final activity:Landroid/app/Activity;",
+        ".field private final awake422:Lcom/playforge/playforge/LiveAwake422;",
+        ".field private final binding:Landroid/net/LocalSocket;",
+        ".field private final bitmapRegions424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final canvasNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final changedTiles443:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final clean:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final closed:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final closingUi:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final convertBitmapNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final convertedPixels424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final dirtyUpdates424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final displayed:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final epoch424:Lcom/playforge/playforge/LiveEpoch424;",
+        ".field private final fallbackFull424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final fullUpdates424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final keyCounts436:Lcom/playforge/playforge/KeyboardEvidence439$Counts;",
+        ".field private final keyboard436:Lcom/playforge/playforge/KeyboardQueue439;",
+        ".field private final keyboardOpen436:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final modes435:Lcom/playforge/playforge/AdaptiveScreenEvidence435$AckCounts;",
+        ".field private final peerOk:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final pendingTap:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final readVerifyNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final ready:Ljava/util/concurrent/CountDownLatch;",
+        ".field private final serial:Lcom/playforge/playforge/LiveScreenExit416;",
+        ".field private final served:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final server:Landroid/net/LocalServerSocket;",
+        ".field private final size:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final socketFile:Ljava/io/File;",
+        ".field private final stage:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final staticSkipped424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final stopSent:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final stopSession:Lkotlin/jvm/functions/Function1;",
+        ".field private final submitted:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final surface:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final taps:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final timedReads424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final uiFailure:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final verified:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private keyboardEntry436:Landroid/widget/EditText;",
+        ".field private keyboardHint436:Landroid/widget/TextView;",
+        ".field private keyboardPanel436:Landroid/widget/LinearLayout;",
+        ".field private lastStatus:J",
+        ".field private status:Landroid/widget/TextView;",
+        ".field private stopButton:Landroid/widget/Button;",
+        ".field private volatile peer:Landroid/net/LocalSocket;",
+        ".field public static final Companion:Lcom/playforge/playforge/KeyboardScreen443$Companion;"
+      ],
+      "key": "8baad6d52ef7c9a2",
+      "methods": [
+        "$r8$lambda$1cXwB_82sOKBV0d-PzexOgIzAKQ(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)Lkotlin/Unit;",
+        "$r8$lambda$5xm91-10b2SSUvFsBNdOZEN-7tI(Lcom/playforge/playforge/KeyboardScreen443;Ljava/lang/Integer;Landroid/view/View;)V",
+        "$r8$lambda$CMkGs51M12kU_IomFe8FT1eCkDY(Lcom/playforge/playforge/KeyboardScreen443;Landroid/widget/EditText;)V",
+        "$r8$lambda$EH7mxADuJR0iBT6dXwJQdBboBEM(Lcom/playforge/playforge/KeyboardScreen443;Landroid/content/DialogInterface;)V",
+        "$r8$lambda$ITaQPFgo9vbl_2YnjHW4tBkTOBQ(Landroid/widget/TextView;ILandroid/view/KeyEvent;)Z",
+        "$r8$lambda$KLNGbCexFFjea9e-vBvXfo3zE_0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V",
+        "$r8$lambda$NVNemRhtApIbHoAezZkp63I5rBk(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z",
+        "$r8$lambda$XIGU6fpck2tWX1Yc9DnfEee-t-o(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V",
+        "$r8$lambda$bvA4AqxCKLzob7m5kb4Jz9rvFZw(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V",
+        "<clinit>()V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "access$clearKeyboard436(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "access$getActivity$p(Lcom/playforge/playforge/KeyboardScreen443;)Landroid/app/Activity;",
+        "access$getAwake422$p(Lcom/playforge/playforge/KeyboardScreen443;)Lcom/playforge/playforge/LiveAwake422;",
+        "access$getClosed$p(Lcom/playforge/playforge/KeyboardScreen443;)Ljava/util/concurrent/atomic/AtomicBoolean;",
+        "access$getClosingUi$p(Lcom/playforge/playforge/KeyboardScreen443;)Ljava/util/concurrent/atomic/AtomicBoolean;",
+        "access$getEpoch424$p(Lcom/playforge/playforge/KeyboardScreen443;)Lcom/playforge/playforge/LiveEpoch424;",
+        "access$getKeyboard436$p(Lcom/playforge/playforge/KeyboardScreen443;)Lcom/playforge/playforge/KeyboardQueue439;",
+        "access$getPendingTap$p(Lcom/playforge/playforge/KeyboardScreen443;)Ljava/util/concurrent/atomic/AtomicReference;",
+        "access$getReady$p(Lcom/playforge/playforge/KeyboardScreen443;)Ljava/util/concurrent/CountDownLatch;",
+        "access$getSize$p(Lcom/playforge/playforge/KeyboardScreen443;)Ljava/util/concurrent/atomic/AtomicReference;",
+        "access$getStopSession$p(Lcom/playforge/playforge/KeyboardScreen443;)Lkotlin/jvm/functions/Function1;",
+        "access$getSurface$p(Lcom/playforge/playforge/KeyboardScreen443;)Ljava/util/concurrent/atomic/AtomicReference;",
+        "access$poll(Lcom/playforge/playforge/KeyboardScreen443;Ljava/io/FileDescriptor;IJLkotlin/jvm/functions/Function0;)V",
+        "access$show(Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/functions/Function0;)V",
+        "awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;",
+        "clearKeyboard436$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "clearKeyboard436()V",
+        "close()V",
+        "finishUi$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "finishUi()V",
+        "observe([BI)V",
+        "paint(Lcom/playforge/playforge/LiveDeltaEscape439$Frame;Landroid/graphics/Bitmap;[IJZLcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)V",
+        "poll(Ljava/io/FileDescriptor;IJLkotlin/jvm/functions/Function0;)V",
+        "qemuArgs()Ljava/util/List;",
+        "requireClean(Ljava/lang/String;)V",
+        "requireEpoch424$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)Z",
+        "requireEpoch424(Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)V",
+        "responseOutput(Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)Ljava/io/OutputStream;",
+        "serve$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;",
+        "serve$lambda$1$3(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)Lkotlin/Unit;",
+        "serve(IJLkotlin/jvm/functions/Function0;)V",
+        "show$lambda$0$10$0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V",
+        "show$lambda$0$11(Lcom/playforge/playforge/KeyboardScreen443;Landroid/content/DialogInterface;)V",
+        "show$lambda$0$2$0$0$0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/widget/EditText;)V",
+        "show$lambda$0$2$0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V",
+        "show$lambda$0$3$0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V",
+        "show$lambda$0$6$0(Landroid/widget/TextView;ILandroid/view/KeyEvent;)Z",
+        "show$lambda$0$8$0(Lcom/playforge/playforge/KeyboardScreen443;Ljava/lang/Integer;Landroid/view/View;)V",
+        "show$lambda$0$9(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z",
+        "show$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V",
+        "show(Lkotlin/jvm/functions/Function0;)V",
+        "stopFromUi()V",
+        "submitEscape439()V",
+        "submitKeyboard436(Ljava/lang/String;Ljava/lang/Integer;)V",
+        "summary()Ljava/lang/String;",
+        "updateStatus$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;J)V",
+        "updateStatus()V"
+      ],
+      "new_sha256": "2ed17ce1a327076f16d110fa4e5cac682f4d88f0d94ecba2b214a68f136b4bb4",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaEscape439$Frame.smali": {
+      "fields": [
+        ".field final changedTiles:I",
+        ".field final kind:I",
+        ".field final sequence:J",
+        ".field final wirePayload:I",
+        ".field private final digest:[B",
+        ".field private final dirtyIds:[I",
+        ".field private final flatContent:[B",
+        ".field private final rgb:[B",
+        ".field private final streak:I",
+        ".field private final tree:[[B"
+      ],
+      "key": "85db6af77333aa21",
+      "methods": [
+        "-$$Nest$fgetdigest(Lcom/playforge/playforge/LiveDeltaEscape439$Frame;)[B",
+        "-$$Nest$fgetflatContent(Lcom/playforge/playforge/LiveDeltaEscape439$Frame;)[B",
+        "-$$Nest$fgetrgb(Lcom/playforge/playforge/LiveDeltaEscape439$Frame;)[B",
+        "-$$Nest$fgetstreak(Lcom/playforge/playforge/LiveDeltaEscape439$Frame;)I",
+        "-$$Nest$fgettree(Lcom/playforge/playforge/LiveDeltaEscape439$Frame;)[[B",
+        "<init>(J[B[BIII[I[[BI[B)V",
+        "<init>(J[B[BIII[I[[BI[BLcom/playforge/playforge/LiveDeltaEscape439-IA;)V",
+        "copyArgb([I)V",
+        "independentRgbCopy()[B",
+        "updateArgb([IJZ)Lcom/playforge/playforge/LiveDeltaEscape439$Update;"
+      ],
+      "new_sha256": "0ad9f11e5d25b99622ca8213a26182d5adcbffdfe330f68b624b265a9c6c11b8",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaEscape439$Region.smali": {
+      "fields": [
+        ".field final height:I",
+        ".field final width:I",
+        ".field final x:I",
+        ".field final y:I"
+      ],
+      "key": "6fe7a6815677e54a",
+      "methods": [
+        "<init>(IIII)V",
+        "<init>(IIIILcom/playforge/playforge/LiveDeltaEscape439-IA;)V"
+      ],
+      "new_sha256": "860d6a7aaf82ac7f0bc8b72ad198d04ffd2374be1ab62329c116f6cae345ebd5",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaEscape439$Update.smali": {
+      "fields": [
+        ".field final convertedPixels:I",
+        ".field final fallbackFull:Z",
+        ".field final full:Z",
+        ".field private final regions:[Lcom/playforge/playforge/LiveDeltaEscape439$Region;"
+      ],
+      "key": "ae2fc3517f35f64e",
+      "methods": [
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDeltaEscape439$Region;)V",
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDeltaEscape439$Region;Lcom/playforge/playforge/LiveDeltaEscape439-IA;)V",
+        "region(I)Lcom/playforge/playforge/LiveDeltaEscape439$Region;",
+        "regionCount()I"
+      ],
+      "new_sha256": "8c6b80298d06f990d90e3f14ac0275c8ad17f30c43a832b1e48ad01a128e70e5",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaEscape439-IA.smali": {
+      "fields": [],
+      "key": "fed92c41fe04d5f8",
+      "methods": [],
+      "new_sha256": "2d79cde9967a8fb9a9e077adfe8f74b0cb638f5ca65d27c314f1540fc3ca611a",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaEscape439.smali": {
+      "fields": [
+        ".field private base:Lcom/playforge/playforge/LiveDeltaEscape439$Frame;",
+        ".field private next:J",
+        ".field private pending:Lcom/playforge/playforge/LiveDeltaEscape439$Frame;",
+        ".field private static final EMPTY_UPDATE:Lcom/playforge/playforge/LiveDeltaEscape439$Update;",
+        ".field private static final FULL_FALLBACK:Lcom/playforge/playforge/LiveDeltaEscape439$Update;",
+        ".field private static final FULL_REGION:[Lcom/playforge/playforge/LiveDeltaEscape439$Region;",
+        ".field private static final FULL_UPDATE:Lcom/playforge/playforge/LiveDeltaEscape439$Update;",
+        ".field private terminal:Z",
+        ".field static final ACK:I = 0x0",
+        ".field static final COLS:I = 0x14",
+        ".field static final CONTROL:I = 0x18",
+        ".field static final CONTROL_MAGIC:I = 0x50464b33",
+        ".field static final FLAT_DELTA:I = 0x1",
+        ".field static final HEADER:I = 0x88",
+        ".field static final HEIGHT:I = 0x2d0",
+        ".field static final KEY:I = 0x0",
+        ".field static final KEY_INPUT:I = 0x3",
+        ".field static final MAGIC:I = 0x50464134",
+        ".field static final RGB:I = 0x2a3000",
+        ".field static final ROWS:I = 0xc",
+        ".field static final STOP:I = 0x2",
+        ".field static final TAP:I = 0x1",
+        ".field static final TILE:I = 0x40",
+        ".field static final TILES:I = 0xf0",
+        ".field static final TREE_DELTA:I = 0x2",
+        ".field static final TREE_REBUILD:I = 0x3",
+        ".field static final WIDTH:I = 0x500"
+      ],
+      "key": "39a6dc63a3cd397e",
+      "methods": [
+        "-$$Nest$sfgetEMPTY_UPDATE()Lcom/playforge/playforge/LiveDeltaEscape439$Update;",
+        "-$$Nest$sfgetFULL_FALLBACK()Lcom/playforge/playforge/LiveDeltaEscape439$Update;",
+        "-$$Nest$sfgetFULL_UPDATE()Lcom/playforge/playforge/LiveDeltaEscape439$Update;",
+        "<clinit>()V",
+        "<init>()V",
+        "active()V",
+        "allZero([B)Z",
+        "changedWireBytes([B[B)J",
+        "closeState()V",
+        "fail(Ljava/lang/String;)Ljava/io/IOException;",
+        "read(Ljava/io/InputStream;)Lcom/playforge/playforge/LiveDeltaEscape439$Frame;",
+        "readFully(Ljava/io/InputStream;[BII)V",
+        "respond(Ljava/io/OutputStream;Lcom/playforge/playforge/LiveDeltaEscape439$Frame;III)V"
+      ],
+      "new_sha256": "219aa56f43270db4d3d952cf5af5c085acdc47acb05db863bbe39d2b75eb5c8b",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity.smali": {
+      "fields": [],
+      "key": "a9268321db1588f6",
+      "methods": [
+        "configureFlutterEngine$lambda$1(Lcom/playforge/playforge/MainActivity;Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V"
+      ],
+      "new_sha256": "213360e1d39118326ab64894236a55e97810a75aa8c1343e1174ec9349997ab7",
+      "old_sha256": "a631f5eb5d764a8e00aea6dc761037c4c98948376d82b1d332512f14d53b5831"
+    },
+    "com/playforge/playforge/RawEvidence443.smali": {
+      "fields": [
+        ".field private static final LIMIT:J = 0x22ecb25c000L",
+        ".field public static final INSTANCE:Lcom/playforge/playforge/RawEvidence443;"
+      ],
+      "key": "c1e73e7ef17fb48d",
+      "methods": [
+        "<clinit>()V",
+        "<init>()V",
+        "verify$exact(Ljava/util/List;Ljava/lang/String;)I",
+        "verify$numbers(Lkotlin/text/MatchResult;)Ljava/util/List;",
+        "verify$one(Ljava/util/List;Ljava/lang/String;Lkotlin/text/Regex;)Lkotlin/Pair;",
+        "verify(Ljava/lang/String;JLcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;J)V"
+      ],
+      "new_sha256": "2093b1591767cd06dc1f525ec45322ba9d69d3a33f17021a768a1862e169b17f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/SelectedDesktopSession395$State.smali": {
+      "fields": [
+        ".field private final optimized443:Z"
+      ],
+      "key": "6c9150295a78caec",
+      "methods": [
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZZZ)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZZZZ)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "getOptimized443()Z"
+      ],
+      "new_sha256": "89bde93baf560364c5d286b82562ad3d226446f1bbfeb4c82a003d4b98da1934",
+      "old_sha256": "42a83f5d5c9e304c84811b5d55c7ffe1ebcb8adacf07d364d2612eab1977ba1d"
+    },
+    "com/playforge/playforge/SelectedDesktopSession395.smali": {
+      "fields": [],
+      "key": "12e92ccfd9a84419",
+      "methods": [
+        "begin$default(Lcom/playforge/playforge/SelectedDesktopSession395;Landroid/app/Activity;ZZZZILjava/lang/Object;)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin$default(Lcom/playforge/playforge/SelectedDesktopSession395;Landroid/app/Activity;ZZZZZILjava/lang/Object;)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin(Landroid/app/Activity;ZZZZ)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin(Landroid/app/Activity;ZZZZZ)Lcom/playforge/playforge/SelectedDesktopSession395$State;"
+      ],
+      "new_sha256": "ba65ae5700ef7c04b47f24be2b57807358504d969c6ec155ec77216384c8cd68",
+      "old_sha256": "645041cfbfe0297b1d7d87b4680c153dfe8903902a631f829cf1a1f7295b4736"
+    },
+    "com/playforge/playforge/SelectedLaunch422$Mode.smali": {
+      "fields": [
+        ".field public static final enum SELECTED_LIVE_OPTIMIZED443:Lcom/playforge/playforge/SelectedLaunch422$Mode;"
+      ],
+      "key": "69095d37645433af",
+      "methods": [
+        "$values()[Lcom/playforge/playforge/SelectedLaunch422$Mode;",
+        "<clinit>()V",
+        "getOptimized443()Z",
+        "getPrivateUser438()Z"
+      ],
+      "new_sha256": "f1f0daf57d1e52073ca45aa6615c9452e2f50ef683ab5ab1e5df3fda91fca0fa",
+      "old_sha256": "dcac66bbb9764427c55d17cc78408fba7397ff935e5c133cd465dbbc2f783f1e"
+    }
+  },
+  "residual_review_notes": {
+    "com/playforge/playforge/DeveloperLinks395.smali": "Exact approved two destination whitelist. Actual target compares only literal instagram/facebook, returns the verified exact HTTPS URLs or null; no arbitrary URI or network permission.",
+    "com/playforge/playforge/DirectChoiceStyle394.smali": "Exact source bounds 4..9 to 4..10 to fit single extra radio option; preserved parent, distinct IDs, contrast, scroll, padding and focus behavior.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali": "Individually reviewed generated callback forwarding only. Previous target run$lambda$40(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V; new exact target $r8$lambda$doYDcUyU6s6eOHc36L35aF4LuXU(Lcom/playforge/playforge/KeyboardScreen443;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda17.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target run$lambda$44(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda21.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target run$lambda$26(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda22.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target run$lambda$27(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda30.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$YY-NBxC5qK4Mc55deAI5qYWJPS0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/FixedSession315.smali": "Exclusive option10 optimized flag implies old private user/keyboard/direct. New capsule exact pin, size budget, same boot concatenation position, authenticated existing screen worker pattern, extra observe/clean/final verify/cleanup only. Existing private and keyboard capsules untouched.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda17.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target handle$lambda$25(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda20.smali": "Individually reviewed generated callback forwarding only. Previous target handle$lambda$24(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V; new exact target removed; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/GameLibrary301.smali": "Appends one explicit optimized option10 and immutable Mode flag; old options/default SAF scan/private user rules unchanged. Actual handle passes getOptimized443 to existing exclusive session; no additional document write APIs.",
+    "com/playforge/playforge/KeyboardEvidence439$Counts.smali": "Counts four accepted response categories without key text; Escape increments dedicated bounded count and snapshot.",
+    "com/playforge/playforge/KeyboardEvidence439$Snapshot.smali": "Immutable four-count record and aggregate no_text_logged report; primitive copy/component/equals/hash only.",
+    "com/playforge/playforge/KeyboardEvidence439.smali": "Unique ordered PFK3 startup marker and terminal count compared to actual ACKed printable/Backspace/Enter/Escape counts, frames/taps bounds; no text content.",
+    "com/playforge/playforge/KeyboardQueue439.smali": "Exact old offerText/pending/take/clear executable bodies; only allowed and offerSpecial add explicit ESC27, TTL/epoch/busy checks intact.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda1.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target serve$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda10.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$XIGU6fpck2tWX1Yc9DnfEee-t-o(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda11.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$ITaQPFgo9vbl_2YnjHW4tBkTOBQ(Landroid/widget/TextView;ILandroid/view/KeyEvent;)Z; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda12.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$5xm91-10b2SSUvFsBNdOZEN-7tI(Lcom/playforge/playforge/KeyboardScreen443;Ljava/lang/Integer;Landroid/view/View;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda13.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$NVNemRhtApIbHoAezZkp63I5rBk(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda14.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$KLNGbCexFFjea9e-vBvXfo3zE_0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda15.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$EH7mxADuJR0iBT6dXwJQdBboBEM(Lcom/playforge/playforge/KeyboardScreen443;Landroid/content/DialogInterface;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda16.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target show$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda2.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$1cXwB_82sOKBV0d-PzexOgIzAKQ(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)Lkotlin/Unit;; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda3.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$CMkGs51M12kU_IomFe8FT1eCkDY(Lcom/playforge/playforge/KeyboardScreen443;Landroid/widget/EditText;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda4.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target finishUi$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda5.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target clearKeyboard436$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda6.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda7.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target requireEpoch424$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)Z; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda8.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target updateStatus$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;J)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda9.smali": "Individually reviewed generated callback forwarding only. Previous target absent; new exact target $r8$lambda$bvA4AqxCKLzob7m5kb4Jz9rvFZw(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V; constructor fields and invoke arguments match exact source closure.",
+    "com/playforge/playforge/KeyboardScreen443$Companion.smali": "All 4 executable methods exact after owner rename; same bounded private socket, guard, prepare and existing display args.",
+    "com/playforge/playforge/KeyboardScreen443$FrameInput.smali": "All 3 executable methods exact owner rename; retains bounded nonblocking input, deadline/cancel checks.",
+    "com/playforge/playforge/KeyboardScreen443$Size.smali": "All 10 methods exact owner rename; immutable surface dimensions only.",
+    "com/playforge/playforge/KeyboardScreen443$SurfaceEpoch424.smali": "All 10 methods exact owner rename; immutable holder/geometry token only.",
+    "com/playforge/playforge/KeyboardScreen443$Tap.smali": "All 14 methods exact owner rename; same bounded tap sequence coordinates and time record.",
+    "com/playforge/playforge/KeyboardScreen443$responseOutput$1.smali": "All 3 methods exact owner rename; bounded nonblocking authenticated response writes with existing guard.",
+    "com/playforge/playforge/KeyboardScreen443$show$1$6.smali": "Actual old show$1$5 surface callback renamed after new button; executable and annotations identical except exact SMAP 479\u2192492; clears queue/epoch and cancels surface loss.",
+    "com/playforge/playforge/KeyboardScreen443.smali": "Exact PF436 clone socket and lifecycle, old frame parser renamed executable exact, explicit Esc button/queue and ACKed dirty count, PFK3 response and RawEvidence check. Actual guard before respond, no automatic input or OS back interception; old Stop behavior unchanged.",
+    "com/playforge/playforge/LiveDeltaEscape439$Frame.smali": "All 10 methods exact after parser-owner rename; immutable verified RGB and same dirty update/copy.",
+    "com/playforge/playforge/LiveDeltaEscape439$Region.smali": "Both methods exact owner rename; immutable rectangle metadata.",
+    "com/playforge/playforge/LiveDeltaEscape439$Update.smali": "All 4 methods exact owner rename; immutable update region metadata.",
+    "com/playforge/playforge/LiveDeltaEscape439-IA.smali": "Methodless exact D8 compiler synthetic marker for private nested constructor bridge; no fields, no executable instructions.",
+    "com/playforge/playforge/LiveDeltaEscape439.smali": "All 12 unchanged methods executable exact incl read/full RGB SHA/ACKed base/adaptive tree; respond register allocation reviewed, explicit 24B PFK3 magic/version, allowed key and coordinate validation, one write/flush before state commit/terminal STOP retained.",
+    "com/playforge/playforge/MainActivity.smali": "Only configureFlutterEngine settings handler adds installed version from PackageManager and explicit whitelisted developer URI. Busy/current process/focus guard preserved; ACTION_VIEW+CATEGORY_BROWSABLE only, exceptions false; old handlers source exact.",
+    "com/playforge/playforge/RawEvidence443.smali": "New pure bounded ordered marker/mode/dirty-tile/transfer-snapshot-prepare-commit reconciliation; no storage/network/input actions or game FPS claim.",
+    "com/playforge/playforge/SelectedDesktopSession395$State.smali": "Only constructor/flag getter change, immutable optimized implies private user implies keyboard; previous state, private root admission, deadlines/cleanup unchanged.",
+    "com/playforge/playforge/SelectedDesktopSession395.smali": "Begin/default constructor adds false default for optimized flag with same exclusive state/attach/cancel ownership; no old signatures remain.",
+    "com/playforge/playforge/SelectedLaunch422$Mode.smali": "Appends index9 optimized enum and getter, old private user true for prior option9 and new10, unchanged prior graphics/desktop/live flags."
+  },
+  "review_version": 443,
+  "unmatched_new_classes": [
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda17.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda21.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda22.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda30.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda17.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda1.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda10.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda11.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda12.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda13.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda14.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda15.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda16.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda2.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda3.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda4.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda5.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda6.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda7.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda8.smali",
+    "com/playforge/playforge/KeyboardScreen443$$ExternalSyntheticLambda9.smali"
+  ],
+  "unmatched_new_methods": [
+    [
+      "FixedSession315",
+      "$r8$lambda$YY-NBxC5qK4Mc55deAI5qYWJPS0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "$r8$lambda$doYDcUyU6s6eOHc36L35aF4LuXU(Lcom/playforge/playforge/KeyboardScreen443;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$26(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$27(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$40$0$0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$40$0(Lcom/playforge/playforge/KeyboardScreen443;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$44(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$25(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$1cXwB_82sOKBV0d-PzexOgIzAKQ(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)Lkotlin/Unit;"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$5xm91-10b2SSUvFsBNdOZEN-7tI(Lcom/playforge/playforge/KeyboardScreen443;Ljava/lang/Integer;Landroid/view/View;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$CMkGs51M12kU_IomFe8FT1eCkDY(Lcom/playforge/playforge/KeyboardScreen443;Landroid/widget/EditText;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$EH7mxADuJR0iBT6dXwJQdBboBEM(Lcom/playforge/playforge/KeyboardScreen443;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$ITaQPFgo9vbl_2YnjHW4tBkTOBQ(Landroid/widget/TextView;ILandroid/view/KeyEvent;)Z"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$KLNGbCexFFjea9e-vBvXfo3zE_0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$NVNemRhtApIbHoAezZkp63I5rBk(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$XIGU6fpck2tWX1Yc9DnfEee-t-o(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "$r8$lambda$bvA4AqxCKLzob7m5kb4Jz9rvFZw(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;"
+    ],
+    [
+      "KeyboardScreen443",
+      "clearKeyboard436$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "finishUi$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "requireEpoch424$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)Z"
+    ],
+    [
+      "KeyboardScreen443",
+      "serve$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;"
+    ],
+    [
+      "KeyboardScreen443",
+      "serve$lambda$1$3(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/KeyboardScreen443;Lcom/playforge/playforge/KeyboardScreen443$SurfaceEpoch424;)Lkotlin/Unit;"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0$10$0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0$11(Lcom/playforge/playforge/KeyboardScreen443;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0$2$0$0$0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/widget/EditText;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0$2$0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0$3$0(Lcom/playforge/playforge/KeyboardScreen443;Landroid/view/View;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0$6$0(Landroid/widget/TextView;ILandroid/view/KeyEvent;)Z"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0$8$0(Lcom/playforge/playforge/KeyboardScreen443;Ljava/lang/Integer;Landroid/view/View;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0$9(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/KeyboardScreen443;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z"
+    ],
+    [
+      "KeyboardScreen443",
+      "show$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;)V"
+    ],
+    [
+      "KeyboardScreen443",
+      "updateStatus$lambda$0(Lcom/playforge/playforge/KeyboardScreen443;J)V"
+    ],
+    [
+      "MainActivity",
+      "configureFlutterEngine$lambda$1(Lcom/playforge/playforge/MainActivity;Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V"
+    ]
+  ],
+  "unmatched_old_classes": [
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda20.smali"
+  ],
+  "unmatched_old_methods": [
+    [
+      "FixedSession315",
+      "run$lambda$40(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$24(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V"
+    ],
+    [
+      "MainActivity",
+      "configureFlutterEngine$lambda$1(Lcom/playforge/playforge/MainActivity;Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V"
+    ]
+  ]
+}

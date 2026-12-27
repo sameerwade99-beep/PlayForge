@@ -1,0 +1,92 @@
+name: PF443 strict retained DEX review and exact unsigned PlayForge repack (no build)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-443-reviewed-repack.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Strict fresh exact reviewed recalculation from retained disassembly (no compile)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf443-final";mkdir -p "$d"/{inv,shell-proof,evidence,work,oldproof}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52165084065" | jq -e '.conclusion=="success" and .head_sha=="b1a25e37f6aaaf7438d9e29aed843701eb2f52ec"'
+          fetch 17998326035 52165084065 36794736 67d7aa79843136b2562ec9f7174647649ea811c5eb65a79db8e72e996d360443 "$d/inventory.zip"
+          fetch 17997731974 52164111826 988140 0bf7c7e81b8f20ed6cdccf79ed84698d25a946ad106b98af1a152c20b78aa587 "$d/shell-proof.zip"
+          unzip -q "$d/inventory.zip" -d "$d/inv";unzip -q "$d/shell-proof.zip" -d "$d/shell-proof"
+          (cd "$d/inv";sha256sum -c disassembly-for-proof.sha256)
+          tar -xzf "$d/inv/disassembly-for-proof.tar.gz" -C "$d/work"
+          mkdir "$d/calc"
+          python3 -B research/pf443-optimized-android/inventory443.py unused unused "$d/work" "$d/calc" "$d/shell-proof/old-kotlin" "$d/shell-proof/new-kotlin" retained | tee "$d/evidence/retained-inventory.log"
+          python3 -B research/pf443-optimized-android/approve443.py "$d/inv" "$d/calc" "$d/shell-proof" research/pf443-optimized-android/residual443-reviewed.json research/pf443-optimized-android | tee "$d/evidence/strict-review.log"
+          grep -F 'PF443_STRICT_EXACT_SOURCE_OPTIMIZED_UI_RETAINED_DEX_OK' "$d/evidence/strict-review.log"
+          cp "$d/calc/dex-inventory.json" "$d/calc/dex-relocation-proof.json" "$d/calc/unmatched-old-collision-aliases.json" "$d/inv/code-entry-pins.json" "$d/inv/ui-entry-pins.json" "$d/evidence/"
+          cp research/pf443-optimized-android/residual443-reviewed.json "$d/evidence/strict-reviewed.json"
+      - name: Authenticate exact prior signed payload and approved shell, repack only after strict DEX review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf443-final"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17992715879 52149826921 1342601989 3de43ee6e9ad233d9615ec91371844a7c0a3b576901408fb8f642e770bb99d61 "$d/old.apk"
+          fetch 17992665424 52149826921 42110 8ee77cb923f8a18aff3ed3fd699751315d286299b78a1930cc672417c8fde3ec "$d/oldproof.zip"
+          fetch 17997537560 52164111826 125431135 bf226ef528b71c1abc07a3cb3474d8ac41222076962f3ff3ac4c2ed2e9f7cc23 "$d/shell.apk"
+          unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/old.apk" | tee "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$d/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='438'"
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='443'"
+          if "$sdk/apksigner" verify "$d/shell.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 -B research/pf443-optimized-android/repack443.py repack "$d/old.apk" "$d/shell.apk" "$d/unaligned.apk" "$d/evidence" "$sdk/aapt2" "$d/oldproof/all-entry-pins.json" "$d/evidence/code-entry-pins.json"
+          "$sdk/zipalign" -P 16 -f 4 "$d/unaligned.apk" "$d/PF443-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/PF443-UNSIGNED-DO-NOT-INSTALL.apk" > "$d/evidence/alignment.txt"
+          rm "$d/unaligned.apk"
+          python3 -B research/pf443-optimized-android/repack443.py verify "$d/old.apk" "$d/PF443-UNSIGNED-DO-NOT-INSTALL.apk" "$d/shell.apk" "$d/evidence" "$d/oldproof/all-entry-pins.json" "$d/evidence/code-entry-pins.json"
+          "$sdk/aapt" dump badging "$d/PF443-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$d/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='443'" "$d/evidence/final-badging.txt"
+          if "$sdk/apksigner" verify "$d/PF443-UNSIGNED-DO-NOT-INSTALL.apk" >/dev/null 2>&1;then exit 1;fi
+          (cd "$d";sha256sum PF443-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned-apk.sha256)
+          stat -c 'PF443_UNSIGNED_APK_BYTES %s' "$d/PF443-UNSIGNED-DO-NOT-INSTALL.apk"
+          echo PF443_UNSIGNED_RETAINED_APP_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf443-strict-dex-retained-repack-proof
+          path: ${{ runner.temp }}/pf443-final/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf443-final/PF443-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
