@@ -1,0 +1,389 @@
+{
+  "aliases": [],
+  "evidence_sha256": {
+    "dex-inventory.json": "83f5610aa00608a3cca8e1a6ea54b0b3f5a8313284b7e59ab5188a01455f7284",
+    "dex-relocation-proof.json": "2527a79454780c6118ff6c0038814c9b8643abd0e302fdb9295c58d473cc079a",
+    "unmatched-old-collision-aliases.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "explicit_residual_exceptions": {},
+  "inventory": {
+    "exact_debug_remaps": [
+      "com/playforge/playforge/FixedSessionEvidence315.smali",
+      "com/playforge/playforge/GameDisk307$Entry.smali",
+      "com/playforge/playforge/GameDisk307$Proof.smali",
+      "com/playforge/playforge/GameDisk307$write$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameDisk307$write$lambda$3$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameDisk307.smali",
+      "com/playforge/playforge/GameLibrary301$prepare$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameLibrary301$scanFolder$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GamePe301.smali",
+      "com/playforge/playforge/GameStage306.smali",
+      "com/playforge/playforge/LibraryAccel331.smali",
+      "com/playforge/playforge/LibraryCpu321.smali",
+      "com/playforge/playforge/LibraryDiskGuard335$Pin.smali",
+      "com/playforge/playforge/LibraryDiskGuard335.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335$Identity.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335.smali",
+      "com/playforge/playforge/LibraryGraphics319.smali",
+      "com/playforge/playforge/LibraryGraphics320.smali",
+      "com/playforge/playforge/LibraryLaunch322.smali",
+      "com/playforge/playforge/LibraryObservation323.smali",
+      "com/playforge/playforge/LibraryOutput318.smali",
+      "com/playforge/playforge/LibraryRender334.smali",
+      "com/playforge/playforge/LibraryRoot338.smali",
+      "com/playforge/playforge/LibraryX11324$Reading.smali",
+      "com/playforge/playforge/LibraryX11324$report$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/LibraryX11324.smali",
+      "com/playforge/playforge/LiveAwake422.smali",
+      "com/playforge/playforge/SelectedLaunch422.smali"
+    ],
+    "exact_relocated_classes": 749,
+    "mapped_methods": 1216,
+    "new_classes": 9792,
+    "old_classes": 9791,
+    "unchanged_semantic": []
+  },
+  "new_java_sha256": {
+    "AdaptiveTree433.java": "16befcfc942c33d534b9ef61db902c68c8d96418aacd998a7cee4e58ef52c17b",
+    "KeyboardQueue436.java": "b7d54e44760c34ff383a8bb22bf1c6d7c095388c588bcc1101d36c31b1a890c2",
+    "LiveDelta415.java": "846d6219e358d671db022dce102ac97bda346b0ff18c41c1e2347c40c330b09a",
+    "LiveDeltaAdaptive433.java": "3dd9a9b1d9f8032224f9b36934654dfbf82291cf70a0fec9e2effa151ff7c905",
+    "LiveDeltaCalTimed426.java": "1f46481988a9df0ca048f251a366544798d13cad7949d7e476e36a09c66f3be4",
+    "LiveDeltaKeyboard436.java": "84cd7fff86f8debe28ec5001ec01fe44692450c16bf878b8ab254b0dcdda7358",
+    "LiveDeltaPerfTimed426.java": "b23413c29b975ac712fcd70c1fd91f71af250bc426ccecea8b84200c13db91b6",
+    "LiveFrame414.java": "28d90d02c78908d4bd94d880c140eb18299c37dc6e4ae33112c5c4d0ac5d6b80",
+    "PerfReadTiming426.java": "2fc47a9511aab7c506d0bfa8531da0aa958c7bd3729e306067ca246c91733627"
+  },
+  "new_kotlin_sha256": {
+    "AdaptiveScreen435.kt": "c6c9bfb2465b79d2604fcc795c3dc93507b9446630a097d334f1a54bc0903ba2",
+    "AdaptiveScreenEvidence435.kt": "87cb69863784095de9be86c26682952893b756a6ff709d0b63ce93d380a47e0e",
+    "AdaptiveScreenEvidence435Test.kt": "ed120828f02d2cdc0fce73f005fbf9e89ffd0293f3be19a6437becaf822c3117",
+    "AndroidDirectBridge355.kt": "2156aed14d8eb03ae394aebf70900b9aeeb09ea869720d3301a4109186403cf7",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "e66b7651578a366d7fba411aab3270f036c8aa4971cccf2f4ba57b876e7f3c90",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "623c6b6041cff13e5070487a319c631295c9e7b14355998c8735bf64d767f7e9",
+    "GameLibrary301.kt": "a9bf0e2ceae545eb56617b7f889a93c0808916577f769c558213769909c1fcae",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "KeyboardEvidence436.kt": "3e3d71207925de2bb8673072b74435572c859ce02bc47e7f3c367a58305e9c81",
+    "KeyboardEvidence436Test.kt": "a00df6e598f0b924cbda7f18eb5780a90cdac05504243164ad9afe5a8221b849",
+    "KeyboardScreen436.kt": "9ff49e7fd0c617c97db97d5e204f25f4df515761f892710cd4fa0b6c0efe8691",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "d819a1bc52a47f4d0e62dba1042cb37efd7fc935b7f5b80082a47f46a7ab781b",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "acae8d4eff6232346f0c6df58577de091cbbfe8813a0593e003c005393dbdeda",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "PerfAdmission426.kt": "6b48c2bbf1ff1599d06c8e4b9dbf2cfc660fe537e5e72c440429dff8d2979809",
+    "PerfAdmission426Test.kt": "4d4c24c484f285629efc8c860280693e8e35920ae9a900c6942e39d21ea6efdc",
+    "PerfAggregate426.kt": "99207e4f014c9670c923cfbd52c29a99136df08d57f899cdeaf75cb589ec7b32",
+    "PerfAggregate426Test.kt": "cee7c0230ac7c7debdbb06163c968fcce50e172a407d2e68f154139c20f0a30b",
+    "PerfCorrectness426.kt": "abed5c46f82cd26470b309384c9d4ba1f0ff1f9fedc02b6ee7e10975d8c1351a",
+    "PerfFixture426.kt": "7feee5f2058c22571572d03e0ef093d0fac8eefd802d6a5d421b89566b30f349",
+    "PerfFixture426Test.kt": "18b0255ec6e6d0e5c25c89983691ebd2c736e2ed23412c742c40462ed8c4e23c",
+    "PerfGuestEvidence426.kt": "aa430b03872ea65b8084ce9cd2fb2f33d31787970e1125ee7c7934f67853a79e",
+    "PerfGuestEvidence426Test.kt": "fe2ee650560cc6d746d59d082eeb2423f2a7e6b33664aaf9a5faf9402878bd19",
+    "PerfScreen426.kt": "bc60e31107c4cf0bf612d227e96f602da0463a166125d575588119ace9bffc19",
+    "PerfSerial426.kt": "0727b3702a168a03e0bd924c41f6200b2d9483a59875b175dbfeb87a6016171c",
+    "PerfSession426.kt": "20e74f3c45144981688748635e10f4aba35f7de5129c921d510fe65afdd8ac94",
+    "PerfWire426.kt": "bc85a7a3254b7df1e9c2495db6461407a19ef14f2183a4641a3a09cbd4082fca",
+    "PrivateUser438.kt": "0a33df487adc229bc3b90ce4e9682c9a9c3c868ac8888646b9b682e8ff67d513",
+    "PrivateUser438Test.kt": "636178ff590c0f1f3450248aab7bb86bf5eef42573213a053e62af2b5f8aae2f",
+    "ProductionScreen425.kt": "2c049b49012bde1cb77c95568018645e63e818f0f1382cf89ffc7f0d2fa3bb45",
+    "ProductionScreen425Test.kt": "7aa63920490f6c4667e1eadad23d57f31d494d2e5f8f17e5bd9ac96deaa0703c",
+    "SelectedDesktopSession395.kt": "ff9d83f53f4505afca29d6e69d117c0441ea38dc79c03fae8b20e92c53ef36bb",
+    "SelectedLaunch422.kt": "c97cedab1bbd264ba9357ebe64265de22a3c65e08f939ac683ebf1c45feb317f",
+    "SelectedLaunch422Test.kt": "8a6fe05b62892b4c2307a053d8d9e755ed3e296405aa58bc1cba26d24a5a514b",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "old_kotlin_sha256": {
+    "AdaptiveScreen435.kt": "c6c9bfb2465b79d2604fcc795c3dc93507b9446630a097d334f1a54bc0903ba2",
+    "AdaptiveScreenEvidence435.kt": "87cb69863784095de9be86c26682952893b756a6ff709d0b63ce93d380a47e0e",
+    "AdaptiveScreenEvidence435Test.kt": "ed120828f02d2cdc0fce73f005fbf9e89ffd0293f3be19a6437becaf822c3117",
+    "AndroidDirectBridge355.kt": "2156aed14d8eb03ae394aebf70900b9aeeb09ea869720d3301a4109186403cf7",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "4b6ddd4eff9d2d47e5202a8a7b88b70094282403e18c43ad95d40bbd8306b444",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "902f1fdb8796c6d355b21ff8dfba1d44f4e3e2d5d7a46ed86960e7817a17c83c",
+    "GameLibrary301.kt": "7502dec52bdbde03e7e3d52196c8b217ad156b025a3715cdd8ff1419decc5453",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "KeyboardEvidence436.kt": "3e3d71207925de2bb8673072b74435572c859ce02bc47e7f3c367a58305e9c81",
+    "KeyboardEvidence436Test.kt": "a00df6e598f0b924cbda7f18eb5780a90cdac05504243164ad9afe5a8221b849",
+    "KeyboardScreen436.kt": "9ff49e7fd0c617c97db97d5e204f25f4df515761f892710cd4fa0b6c0efe8691",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "d819a1bc52a47f4d0e62dba1042cb37efd7fc935b7f5b80082a47f46a7ab781b",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "acae8d4eff6232346f0c6df58577de091cbbfe8813a0593e003c005393dbdeda",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "PerfAdmission426.kt": "6b48c2bbf1ff1599d06c8e4b9dbf2cfc660fe537e5e72c440429dff8d2979809",
+    "PerfAdmission426Test.kt": "4d4c24c484f285629efc8c860280693e8e35920ae9a900c6942e39d21ea6efdc",
+    "PerfAggregate426.kt": "99207e4f014c9670c923cfbd52c29a99136df08d57f899cdeaf75cb589ec7b32",
+    "PerfAggregate426Test.kt": "cee7c0230ac7c7debdbb06163c968fcce50e172a407d2e68f154139c20f0a30b",
+    "PerfCorrectness426.kt": "abed5c46f82cd26470b309384c9d4ba1f0ff1f9fedc02b6ee7e10975d8c1351a",
+    "PerfFixture426.kt": "7feee5f2058c22571572d03e0ef093d0fac8eefd802d6a5d421b89566b30f349",
+    "PerfFixture426Test.kt": "18b0255ec6e6d0e5c25c89983691ebd2c736e2ed23412c742c40462ed8c4e23c",
+    "PerfGuestEvidence426.kt": "aa430b03872ea65b8084ce9cd2fb2f33d31787970e1125ee7c7934f67853a79e",
+    "PerfGuestEvidence426Test.kt": "fe2ee650560cc6d746d59d082eeb2423f2a7e6b33664aaf9a5faf9402878bd19",
+    "PerfScreen426.kt": "bc60e31107c4cf0bf612d227e96f602da0463a166125d575588119ace9bffc19",
+    "PerfSerial426.kt": "0727b3702a168a03e0bd924c41f6200b2d9483a59875b175dbfeb87a6016171c",
+    "PerfSession426.kt": "20e74f3c45144981688748635e10f4aba35f7de5129c921d510fe65afdd8ac94",
+    "PerfWire426.kt": "bc85a7a3254b7df1e9c2495db6461407a19ef14f2183a4641a3a09cbd4082fca",
+    "ProductionScreen425.kt": "2c049b49012bde1cb77c95568018645e63e818f0f1382cf89ffc7f0d2fa3bb45",
+    "ProductionScreen425Test.kt": "7aa63920490f6c4667e1eadad23d57f31d494d2e5f8f17e5bd9ac96deaa0703c",
+    "SelectedDesktopSession395.kt": "e439e641271dc425ecbbc2ecf98bceee3eefe4c9203182eacc153c6384e06eda",
+    "SelectedLaunch422.kt": "521f833c9d210bd14c2840e929db79e042a848600a4ebdcb5b8eef2c57748a9e",
+    "SelectedLaunch422Test.kt": "7880212548f689259e40102a5f94cc9ef815befce5c30e5a86c6cda27d38bef1",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "residual": {
+    "com/playforge/playforge/DirectChoiceStyle394.smali": {
+      "fields": [],
+      "key": "f28e0f2e2896499d",
+      "methods": [
+        "content(Landroid/widget/RadioGroup;Ljava/util/List;)Landroid/widget/ScrollView;"
+      ],
+      "new_sha256": "576ec631c0b418311ccb49c57e05dbaffc29c39e1cc90995494683fc60bd1c8e",
+      "old_sha256": "8fc805a581a8d457c96ed73b4e5e52fc40d2a559c18c8387a243a076ce49f772"
+    },
+    "com/playforge/playforge/FixedSession315.smali": {
+      "fields": [],
+      "key": "5da66b68089c3ce2",
+      "methods": [
+        "run()Ljava/util/Map;"
+      ],
+      "new_sha256": "81fb1d72f0ad85a21f3ba6c8919da123457448ed4c3790224e772e05535865f4",
+      "old_sha256": "45d04b5c5ab717da0a22fb75fada16a0a384ea01690581b79e94d3fae05ca473"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda1.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/SyntheticSession390$State;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$2:Z",
+        ".field public final synthetic f$3:Z",
+        ".field public final synthetic f$4:Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        ".field public final synthetic f$5:Landroid/net/Uri;",
+        ".field public final synthetic f$6:Ljava/lang/String;",
+        ".field public final synthetic f$7:Landroid/net/Uri;",
+        ".field public final synthetic f$8:Lcom/playforge/playforge/SelectedLaunch422$Mode;"
+      ],
+      "key": "025e14ca112cd423",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Lcom/playforge/playforge/SelectedLaunch422$Mode;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "5c027465bae0ac2b49ee5b269e2c6ca09abd01ab5e2d10ac79b9441cf2024576",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda20.smali": {
+      "fields": [],
+      "key": "1282d9f7a814b6d4",
+      "methods": [
+        "onClick(Landroid/content/DialogInterface;I)V"
+      ],
+      "new_sha256": "bea788aabbbc02054141c42fcb922bdab820fdd2e271ba381c3588923c27ee36",
+      "old_sha256": "096def503da8449aaba1f9a3ec72eeb708df36560f56b83e221618b86b633fa0"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda21.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/SyntheticSession390$State;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$2:Z",
+        ".field public final synthetic f$3:Z",
+        ".field public final synthetic f$4:Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        ".field public final synthetic f$5:Landroid/net/Uri;",
+        ".field public final synthetic f$6:Ljava/lang/String;",
+        ".field public final synthetic f$7:Landroid/net/Uri;"
+      ],
+      "key": "2668c7e63c6ceb8a",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "old_sha256": "a72ab01c93ce49a0732b878bc54df4fd1642c820f217f28123a4964acb001501"
+    },
+    "com/playforge/playforge/GameLibrary301.smali": {
+      "fields": [],
+      "key": "424fdd3ec61a72e4",
+      "methods": [
+        "$r8$lambda$1mR_OHBVvW0rTEnQSK06szWM2JY(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)Ljava/lang/Object;",
+        "$r8$lambda$U1F2ZB9Lg5ESOlnRv-_Ksgzve10(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Lcom/playforge/playforge/SelectedLaunch422$Mode;)Ljava/lang/Object;",
+        "handle$lambda$23$0(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)Ljava/lang/Object;",
+        "handle$lambda$23(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V",
+        "handle$lambda$24$0(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Lcom/playforge/playforge/SelectedLaunch422$Mode;)Ljava/lang/Object;",
+        "handle$lambda$24(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V",
+        "handle(Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V",
+        "prepare(Lorg/json/JSONObject;)Ljava/util/Map;",
+        "stageCandidates$default(Lcom/playforge/playforge/GameLibrary301;Landroid/net/Uri;Landroid/os/CancellationSignal;Lkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/util/List;",
+        "stageCandidates$default(Lcom/playforge/playforge/GameLibrary301;Landroid/net/Uri;Landroid/os/CancellationSignal;ZLkotlin/jvm/functions/Function0;ILjava/lang/Object;)Ljava/util/List;",
+        "stageCandidates(Landroid/net/Uri;Landroid/os/CancellationSignal;Lkotlin/jvm/functions/Function0;)Ljava/util/List;",
+        "stageCandidates(Landroid/net/Uri;Landroid/os/CancellationSignal;ZLkotlin/jvm/functions/Function0;)Ljava/util/List;"
+      ],
+      "new_sha256": "7702dc76a27ba8ea0806469d24790aa3b8daf2eab462cd943deeda743a2bf491",
+      "old_sha256": "81af7392c9fb145a293504876ab7dd1e14541b82a8cc41164f85c9eab0f23c87"
+    },
+    "com/playforge/playforge/PrivateUser438.smali": {
+      "fields": [
+        ".field private static final CAP:J = 0x800000L",
+        ".field public static final INSTANCE:Lcom/playforge/playforge/PrivateUser438;"
+      ],
+      "key": "d2a3475ee8a831d2",
+      "methods": [
+        "<clinit>()V",
+        "<init>()V",
+        "requireRootEntry(Ljava/lang/String;)V",
+        "requireScannedPath(Ljava/lang/String;Z)V",
+        "rootCount(Ljava/lang/String;Ljava/util/List;)I",
+        "verify$one(Ljava/util/List;Ljava/lang/String;)I",
+        "verify(Ljava/lang/String;I)V"
+      ],
+      "new_sha256": "2e346568ec2010617018aca4d91c89c2e414366f01d077ebff778fed2586a8d6",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/SelectedDesktopSession395$State.smali": {
+      "fields": [
+        ".field private final privateUser438:Z",
+        ".field private privateRoots438:Ljava/lang/Integer;"
+      ],
+      "key": "6c9150295a78caec",
+      "methods": [
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZZ)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZZZ)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "admitPrivateUser438(Ljava/lang/String;Ljava/util/List;)V",
+        "getPrivateUser438()Z",
+        "privateRoots438()I"
+      ],
+      "new_sha256": "42a83f5d5c9e304c84811b5d55c7ffe1ebcb8adacf07d364d2612eab1977ba1d",
+      "old_sha256": "e293fbe947f3759a80b53daee346e2d65fab49729d8868ae0004727621da58c2"
+    },
+    "com/playforge/playforge/SelectedDesktopSession395.smali": {
+      "fields": [],
+      "key": "12e92ccfd9a84419",
+      "methods": [
+        "begin$default(Lcom/playforge/playforge/SelectedDesktopSession395;Landroid/app/Activity;ZZZILjava/lang/Object;)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin$default(Lcom/playforge/playforge/SelectedDesktopSession395;Landroid/app/Activity;ZZZZILjava/lang/Object;)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin(Landroid/app/Activity;ZZZ)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin(Landroid/app/Activity;ZZZZ)Lcom/playforge/playforge/SelectedDesktopSession395$State;"
+      ],
+      "new_sha256": "645041cfbfe0297b1d7d87b4680c153dfe8903902a631f829cf1a1f7295b4736",
+      "old_sha256": "3720a9cbbfdaec57fe18b64e88945ba1e6dc095d6d55d2667aea9aa506f93f43"
+    },
+    "com/playforge/playforge/SelectedLaunch422$Mode.smali": {
+      "fields": [
+        ".field public static final enum SELECTED_LIVE_KEYBOARD_PRIVATE_USER:Lcom/playforge/playforge/SelectedLaunch422$Mode;"
+      ],
+      "key": "69095d37645433af",
+      "methods": [
+        "$values()[Lcom/playforge/playforge/SelectedLaunch422$Mode;",
+        "<clinit>()V",
+        "getAdaptive435()Z",
+        "getKeyboard436()Z",
+        "getPrivateUser438()Z"
+      ],
+      "new_sha256": "dcac66bbb9764427c55d17cc78408fba7397ff935e5c133cd465dbbc2f783f1e",
+      "old_sha256": "5fd83f6883a1e83f445910cc8fe9b99ca0eb9f6e5adfab75befffbbfb386d959"
+    }
+  },
+  "residual_review_notes": {
+    "com/playforge/playforge/DirectChoiceStyle394.smali": "Exact source range 4..8 to 4..9; inspected register allocation, retained contrast/list/parent/padding/focus checks.",
+    "com/playforge/playforge/FixedSession315.smali": "Only run method changed per six exact source additions: opt-in flag implies direct keyboard, exclusive pinned capsule replacement, size budget, same boot order and original PFK2 requireClean followed by private cap/count/clean check, exact final asset verification.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda1.smali": "New captured immutable Mode argument in callback with unchanged first eight fields and exact invoke target for explicit opt-in.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda20.smali": "Exact callback target line rename handle lambda23 to24, same executable parameter forwarding.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda21.smali": "Removed prior eight-argument callback replaced by nine-argument Lambda1 with explicit Mode. No stale target in retained complete DEX.",
+    "com/playforge/playforge/GameLibrary301.smali": "Explicit ninth radio label and immutable mode, same old IDs, default stageCandidates false via mask 0xe and private parameter default const0. Guarded scanner checks source names only after original visited/path/cancel guard, exact selected entry then root count, unchanged direct read calls. No stale old signature references.",
+    "com/playforge/playforge/PrivateUser438.smali": "New pure admission and evidence class: root ASCII EXE, absent/exact empty lowercase user only, represented root names casefold bounded 128, ordered unique cap/cleanup markers reconciled to actual expected count. No filesystem/location APIs.",
+    "com/playforge/playforge/SelectedDesktopSession395$State.smali": "Added immutable private option and admit-once root count; constructor enforces keyboard implication, existing state/resource/cancel/deadline unchanged.",
+    "com/playforge/playforge/SelectedDesktopSession395.smali": "Begin and default constructor add false default, preserves exclusive attach/state ownership and cancellation; validates private implies keyboard.",
+    "com/playforge/playforge/SelectedLaunch422$Mode.smali": "Appends index8 enum only, getPrivateUser438 true only option9, keyboard and adaptive still true for old option8; no change other enum flags."
+  },
+  "review_version": 438,
+  "unmatched_new_classes": [
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda1.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda20.smali"
+  ],
+  "unmatched_new_methods": [
+    [
+      "GameLibrary301",
+      "$r8$lambda$U1F2ZB9Lg5ESOlnRv-_Ksgzve10(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Lcom/playforge/playforge/SelectedLaunch422$Mode;)Ljava/lang/Object;"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$24$0(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Lcom/playforge/playforge/SelectedLaunch422$Mode;)Ljava/lang/Object;"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$24(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V"
+    ]
+  ],
+  "unmatched_old_classes": [
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda20.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda21.smali"
+  ],
+  "unmatched_old_methods": [
+    [
+      "GameLibrary301",
+      "$r8$lambda$1mR_OHBVvW0rTEnQSK06szWM2JY(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)Ljava/lang/Object;"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$23$0(Lcom/playforge/playforge/SyntheticSession390$State;Lcom/playforge/playforge/GameLibrary301;ZZLcom/playforge/playforge/SelectedDesktopSession395$State;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)Ljava/lang/Object;"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$23(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V"
+    ]
+  ]
+}
