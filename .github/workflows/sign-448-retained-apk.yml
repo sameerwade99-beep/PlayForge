@@ -1,0 +1,98 @@
+name: PF448 original key signing only after exact retained proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/sign-448-retained-apk.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact prior signed entry pins and unsigned reviewed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf448sign";mkdir -p "$p"/{evidence,proof,oldproof,approved,quarantine}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52190728501" | jq -e '.conclusion=="success" and .head_sha=="3abb68caa9c774cc3478a53946e833afd883ed79"'
+          fetch 18008351633 52190728501 1342684291 4c7bf1ce06110c48860913bb30e66cd2a38603030a25f2b720ddab41ddbe4a37 "$p/unsigned.apk"
+          fetch 18008441445 52190728501 160862 a75af89a213c9813dd33f19d4ba08d4ec55c39fe8988a1a828e05689cbb9e8c1 "$p/proof.zip"
+          fetch 18005057271 52182390813 42427 a45551a04e8b06a01a97c61df2307def518d9ac097f0184d733ab4a95991b96c "$p/oldproof.zip"
+          unzip -q "$p/proof.zip" -d "$p/proof";unzip -q "$p/oldproof.zip" -d "$p/oldproof"
+          grep -Fx '4c7bf1ce06110c48860913bb30e66cd2a38603030a25f2b720ddab41ddbe4a37  PF448-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned-apk.sha256"
+          grep -F 'PF448_STRICT_EXACT_SOURCE_SYNTHETIC_POLICY_RETAINED_DEX_OK' "$p/proof/strict-review.log"
+          jq -e '.failures==[]' "$p/proof/dex-relocation-proof.json"
+          jq -e '.old_classes==9844 and .relocation_failures==[]' "$p/proof/dex-inventory.json"
+          jq -e '.retained_noncode==556 and .protected==310 and .native==63 and .flutter==12 and .resources==58 and .retained_compressed_streams==556' "$p/proof/retained-payload-proof.json"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          echo "PF448_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/unsigned.apk" > "$p/evidence/unsigned-alignment.txt"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='448'"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -Fx "targetSdkVersion:'36'"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/oldproof/final-signer.txt"
+          if "$sdk/apksigner" verify "$p/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 -B research/pf448-private-mode/verify_signed448.py "$p" unsigned
+      - name: Original authorized signing key only (no compile)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf448sign";umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf416-key.XXXXXX");trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF448_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/quarantine/PF448-SIGNED-DO-NOT-INSTALL.apk" "$p/unsigned.apk"
+      - name: Verify final exact signer, package, manifest, alignment and all entries
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf448sign";signed="$p/quarantine/PF448-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF448_SDK/apksigner" verify --verbose --print-certs "$signed" | tee "$p/evidence/final-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/final-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/final-signer.txt"
+          diff <(grep '^Verified using v' "$p/oldproof/final-signer.txt") <(grep '^Verified using v' "$p/evidence/final-signer.txt")
+          "$PF448_SDK/aapt" dump badging "$signed" > "$p/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='448'" "$p/evidence/final-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$p/evidence/final-badging.txt"
+          "$PF448_SDK/zipalign" -c -P 16 -v 4 "$signed" > "$p/evidence/final-alignment.txt"
+          "$PF448_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$signed" > "$p/evidence/final-manifest.txt"
+          cmp "$p/proof/new-manifest.txt" "$p/evidence/final-manifest.txt"
+          python3 -B research/pf448-private-mode/verify_signed448.py "$p" signed
+          mv "$signed" "$p/approved/PlayForge-preview-448.apk"
+          (cd "$p/approved";sha256sum PlayForge-preview-448.apk | tee "$p/evidence/final-apk.sha256")
+          stat -c 'PF448_SIGNED_APK_BYTES %s' "$p/approved/PlayForge-preview-448.apk"
+          echo PF448_SIGNED_RETAINED_SYNTHETIC_POLICY_DIAGNOSTIC_NOT_GAME_OR_SELINUX_ATTRIBUTION
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf448-original-signer-and-retained-payload-proof
+          path: ${{ runner.temp }}/pf448sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf448sign/approved/PlayForge-preview-448.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf448sign/quarantine/PF448-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
