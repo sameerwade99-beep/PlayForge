@@ -1,0 +1,122 @@
+name: PF447 bounded batch DEX and retained-payload audit inventory (not approval)
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-447-dex-inventory.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Authenticate exact retained PF445 signed APK, PF447 shell and proof
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf447-inventory";mkdir -p "$d"/{proof,oldproof,evidence,work}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52180472108" | jq -e '.conclusion=="success" and .head_sha=="697a8915d55ff749be5ef7d4360f1bb528a9a840"'
+          fetch 18002514003 52176801630 125446514 67f19747c6d8b90ac1b8f2e0f9828ed586cd1ee2399328ed5ac276b349b05513 "$d/old.apk"
+          fetch 18004116535 52179211367 42428 fd812f20fefe7e8ee8d4736cbdc5266626d90edb9189d21d5d19c4e6b88be3a0 "$d/oldproof.zip"
+          fetch 18004242974 52180472108 125451858 e1cdc102dc3d6bfc98e6d79ab873a2f83623b20859c4e5382554bec0f076c274 "$d/shell.apk"
+          fetch 18004991171 52180472108 1032870 e8afc769735331634af11a020d1dc7cbb152ee620d5438a51948f720d1558211 "$d/proof.zip"
+          unzip -q "$d/proof.zip" -d "$d/proof";unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          grep -Fx 'e1cdc102dc3d6bfc98e6d79ab873a2f83623b20859c4e5382554bec0f076c274  PF447-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk' "$d/proof/shell.sha256"
+          grep -F 'BUILD SUCCESSFUL' "$d/proof/android-shell-build.log"
+          ! grep -E '^> Task .*compileFlutterBuildDebug($| )' "$d/proof/android-shell-build.log"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cp "$d/oldproof/final-signer.txt" "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          if "$sdk/apksigner" verify "$d/shell.apk" >/dev/null 2>&1;then exit 1;fi
+          "$sdk/aapt" dump badging "$d/shell.apk" | tee "$d/evidence/new-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='447'" "$d/evidence/new-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$d/evidence/new-badging.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/old.apk" > "$d/evidence/old-manifest.txt"
+          "$sdk/aapt2" dump xmltree --file AndroidManifest.xml "$d/shell.apk" > "$d/evidence/new-manifest.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,zipfile,hashlib,json,re
+          d=pathlib.Path(sys.argv[1]);e=d/'evidence'
+          pins=json.loads((d/'oldproof/all-entry-pins.json').read_text())
+          with zipfile.ZipFile(d/'old.apk') as old:
+              code=[n for n in old.namelist() if re.fullmatch(r'classes(?:[0-9]+)?\.dex',n) or n=='AndroidManifest.xml']
+              assert set(code)=={n for n in pins if re.fullmatch(r'classes(?:[0-9]+)?\.dex',n) or n=='AndroidManifest.xml'}
+              for n in code:
+                  assert hashlib.sha256(old.read(n)).hexdigest()==pins[n]['sha256'] and old.getinfo(n).file_size==pins[n]['bytes']
+              print('PF445_RETAINED_OLD_SHELL_DEX_EXACT_PRIOR_SIGNED_PINS_NO_LARGE_DOWNLOAD',len(code))
+          with zipfile.ZipFile(d/'old.apk') as a,zipfile.ZipFile(d/'shell.apk') as b:
+              old={n for n in a.namelist() if n=='resources.arsc' or n.startswith("res/") and not n.endswith("/")}
+              new={n for n in b.namelist() if n=='resources.arsc' or n.startswith("res/") and not n.endswith("/")}
+              assert old==new and len(old)==58 and all(a.read(n)==b.read(n) for n in old)
+              n='assets/library360/trusted-graphics.bin';assert hashlib.sha256(a.read(n)).hexdigest()==hashlib.sha256(b.read(n)).hexdigest()=='f03722724c99e537aa3910850de8cc09289f3e9ce07a343c90010320540f34cb'
+              n='assets/library355/trusted-direct.bin'
+              assert pins[n]=={"bytes":36994324,"sha256":"d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586","compression":8}
+              # The compiler shell omits this large retained production asset;
+              # the exact prior signed proof pins it and repack verifies bytes.
+              assert n not in a.namelist() and n not in b.namelist(),n
+              n='assets/library416/live-screen-delta.bin'
+              assert a.read(n)==b.read(n) and b.getinfo(n).file_size==19062 and hashlib.sha256(b.read(n)).hexdigest()=='b97859c42335e54fefb5e6ac97e76adc662273ae0a1cdd1e9317251fd15c3781'
+              n='assets/library421/production-screen-delta.bin'
+              assert a.read(n)==b.read(n) and b.getinfo(n).file_size==22818 and hashlib.sha256(b.read(n)).hexdigest()=='88e82e3f137aaa44cd1f4d835f3647d2fe32133340434c59287f778854905b33'
+              n='assets/library425/production-screen-delta.bin'
+              assert a.read(n)==b.read(n) and b.getinfo(n).file_size==24277 and hashlib.sha256(b.read(n)).hexdigest()=='e4948a02322e4d075c0246e665afc260c69d3e061d56001c2d0433aac16cbbe0'
+              fixed={"assets/library426/experiment-screen-delta.bin":(23218,"0c46804f26df21ca05550f6dbeba42dc3f237ce45f22e4d0642d049ef6d8ee08"),"assets/library426/fixture/DirectRead355.exe":(476671,"8f1fb8b3ae415e0a1180f8767b21508ebc209473dbe09a5e9c450da0ef2fbcc3"),"assets/library426/fixture/data/large.rpf":(2097929,"e941ad351604d942f8115f39e8c68f27fa11c5b53d40b8948bf8b9264fedafca"),"assets/library426/fixture/data/empty.rpf":(0,"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")}
+              for n,(size,sha) in fixed.items():assert a.read(n)==b.read(n) and b.getinfo(n).file_size==size and hashlib.sha256(b.read(n)).hexdigest()==sha,n
+              n='assets/library435/quiet-adaptive-screen.bin';assert a.read(n)==b.read(n) and b.getinfo(n).file_size==25846 and hashlib.sha256(b.read(n)).hexdigest()=='907c8d70c1115a16142fefc6ecc47d34c4f4bf5b051740dfa6a111b32dcaacdb'
+              n='assets/library436/keyboard-screen.bin';assert a.read(n)==b.read(n) and b.getinfo(n).file_size==27524 and hashlib.sha256(b.read(n)).hexdigest()=='d2f9456ea33399ca0a33975ed6867232a475a420bfc96def2873dc559a60e8fa'
+              n='assets/library438/private-user-screen.bin';assert a.read(n)==b.read(n) and b.getinfo(n).file_size==29171 and hashlib.sha256(b.read(n)).hexdigest()=='2e7f882f82f9e2e41afa335098cb247c0e5ac98501c91d54b87e07a172dc8871'
+              n='assets/library443/optimized-screen.bin';assert a.read(n)==b.read(n) and b.getinfo(n).file_size==30631 and hashlib.sha256(b.read(n)).hexdigest()=='b15380d4d3ec7b53fe8012df756baeb5c6164169fb2b7bd347ecc96c9f7ef81a'
+              flutter=lambda z:{n for n in z.namelist() if n.startswith("assets/flutter_assets/") and not n.endswith("/")}
+              fa,fb=flutter(a),flutter(b);assert fa==fb and len(fa)==12
+              assert all(a.read(n)==b.read(n) for n in fa)
+              n="lib/arm64-v8a/libplayforge_memory_policy444.so";q="assets/diagnostic/memory-policy444.sha256"
+              assert a.read(n)==b.read(n) and a.read(q)==b.read(q) and n in pins and q in pins
+              assert b.read(q).decode().strip()==hashlib.sha256(b.read(n)).hexdigest()==(d/'proof/memory-policy444.sha256').read_text().strip()
+              assert b.getinfo(n).file_size==int((d/'proof/memory-policy444.bytes').read_text())
+              additions={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(b.read(i)).hexdigest(),"compression":i.compress_type} for i in b.infolist() if i.filename in (n,q)}
+              assert set(additions)=={n,q}
+              assert all(pins[k]==v for k,v in additions.items())
+              (e/'retained-helper-pins.json').write_text(json.dumps(additions,indent=2,sort_keys=True)+'\n')
+              code={i.filename:{"bytes":i.file_size,"sha256":hashlib.sha256(b.read(i)).hexdigest(),"compression":i.compress_type} for i in b.infolist() if re.fullmatch(r'classes(?:[0-9]+)?\.dex',i.filename) or i.filename=='AndroidManifest.xml'}
+              assert len(code)>1 and set(code)=={'AndroidManifest.xml'}|{'classes'+('' if i==1 else str(i))+'.dex' for i in range(1,len(code))}
+              (e/'code-entry-pins.json').write_text(json.dumps(code,indent=2,sort_keys=True)+'\n')
+          print('PF445_EXACT_PRIOR_SIGNED_RESOURCE_58_OLD_GUESTS_AND_ALL_CAPSULES_OK')
+          PY
+      - name: Batch symbolic DEX class and exact source debug relocation inventory
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf447-inventory"
+          sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends libsmali-java
+          dpkg-query -W libsmali-java > "$d/evidence/baksmali-version.txt"
+          python3 -B research/pf447-memory-observability/inventory447.py "$d/old.apk" "$d/shell.apk" "$d/work" "$d/evidence" "$d/proof/old-kotlin" "$d/proof/new-kotlin" '/usr/share/java/*' | tee "$d/evidence/inventory.log"
+      - name: Retain all source-scope and disassembly differences, not an approved APK
+        if: always()
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf447-inventory"
+          if test -d "$d/work/old-dex" && test -d "$d/work/new-dex";then
+            tar -czf "$d/evidence/disassembly-for-proof.tar.gz" -C "$d/work" old-dex new-dex
+            (cd "$d/evidence";sha256sum disassembly-for-proof.tar.gz > disassembly-for-proof.sha256)
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf447-batch-dex-inventory-proof-not-approval
+          path: ${{ runner.temp }}/pf447-inventory/evidence/
+          if-no-files-found: warn
+          retention-days: 14
