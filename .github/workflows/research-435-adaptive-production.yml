@@ -1,0 +1,343 @@
+name: PF435 production adaptive quiet guest capsule qualification
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-435-adaptive-production.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf435-adaptive-production
+  cancel-in-progress: false
+jobs:
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Authenticate approved generic screen, benchmark and secure XShm proof; compile only new reporter
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"; s=research/pf433-adaptive-host
+          mkdir -m700 "$d" "$d/evidence" "$d/bootdelta" "$d/fixtures" "$d/fixtures/data" "$d/control" "$d/classes" "$d/pf418-approved"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51937508767" | jq -e '.conclusion=="success" and .head_sha=="f4464c7279b8aa2be1a3783a5c58963c2fd2898b"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51946392318" | jq -e '.conclusion=="success" and .head_sha=="4a75d8304ca73c94da68f1ccf96b0378ae037587"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51957208822" | jq -e '.conclusion=="success" and .head_sha=="fc47082056d3c31a4606d993478e3e8fb41542be"'
+          fetch() {
+            run="$1" id="$2" bytes="$3" sha="$4" output="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"; echo "$sha  $output" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51958629999" | jq -e '.conclusion=="success" and .head_sha=="696614d07fac9a8bf2a5e98fd752b2ab32bcbb3d"'
+          fetch 51958629999 17916447197 168401 a20b3e5917522fa97e35c85c4f9b9761b5e8e23ded265d2826a9d6c556e98968 "$d/pf419-proof.zip"
+          unzip -p "$d/pf419-proof.zip" frames.json > "$d/evidence/pf419-prior-frames.json"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51959823999" | jq -e '.conclusion=="success" and .head_sha=="2e587e0145abc402490c0dd38236c5faad1157a4"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52018035022" | jq -e '.conclusion=="success" and .head_sha=="521b7123afa4320dc4f183a93a84da34e470db0f"'
+          fetch 52018035022 17939890916 24436 4685795ef53723332f9003e50783f68c35b52a2e2a1e459aa8b1682e79b0d1d2 "$d/pf425-production.zip"
+          unzip -p "$d/pf425-production.zip" production425.cpio.gz > "$d/pf425-production.cpio.gz"
+          echo "e4948a02322e4d075c0246e665afc260c69d3e061d56001c2d0433aac16cbbe0  $d/pf425-production.cpio.gz" | sha256sum -c -
+          fetch 51959823999 17915834252 22960 541b1b158e607b9b7b426da22f76a7fb87bac982e8bdcf1138cd2894baaa6ca8 "$d/pf420-production.zip"
+          fetch 51974961124 17922259851 70801 b2c3f553b080724e1665811623b6a181fc09738ae7abfc094a79dcaf445624e0 "$d/pf422-proof.zip"
+          unzip -p "$d/pf422-proof.zip" zero422-result.json > "$d/evidence/pf422-prior-result.json"
+          unzip -p "$d/pf420-production.zip" production420.cpio.gz > "$d/pf420-production.cpio.gz"
+          echo "88e82e3f137aaa44cd1f4d835f3647d2fe32133340434c59287f778854905b33  $d/pf420-production.cpio.gz" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52026387827" | jq -e '.conclusion=="failure" and .head_sha=="ddf0545e50412df48c4bd7f9b326ae3c04b243f2"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52029424094" | jq -e '.conclusion=="success" and .head_sha=="2881fb27e1518899d8ffd9210ec6fb2a6a727ed2"'
+          fetch 52029424094 17943694055 23379 2ecbb81154bebfc15d49ac5495838a3c90cb5a2362135fe132c8061f61a5ac32 "$d/pf428-baseline.zip"
+          unzip -p "$d/pf428-baseline.zip" experiment427.cpio.gz > "$d/pacing50.cpio.gz"
+          echo "0c46804f26df21ca05550f6dbeba42dc3f237ce45f22e4d0642d049ef6d8ee08  $d/pacing50.cpio.gz" | sha256sum -c -
+          fetch 52029424094 17944116676 281029 be793f875f433d67f2fa882abe747586df00e68481d5657a2a5f51b833bfa48c "$d/pf428-proof.zip"
+          unzip -p "$d/pf428-proof.zip" evidence-correctness/host-live.txt | grep -Fx "PF428_HOST_EXPECTED_WIRE=PFP2 trial=correctness sender_digest_verified=False observer_sha=all_correctness_only"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52114040910" | jq -e '.conclusion=="success" and .head_sha=="3b8e87ef1e0a631e11cd4075237fe1c9fefdb060"'
+          fetch 52114040910 17978741040 221086 cc177f60b599b305fc5a86137ca6fe1b0894ffbd07399030a83c85dbc047da29 "$d/pf430-proof.zip"
+          unzip -p "$d/pf430-proof.zip" evidence-pfm3/pfm3-java-negatives.txt > "$d/evidence/pf430-negatives-prior.txt"
+          grep -Fx 'REJECT omitted changed tile exact bounds' "$d/evidence/pf430-negatives-prior.txt"
+          grep -Fx 'PYTHON/JAVA EXACT ROOTS AND INDEPENDENT RGB MATCH; 21 negatives' "$d/evidence/pf430-negatives-prior.txt"
+          unzip -p "$d/pf430-proof.zip" evidence-pfm3/actual-wire-java-proof.txt | grep -F PF430_ACTUAL_C_GUEST_JAVA_WIRE_ORACLE_PASS
+          fetch 52026387827 17943325264 173679 0e8e411e64418958cf14b92621f7fed38534a0cbe4d838064a83e67377bf42d1 "$d/pf427-previous-failure.zip"
+          unzip -p "$d/pf427-previous-failure.zip" evidence-shared/perf-java-proof.txt > "$d/evidence/prior-perf-java-proof.txt"
+          grep -Fx 'PF426_PFP2_STRUCTURAL_NEGATIVES_PASS count=18 payload_tamper_NOT_detected_by_parser=1 independent_expected_pixels_detected=1 no_integrity_certification=1' "$d/evidence/prior-perf-java-proof.txt"
+          unzip -p "$d/pf427-previous-failure.zip" evidence/host-live.txt | grep -F "len({r['sha256'] for r in visible if r['tag']=='blue'})>=2"
+          echo "60e4c4ef868fe4c7d66b656c3504803979d68d6f3faa6c8592144848fdd91776  research/pf425-screen-aggregate/capture425.c" | sha256sum -c -
+          fetch 51937508767 17907429619 19226 3968efa2abc2c25bf012552e264336fddf5cff75edb16b84443d75651037d39b "$d/previous-delta.zip"
+          fetch 51946392318 17911940323 54090 57ebd513e2a54a496975fc35fa9007e939b8cbb1c36f604aa9d1b52b99deea24 "$d/benchmark-proof.zip"
+          fetch 51946392318 17911890406 163300 d04766467e914829bdbfe0ad18342e1d636e81433f46c88f5054eeaeb55d3e1c "$d/benchmark-outer.zip"
+          fetch 51957208822 17915603365 61803 0e0bd0f6f8a89593c395db33c4b6aa70c9f5e8c9e7b55ce9b173e91b5a28663e "$d/pf418-proof.zip"
+          fetch 51951349619 17913701556 39846 2502f884a6d951c9d0bf394f3b62f09b1b10fa2b80cbcf5af1eecb470b4acfec "$d/previous-ab-fixture.zip"
+          fetch 51952043725 17913322977 39725 55d03627bb1bc63e923283767a37d55d39aaf35bde01637d0540b2eec2a4a385 "$d/abi-fixture.zip"
+          unzip -p "$d/pf418-proof.zip" guest.log | grep -Fx 'PF418_WINE_UID_SHM_ATTACH_DENIED errno=13'
+          unzip -p "$d/pf418-proof.zip" guest.log | grep -Fx PF418_ROOT_SHM_ID_GONE
+          unzip -p "$d/pf418-proof.zip" host-live.txt | grep -Fx PF416_AUTHENTICATED_REPORTER_COUNTERS_AND_NATURAL_EXIT_ORDER_PASS
+          unzip -p "$d/pf418-proof.zip" ab-result.json > "$d/evidence/pf418-prior-ab-result.json"
+          jq -e '.material_gain==true' "$d/evidence/pf418-prior-ab-result.json"
+          unzip -p "$d/pf418-proof.zip" pf418-source-fixture.sha256 > "$d/evidence/pf418-prior-source-fixture.sha256"
+          unzip -p "$d/pf418-proof.zip" ab-delta.sha256 > "$d/evidence/pf418-prior-ab-delta.sha256"
+          unzip -p "$d/previous-ab-fixture.zip" ab-delta.cpio.gz > "$d/ab-delta.cpio.gz"
+          unzip -p "$d/abi-fixture.zip" bootdelta/pf418-shm-deny > "$d/bootdelta/pf418-shm-deny"
+          echo "4df17230241272967cf009f36d550731b28f3ec0a5ed5eeef75456c9df8d70e4  $d/ab-delta.cpio.gz" | sha256sum -c -
+          echo "10e5f97c21ad2c5f2a852fd00c94fd98466bfac79de1eb2985a36026aecac70c  $d/bootdelta/pf418-shm-deny" | sha256sum -c -
+          test "$(stat -c %s "$d/bootdelta/pf418-shm-deny")" = 16376
+          unzip -p "$d/benchmark-proof.zip" guest.log | grep -F 'PF318_APP_LOG: PF417_BENCHMARK_PASS'
+          unzip -p "$d/benchmark-proof.zip" original.sha256 > "$d/evidence/pf417-original.sha256"
+          unzip -p "$d/benchmark-proof.zip" benchmark-result.json > "$d/evidence/pf417-host-baseline-result.json"
+          unzip -p "$d/previous-delta.zip" screen-delta.cpio.gz > "$d/screen-delta.cpio.gz"
+          test "$(stat -c %s "$d/screen-delta.cpio.gz")" = 19062
+          echo "b97859c42335e54fefb5e6ac97e76adc662273ae0a1cdd1e9317251fd15c3781  $d/screen-delta.cpio.gz" | sha256sum -c -
+          unzip -p "$d/benchmark-outer.zip" PF417-Benchmark.zip > "$d/PF417-Benchmark.zip"
+          echo "8986c9d121fbeb8daf2767c55e9f375aba9d0f7a38d1f5f24980a3e959033d87  $d/PF417-Benchmark.zip" | sha256sum -c -
+          unzip -p "$d/PF417-Benchmark.zip" PF417-Benchmark/DirectRead355.exe > "$d/fixtures/DirectRead355.exe"
+          echo "8f1fb8b3ae415e0a1180f8767b21508ebc209473dbe09a5e9c450da0ef2fbcc3  $d/fixtures/DirectRead355.exe" | sha256sum -c -
+          echo 'b35de4d346ab3536d26c0f818771210c24fc66b2511ae0788675574c276b45b2  research/pf418-mitshm-ab/capture418.c' | sha256sum -c -
+          echo '08bb2a8994c1448b7563b716c89a535a64b7bc4bbe0094bb3509a45d751176ac  research/pf416-live-screen/host416.py' | sha256sum -c -
+          echo '5cdb3d006124c19cde13c689dc6b7a81f33ad42340df639dafea8de24920ab46  research/pf417-screen-benchmark/verify_bench417.py' | sha256sum -c -
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update -qq
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends gcc-mingw-w64-x86-64 libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl-dev libx11-dev libxtst-dev libxext-dev e2fsprogs cpio
+          xtst="$(gcc -print-file-name=libXtst.a)";test -f "$xtst"
+          dpkg-query -W libxtst-dev libxext-dev | tee "$d/evidence/host-build-headers.txt"
+          sha256sum "$xtst" >> "$d/evidence/host-build-headers.txt"
+          gcc -std=c11 -O2 -Wall -Wextra -Werror research/pf435-adaptive-production/capture435.c -o "$d/bootdelta/pf416-capture" "$xtst" -lX11 -lXext
+          x86_64-w64-mingw32-gcc -O2 -Wall -Wextra -Werror -Wl,--no-insert-timestamp "$s/win64_mixed433.c" -o "$d/fixtures/DirectRead355.exe" -ld3d11 -ldxgi -ldxguid -luuid
+          x86_64-w64-mingw32-objdump -f "$d/fixtures/DirectRead355.exe" | tee "$d/evidence/pe-file-format.txt"
+          x86_64-w64-mingw32-objdump -p "$d/fixtures/DirectRead355.exe" | grep -E 'DLL Name:|AddressOfEntryPoint|Subsystem' | tee "$d/evidence/pe-imports-entry.txt"
+          sha256sum "$d/bootdelta/pf416-capture" "$d/fixtures/DirectRead355.exe" > "$d/evidence/mixed433-new-binaries.sha256"
+          echo "6a2b0d77e7b90e365a2e7c1179f852614976ee3fb5b85faaa8b68127c5edd50a  $d/fixtures/DirectRead355.exe" | sha256sum -c -
+          ldd "$d/bootdelta/pf416-capture" | tee "$d/evidence/capture-ldd.txt"
+          ! grep -E 'libXtst.so|libcrypto.so|not found' "$d/evidence/capture-ldd.txt"
+          readelf --version-info --wide "$d/bootdelta/pf416-capture" > "$d/evidence/reporter-abi.txt"
+          python3 - "$d/evidence/reporter-abi.txt" <<'PY'
+          import pathlib,sys,re
+          v=pathlib.Path(sys.argv[1]).read_text()
+          versions=[tuple(map(int,m.split('.'))) for m in re.findall(r'GLIBC_([0-9.]+)',v)]
+          assert versions and max(versions)<=(2,36)
+          print('PF425_REPORTER_GLIBC_ABI_MAX_'+'.'.join(map(str,max(versions))))
+          PY
+          chmod 0555 "$d/bootdelta/"{pf416-capture,pf418-shm-deny}
+          # Reuse exact previous successful independent admission. No duplicate vectors.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52122548694" | jq -e '.conclusion=="success" and .head_sha=="231ad02d6e16879d7eff72b84b31b588389bc3d8"'
+          fetch 52122548694 17980634926 230015 b3342ef687bcc2e9469837c16428ac45add06ee21d3e7a2848a3f788cf438dae "$d/pf433-proof.zip"
+          unzip -p "$d/pf433-proof.zip" evidence-shared/adaptive-java.txt > "$d/evidence/prior-adaptive-java.txt"
+          grep -Fx '61 cross-language frame roots / independent full RGB SHA PASS' "$d/evidence/prior-adaptive-java.txt"
+          grep -Fx '32 negatives PASS' "$d/evidence/prior-adaptive-java.txt"
+          echo "b27832f1ca4a497b9b88422c0fd785a772cee5740c45e965ef1389a94083e64c  $s/capture433.c" | sha256sum -c -
+          echo "abe3f48ba6ade0360ff18795a94e4edd62f8d574bc8245345729a613c6056c46  $s/win64_mixed433.c" | sha256sum -c -
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52123903455" | jq -e '.conclusion=="success" and .head_sha=="20935d5844d21d63e80fdbc6728403a263a32d3d"'
+          fetch 52123903455 17981837568 246197 87489c4a1211d866e6ee8260490b5c7aa0c7db7035ad1946310435a7d8e10af3 "$d/pf434-proof.zip"
+          unzip -p "$d/pf434-proof.zip" evidence-shared/comparison434.json > "$d/evidence/prior-quiet-comparison.json"
+          python3 -m py_compile research/pf435-adaptive-production/*.py
+          sha256sum research/pf435-adaptive-production/*.{c,py} > "$d/evidence/production435-source.sha256"
+          python3 research/pf427-nohash-experiment/wire427.py | tee "$d/evidence/host-wire-negative.txt"
+          sha256sum "$s/"*.c "$s/"*.py "$d/bootdelta/"{pf416-capture,pf418-shm-deny} "$d/fixtures/DirectRead355.exe" > "$d/evidence/pf427-source-fixture.sha256"
+      - name: Fetch exact protected Wine guest and previously proven desktop host engine
+        id: boots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"; mkdir "$d/host" "$d/boots"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51812458116 b53f0a315b7d6ea8369cee82815726c2157330a4 17859520134 79022 0819521751bca5131369247973f6ec07ba7efe56b53377258292963e905b87c5 "$d/desktop-proof.zip"
+          mkdir "$d/desktop-proof"
+          unzip -q "$d/desktop-proof.zip" -d "$d/desktop-proof"
+          grep -Fx sdl,gl=core "$d/desktop-proof/qualified-desktop-route.txt"
+          grep -Fx PF391_FINE_COARSE_DERIVATIVE_PASS "$d/desktop-proof/sdl_gl_core.log"
+          grep -F 'desktop=1 version=46' "$d/desktop-proof/sdl_gl_core.log"
+          fetch 51670169999 2f9fc90b0055e76a7e4dd74a8c029ac0b074408b 17803435289 42182 98ed304ff8b4cd317520a9ad82a908b330f5edcf565f1b047ad05b67496ecb35 "$d/original-proof.zip"
+          unzip -p "$d/original-proof.zip" original.sha256 > "$d/evidence/reviewed-original.sha256"
+          unzip -p "$d/original-proof.zip" guest.log | grep -F 'PF318_APP_LOG: PF355_WIN64_DIRECT_SOURCE_EXEC_OK'
+          unzip -p "$d/original-proof.zip" host.log | grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF
+          fetch 51829390507 60ef9789af1f74b5cbd8b6130745a3123a94a842 17865352235 43734 5fd1f34cd12b89f13f016554719c159b7b4eb8d21a27916b071117d0c2318ade "$d/pf395-proof.zip"
+          unzip -p "$d/pf395-proof.zip" exact-source-inputs.sha256 > "$d/evidence/pf395-source.sha256"
+          unzip -p "$d/pf395-proof.zip" guest.log | grep -Fx PF355_DIRECT_SOURCE_UNMOUNTED
+          fetch 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -p "$d/root.zip" bzImage > "$d/boots/bzImage"
+          echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $d/boots/bzImage" | sha256sum -c -
+          unzip -p "$d/root.zip" root-bootstrap.cpio.gz > "$d/boots/root-bootstrap.cpio.gz"
+          unzip -q "$d/root.zip" 'firmware/*' -d "$d/boots"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $d/boots/root-bootstrap.cpio.gz" | sha256sum -c -
+          echo "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  $d/boots/firmware/bios-256k.bin" | sha256sum -c -
+          (cd "$d/boots"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/boot-inputs.sha256")
+          unzip -p "$d/root.zip" wine-root.ext4.gz | gzip -dc | dd of="$d/root.ext4" bs=4M conv=sparse status=none
+          test "$(stat -c %s "$d/root.ext4")" = 8589934592
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          rm "$d/root.zip" "$d/host.zip"
+          fetch 51665233057 8633b6263c3c97aed4a1a75628918f12a71636ba 17799777832 37553982 a183e8d967020a8b46b30741add87bc5b8566bcd42de5fa35d544107ad94b5c2 "$d/direct.zip"
+          fetch 51608436831 1ba3fccd20fcc1b5a430076d4e357470672b10e8 17777233582 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/old.zip"
+          unzip -p "$d/direct.zip" trusted-direct.bin > "$d/trusted-direct.bin"
+          unzip -p "$d/direct.zip" init > "$d/bootdelta/init-original416"
+          unzip -p "$d/direct.zip" init-guest > "$d/bootdelta/init-guest-original416"
+          cp "$d/bootdelta/init-guest-original416" "$d/evidence/candidate-init-guest"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/qemu-system-x86_64" | tee "$d/evidence/host-ldd.txt"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/libvirglrenderer.so.1" | tee -a "$d/evidence/host-ldd.txt"
+          ! grep -F 'not found' "$d/evidence/host-ldd.txt"
+          unzip -p "$d/old.zip" fixture.exe > "$d/control.exe"
+          test "$(stat -c %s "$d/trusted-direct.bin")" = 36994324
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          echo "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  $d/control.exe" | sha256sum -c -
+          # Exact previously staged firmware copy from retained PF386 compact candidate.
+          # Candidate boot qualification was separate; only one equally SHA-pinned firmware file is recovered.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51788984131" | jq -e '.conclusion=="failure" and .head_sha=="ee340d1400f74581f84425daddd1ca4190e4c722"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17850147259" | jq -e '.workflow_run.id==51788984131 and .expired==false and .size_in_bytes==96689597 and .digest=="sha256:3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 96689597 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17850147259/zip" -o "$d/firmware-recovery.zip"
+          test "$(stat -c %s "$d/firmware-recovery.zip")" = 96689597
+          echo "3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08  $d/firmware-recovery.zip" | sha256sum -c -
+          unzip -p "$d/firmware-recovery.zip" firmware/vgabios-virtio.bin > "$d/boots/firmware/vgabios-virtio.bin"
+          rm "$d/firmware-recovery.zip"
+          echo "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee  $d/boots/firmware/vgabios-virtio.bin" | sha256sum -c -
+          sha256sum "$d/boots/firmware/vgabios-virtio.bin" > "$d/evidence/extra-firmware.sha256"
+          gh api "repos/$GITHUB_REPOSITORY/contents/android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt?ref=ff9ec6e1074fc851c462e40256c8e8bdf34388e8" --jq .content | base64 -d > "$d/library.kt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"library.kt").read_text()
+          a=s.index("internal object GameStage306 {")
+          (d/"Writer.kt").write_text("package com.playforge.playforge\nimport java.io.File\nimport java.io.InputStream\nimport java.security.MessageDigest\nimport java.util.Locale\n"+s[a:])
+          PY
+      - name: Authenticate unchanged exact writer and stage isolated PFP2 experiment only
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"; src=research/pf355-direct-storage
+          javac -d "$d/classes" research/game-launch313b/SessionConfig313.java
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameManifest355.kt" "$src/GuestRead355.kt" "$src/DirectControl355.kt" "$src/DirectConfig355.kt" "$src/IntegratedHost355.kt" "$d/Writer.kt" -cp "$d/classes" -jvm-target 17 -include-runtime -d "$d/host.jar"
+          python3 - "$d/fixtures" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1])
+          (d/"data/large.rpf").write_bytes(bytes((i*19)%256 for i in range(2097152+777)))
+          (d/"data/empty.rpf").write_bytes(b"")
+          PY
+          (cd "$d/fixtures"; sha256sum DirectRead355.exe data/large.rpf data/empty.rpf) > "$d/evidence/original.sha256"
+          grep ' data/' "$d/evidence/original.sha256" > "$d/current-data.sha256"
+          grep ' data/' "$d/evidence/reviewed-original.sha256" > "$d/prior-data.sha256"
+          cmp "$d/current-data.sha256" "$d/prior-data.sha256"
+          chmod 0444 "$d/fixtures/DirectRead355.exe" "$d/fixtures/data/"*.rpf
+          sha256sum "$src/"{DirectGameSource355.kt,DirectGameManifest355.kt,GuestRead355.kt,DirectControl355.kt,DirectConfig355.kt,IntegratedHost355.kt,win64_direct355.c} "$d/Writer.kt" research/game-launch313b/SessionConfig313.java > "$d/evidence/exact-source-inputs.sha256"
+          cmp "$d/evidence/exact-source-inputs.sha256" "$d/evidence/pf395-source.sha256"
+          echo "b97859c42335e54fefb5e6ac97e76adc662273ae0a1cdd1e9317251fd15c3781  $d/screen-delta.cpio.gz" | sha256sum -c -
+          echo PF418_APPROVED_GENERIC_SCREEN_DELTA_UNCHANGED
+          (cd "$d/pf418-approved";gzip -dc "$d/pf425-production.cpio.gz" | cpio --quiet -id --no-absolute-filenames)
+          test "$(find "$d/pf418-approved" -type f | wc -l)" = 4
+          echo "f98296d377b0d77cf9345b82e787142d2badd5352ea92e53e3d3fbd1196517ab  $d/pf418-approved/init" | sha256sum -c -
+          echo "28378ca52b9f450ea6e219532fee6dc5c9ff82dbdc3afef6717e8efaa02c1cf3  $d/pf418-approved/init-guest" | sha256sum -c -
+          echo "44907ffb1ea3975a57bf74957f71e24e1e603b136871eef6f266c53a8f9a4265  $d/pf418-approved/pf416-capture" | sha256sum -c -
+          cmp "$d/pf418-approved/pf418-shm-deny" "$d/bootdelta/pf418-shm-deny"
+          cp "$d/pf418-approved/"{init,init-guest} "$d/bootdelta/"
+          sh -n "$d/bootdelta/init"; sh -n "$d/bootdelta/init-guest"
+          chmod 0555 "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny}
+          touch -d @0 "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny}
+          cp "$d/bootdelta/init-guest" "$d/evidence/init-guest-traced-original"
+          python3 research/pf435-adaptive-production/quiet435.py "$d/bootdelta/init-guest" "$d/quiet-init-guest" | tee "$d/evidence/quiet-patch.txt"
+          cp "$d/quiet-init-guest" "$d/evidence/quiet-init-guest"
+          rm "$d/bootdelta/init-guest"
+          cp "$d/quiet-init-guest" "$d/bootdelta/init-guest"
+          sh -n "$d/bootdelta/init-guest"; chmod 0555 "$d/bootdelta/init-guest"; touch -d @0 "$d/bootdelta/init-guest"
+          (cd "$d/bootdelta";printf '%s\n' init init-guest pf416-capture pf418-shm-deny | cpio --quiet -o -H newc --owner=0:0 --reproducible | gzip -n -9) > "$d/production435.cpio.gz"
+          test "$(stat -c %s "$d/production435.cpio.gz")" -le 131072
+          sha256sum "$d/production435.cpio.gz" "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny} > "$d/evidence/production435-capsule.sha256"
+          stat -c '%s %n' "$d/production435.cpio.gz" "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny} > "$d/evidence/production435-capsule.bytes"
+          cp -a "$d/evidence" "$d/evidence-shared"
+      - name: Actual production adaptive quiet PFA4 trial
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mode=PFA4; capsule="$d/production435.cpio.gz"
+          java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost355Kt "$d/fixtures" "$d/private.sock" "$d/control" "$d/control.exe" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          cleanup(){ rc=$?; kill "$server" 2>/dev/null || true; (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256") >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; if test -f "$d/evidence/control.sha256"; then sha256sum -c "$d/evidence/control.sha256" >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; fi; exit "$rc"; }
+          trap cleanup EXIT
+          for i in $(seq 1 120); do
+            if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"; then break; fi
+            kill -0 "$server"; sleep 1
+          done
+          test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"
+          grep -F 'PF355_INTEGRATED_HOST_READY' "$d/evidence/host.log"
+          data="$d/control/game.raw"; scratch="$d/scratch.raw"
+          sha256sum "$data" > "$d/evidence/control.sha256"
+          unzip -p "$d/benchmark-proof.zip" control.sha256 > "$d/pf417-control.sha256"
+
+          cat "$d/trusted-direct.bin" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/boot.cpio.gz"
+          cmp "$d/trusted-direct.bin" <(head -c 36994324 "$d/boot.cpio.gz")
+          cmp "$d/control/direct-config.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip=36994324 count="$(stat -c %s "$d/control/direct-config.cpio.gz")" status=none)
+          delta_offset=$((36994324+$(stat -c %s "$d/control/direct-config.cpio.gz")))
+          cmp "$d/screen-delta.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip="$delta_offset" count=19062 status=none)
+          sha256sum "$d/boot.cpio.gz" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/evidence/new-boot.sha256"
+          truncate -s 3221225472 "$scratch"
+          mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          rc=0
+          timeout -k 10 850 xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PF430_WIRE="$mode" PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" python3 -u research/pf433-adaptive-host/host433.py "$d" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp 8 -m 4096 -nodefaults -device virtio-vga-gl,xres=1280,yres=720 -display sdl,gl=core -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 | tee "$d/evidence/host-live.txt" || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -110 "$d/evidence/guest.log"
+          test "$rc" = 0
+          grep -F PF416_ACTUAL_WINE_LIVE_DELTA_TAP_STOP_PASS "$d/evidence/host-live.txt"
+          grep -Fx PF416_AUTHENTICATED_REPORTER_COUNTERS_AND_NATURAL_EXIT_ORDER_PASS "$d/evidence/host-live.txt"
+          grep -E '^PF416_POST_STOP_EOF_QEMU_EXIT_BOUNDED exit=0 elapsed_ms=[0-9]+$' "$d/evidence/host-live.txt"
+          for marker in PF309_DATA_DISK_READ_ONLY_OK PF309_RAW_DISK_HASH_OK PF309B_SCRATCH_FORMATTED_IN_GUEST PF309_GAME_FILES_VERIFIED PF355_CONTROL_METADATA_ONLY PF309_GUEST_PROFILE_OK PF250C_GLX_VIRGL_OK PF353_NATIVE_X11_REFERENCE_PASS PF353_GAME_ACCELERATED_READY PF355_DIRECT_SOURCE_MOUNT_READY PF355_DIRECT_ENTRY_READY PF315_GUEST_EXEC_BEGIN PF315_GUEST_PROCESS_EXIT=0 PF315_GUEST_WINESERVER_DRAINED PF355_DIRECT_SOURCE_UNMOUNTED PF315_GUEST_SESSION_COMPLETE; do grep -Fx "$marker" "$d/evidence/guest.log"; done
+          # Exact approved synthetic PE exits 0 only after source read/mmap/write-denied,
+          # FL11 device, actual Present and click. Generic capsule adds no fixture-specific log parser.
+          for marker in PF416_SCREEN_HELPER_STAGED PF416_SCREEN_WINE_UID_RAW_PORT_OPEN_DENIED PF416_GUEST_SCREEN_PORT_READY PF416_SCREEN_PRIVATE_NAMESPACE_ISOLATED PF416_SCREEN_DEDICATED_UID_INHERITED_CHAR_FD_OK 'PF416_GUEST_SCREEN_CAPTURE_READY size=1280x720' PF416_GUEST_SCREEN_PARENT_FDS_CLOSED PF416_SELECTED_WINE_EXEC_READY PF416_SELECTED_WINE_RETURNED PF416_GUEST_SCREEN_STREAM_CLEAN; do grep -Fx "$marker" "$d/evidence/guest.log"; done
+          grep -E '^PF416_GUEST_SCREEN_STREAM_DONE frames=[1-9][0-9]* taps=1 stop=1 keys=[1-9][0-9]* deltas=[1-9][0-9]* payload_bytes=[1-9][0-9]*$' "$d/evidence/guest.log"
+          grep -E '^PF416_CAPTURE_ROOT=1280x720 VIEWPORT=1280x720 XTEST=' "$d/evidence/guest.log"
+          ! grep -E 'PF325_GUEST_FRAME_END=|PF326_GUEST_LIVE_STOPPED|PF416_GUEST_SCREEN_STREAM_FAILURE' "$d/evidence/guest.log"
+          echo PF417_EXACT_SELECTED_PE_EXIT0_SOURCE_READ_MMAP_WRITE_REJECTED_FL11_PRESENT_CLICK
+          python3 research/pf417-screen-benchmark/verify_bench417.py "$d"
+          python3 research/pf435-adaptive-production/verify435.py "$d" | tee "$d/evidence/production435-validation.txt"
+          test "$(grep -c '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log")" = 1
+          grep -E '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log"
+          grep -Fx 'direct rendering: Yes' "$d/evidence/guest.log"
+          grep -Ex ' +Accelerated: yes' "$d/evidence/guest.log"
+          grep -Fx 'OpenGL core profile version string: 4.3 (Core Profile) Mesa 22.3.6' "$d/evidence/guest.log"
+          grep -Fx 'PF353_NATIVE_X11_WINDOW mapped=1 child=1 root_blue=1' "$d/evidence/guest.log"
+          wait "$server"
+          cat "$d/evidence/host.log"
+          grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF "$d/evidence/host.log"
+          (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256"; test "$(find . -type f | wc -l)" = 3)
+          sha256sum -c "$d/evidence/control.sha256"
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          test "$(od -An -tx1 -j1080 -N2 "$scratch" | tr -d ' \n')" = 53ef
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          sha256sum -c "$d/evidence/exact-source-inputs.sha256"
+          echo PF427_ACTUAL_EXPERIMENT_SOURCE_AND_CLEANUP_PASS
+          printf '%s\n' 'Host-only production candidate PFA4 quiet qualification, independent RGB; quiet trace/dialog absence not diagnostic evidence. All source/root, UID and cleanup gates retained. Host desktop Zink CPU; not Android, game or physical scanout FPS.' > "$d/evidence/SCOPE.txt"
+      - name: Final admission for exact approved guest-only capsule
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          sha256sum -c "$d/evidence/production435-capsule.sha256"
+          sha256sum -c "$d/evidence/production435-source.sha256"
+          grep -E '^PF435_PRODUCTION_ADAPTIVE_QUIET_AGGREGATES_AND_EXACT_MARKER_ORDER_PASS ' "$d/evidence/production435-validation.txt"
+          test -s "$d/evidence/production435-result.json"
+          test -s "$d/production435.cpio.gz"
+          echo PF435_APPROVED_GUEST_ONLY_CAPSULE_NO_APK_NO_ENGINE
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf435-approved-production-guest-capsule-only
+          path: ${{ runner.temp }}/pf395-direct-desktop/production435.cpio.gz
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf435-production-guest-host-proof
+          path: ${{ runner.temp }}/pf395-direct-desktop/evidence*/
+          if-no-files-found: warn
+          retention-days: 14
