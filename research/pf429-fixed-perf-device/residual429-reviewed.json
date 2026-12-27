@@ -1,0 +1,2241 @@
+{
+  "review_version": 429,
+  "evidence_sha256": {
+    "dex-inventory.json": "2d6939e1f411c2894b6d927e10f4e9eda72ea54ce9d49d97ab0c486d1a4a352b",
+    "dex-relocation-proof.json": "093daa7ef9cb2808e636d83bd60330f434a62108c228e3a7cc57283fd8413782",
+    "unmatched-old-collision-aliases.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "residual": {
+    "com/playforge/playforge/AndroidDirectBridge355$Companion.smali": {
+      "fields": [],
+      "key": "06e133c9b31e1d50",
+      "methods": [
+        "preparePerf426(Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/AndroidDirectBridge355;"
+      ],
+      "new_sha256": "9dc188c7f16cf7ad0ce058915f205cfa5f8c9faba9f76493e6cb8c8daa63db32",
+      "old_sha256": "b4810a4c6f8f2849e54806e0ba010c710a59cef98843636c629d1537c2619781"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;"
+      ],
+      "key": "83f0478e1a66743e",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;)V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "98942805f04720443dc4ce59acdb499edc66a3b8832be780d6c9da866145b79c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda13.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "6785c8d855470a70",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "2613bafd63b2852a359858527bb3ab321c28e38c77b84c8a416b8c0de8ee1194",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda16.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "a67db168d23445cd",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "64f1264cbe94f2fbe56ea5bd878498da572b0a2c80ec9f885ddf801b9abf3aa3",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda3.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Ljava/lang/Process;",
+        ".field public final synthetic f$1:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$2:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lcom/playforge/playforge/LibraryLive328;",
+        ".field public final synthetic f$4:Ljava/io/ByteArrayOutputStream;",
+        ".field public final synthetic f$5:Z",
+        ".field public final synthetic f$6:Lkotlin/jvm/internal/Ref$ObjectRef;"
+      ],
+      "key": "c4d5b4dc330dc488",
+      "methods": [
+        "<init>(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()V"
+      ],
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "old_sha256": "b0f1709f1d4b9bfe1b2360000eb74d303f1e6b9873d40775fe2899d9cf239642"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda4.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfScreen426;",
+        ".field public final synthetic f$1:I",
+        ".field public final synthetic f$2:J",
+        ".field public final synthetic f$3:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$4:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$5:Ljava/lang/Process;",
+        ".field public final synthetic f$6:Lcom/playforge/playforge/FixedSession315;"
+      ],
+      "key": "8a926beef2539a61",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run()V"
+      ],
+      "new_sha256": "442a3a0951ecbd4bc743502e470cf7909de5ddac86f79b4f89547c66eca75336",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda5.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Ljava/lang/Process;",
+        ".field public final synthetic f$1:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$2:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lcom/playforge/playforge/LibraryLive328;",
+        ".field public final synthetic f$4:Ljava/io/ByteArrayOutputStream;",
+        ".field public final synthetic f$5:Z",
+        ".field public final synthetic f$6:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$7:Lkotlin/jvm/internal/Ref$ObjectRef;"
+      ],
+      "key": "0d119f348523c100",
+      "methods": [
+        "<init>(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()V"
+      ],
+      "new_sha256": "5a73a4b7d2c8a541959819cb5d576e4e6b7c977c05539a9f5bef621f03c74e37",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315.smali": {
+      "fields": [
+        ".field private final perf426:Lcom/playforge/playforge/PerfSession426$State;"
+      ],
+      "key": "5da66b68089c3ce2",
+      "methods": [
+        "$r8$lambda$ATIqXKVKRlhGah7jdhRQW5xqmVQ(Lcom/playforge/playforge/PerfScreen426;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "$r8$lambda$EvyVxeD3Iwz5eqPetQ4M2Ue4hNg(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/FixedProfile309$Pin;Lcom/playforge/playforge/SessionPins315;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/Pair;ZZZZLcom/playforge/playforge/AndroidDirectBridge355;ZZZ)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/FixedProfile309$Pin;Lcom/playforge/playforge/SessionPins315;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/Pair;ZZZZLcom/playforge/playforge/AndroidDirectBridge355;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/FixedProfile309$Pin;Lcom/playforge/playforge/SessionPins315;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/Pair;ZZZZLcom/playforge/playforge/AndroidDirectBridge355;ZZZLcom/playforge/playforge/PerfSession426$State;)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/FixedProfile309$Pin;Lcom/playforge/playforge/SessionPins315;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/Pair;ZZZZLcom/playforge/playforge/AndroidDirectBridge355;ZZZLcom/playforge/playforge/PerfSession426$State;ILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "checkDeadline(JJ)V",
+        "run$lambda$24(Lcom/playforge/playforge/FixedSession315;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;",
+        "run$lambda$25(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "run$lambda$27(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run$lambda$30$0$0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "run$lambda$30$0(Lcom/playforge/playforge/PerfScreen426;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run$lambda$31(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()Ljava/util/Map;"
+      ],
+      "new_sha256": "afc0cf0b86243ea392f708e13ab0b83efdc33bd0054cb4a1e4da34a6000fa321",
+      "old_sha256": "b5d53e26be5ad894d5a161f24e0db2d7da8b254c6e16769997c27d8abb054694"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda1.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$1:Lio/flutter/plugin/common/MethodChannel$Result;",
+        ".field public final synthetic f$2:Ljava/util/List;"
+      ],
+      "key": "025e14ca112cd423",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Ljava/util/List;)V",
+        "onClick(Landroid/content/DialogInterface;I)V"
+      ],
+      "new_sha256": "4152cce7f2f3274d429f11329d1d29bb65c84f30727e5f0d03316ff168265ad3",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda2.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$1:Lio/flutter/plugin/common/MethodChannel$Result;"
+      ],
+      "key": "fb43ca18e1d30107",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;)V",
+        "onCancel(Landroid/content/DialogInterface;)V"
+      ],
+      "new_sha256": "55c8c324eb9538320cedb2338352e7e3a38b6f6d18f860a0b081db0fb74590c0",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda3.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$1:Ljava/util/List;",
+        ".field public final synthetic f$2:I"
+      ],
+      "key": "b48b92ba735185ca",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/GameLibrary301;Ljava/util/List;I)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "0565bb3c7cb71b740f73d926cc0a5b1f1f882a82fed96e663add2712eeacde35",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda9.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/internal/Ref$BooleanRef;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$2:Lio/flutter/plugin/common/MethodChannel$Result;"
+      ],
+      "key": "f312a197386b54b9",
+      "methods": [
+        "<init>(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;)V",
+        "onClick(Landroid/content/DialogInterface;I)V"
+      ],
+      "new_sha256": "78a5f5cf9f0bf17b952c2f16dfcd981efff632bfb64832f27050ec769010b0f1",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/GameLibrary301$WhenMappings.smali": {
+      "fields": [
+        ".field public static final synthetic $EnumSwitchMapping$0:[I"
+      ],
+      "key": "53255705b92635d0",
+      "methods": [
+        "<clinit>()V"
+      ],
+      "new_sha256": "ba3ca4e443dc8767a98f2f1222f81ed503bc4023b897c527fb751e5890326e1f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/GameLibrary301.smali": {
+      "fields": [
+        ".field private final runPerfNoHash426:Lkotlin/jvm/functions/Function1;"
+      ],
+      "key": "424fdd3ec61a72e4",
+      "methods": [
+        "$r8$lambda$0R3C6hFHdoV25WxVLIRpelnEKBc(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;I)V",
+        "$r8$lambda$b1lSQ1S0lTyHSDLA6gmSiUHWMK0(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;)V",
+        "$r8$lambda$k5VMnEiTZ_ONOHmOlBwUCn1L58w(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Ljava/util/List;Landroid/content/DialogInterface;I)V",
+        "$r8$lambda$n0p5pcz6fLHFPdH72BDDr5hrpUg(Lcom/playforge/playforge/GameLibrary301;Ljava/util/List;I)Ljava/lang/Object;",
+        "<init>(Landroid/app/Activity;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function6;)V",
+        "<init>(Landroid/app/Activity;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function4;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function6;Lkotlin/jvm/functions/Function1;)V",
+        "handle$lambda$26$0$1$0(Lcom/playforge/playforge/GameLibrary301;Ljava/util/List;I)Ljava/lang/Object;",
+        "handle$lambda$26$0$1(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Ljava/util/List;Landroid/content/DialogInterface;I)V",
+        "handle$lambda$26$0$2(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;)V",
+        "handle$lambda$26$0(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;I)V",
+        "handle(Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V"
+      ],
+      "new_sha256": "0fce875db170a5728b08e45568a12640eb20044e23c54ff776ebdbada9871bf0",
+      "old_sha256": "e67cf4a6bfaed6c95b5cc3d399951549e6d6ebf210cc8c83c4135e864f8df486"
+    },
+    "com/playforge/playforge/LiveDeltaCalTimed426$Frame.smali": {
+      "fields": [
+        ".field final changedTiles:I",
+        ".field final kind:I",
+        ".field final sequence:J",
+        ".field final timing:Lcom/playforge/playforge/PerfReadTiming426$Snapshot;",
+        ".field final wirePayload:I",
+        ".field private final digest:[B",
+        ".field private final dirtyIds:[I",
+        ".field private final rgb:[B"
+      ],
+      "key": "6c869836424f469e",
+      "methods": [
+        "-$$Nest$fgetdigest(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)[B",
+        "-$$Nest$fgetrgb(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)[B",
+        "<init>(J[B[BIII[ILcom/playforge/playforge/PerfReadTiming426$Snapshot;)V",
+        "<init>(J[B[BIII[ILcom/playforge/playforge/PerfReadTiming426$Snapshot;Lcom/playforge/playforge/LiveDeltaCalTimed426-IA;)V",
+        "centerTag()I",
+        "copyArgb([I)V",
+        "observerSha()[B",
+        "updateArgb([IJZ)Lcom/playforge/playforge/LiveDeltaCalTimed426$Update;"
+      ],
+      "new_sha256": "7aca9f357c5bf0a5c353dd4580e28d29ea8ddd60c660ef49802db13a37ad9eb5",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaCalTimed426$Region.smali": {
+      "fields": [
+        ".field final height:I",
+        ".field final width:I",
+        ".field final x:I",
+        ".field final y:I"
+      ],
+      "key": "ee6965494e74f810",
+      "methods": [
+        "<init>(IIII)V",
+        "<init>(IIIILcom/playforge/playforge/LiveDeltaCalTimed426-IA;)V"
+      ],
+      "new_sha256": "40e90c878e2fd2831bd3ff1af11a0eea4d6011947d8ef6970bbde7e44d764745",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaCalTimed426$Update.smali": {
+      "fields": [
+        ".field final convertedPixels:I",
+        ".field final fallbackFull:Z",
+        ".field final full:Z",
+        ".field private final regions:[Lcom/playforge/playforge/LiveDeltaCalTimed426$Region;"
+      ],
+      "key": "8afa117103ca6828",
+      "methods": [
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDeltaCalTimed426$Region;)V",
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDeltaCalTimed426$Region;Lcom/playforge/playforge/LiveDeltaCalTimed426-IA;)V",
+        "region(I)Lcom/playforge/playforge/LiveDeltaCalTimed426$Region;",
+        "regionCount()I"
+      ],
+      "new_sha256": "25f5ba126eff8814bb14ef83e6d61b33c19cf6c94607acc20caba5727da2bd44",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaCalTimed426-IA.smali": {
+      "fields": [],
+      "key": "c5bac199d0964205",
+      "methods": [],
+      "new_sha256": "2dba441cc9af172bb22918ecee9077d9db902aab5e750a673b1658ccb2000685",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaCalTimed426.smali": {
+      "fields": [
+        ".field private base:Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;",
+        ".field private next:J",
+        ".field private pending:Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;",
+        ".field private static final EMPTY_UPDATE:Lcom/playforge/playforge/LiveDeltaCalTimed426$Update;",
+        ".field private static final FULL_FALLBACK:Lcom/playforge/playforge/LiveDeltaCalTimed426$Update;",
+        ".field private static final FULL_REGION:[Lcom/playforge/playforge/LiveDeltaCalTimed426$Region;",
+        ".field private static final FULL_UPDATE:Lcom/playforge/playforge/LiveDeltaCalTimed426$Update;",
+        ".field private terminal:Z",
+        ".field static final ACK:I = 0x0",
+        ".field static final COLS:I = 0x14",
+        ".field static final CONTROL:I = 0x18",
+        ".field static final CONTROL_MAGIC:I = 0x50464131",
+        ".field static final DELTA:I = 0x1",
+        ".field static final HEADER:I = 0x68",
+        ".field static final HEIGHT:I = 0x2d0",
+        ".field static final KEY:I = 0x0",
+        ".field static final MAGIC:I = 0x50465332",
+        ".field static final RGB:I = 0x2a3000",
+        ".field static final ROWS:I = 0xc",
+        ".field static final STOP:I = 0x2",
+        ".field static final TAP:I = 0x1",
+        ".field static final TILE:I = 0x40",
+        ".field static final TILES:I = 0xf0",
+        ".field static final WIDTH:I = 0x500"
+      ],
+      "key": "295d11a965553740",
+      "methods": [
+        "-$$Nest$sfgetEMPTY_UPDATE()Lcom/playforge/playforge/LiveDeltaCalTimed426$Update;",
+        "-$$Nest$sfgetFULL_FALLBACK()Lcom/playforge/playforge/LiveDeltaCalTimed426$Update;",
+        "-$$Nest$sfgetFULL_UPDATE()Lcom/playforge/playforge/LiveDeltaCalTimed426$Update;",
+        "<clinit>()V",
+        "<init>()V",
+        "active()V",
+        "allZero([B)Z",
+        "closeState()V",
+        "fail(Ljava/lang/String;)Ljava/io/IOException;",
+        "read(Ljava/io/InputStream;)Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;",
+        "readFully(Ljava/io/InputStream;[BIILcom/playforge/playforge/PerfReadTiming426;)V",
+        "respond(Ljava/io/OutputStream;Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;III)V"
+      ],
+      "new_sha256": "b35aa3341ed4623f696f35733c75226222b5f46153f281f30447c93f842f2488",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaPerfTimed426$Frame.smali": {
+      "fields": [
+        ".field final changedTiles:I",
+        ".field final kind:I",
+        ".field final sequence:J",
+        ".field final timing:Lcom/playforge/playforge/PerfReadTiming426$Snapshot;",
+        ".field final wirePayload:I",
+        ".field private final digest:[B",
+        ".field private final dirtyIds:[I",
+        ".field private final rgb:[B"
+      ],
+      "key": "14472289a8cb9c02",
+      "methods": [
+        "-$$Nest$fgetdigest(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)[B",
+        "-$$Nest$fgetrgb(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)[B",
+        "<init>(J[B[BIII[ILcom/playforge/playforge/PerfReadTiming426$Snapshot;)V",
+        "<init>(J[B[BIII[ILcom/playforge/playforge/PerfReadTiming426$Snapshot;Lcom/playforge/playforge/LiveDeltaPerfTimed426-IA;)V",
+        "centerTag()I",
+        "copyArgb([I)V",
+        "observerSha()[B",
+        "updateArgb([IJZ)Lcom/playforge/playforge/LiveDeltaPerfTimed426$Update;"
+      ],
+      "new_sha256": "6e03989de189ecd08f9adecd42b62ad3f085504f399714d5f131377f6b397db2",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaPerfTimed426$Region.smali": {
+      "fields": [
+        ".field final height:I",
+        ".field final width:I",
+        ".field final x:I",
+        ".field final y:I"
+      ],
+      "key": "d86a82a5f1c9a596",
+      "methods": [
+        "<init>(IIII)V",
+        "<init>(IIIILcom/playforge/playforge/LiveDeltaPerfTimed426-IA;)V"
+      ],
+      "new_sha256": "4bdf94780787bee474ff16aed8946a614bee70dc9720dddde26a1ca662772595",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaPerfTimed426$Update.smali": {
+      "fields": [
+        ".field final convertedPixels:I",
+        ".field final fallbackFull:Z",
+        ".field final full:Z",
+        ".field private final regions:[Lcom/playforge/playforge/LiveDeltaPerfTimed426$Region;"
+      ],
+      "key": "5f80f41a0ba7f2f2",
+      "methods": [
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDeltaPerfTimed426$Region;)V",
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDeltaPerfTimed426$Region;Lcom/playforge/playforge/LiveDeltaPerfTimed426-IA;)V",
+        "region(I)Lcom/playforge/playforge/LiveDeltaPerfTimed426$Region;",
+        "regionCount()I"
+      ],
+      "new_sha256": "f64ca26e92626b1b41ba05b63bc0c58196947e1aec2507792673b05a92d2109e",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaPerfTimed426-IA.smali": {
+      "fields": [],
+      "key": "97b1ec12942d6d9b",
+      "methods": [],
+      "new_sha256": "1f6f9b76a58e04c5f4db15a6c1513d448032151fd9fea302a0956d2192d9bf50",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaPerfTimed426.smali": {
+      "fields": [
+        ".field private base:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;",
+        ".field private next:J",
+        ".field private pending:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;",
+        ".field private static final EMPTY_UPDATE:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Update;",
+        ".field private static final FULL_FALLBACK:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Update;",
+        ".field private static final FULL_REGION:[Lcom/playforge/playforge/LiveDeltaPerfTimed426$Region;",
+        ".field private static final FULL_UPDATE:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Update;",
+        ".field private terminal:Z",
+        ".field static final ACK:I = 0x0",
+        ".field static final COLS:I = 0x14",
+        ".field static final CONTROL:I = 0x18",
+        ".field static final CONTROL_MAGIC:I = 0x50464131",
+        ".field static final DELTA:I = 0x1",
+        ".field static final HEADER:I = 0x68",
+        ".field static final HEIGHT:I = 0x2d0",
+        ".field static final KEY:I = 0x0",
+        ".field static final MAGIC:I = 0x50465032",
+        ".field static final RGB:I = 0x2a3000",
+        ".field static final ROWS:I = 0xc",
+        ".field static final STOP:I = 0x2",
+        ".field static final TAP:I = 0x1",
+        ".field static final TILE:I = 0x40",
+        ".field static final TILES:I = 0xf0",
+        ".field static final WIDTH:I = 0x500"
+      ],
+      "key": "d089b6f423730742",
+      "methods": [
+        "-$$Nest$sfgetEMPTY_UPDATE()Lcom/playforge/playforge/LiveDeltaPerfTimed426$Update;",
+        "-$$Nest$sfgetFULL_FALLBACK()Lcom/playforge/playforge/LiveDeltaPerfTimed426$Update;",
+        "-$$Nest$sfgetFULL_UPDATE()Lcom/playforge/playforge/LiveDeltaPerfTimed426$Update;",
+        "<clinit>()V",
+        "<init>()V",
+        "active()V",
+        "allZero([B)Z",
+        "closeState()V",
+        "fail(Ljava/lang/String;)Ljava/io/IOException;",
+        "read(Ljava/io/InputStream;)Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;",
+        "readFully(Ljava/io/InputStream;[BIILcom/playforge/playforge/PerfReadTiming426;)V",
+        "respond(Ljava/io/OutputStream;Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;III)V"
+      ],
+      "new_sha256": "92cee920dbce9b2a306d5b3175cdb1b0304f06e21fad58871393721a7a2cd4ce",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda151.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfSession426$State;"
+      ],
+      "key": "d867f4d0f79fe156",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfSession426$State;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "c5ae37eeca825101d6147d65e9062d82243c2abcc3a4bb1f0b48adf356650fd4",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda292.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/MainActivity;"
+      ],
+      "key": "e26d5cd1e12bacee",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/MainActivity;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "2c097e33ea552e23cd5e3a998a41fe5843187e1e7e83f3f1ef62301abf5f0ba0",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda293.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfSession426$State;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/MainActivity;",
+        ".field public final synthetic f$2:Lkotlin/jvm/functions/Function0;"
+      ],
+      "key": "3e6f8fc915cdd5c4",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfSession426$State;Lcom/playforge/playforge/MainActivity;Lkotlin/jvm/functions/Function0;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "eecba9cb84c0a7476bee9685667660aeef43a82a7042a88243aadddb2ed3f3f8",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda294.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/MainActivity;"
+      ],
+      "key": "ebed412bb49f0d2d",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/MainActivity;)V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "bf7d30094802a3b8ed748376a5b11c1a157ad0356f277a3b4d197742dd7b4464",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda295.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/MainActivity;"
+      ],
+      "key": "d8407474e05d524c",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/MainActivity;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "9a75a784a7a488d1a874fcd4cb1dfab12fc6f89eedc9f063738a9e1c4d1dabfa",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda296.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$1:Ljava/io/File;"
+      ],
+      "key": "899ec7c040009b89",
+      "methods": [
+        "<init>(Lkotlin/jvm/functions/Function0;Ljava/io/File;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "d8df834193cc22dfa99e78e78ad16a8c06df570741311f7cb2d3f3908ecbfe37",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda297.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/MainActivity;",
+        ".field public final synthetic f$1:Ljava/io/File;",
+        ".field public final synthetic f$2:Ljava/io/File;",
+        ".field public final synthetic f$3:Lcom/playforge/playforge/PerfSession426$State;"
+      ],
+      "key": "70e425300b682ba3",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/MainActivity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/PerfSession426$State;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "0ce689b337fbf33b518f64feb629e7aca1e735478959b582a4ec80944d6d0365",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda298.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/MainActivity;"
+      ],
+      "key": "efd97339c09a7376",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/MainActivity;)V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "d987c69a3f0e1f9632c1d62a0b23f192ad23bd237de1a9a5d6c4fe1d767cda89",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda299.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/MainActivity;"
+      ],
+      "key": "5621f6b153f036ec",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/MainActivity;)V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "518029d43e363a9dc2146d0d328754b071bc1310e21b0abf3203200e52d04dfe",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda300.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/MainActivity;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/PerfSession426$State;"
+      ],
+      "key": "2e54e818653844da",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/MainActivity;Lcom/playforge/playforge/PerfSession426$State;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "b4c098f030637d2f0bc732227ad3f26bcedbe9efae5364c42da93e63b83d7e32",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity$gameLibrary301$2$6.smali": {
+      "fields": [],
+      "key": "310ecb746485004c",
+      "methods": [
+        "<init>(Ljava/lang/Object;)V",
+        "invoke(Lcom/playforge/playforge/PerfAdmission426$Run;)Ljava/util/Map;",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "ce56878747b4bd9506a57b8946cd13b3df117551f9a934423215eb75721242fe",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/MainActivity.smali": {
+      "fields": [],
+      "key": "a9268321db1588f6",
+      "methods": [
+        "$r8$lambda$nGsxDJTPRvKoMUvzblx8D3d28Gg(Lcom/playforge/playforge/PerfSession426$State;)Lkotlin/Unit;",
+        "access$runPerfNoHash426(Lcom/playforge/playforge/MainActivity;Lcom/playforge/playforge/PerfAdmission426$Run;)Ljava/util/Map;",
+        "gameLibrary301_delegate$lambda$0(Lcom/playforge/playforge/MainActivity;)Lcom/playforge/playforge/GameLibrary301;",
+        "onStop()V",
+        "runDirectGame355(Landroid/net/Uri;Ljava/util/List;Ljava/lang/String;ZZZ)Ljava/util/Map;",
+        "runPerfNoHash426$lambda$10(Lcom/playforge/playforge/MainActivity;Ljava/lang/ProcessBuilder;)Ljava/lang/Process;",
+        "runPerfNoHash426$lambda$11(Lcom/playforge/playforge/MainActivity;Ljava/lang/Process;)Lkotlin/Unit;",
+        "runPerfNoHash426$lambda$12(Lcom/playforge/playforge/MainActivity;Lcom/playforge/playforge/PerfSession426$State;)Z",
+        "runPerfNoHash426$lambda$2(Lcom/playforge/playforge/MainActivity;)Z",
+        "runPerfNoHash426$lambda$3(Lcom/playforge/playforge/PerfSession426$State;Lcom/playforge/playforge/MainActivity;Lkotlin/jvm/functions/Function0;)Lkotlin/Unit;",
+        "runPerfNoHash426$lambda$6(Lcom/playforge/playforge/MainActivity;Ljava/lang/String;)Ljava/io/InputStream;",
+        "runPerfNoHash426$lambda$7(Lcom/playforge/playforge/MainActivity;)Ljava/io/InputStream;",
+        "runPerfNoHash426$lambda$8(Lkotlin/jvm/functions/Function0;Ljava/io/File;)Lkotlin/Unit;",
+        "runPerfNoHash426$lambda$9$0(Lcom/playforge/playforge/PerfSession426$State;)Lkotlin/Unit;",
+        "runPerfNoHash426$lambda$9(Lcom/playforge/playforge/MainActivity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/PerfSession426$State;)Lkotlin/Unit;",
+        "runPerfNoHash426(Lcom/playforge/playforge/PerfAdmission426$Run;)Ljava/util/Map;",
+        "runPreparedGame317(Lkotlin/Pair;ZZZ)Ljava/util/Map;",
+        "testFixedProfile309(I)Ljava/util/Map;"
+      ],
+      "new_sha256": "a631f5eb5d764a8e00aea6dc761037c4c98948376d82b1d332512f14d53b5831",
+      "old_sha256": "561aba8681907c11cac3d8310c589f006e4c1ebdf6b2820bc649de248c623580"
+    },
+    "com/playforge/playforge/PerfAdmission426$Run.smali": {
+      "fields": [
+        ".field private static final synthetic $ENTRIES:Lkotlin/enums/EnumEntries;",
+        ".field private static final synthetic $VALUES:[Lcom/playforge/playforge/PerfAdmission426$Run;",
+        ".field public static final enum CORRECTNESS_PFP2:Lcom/playforge/playforge/PerfAdmission426$Run;",
+        ".field public static final enum TIMING_PFP2:Lcom/playforge/playforge/PerfAdmission426$Run;",
+        ".field public static final enum TIMING_PFS2:Lcom/playforge/playforge/PerfAdmission426$Run;"
+      ],
+      "key": "c3b49b2785ebada4",
+      "methods": [
+        "$values()[Lcom/playforge/playforge/PerfAdmission426$Run;",
+        "<clinit>()V",
+        "<init>(Ljava/lang/String;I)V",
+        "getEntries()Lkotlin/enums/EnumEntries;",
+        "valueOf(Ljava/lang/String;)Lcom/playforge/playforge/PerfAdmission426$Run;",
+        "values()[Lcom/playforge/playforge/PerfAdmission426$Run;"
+      ],
+      "new_sha256": "2499833b6b7d0520dc818f0469d69a15f478e5c6ac1bdc941f6152352b2a3bf0",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfAdmission426.smali": {
+      "fields": [
+        ".field private active:Lcom/playforge/playforge/PerfAdmission426$Run;",
+        ".field private admitted:Z"
+      ],
+      "key": "1a2a734589c9f24b",
+      "methods": [
+        "<init>()V",
+        "abort(Lcom/playforge/playforge/PerfAdmission426$Run;)V",
+        "begin(Lcom/playforge/playforge/PerfAdmission426$Run;)V",
+        "canTime()Z",
+        "complete(Lcom/playforge/playforge/PerfAdmission426$Run;Z)V"
+      ],
+      "new_sha256": "7c8a136230fe5ece3dcbe1eafffd1f17c253253ee0ef467279b48f7b990f3672",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfAggregate426$Kind.smali": {
+      "fields": [
+        ".field private static final synthetic $ENTRIES:Lkotlin/enums/EnumEntries;",
+        ".field private static final synthetic $VALUES:[Lcom/playforge/playforge/PerfAggregate426$Kind;",
+        ".field public static final enum DYNAMIC:Lcom/playforge/playforge/PerfAggregate426$Kind;",
+        ".field public static final enum KEY:Lcom/playforge/playforge/PerfAggregate426$Kind;",
+        ".field public static final enum STATIC:Lcom/playforge/playforge/PerfAggregate426$Kind;"
+      ],
+      "key": "7f850dbad6b9ab3f",
+      "methods": [
+        "$values()[Lcom/playforge/playforge/PerfAggregate426$Kind;",
+        "<clinit>()V",
+        "<init>(Ljava/lang/String;I)V",
+        "getEntries()Lkotlin/enums/EnumEntries;",
+        "valueOf(Ljava/lang/String;)Lcom/playforge/playforge/PerfAggregate426$Kind;",
+        "values()[Lcom/playforge/playforge/PerfAggregate426$Kind;"
+      ],
+      "new_sha256": "1edcd0dc088e2e291d7f45dddaf4fb17a8272290f0db0e68dff9cd0b38b69ee6",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfAggregate426$Mode.smali": {
+      "fields": [
+        ".field private static final synthetic $ENTRIES:Lkotlin/enums/EnumEntries;",
+        ".field private static final synthetic $VALUES:[Lcom/playforge/playforge/PerfAggregate426$Mode;",
+        ".field public static final enum PFP2_NOHASH:Lcom/playforge/playforge/PerfAggregate426$Mode;",
+        ".field public static final enum PFS2_CALIBRATION:Lcom/playforge/playforge/PerfAggregate426$Mode;"
+      ],
+      "key": "55f08e3502c325e9",
+      "methods": [
+        "$values()[Lcom/playforge/playforge/PerfAggregate426$Mode;",
+        "<clinit>()V",
+        "<init>(Ljava/lang/String;I)V",
+        "getEntries()Lkotlin/enums/EnumEntries;",
+        "valueOf(Ljava/lang/String;)Lcom/playforge/playforge/PerfAggregate426$Mode;",
+        "values()[Lcom/playforge/playforge/PerfAggregate426$Mode;"
+      ],
+      "new_sha256": "6f6ae417c21b98f28892f2022250374ddcd97adb27204d3af5ce06a1a852d268",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfAggregate426$Stats.smali": {
+      "fields": [
+        ".field private ackWrite:J",
+        ".field private canvas:J",
+        ".field private convert:J",
+        ".field private fallback:J",
+        ".field private firstWait:J",
+        ".field private n:J",
+        ".field private overhead:J",
+        ".field private payload:J",
+        ".field private pixels:J",
+        ".field private present:J",
+        ".field private reconstruct:J",
+        ".field private regions:J",
+        ".field private transfer:J",
+        ".field private verify:J",
+        ".field private verifyN:J"
+      ],
+      "key": "c9a5ef659992ea9c",
+      "methods": [
+        "<init>()V",
+        "add(Lcom/playforge/playforge/PerfReadTiming426$Snapshot;IJJJJJJJJ)V",
+        "getAckWrite()J",
+        "getCanvas()J",
+        "getConvert()J",
+        "getFallback()J",
+        "getFirstWait()J",
+        "getN()J",
+        "getOverhead()J",
+        "getPayload()J",
+        "getPixels()J",
+        "getPresent()J",
+        "getReconstruct()J",
+        "getRegions()J",
+        "getTransfer()J",
+        "getVerify()J",
+        "getVerifyN()J",
+        "setAckWrite(J)V",
+        "setCanvas(J)V",
+        "setConvert(J)V",
+        "setFallback(J)V",
+        "setFirstWait(J)V",
+        "setN(J)V",
+        "setOverhead(J)V",
+        "setPayload(J)V",
+        "setPixels(J)V",
+        "setPresent(J)V",
+        "setReconstruct(J)V",
+        "setRegions(J)V",
+        "setTransfer(J)V",
+        "setVerify(J)V",
+        "setVerifyN(J)V"
+      ],
+      "new_sha256": "1b73f3ea66902b5e40c1c677627564f418b7e58b3cc582e4cfb2f19011a3455f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfAggregate426$WhenMappings.smali": {
+      "fields": [
+        ".field public static final synthetic $EnumSwitchMapping$0:[I"
+      ],
+      "key": "094cf92e29e25cdd",
+      "methods": [
+        "<clinit>()V"
+      ],
+      "new_sha256": "a779657ba032b7af48b4b5b0aa7fa3f9f915fba34682282fd0865e5058630896",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfAggregate426.smali": {
+      "fields": [
+        ".field private accepted:J",
+        ".field private bootFirstPositiveWait:J",
+        ".field private final mode:Lcom/playforge/playforge/PerfAggregate426$Mode;",
+        ".field private final stats:Ljava/util/Map;",
+        ".field private measured:J",
+        ".field private sealed:Z"
+      ],
+      "key": "33ceb75775e2fbb8",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfAggregate426$Mode;)V",
+        "record(JLcom/playforge/playforge/PerfAggregate426$Kind;ILcom/playforge/playforge/PerfReadTiming426$Snapshot;JJJZJJJJJ)V",
+        "seal()Ljava/lang/String;"
+      ],
+      "new_sha256": "97f8614bf460ffd4cfc36cff99eabaaa1120a487353110e38914c2a025a571e7",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfCorrectness426$$ExternalSyntheticLambda0.smali": {
+      "fields": [],
+      "key": "583d9f7e68f10336",
+      "methods": [
+        "<init>()V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "4055e2fd422f7e5e841d894658c521cf231e3f21d0e4397d0cc01297407d59c1",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfCorrectness426$Sample.smali": {
+      "fields": [
+        ".field private final parsedNs:J",
+        ".field private final rgbSha:Ljava/lang/String;",
+        ".field private final sequence:J"
+      ],
+      "key": "71bfaca11f3523ef",
+      "methods": [
+        "<init>(JJLjava/lang/String;)V",
+        "component1()J",
+        "component2()J",
+        "component3()Ljava/lang/String;",
+        "copy$default(Lcom/playforge/playforge/PerfCorrectness426$Sample;JJLjava/lang/String;ILjava/lang/Object;)Lcom/playforge/playforge/PerfCorrectness426$Sample;",
+        "copy(JJLjava/lang/String;)Lcom/playforge/playforge/PerfCorrectness426$Sample;",
+        "equals(Ljava/lang/Object;)Z",
+        "getParsedNs()J",
+        "getRgbSha()Ljava/lang/String;",
+        "getSequence()J",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "c23b3213c458fd3e959ba1696837c6b8748a4d6fb4da75f63b94e85a7f95120f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfCorrectness426.smali": {
+      "fields": [
+        ".field private blue:J",
+        ".field private distinctBlue:Z",
+        ".field private distinctGreen:Z",
+        ".field private failed:Ljava/lang/String;",
+        ".field private final first4:Ljava/util/ArrayList;",
+        ".field private firstBlueHash:Ljava/lang/String;",
+        ".field private firstBlueNs:Ljava/lang/Long;",
+        ".field private firstGreenHash:Ljava/lang/String;",
+        ".field private frames:J",
+        ".field private green:J",
+        ".field private lastBlueHash:Ljava/lang/String;",
+        ".field private tapSent:Z"
+      ],
+      "key": "054f1c352d3b8f7e",
+      "methods": [
+        "<init>()V",
+        "expireReadIfWaiting(J)Z",
+        "failure()Ljava/lang/String;",
+        "needsObserver(JIZ)Z",
+        "noteFixedTapSent()V",
+        "observeAfterResponse$lambda$1(B)Ljava/lang/CharSequence;",
+        "observeAfterResponse(JIZJJJ[B)V",
+        "permitFixedTap()Z",
+        "report()Ljava/lang/String;",
+        "requireComplete()V"
+      ],
+      "new_sha256": "e5b6c5add202d593aaa47e4fe08c51c65e96259016ddbf8d00d535137139417c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfFixture426$$ExternalSyntheticLambda0.smali": {
+      "fields": [],
+      "key": "13c8d567ebc3fa61",
+      "methods": [
+        "<init>()V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "8e4c6494eebe5c22888cd9a2f08b9e4ed70d297d919f3428aaff7fd447018d2f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfFixture426$$ExternalSyntheticLambda1.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/DirectGameSource355$Identity;",
+        ".field public final synthetic f$1:[B"
+      ],
+      "key": "4eb5322b473db654",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/DirectGameSource355$Identity;[B)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "70d44a7f8c8c7628bb8b3d7a752f287fd760fb6725f9889e95527024c01b546e",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfFixture426$FilePin.smali": {
+      "fields": [
+        ".field private final bytes:I",
+        ".field private final path:Ljava/lang/String;",
+        ".field private final sha:Ljava/lang/String;"
+      ],
+      "key": "90e6fa46c794959e",
+      "methods": [
+        "<init>(Ljava/lang/String;ILjava/lang/String;)V",
+        "component1()Ljava/lang/String;",
+        "component2()I",
+        "component3()Ljava/lang/String;",
+        "copy$default(Lcom/playforge/playforge/PerfFixture426$FilePin;Ljava/lang/String;ILjava/lang/String;ILjava/lang/Object;)Lcom/playforge/playforge/PerfFixture426$FilePin;",
+        "copy(Ljava/lang/String;ILjava/lang/String;)Lcom/playforge/playforge/PerfFixture426$FilePin;",
+        "equals(Ljava/lang/Object;)Z",
+        "getBytes()I",
+        "getPath()Ljava/lang/String;",
+        "getSha()Ljava/lang/String;",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "ccfd2d8052111e56e7e9a8106989ab484f2f6cb0239892b44617c49264f5fc53",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfFixture426$manifest$entries$1$1$1.smali": {
+      "fields": [
+        ".field final synthetic $bytes:[B",
+        ".field final synthetic $identity:Lcom/playforge/playforge/DirectGameSource355$Identity;",
+        ".field private closed:Z"
+      ],
+      "key": "2d6ccede3798b38c",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/DirectGameSource355$Identity;[B)V",
+        "close()V",
+        "identity()Lcom/playforge/playforge/DirectGameSource355$Identity;",
+        "readAt(J[BII)I"
+      ],
+      "new_sha256": "4b8f18fdad99038297f2d9cb266177dbcdee8e40ce9aae6ba91d0ade6b96fc75",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfFixture426.smali": {
+      "fields": [
+        ".field private static final pins:Ljava/util/List;",
+        ".field public static final ENTRY:Ljava/lang/String; = \"DirectRead355.exe\"",
+        ".field public static final INSTANCE:Lcom/playforge/playforge/PerfFixture426;"
+      ],
+      "key": "2b6b3c87354e1f63",
+      "methods": [
+        "$r8$lambda$X98t7VdJC4mxpJrF57EkbYf28N4(Lcom/playforge/playforge/DirectGameSource355$Identity;[B)Lcom/playforge/playforge/DirectGameSource355$Source;",
+        "<clinit>()V",
+        "<init>()V",
+        "manifest$lambda$0$0(Lcom/playforge/playforge/DirectGameSource355$Identity;[B)Lcom/playforge/playforge/DirectGameSource355$Source;",
+        "manifest(Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/DirectGameManifest355;",
+        "verified$lambda$1(B)Ljava/lang/CharSequence;",
+        "verified(Lcom/playforge/playforge/PerfFixture426$FilePin;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)[B"
+      ],
+      "new_sha256": "cd510f726c75e18b05da5319918c1550cc79b8486afcb02a828b829a826179fd",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfGuestEvidence426.smali": {
+      "fields": [
+        ".field public static final INSTANCE:Lcom/playforge/playforge/PerfGuestEvidence426;"
+      ],
+      "key": "f22a0235aa8cddfe",
+      "methods": [
+        "<clinit>()V",
+        "<init>()V",
+        "verify$exact(Ljava/util/List;Ljava/lang/String;)I",
+        "verify$num(Lkotlin/text/MatchResult;)Ljava/util/List;",
+        "verify$one(Ljava/util/List;Ljava/lang/String;Lkotlin/text/Regex;)Lkotlin/Pair;",
+        "verify(Ljava/lang/String;Lcom/playforge/playforge/PerfAggregate426$Mode;JJJJJJ)V"
+      ],
+      "new_sha256": "7847178cb06f744aaaa9996e681919b695a7b88cecc5f53057106efb7b15ba60",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfReadTiming426$Snapshot.smali": {
+      "fields": [
+        ".field final endNs:J",
+        ".field final firstByteNs:J",
+        ".field final overheadNs:J",
+        ".field final positiveReads:I",
+        ".field final reconstructNs:J",
+        ".field final senderVerifyCalls:I",
+        ".field final senderVerifyNs:J",
+        ".field final startNs:J",
+        ".field final transferNs:J",
+        ".field final waitFirstNs:J"
+      ],
+      "key": "35e451000f6cf5d6",
+      "methods": [
+        "<init>(JJJJJJJJII)V"
+      ],
+      "new_sha256": "3e8f3c399e89116f08edaec47d5e68683fbf930e2ceaa9e9bacb680820853782",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfReadTiming426.smali": {
+      "fields": [
+        ".field final start:J",
+        ".field private first:J",
+        ".field private readCalls:I",
+        ".field private reconstruct:J",
+        ".field private transfer:J",
+        ".field private verify:J",
+        ".field private verifyCalls:I"
+      ],
+      "key": "52fc9e852e8c8818",
+      "methods": [
+        "<init>()V",
+        "finish()Lcom/playforge/playforge/PerfReadTiming426$Snapshot;",
+        "now()J",
+        "read(Ljava/io/InputStream;[BII)I",
+        "reconstruct(J)V",
+        "verified(J)V"
+      ],
+      "new_sha256": "e361d4414165e4da807ae791999bcb98e6f48ae731721cf0b6500586c66976a0",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda0.smali": {
+      "fields": [],
+      "key": "e5c1a211a1d6b114",
+      "methods": [
+        "<init>()V",
+        "invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "852bb29cdb3f9ff00c9be1adcc415b064736a2326ab49cf9af77193697867c0f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda1.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfScreen426;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;"
+      ],
+      "key": "153d265b6a9f1c1d",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "bd408b58eb1d9b5406adc53c929fac9c2a3a242285a267524bb48f8a4cd8f6fe",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda10.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/PerfScreen426;",
+        ".field public final synthetic f$2:Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;"
+      ],
+      "key": "143e67bb764a77fa",
+      "methods": [
+        "<init>(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "ae262491a40ad4ed55852b19420821a39a9e954bd4bf37077e8a36aeb88fd248",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda2.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfScreen426;"
+      ],
+      "key": "d1d5b14fdae755db",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;)V",
+        "run()V"
+      ],
+      "new_sha256": "9ad8847305bee81df0a73c345951ad229796e71bc0f468be1b57bf0ebe18fc8a",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda3.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfScreen426;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "c5c6676d02f9c205",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;J)V",
+        "run()V"
+      ],
+      "new_sha256": "e2933a27904e9fc57e2875c4750de7ed89c46452f1fb3c340d3ece77973ba6a4",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda4.smali": {
+      "fields": [],
+      "key": "4ee49a7ecdcc49a3",
+      "methods": [
+        "<init>()V",
+        "onTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z"
+      ],
+      "new_sha256": "0967385b07fed853332366a846bc5e692de0aef1681e3e16c3562660c5d9f080",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda5.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfScreen426;"
+      ],
+      "key": "92e35fd4a7dee1d1",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;)V",
+        "onClick(Landroid/view/View;)V"
+      ],
+      "new_sha256": "c1ff47266bb930198cefa9dd1629c261a841cae009f046a6d6b3936c9ba7a6c3",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda6.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfScreen426;"
+      ],
+      "key": "8b2bfd009a35b1ec",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;)V",
+        "onDismiss(Landroid/content/DialogInterface;)V"
+      ],
+      "new_sha256": "33ea92b664c60cfb3a5bcb8040460de66b48bee9de17e555f3e31ea107201d79",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda7.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfScreen426;"
+      ],
+      "key": "1748921c69f7c909",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;)V",
+        "run()V"
+      ],
+      "new_sha256": "f5b043f9f919a7ebf1ca92a553b9cda782714eab02c33fc1f25100c74ca998f1",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda8.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfScreen426;",
+        ".field public final synthetic f$1:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$2:J"
+      ],
+      "key": "0b33d5f7d78a031d",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;Lkotlin/jvm/functions/Function0;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "f2497dcc7726af8ebef15806723b4de9f44fe91e966e4400b07be1baf563dfec",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda9.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/PerfScreen426;"
+      ],
+      "key": "7f939d72c97768e9",
+      "methods": [
+        "<init>(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "af00117451af20cc7082613d79a008428254110d71bb7a188266f621be2331b1",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$Companion.smali": {
+      "fields": [],
+      "key": "a8a447fc95f89cee",
+      "methods": [
+        "<init>()V",
+        "<init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "displayArgs(Ljava/util/List;)Ljava/util/List;",
+        "prepare(Landroid/app/Activity;Ljava/io/File;Lcom/playforge/playforge/PerfAdmission426$Run;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/PerfScreen426;"
+      ],
+      "new_sha256": "d11aa7dcb6ab64c12abcc86cf57bb5cf2c8565c2f5f002c663fbf998f78244b5",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$FrameInput.smali": {
+      "fields": [
+        ".field final synthetic this$0:Lcom/playforge/playforge/PerfScreen426;",
+        ".field private deadline:J",
+        ".field private final fd:Ljava/io/FileDescriptor;",
+        ".field private final guard:Lkotlin/jvm/functions/Function0;",
+        ".field private started:Z"
+      ],
+      "key": "bb82b5a13e796880",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)V",
+        "read()I",
+        "read([BII)I"
+      ],
+      "new_sha256": "3918cb04bba146dd81b474edf27f28e5bd14c104bad10de1e43714e68e144566",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$Size.smali": {
+      "fields": [
+        ".field private final h:I",
+        ".field private final w:I"
+      ],
+      "key": "0b355b1fed62e64d",
+      "methods": [
+        "<init>(II)V",
+        "component1()I",
+        "component2()I",
+        "copy$default(Lcom/playforge/playforge/PerfScreen426$Size;IIILjava/lang/Object;)Lcom/playforge/playforge/PerfScreen426$Size;",
+        "copy(II)Lcom/playforge/playforge/PerfScreen426$Size;",
+        "equals(Ljava/lang/Object;)Z",
+        "getH()I",
+        "getW()I",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "e0f6607473a537e8f9ffa98c0e39a96b7be60d0842fdbb7063e5b03ac960c86c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$SurfaceEpoch424.smali": {
+      "fields": [
+        ".field private final geometry:Lcom/playforge/playforge/PerfScreen426$Size;",
+        ".field private final holder:Landroid/view/SurfaceHolder;"
+      ],
+      "key": "de8bbb01b6969979",
+      "methods": [
+        "<init>(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/PerfScreen426$Size;)V",
+        "component1()Landroid/view/SurfaceHolder;",
+        "component2()Lcom/playforge/playforge/PerfScreen426$Size;",
+        "copy$default(Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;Landroid/view/SurfaceHolder;Lcom/playforge/playforge/PerfScreen426$Size;ILjava/lang/Object;)Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;",
+        "copy(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/PerfScreen426$Size;)Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;",
+        "equals(Ljava/lang/Object;)Z",
+        "getGeometry()Lcom/playforge/playforge/PerfScreen426$Size;",
+        "getHolder()Landroid/view/SurfaceHolder;",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "4d0c2d40485e149d7fdff86f810458b310ac7e7d7b9a31534a4c6e03392fe3c3",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$responseOutput$1.smali": {
+      "fields": [
+        ".field final synthetic $deadline:J",
+        ".field final synthetic $fd:Ljava/io/FileDescriptor;",
+        ".field final synthetic $guard:Lkotlin/jvm/functions/Function0;",
+        ".field final synthetic this$0:Lcom/playforge/playforge/PerfScreen426;"
+      ],
+      "key": "c568f4b58bebbf82",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)V",
+        "write(I)V",
+        "write([BII)V"
+      ],
+      "new_sha256": "c551c5b6c79a0afc3c2ee567f697bf59756f58bfae5c404cbafca4d07907e9a2",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426$show$1$2.smali": {
+      "fields": [
+        ".field final synthetic this$0:Lcom/playforge/playforge/PerfScreen426;"
+      ],
+      "key": "d80eb0209fe4b0d2",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfScreen426;)V",
+        "surfaceChanged(Landroid/view/SurfaceHolder;III)V",
+        "surfaceCreated(Landroid/view/SurfaceHolder;)V",
+        "surfaceDestroyed(Landroid/view/SurfaceHolder;)V"
+      ],
+      "new_sha256": "8df5ea508290f40e283e1348e9eaf04a213c83837c94aa30bd6eb3a0037a88fe",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfScreen426.smali": {
+      "fields": [
+        ".field private blue:J",
+        ".field private dialog:Landroid/app/Dialog;",
+        ".field private dynamic:J",
+        ".field private final ackCount424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final ackNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final activity:Landroid/app/Activity;",
+        ".field private final aggregate:Lcom/playforge/playforge/PerfAggregate426;",
+        ".field private final awake422:Lcom/playforge/playforge/LiveAwake422;",
+        ".field private final binding:Landroid/net/LocalSocket;",
+        ".field private final bitmapRegions424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final canvasNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final clean:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final closed:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final closingUi:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final convertBitmapNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final convertedPixels424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final correctness:Lcom/playforge/playforge/PerfCorrectness426;",
+        ".field private final dirtyUpdates424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final displayed:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final epoch424:Lcom/playforge/playforge/LiveEpoch424;",
+        ".field private final fallbackFull424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final fullUpdates424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final mode:Lcom/playforge/playforge/PerfAggregate426$Mode;",
+        ".field private final parsed:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final peerOk:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final readVerifyNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final ready:Ljava/util/concurrent/CountDownLatch;",
+        ".field private final run:Lcom/playforge/playforge/PerfAdmission426$Run;",
+        ".field private final serial:Lcom/playforge/playforge/PerfSerial426;",
+        ".field private final served:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final server:Landroid/net/LocalServerSocket;",
+        ".field private final size:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final socketFile:Ljava/io/File;",
+        ".field private final stage:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final staticSkipped424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final stopSent:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final stopSession:Lkotlin/jvm/functions/Function1;",
+        ".field private final submitted:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final surface:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final taps:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final timedReads424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final uiFailure:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private finalReport:Ljava/lang/String;",
+        ".field private green:J",
+        ".field private keys:J",
+        ".field private lastStatus:J",
+        ".field private payloadTotal:J",
+        ".field private status:Landroid/widget/TextView;",
+        ".field private stopButton:Landroid/widget/Button;",
+        ".field private tapped:Z",
+        ".field private volatile peer:Landroid/net/LocalSocket;",
+        ".field private zero:J",
+        ".field public static final Companion:Lcom/playforge/playforge/PerfScreen426$Companion;"
+      ],
+      "key": "37960c32aa7a592d",
+      "methods": [
+        "$r8$lambda$A5sllqtThBCROvgUkSK_b65qZ-8(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;)Lkotlin/Unit;",
+        "$r8$lambda$FrIRQ5MT7EcgTWFVcihduCwoTEI(Landroid/view/View;Landroid/view/MotionEvent;)Z",
+        "$r8$lambda$KZcx6eLhrtSgM5n48XxfK-strNc(Lcom/playforge/playforge/PerfScreen426;Landroid/content/DialogInterface;)V",
+        "$r8$lambda$cD8rzbg_dWbSYDO5QgYPOUg9GyA(Lcom/playforge/playforge/PerfScreen426;Landroid/view/View;)V",
+        "$r8$lambda$czXz4ne1NV2YahX21F7JNdEjEeI(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)Lkotlin/Unit;",
+        "<clinit>()V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;Lcom/playforge/playforge/PerfAdmission426$Run;)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;Lcom/playforge/playforge/PerfAdmission426$Run;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "access$getActivity$p(Lcom/playforge/playforge/PerfScreen426;)Landroid/app/Activity;",
+        "access$getAwake422$p(Lcom/playforge/playforge/PerfScreen426;)Lcom/playforge/playforge/LiveAwake422;",
+        "access$getClosed$p(Lcom/playforge/playforge/PerfScreen426;)Ljava/util/concurrent/atomic/AtomicBoolean;",
+        "access$getClosingUi$p(Lcom/playforge/playforge/PerfScreen426;)Ljava/util/concurrent/atomic/AtomicBoolean;",
+        "access$getEpoch424$p(Lcom/playforge/playforge/PerfScreen426;)Lcom/playforge/playforge/LiveEpoch424;",
+        "access$getReady$p(Lcom/playforge/playforge/PerfScreen426;)Ljava/util/concurrent/CountDownLatch;",
+        "access$getSize$p(Lcom/playforge/playforge/PerfScreen426;)Ljava/util/concurrent/atomic/AtomicReference;",
+        "access$getStopSession$p(Lcom/playforge/playforge/PerfScreen426;)Lkotlin/jvm/functions/Function1;",
+        "access$getSurface$p(Lcom/playforge/playforge/PerfScreen426;)Ljava/util/concurrent/atomic/AtomicReference;",
+        "access$poll(Lcom/playforge/playforge/PerfScreen426;Ljava/io/FileDescriptor;IJLkotlin/jvm/functions/Function0;)V",
+        "access$show(Lcom/playforge/playforge/PerfScreen426;Lkotlin/jvm/functions/Function0;)V",
+        "awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;",
+        "close()V",
+        "finishUi$lambda$0(Lcom/playforge/playforge/PerfScreen426;)V",
+        "finishUi()V",
+        "observe([BI)V",
+        "paint(Lcom/playforge/playforge/PerfWire426$Frame;Landroid/graphics/Bitmap;[IJZLcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)V",
+        "poll(Ljava/io/FileDescriptor;IJLkotlin/jvm/functions/Function0;)V",
+        "qemuArgs()Ljava/util/List;",
+        "requireClean(Ljava/lang/String;)V",
+        "requireEpoch424$lambda$0(Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)Z",
+        "requireEpoch424(Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)V",
+        "responseOutput(Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)Ljava/io/OutputStream;",
+        "serve$lambda$0(Lcom/playforge/playforge/PerfScreen426;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;",
+        "serve$lambda$1$1(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;)Lkotlin/Unit;",
+        "serve$lambda$1$4(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)Lkotlin/Unit;",
+        "serve(IJLkotlin/jvm/functions/Function0;)V",
+        "show$lambda$0$2(Landroid/view/View;Landroid/view/MotionEvent;)Z",
+        "show$lambda$0$3$0(Lcom/playforge/playforge/PerfScreen426;Landroid/view/View;)V",
+        "show$lambda$0$4(Lcom/playforge/playforge/PerfScreen426;Landroid/content/DialogInterface;)V",
+        "show$lambda$0(Lcom/playforge/playforge/PerfScreen426;)V",
+        "show(Lkotlin/jvm/functions/Function0;)V",
+        "stopFromUi()V",
+        "summary()Ljava/lang/String;",
+        "updateStatus$lambda$0(Lcom/playforge/playforge/PerfScreen426;J)V",
+        "updateStatus()V"
+      ],
+      "new_sha256": "8e3204828a800743cb5598c71da090ff8076ae720bf18dadac70317ec1c27398",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfSerial426.smali": {
+      "fields": [
+        ".field private final exit:Ljava/util/concurrent/atomic/AtomicInteger;",
+        ".field private final exitPrefix:Ljava/lang/String;",
+        ".field private final line:Ljava/io/ByteArrayOutputStream;",
+        ".field private final selected:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private skipping:Z"
+      ],
+      "key": "a2e5f2303500ff61",
+      "methods": [
+        "<init>()V",
+        "exitCode()Ljava/lang/Integer;",
+        "observe([BI)V",
+        "selectedReady()Z",
+        "verify$one(Ljava/util/List;Ljava/lang/String;)I",
+        "verify$pref(Ljava/util/List;Ljava/lang/String;)Lkotlin/Pair;",
+        "verify(Ljava/lang/String;JJ)V"
+      ],
+      "new_sha256": "ccae9d4e8edb437b1a108cd3b2494c1e2abe2773674685b8e9842af2079a8e49",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda0.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfSession426$State;",
+        ".field public final synthetic f$1:Ljava/lang/String;"
+      ],
+      "key": "0cee99a36fbdf510",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfSession426$State;Ljava/lang/String;)V",
+        "run()V"
+      ],
+      "new_sha256": "9226785b3118e997f6c1a31d3bb0a8d032856d3236964626ca22b15c460db27c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda1.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfSession426$State;",
+        ".field public final synthetic f$1:Landroid/app/AlertDialog;"
+      ],
+      "key": "c0d6401946c53b0d",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfSession426$State;Landroid/app/AlertDialog;)V",
+        "onClick(Landroid/view/View;)V"
+      ],
+      "new_sha256": "1ec6a5c5d9a4425b50554680dd9d0402593ce64c66a124936942913e78311d01",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda2.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfSession426$State;"
+      ],
+      "key": "a727f93b71d68356",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfSession426$State;)V",
+        "run()V"
+      ],
+      "new_sha256": "f2b7fc3107722997ef3b9ed4a81c08db96cbf13f79e8dfb347fc378e3682681f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda3.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfSession426$State;"
+      ],
+      "key": "33f9d3398d07a8f0",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfSession426$State;)V",
+        "run()V"
+      ],
+      "new_sha256": "ffc7b7b74f061ce6a19a42911d66634835095071be15840549db9ea592fba4f5",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfSession426$State.smali": {
+      "fields": [
+        ".field private dialog:Landroid/app/AlertDialog;",
+        ".field private final activity:Landroid/app/Activity;",
+        ".field private final deadline:J",
+        ".field private final history:Ljava/util/List;",
+        ".field private final ledger:Lcom/playforge/playforge/LiveStop421;",
+        ".field private final prep:J",
+        ".field private final run:Lcom/playforge/playforge/PerfAdmission426$Run;",
+        ".field private volatile boot:Z"
+      ],
+      "key": "90bec0099bd2c14f",
+      "methods": [
+        "$r8$lambda$ONdLTIbzxNnouvBISyAxZyjAQz0(Lcom/playforge/playforge/PerfSession426$State;Landroid/app/AlertDialog;Landroid/view/View;)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/PerfAdmission426$Run;)V",
+        "capDeadline(J)J",
+        "check()V",
+        "enterBoot()V",
+        "getLedger()Lcom/playforge/playforge/LiveStop421;",
+        "getRun()Lcom/playforge/playforge/PerfAdmission426$Run;",
+        "hide$lambda$0(Lcom/playforge/playforge/PerfSession426$State;)V",
+        "hide()V",
+        "phase$lambda$1(Lcom/playforge/playforge/PerfSession426$State;Ljava/lang/String;)V",
+        "phase(Ljava/lang/String;)V",
+        "report(Ljava/util/Map;)Ljava/util/Map;",
+        "scanDeadline()J",
+        "show$lambda$0$0(Lcom/playforge/playforge/PerfSession426$State;Landroid/app/AlertDialog;Landroid/view/View;)V",
+        "show$lambda$0(Lcom/playforge/playforge/PerfSession426$State;)V",
+        "show()V",
+        "stop(Lcom/playforge/playforge/LiveStopCause421;)V"
+      ],
+      "new_sha256": "522689837cd7cb49df0d4fd6afa4283a2f74cbe537032f71d8057ea106995ef4",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfSession426.smali": {
+      "fields": [
+        ".field private static final admission:Lcom/playforge/playforge/PerfAdmission426;",
+        ".field private static final state:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field public static final INSTANCE:Lcom/playforge/playforge/PerfSession426;"
+      ],
+      "key": "fe1e36160884fa2e",
+      "methods": [
+        "<clinit>()V",
+        "<init>()V",
+        "access$getState$p()Ljava/util/concurrent/atomic/AtomicReference;",
+        "begin(Landroid/app/Activity;Lcom/playforge/playforge/PerfAdmission426$Run;)Lcom/playforge/playforge/PerfSession426$State;",
+        "canTime()Z",
+        "end(Lcom/playforge/playforge/PerfSession426$State;Z)V",
+        "stopActiveOnBackground()V"
+      ],
+      "new_sha256": "3ebc7102dc3271c7161b463924157094311ffa456ced78bef9ad65e7aebda8b9",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda0.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;"
+      ],
+      "key": "bcafde2b4ad89796",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "5661837bb32aeb51521fe2d5db850538e1d815097fbf13718f2379336bb35120",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda1.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;"
+      ],
+      "key": "e020a27c782fddb6",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "2224a5760fbb5a41a55daafe74bcd6ccb0d77acf25ccf0f164b35c23ced9fbd2",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda2.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;"
+      ],
+      "key": "4b887ab5518e4851",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)V",
+        "invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "da3ce29ca225fa726d8ef14f0d22b061fec1b21e84175bd7d3b2ff91077cd7a5",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda3.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/PerfWire426;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;"
+      ],
+      "key": "0007e72e4370273e",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/PerfWire426;Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)V",
+        "invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "366bfd47db3a01e8b40b398782ea9339e3bf305e10ec0c1c5858d8a845cc32af",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda4.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;"
+      ],
+      "key": "ef9470f6c8cccc76",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "48475e53bc777176729b9bc5a803c794df71fd4dde007b393ce2040a1ccc14ea",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda5.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;"
+      ],
+      "key": "fb0a91254f8a0883",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "51adaaa145a51a15cc59d36fc5f59ef4f5f84d51741e757a1e2602d2e9eb77c8",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda6.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;"
+      ],
+      "key": "b3caa77c06398331",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)V",
+        "invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "216b2516a677e1b1a0aa88ce7456855c1b12bcc31c31e6c9ed356592ba755ec3",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda7.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/LiveDeltaPerfTimed426;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;"
+      ],
+      "key": "199872f386caf548",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/LiveDeltaPerfTimed426;Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)V",
+        "invoke(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "cba760f29b3a9551836c6207b36610028f586fcb555f0d8300bf33c7dae4892e",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$Companion.smali": {
+      "fields": [],
+      "key": "8ee69d7fab5d8986",
+      "methods": [
+        "<init>()V",
+        "<init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V"
+      ],
+      "new_sha256": "88d1f49b150f8f4f5e0072458c9a333ea4d086f480e579f2b89d1fb4d966476d",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$Frame.smali": {
+      "fields": [
+        ".field private final changedTiles:I",
+        ".field private final kind:I",
+        ".field private final observer:Lkotlin/jvm/functions/Function0;",
+        ".field private final payload:I",
+        ".field private final response:Lkotlin/jvm/functions/Function4;",
+        ".field private final sequence:J",
+        ".field private final tag:Lkotlin/jvm/functions/Function0;",
+        ".field private final timing:Lcom/playforge/playforge/PerfReadTiming426$Snapshot;",
+        ".field private final update:Lkotlin/jvm/functions/Function3;"
+      ],
+      "key": "5fdb6bef40b8458e",
+      "methods": [
+        "<init>(JIIILcom/playforge/playforge/PerfReadTiming426$Snapshot;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function0;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function4;)V",
+        "category()Lcom/playforge/playforge/PerfAggregate426$Kind;",
+        "centerTag()I",
+        "getChangedTiles()I",
+        "getKind()I",
+        "getPayload()I",
+        "getSequence()J",
+        "getTiming()Lcom/playforge/playforge/PerfReadTiming426$Snapshot;",
+        "observerSha()[B",
+        "respond(Ljava/io/OutputStream;III)V",
+        "updateArgb([IJZ)Lcom/playforge/playforge/PerfWire426$Update;"
+      ],
+      "new_sha256": "b79c72be21eaeace35cb6f98c94013f466a266d60925fa419573ae54ce211c54",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$Region.smali": {
+      "fields": [
+        ".field private final height:I",
+        ".field private final width:I",
+        ".field private final x:I",
+        ".field private final y:I"
+      ],
+      "key": "08d6dedb4078522c",
+      "methods": [
+        "<init>(IIII)V",
+        "component1()I",
+        "component2()I",
+        "component3()I",
+        "component4()I",
+        "copy$default(Lcom/playforge/playforge/PerfWire426$Region;IIIIILjava/lang/Object;)Lcom/playforge/playforge/PerfWire426$Region;",
+        "copy(IIII)Lcom/playforge/playforge/PerfWire426$Region;",
+        "equals(Ljava/lang/Object;)Z",
+        "getHeight()I",
+        "getWidth()I",
+        "getX()I",
+        "getY()I",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "ada64ff51fdbf59967b683a2ea6098fb337c557d293b23196da14c5190b24fdf",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426$Update.smali": {
+      "fields": [
+        ".field private final convertedPixels:I",
+        ".field private final fallbackFull:Z",
+        ".field private final full:Z",
+        ".field private final regions:Ljava/util/List;"
+      ],
+      "key": "44c50cad35c2c054",
+      "methods": [
+        "<init>(IZZLjava/util/List;)V",
+        "component1()I",
+        "component2()Z",
+        "component3()Z",
+        "component4()Ljava/util/List;",
+        "copy$default(Lcom/playforge/playforge/PerfWire426$Update;IZZLjava/util/List;ILjava/lang/Object;)Lcom/playforge/playforge/PerfWire426$Update;",
+        "copy(IZZLjava/util/List;)Lcom/playforge/playforge/PerfWire426$Update;",
+        "equals(Ljava/lang/Object;)Z",
+        "getConvertedPixels()I",
+        "getFallbackFull()Z",
+        "getFull()Z",
+        "getRegions()Ljava/util/List;",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "c02db6864e23f8a448b1dc9e9ccf85b31401909660573033ac469f6284408c1c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/PerfWire426.smali": {
+      "fields": [
+        ".field private final cal:Lcom/playforge/playforge/LiveDeltaCalTimed426;",
+        ".field private final perf:Lcom/playforge/playforge/LiveDeltaPerfTimed426;",
+        ".field public static final ACK:I = 0x0",
+        ".field public static final BLUE:I = 0x1",
+        ".field public static final CONTROL:I = 0x18",
+        ".field public static final Companion:Lcom/playforge/playforge/PerfWire426$Companion;",
+        ".field public static final DELTA:I = 0x1",
+        ".field public static final GREEN:I = 0x2",
+        ".field public static final HEIGHT:I = 0x2d0",
+        ".field public static final KEY:I = 0x0",
+        ".field public static final STOP:I = 0x2",
+        ".field public static final TAP:I = 0x1",
+        ".field public static final WIDTH:I = 0x500"
+      ],
+      "key": "ad365a4babe16e63",
+      "methods": [
+        "<clinit>()V",
+        "<init>(Lcom/playforge/playforge/PerfAggregate426$Mode;)V",
+        "read$lambda$0(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)[B",
+        "read$lambda$1(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)I",
+        "read$lambda$2(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;[IJZ)Lcom/playforge/playforge/PerfWire426$Update;",
+        "read$lambda$3(Lcom/playforge/playforge/PerfWire426;Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;Ljava/io/OutputStream;III)Lkotlin/Unit;",
+        "read$lambda$4(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)[B",
+        "read$lambda$5(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)I",
+        "read$lambda$6(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;[IJZ)Lcom/playforge/playforge/PerfWire426$Update;",
+        "read$lambda$7(Lcom/playforge/playforge/LiveDeltaPerfTimed426;Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;Ljava/io/OutputStream;III)Lkotlin/Unit;",
+        "read(Ljava/io/InputStream;)Lcom/playforge/playforge/PerfWire426$Frame;"
+      ],
+      "new_sha256": "45c40ec5ad3382c060609c6af544b8d966840443a96faf9b7ccf4ea79c4c0ec9",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "inventory": {
+    "old_classes": 9635,
+    "new_classes": 9721,
+    "exact_relocated_classes": 671,
+    "mapped_methods": 1113,
+    "exact_debug_remaps": [
+      "com/playforge/playforge/AndroidDirectBridge355.smali",
+      "com/playforge/playforge/FixedSession315$Companion.smali",
+      "com/playforge/playforge/FixedSessionEvidence315.smali",
+      "com/playforge/playforge/GameDisk307$Entry.smali",
+      "com/playforge/playforge/GameDisk307$Proof.smali",
+      "com/playforge/playforge/GameDisk307$write$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameDisk307$write$lambda$3$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameDisk307.smali",
+      "com/playforge/playforge/GameLibrary301$prepare$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameLibrary301$scanFolder$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GamePe301.smali",
+      "com/playforge/playforge/GameStage306.smali",
+      "com/playforge/playforge/LibraryAccel331.smali",
+      "com/playforge/playforge/LibraryCpu321.smali",
+      "com/playforge/playforge/LibraryDiskGuard335$Pin.smali",
+      "com/playforge/playforge/LibraryDiskGuard335.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335$Identity.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335.smali",
+      "com/playforge/playforge/LibraryGraphics319.smali",
+      "com/playforge/playforge/LibraryGraphics320.smali",
+      "com/playforge/playforge/LibraryLaunch322.smali",
+      "com/playforge/playforge/LibraryObservation323.smali",
+      "com/playforge/playforge/LibraryOutput318.smali",
+      "com/playforge/playforge/LibraryRender334.smali",
+      "com/playforge/playforge/LibraryRoot338.smali",
+      "com/playforge/playforge/LibraryX11324$Reading.smali",
+      "com/playforge/playforge/LibraryX11324$report$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/LibraryX11324.smali",
+      "com/playforge/playforge/MainActivity$LiveFrameSession.smali",
+      "com/playforge/playforge/MainActivity$Wine11Live180Session$control197$1.smali",
+      "com/playforge/playforge/MainActivity$Wine11Live180Session$control198$1.smali",
+      "com/playforge/playforge/MainActivity$Wine11Live180Session$control198$2.smali",
+      "com/playforge/playforge/MainActivity$Wine11Live180Session$finishControl197$replay$1.smali",
+      "com/playforge/playforge/MainActivity$Wine11Live180Session$finishControl198$replay$1.smali",
+      "com/playforge/playforge/MainActivity$Wine11Live180Session$finishControl198$replay$2.smali",
+      "com/playforge/playforge/MainActivity$Wine11Live180Session.smali",
+      "com/playforge/playforge/MainActivity$WineCandidateComponent.smali",
+      "com/playforge/playforge/MainActivity$auditWineIntegration$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/MainActivity$auditWineIntegration$$inlined$sortedByDescending$1.smali",
+      "com/playforge/playforge/MainActivity$auditWineIntegration$Usage.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$30$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$31$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$32$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$33$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$34$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$35$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$36$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$37$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$38$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$39$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$40$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$41$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$42$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$43$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$44$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$45$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$46$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$47$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$48$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$49$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$50$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$51$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$52$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$53$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$54$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$55$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$56$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$57$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$58$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$59$report$3$1$1.smali",
+      "com/playforge/playforge/MainActivity$configureFlutterEngine$3$60$report$3$1$1.smali"
+    ],
+    "unchanged_semantic": []
+  },
+  "aliases": [],
+  "unmatched_old_classes": [
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda3.smali"
+  ],
+  "unmatched_new_classes": [
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda13.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda16.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda4.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda5.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda1.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda2.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda3.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda9.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda151.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda292.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda293.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda294.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda295.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda296.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda297.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda298.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda299.smali",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda300.smali",
+    "com/playforge/playforge/PerfCorrectness426$$ExternalSyntheticLambda0.smali",
+    "com/playforge/playforge/PerfFixture426$$ExternalSyntheticLambda0.smali",
+    "com/playforge/playforge/PerfFixture426$$ExternalSyntheticLambda1.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda0.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda1.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda10.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda2.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda3.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda4.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda5.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda6.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda7.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda8.smali",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda9.smali",
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda0.smali",
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda1.smali",
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda2.smali",
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda3.smali",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda0.smali",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda1.smali",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda2.smali",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda3.smali",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda4.smali",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda5.smali",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda6.smali",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda7.smali"
+  ],
+  "unmatched_old_methods": [
+    [
+      "FixedSession315",
+      "run$lambda$27(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V"
+    ],
+    [
+      "MainActivity",
+      "gameLibrary301_delegate$lambda$0(Lcom/playforge/playforge/MainActivity;)Lcom/playforge/playforge/GameLibrary301;"
+    ]
+  ],
+  "unmatched_new_methods": [
+    [
+      "FixedSession315",
+      "$r8$lambda$ATIqXKVKRlhGah7jdhRQW5xqmVQ(Lcom/playforge/playforge/PerfScreen426;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "$r8$lambda$EvyVxeD3Iwz5eqPetQ4M2Ue4hNg(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$24(Lcom/playforge/playforge/FixedSession315;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$25(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$30$0$0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$30$0(Lcom/playforge/playforge/PerfScreen426;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$31(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V"
+    ],
+    [
+      "GameLibrary301",
+      "$r8$lambda$0R3C6hFHdoV25WxVLIRpelnEKBc(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;I)V"
+    ],
+    [
+      "GameLibrary301",
+      "$r8$lambda$b1lSQ1S0lTyHSDLA6gmSiUHWMK0(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "GameLibrary301",
+      "$r8$lambda$k5VMnEiTZ_ONOHmOlBwUCn1L58w(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Ljava/util/List;Landroid/content/DialogInterface;I)V"
+    ],
+    [
+      "GameLibrary301",
+      "$r8$lambda$n0p5pcz6fLHFPdH72BDDr5hrpUg(Lcom/playforge/playforge/GameLibrary301;Ljava/util/List;I)Ljava/lang/Object;"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$26$0$1$0(Lcom/playforge/playforge/GameLibrary301;Ljava/util/List;I)Ljava/lang/Object;"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$26$0$1(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Ljava/util/List;Landroid/content/DialogInterface;I)V"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$26$0$2(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$26$0(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;I)V"
+    ],
+    [
+      "MainActivity",
+      "$r8$lambda$nGsxDJTPRvKoMUvzblx8D3d28Gg(Lcom/playforge/playforge/PerfSession426$State;)Lkotlin/Unit;"
+    ],
+    [
+      "MainActivity",
+      "gameLibrary301_delegate$lambda$0(Lcom/playforge/playforge/MainActivity;)Lcom/playforge/playforge/GameLibrary301;"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$10(Lcom/playforge/playforge/MainActivity;Ljava/lang/ProcessBuilder;)Ljava/lang/Process;"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$11(Lcom/playforge/playforge/MainActivity;Ljava/lang/Process;)Lkotlin/Unit;"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$12(Lcom/playforge/playforge/MainActivity;Lcom/playforge/playforge/PerfSession426$State;)Z"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$2(Lcom/playforge/playforge/MainActivity;)Z"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$3(Lcom/playforge/playforge/PerfSession426$State;Lcom/playforge/playforge/MainActivity;Lkotlin/jvm/functions/Function0;)Lkotlin/Unit;"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$6(Lcom/playforge/playforge/MainActivity;Ljava/lang/String;)Ljava/io/InputStream;"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$7(Lcom/playforge/playforge/MainActivity;)Ljava/io/InputStream;"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$8(Lkotlin/jvm/functions/Function0;Ljava/io/File;)Lkotlin/Unit;"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$9$0(Lcom/playforge/playforge/PerfSession426$State;)Lkotlin/Unit;"
+    ],
+    [
+      "MainActivity",
+      "runPerfNoHash426$lambda$9(Lcom/playforge/playforge/MainActivity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/PerfSession426$State;)Lkotlin/Unit;"
+    ],
+    [
+      "PerfCorrectness426",
+      "observeAfterResponse$lambda$1(B)Ljava/lang/CharSequence;"
+    ],
+    [
+      "PerfFixture426",
+      "$r8$lambda$X98t7VdJC4mxpJrF57EkbYf28N4(Lcom/playforge/playforge/DirectGameSource355$Identity;[B)Lcom/playforge/playforge/DirectGameSource355$Source;"
+    ],
+    [
+      "PerfFixture426",
+      "manifest$lambda$0$0(Lcom/playforge/playforge/DirectGameSource355$Identity;[B)Lcom/playforge/playforge/DirectGameSource355$Source;"
+    ],
+    [
+      "PerfFixture426",
+      "verified$lambda$1(B)Ljava/lang/CharSequence;"
+    ],
+    [
+      "PerfScreen426",
+      "$r8$lambda$A5sllqtThBCROvgUkSK_b65qZ-8(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;)Lkotlin/Unit;"
+    ],
+    [
+      "PerfScreen426",
+      "$r8$lambda$FrIRQ5MT7EcgTWFVcihduCwoTEI(Landroid/view/View;Landroid/view/MotionEvent;)Z"
+    ],
+    [
+      "PerfScreen426",
+      "$r8$lambda$KZcx6eLhrtSgM5n48XxfK-strNc(Lcom/playforge/playforge/PerfScreen426;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "PerfScreen426",
+      "$r8$lambda$cD8rzbg_dWbSYDO5QgYPOUg9GyA(Lcom/playforge/playforge/PerfScreen426;Landroid/view/View;)V"
+    ],
+    [
+      "PerfScreen426",
+      "$r8$lambda$czXz4ne1NV2YahX21F7JNdEjEeI(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)Lkotlin/Unit;"
+    ],
+    [
+      "PerfScreen426",
+      "awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;"
+    ],
+    [
+      "PerfScreen426",
+      "finishUi$lambda$0(Lcom/playforge/playforge/PerfScreen426;)V"
+    ],
+    [
+      "PerfScreen426",
+      "requireEpoch424$lambda$0(Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)Z"
+    ],
+    [
+      "PerfScreen426",
+      "serve$lambda$0(Lcom/playforge/playforge/PerfScreen426;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;"
+    ],
+    [
+      "PerfScreen426",
+      "serve$lambda$1$1(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;)Lkotlin/Unit;"
+    ],
+    [
+      "PerfScreen426",
+      "serve$lambda$1$4(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)Lkotlin/Unit;"
+    ],
+    [
+      "PerfScreen426",
+      "show$lambda$0$2(Landroid/view/View;Landroid/view/MotionEvent;)Z"
+    ],
+    [
+      "PerfScreen426",
+      "show$lambda$0$3$0(Lcom/playforge/playforge/PerfScreen426;Landroid/view/View;)V"
+    ],
+    [
+      "PerfScreen426",
+      "show$lambda$0$4(Lcom/playforge/playforge/PerfScreen426;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "PerfScreen426",
+      "show$lambda$0(Lcom/playforge/playforge/PerfScreen426;)V"
+    ],
+    [
+      "PerfScreen426",
+      "updateStatus$lambda$0(Lcom/playforge/playforge/PerfScreen426;J)V"
+    ],
+    [
+      "PerfWire426",
+      "read$lambda$0(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)[B"
+    ],
+    [
+      "PerfWire426",
+      "read$lambda$1(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)I"
+    ],
+    [
+      "PerfWire426",
+      "read$lambda$2(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;[IJZ)Lcom/playforge/playforge/PerfWire426$Update;"
+    ],
+    [
+      "PerfWire426",
+      "read$lambda$3(Lcom/playforge/playforge/PerfWire426;Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;Ljava/io/OutputStream;III)Lkotlin/Unit;"
+    ],
+    [
+      "PerfWire426",
+      "read$lambda$4(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)[B"
+    ],
+    [
+      "PerfWire426",
+      "read$lambda$5(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)I"
+    ],
+    [
+      "PerfWire426",
+      "read$lambda$6(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;[IJZ)Lcom/playforge/playforge/PerfWire426$Update;"
+    ],
+    [
+      "PerfWire426",
+      "read$lambda$7(Lcom/playforge/playforge/LiveDeltaPerfTimed426;Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;Ljava/io/OutputStream;III)Lkotlin/Unit;"
+    ]
+  ],
+  "old_kotlin_sha256": {
+    "AndroidDirectBridge355.kt": "2b59d309593772cdf6e5e771a4237c0fb5931196b1d0efcc9c753695a514d167",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "1a7e3f7945d31dd1be9ef357571ef6ef49834076bac5c157082fe2528e310f84",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "0aa8957650e96a9a48977f76a161409b031c6b5a85d4b04d25d5bdb535812e49",
+    "GameLibrary301.kt": "d2f7700a7ff5583ac34d119507a4a7c154a2c9c8347181efa7a6c480d0cbe467",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "d819a1bc52a47f4d0e62dba1042cb37efd7fc935b7f5b80082a47f46a7ab781b",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "f3ef747a3ae6cfe3f012a72ad295fd77850e120bdbedfbcad7f4b4a732db0201",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "ProductionScreen425.kt": "2c049b49012bde1cb77c95568018645e63e818f0f1382cf89ffc7f0d2fa3bb45",
+    "ProductionScreen425Test.kt": "7aa63920490f6c4667e1eadad23d57f31d494d2e5f8f17e5bd9ac96deaa0703c",
+    "SelectedDesktopSession395.kt": "2eba6a02f98d6446052d3b6c7a6b4f13d0e8ff37021718ed9c98aebf781757e3",
+    "SelectedLaunch422.kt": "5f239753e16fa397412446602dfeba589f46ce25f9ce1fd238e61848d9625f61",
+    "SelectedLaunch422Test.kt": "d494be72aee6015add63df17ee812442226894b0fb6452c9eba3c226516404f8",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "new_kotlin_sha256": {
+    "AndroidDirectBridge355.kt": "2156aed14d8eb03ae394aebf70900b9aeeb09ea869720d3301a4109186403cf7",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "DirectChoiceStyle394.kt": "1a7e3f7945d31dd1be9ef357571ef6ef49834076bac5c157082fe2528e310f84",
+    "FixedSession315.kt": "5ec5dca73324ff9baa57610ea78a48533a969b9e0477512fe9593159acfe8d08",
+    "GameLibrary301.kt": "67e4751c8d6838893644dba12bd3b044738d22400bcdfb79403713798220bb2e",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "d819a1bc52a47f4d0e62dba1042cb37efd7fc935b7f5b80082a47f46a7ab781b",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "acae8d4eff6232346f0c6df58577de091cbbfe8813a0593e003c005393dbdeda",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "PerfAdmission426.kt": "6b48c2bbf1ff1599d06c8e4b9dbf2cfc660fe537e5e72c440429dff8d2979809",
+    "PerfAdmission426Test.kt": "4d4c24c484f285629efc8c860280693e8e35920ae9a900c6942e39d21ea6efdc",
+    "PerfAggregate426.kt": "99207e4f014c9670c923cfbd52c29a99136df08d57f899cdeaf75cb589ec7b32",
+    "PerfAggregate426Test.kt": "cee7c0230ac7c7debdbb06163c968fcce50e172a407d2e68f154139c20f0a30b",
+    "PerfCorrectness426.kt": "abed5c46f82cd26470b309384c9d4ba1f0ff1f9fedc02b6ee7e10975d8c1351a",
+    "PerfFixture426.kt": "7feee5f2058c22571572d03e0ef093d0fac8eefd802d6a5d421b89566b30f349",
+    "PerfFixture426Test.kt": "18b0255ec6e6d0e5c25c89983691ebd2c736e2ed23412c742c40462ed8c4e23c",
+    "PerfGuestEvidence426.kt": "aa430b03872ea65b8084ce9cd2fb2f33d31787970e1125ee7c7934f67853a79e",
+    "PerfGuestEvidence426Test.kt": "fe2ee650560cc6d746d59d082eeb2423f2a7e6b33664aaf9a5faf9402878bd19",
+    "PerfScreen426.kt": "bc60e31107c4cf0bf612d227e96f602da0463a166125d575588119ace9bffc19",
+    "PerfSerial426.kt": "0727b3702a168a03e0bd924c41f6200b2d9483a59875b175dbfeb87a6016171c",
+    "PerfSession426.kt": "20e74f3c45144981688748635e10f4aba35f7de5129c921d510fe65afdd8ac94",
+    "PerfWire426.kt": "bc85a7a3254b7df1e9c2495db6461407a19ef14f2183a4641a3a09cbd4082fca",
+    "ProductionScreen425Test.kt": "7aa63920490f6c4667e1eadad23d57f31d494d2e5f8f17e5bd9ac96deaa0703c",
+    "ProductionScreen425.kt": "2c049b49012bde1cb77c95568018645e63e818f0f1382cf89ffc7f0d2fa3bb45",
+    "SelectedDesktopSession395.kt": "2eba6a02f98d6446052d3b6c7a6b4f13d0e8ff37021718ed9c98aebf781757e3",
+    "SelectedLaunch422.kt": "5f239753e16fa397412446602dfeba589f46ce25f9ce1fd238e61848d9625f61",
+    "SelectedLaunch422Test.kt": "d494be72aee6015add63df17ee812442226894b0fb6452c9eba3c226516404f8",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "new_java_sha256": {
+    "LiveDelta415.java": "846d6219e358d671db022dce102ac97bda346b0ff18c41c1e2347c40c330b09a",
+    "LiveDeltaCalTimed426.java": "1f46481988a9df0ca048f251a366544798d13cad7949d7e476e36a09c66f3be4",
+    "LiveDeltaPerfTimed426.java": "b23413c29b975ac712fcd70c1fd91f71af250bc426ccecea8b84200c13db91b6",
+    "LiveFrame414.java": "28d90d02c78908d4bd94d880c140eb18299c37dc6e4ae33112c5c4d0ac5d6b80",
+    "PerfReadTiming426.java": "2fc47a9511aab7c506d0bfa8531da0aa958c7bd3729e306067ca246c91733627"
+  },
+  "explicit_residual_exceptions": {
+    "com/playforge/playforge/LiveDeltaCalTimed426-IA.smali": {
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "new_sha256": "2dba441cc9af172bb22918ecee9077d9db902aab5e750a673b1658ccb2000685",
+      "reason": "Exact new methodless synthetic D8 nest marker, actual raw .class/.super/.source only; no methods or fields."
+    },
+    "com/playforge/playforge/LiveDeltaPerfTimed426-IA.smali": {
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "new_sha256": "1f6f9b76a58e04c5f4db15a6c1513d448032151fd9fea302a0956d2192d9bf50",
+      "reason": "Exact new methodless synthetic D8 nest marker, actual raw .class/.super/.source only; no methods or fields."
+    }
+  },
+  "residual_review_notes": {
+    "com/playforge/playforge/AndroidDirectBridge355$Companion.smali": "Exact reviewed nested Companion class from AndroidDirectBridge355, actual source .source \"AndroidDirectBridge355.kt\", methods preparePerf426. Only new fixed fixture prepare method calls exact authenticated PerfFixture426 manifest then ordinary existing read-only openManifest with syntheticNoReads=false; old SAF and metadata-only synthetic methods unchanged.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda12.smali": "Added exact generated wrapper with actual forwarding target FixedSession315->run$lambda$24(Lcom/playforge/playforge/FixedSession315;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;. Explicit default-null diagnostic state; old callsites actual default masks 0x40000/0x7c000/0x7fe00, constructor uses 0x40000 null. New fixed-only guard, capsule selection, same boot order, private screen worker, original PID/UID/resource/immutable input checks and cleanup retained; new output worker capture only PerfScreen. Source exact patch and actual residual bodies pinned.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda13.smali": "Added exact generated wrapper with actual forwarding target FixedSession315->run$lambda$25(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;. Explicit default-null diagnostic state; old callsites actual default masks 0x40000/0x7c000/0x7fe00, constructor uses 0x40000 null. New fixed-only guard, capsule selection, same boot order, private screen worker, original PID/UID/resource/immutable input checks and cleanup retained; new output worker capture only PerfScreen. Source exact patch and actual residual bodies pinned.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda16.smali": "Added exact generated wrapper with actual forwarding target FixedSession315->$r8$lambda$EvyVxeD3Iwz5eqPetQ4M2Ue4hNg(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;. Explicit default-null diagnostic state; old callsites actual default masks 0x40000/0x7c000/0x7fe00, constructor uses 0x40000 null. New fixed-only guard, capsule selection, same boot order, private screen worker, original PID/UID/resource/immutable input checks and cleanup retained; new output worker capture only PerfScreen. Source exact patch and actual residual bodies pinned.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda3.smali": "Removed exact generated wrapper with actual forwarding target FixedSession315->run$lambda$27(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;)V. Explicit default-null diagnostic state; old callsites actual default masks 0x40000/0x7c000/0x7fe00, constructor uses 0x40000 null. New fixed-only guard, capsule selection, same boot order, private screen worker, original PID/UID/resource/immutable input checks and cleanup retained; new output worker capture only PerfScreen. Source exact patch and actual residual bodies pinned.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda4.smali": "Added exact generated wrapper with actual forwarding target FixedSession315->$r8$lambda$ATIqXKVKRlhGah7jdhRQW5xqmVQ(Lcom/playforge/playforge/PerfScreen426;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V. Explicit default-null diagnostic state; old callsites actual default masks 0x40000/0x7c000/0x7fe00, constructor uses 0x40000 null. New fixed-only guard, capsule selection, same boot order, private screen worker, original PID/UID/resource/immutable input checks and cleanup retained; new output worker capture only PerfScreen. Source exact patch and actual residual bodies pinned.",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda5.smali": "Added exact generated wrapper with actual forwarding target FixedSession315->run$lambda$31(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V. Explicit default-null diagnostic state; old callsites actual default masks 0x40000/0x7c000/0x7fe00, constructor uses 0x40000 null. New fixed-only guard, capsule selection, same boot order, private screen worker, original PID/UID/resource/immutable input checks and cleanup retained; new output worker capture only PerfScreen. Source exact patch and actual residual bodies pinned.",
+    "com/playforge/playforge/FixedSession315.smali": "Explicit default-null diagnostic state; old callsites actual default masks 0x40000/0x7c000/0x7fe00, constructor uses 0x40000 null. New fixed-only guard, capsule selection, same boot order, private screen worker, original PID/UID/resource/immutable input checks and cleanup retained; new output worker capture only PerfScreen. Source exact patch and actual residual bodies pinned.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda1.smali": "Added exact generated wrapper with actual forwarding target GameLibrary301->$r8$lambda$k5VMnEiTZ_ONOHmOlBwUCn1L58w(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Ljava/util/List;Landroid/content/DialogInterface;I)V. Adds neutral fixed test choice only for no-argument existing fixture menu, mode choices gated by process admission. No user URI/selection for new route; existing selected-game and graphics inventory branches exact source preserved. Constructor adds dedicated Function1 callback and expected UI lambdas.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda2.smali": "Added exact generated wrapper with actual forwarding target GameLibrary301->$r8$lambda$b1lSQ1S0lTyHSDLA6gmSiUHWMK0(Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;)V. Adds neutral fixed test choice only for no-argument existing fixture menu, mode choices gated by process admission. No user URI/selection for new route; existing selected-game and graphics inventory branches exact source preserved. Constructor adds dedicated Function1 callback and expected UI lambdas.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda3.smali": "Added exact generated wrapper with actual forwarding target GameLibrary301->$r8$lambda$n0p5pcz6fLHFPdH72BDDr5hrpUg(Lcom/playforge/playforge/GameLibrary301;Ljava/util/List;I)Ljava/lang/Object;. Adds neutral fixed test choice only for no-argument existing fixture menu, mode choices gated by process admission. No user URI/selection for new route; existing selected-game and graphics inventory branches exact source preserved. Constructor adds dedicated Function1 callback and expected UI lambdas.",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda9.smali": "Added exact generated wrapper with actual forwarding target GameLibrary301->$r8$lambda$0R3C6hFHdoV25WxVLIRpelnEKBc(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/content/DialogInterface;I)V. Adds neutral fixed test choice only for no-argument existing fixture menu, mode choices gated by process admission. No user URI/selection for new route; existing selected-game and graphics inventory branches exact source preserved. Constructor adds dedicated Function1 callback and expected UI lambdas.",
+    "com/playforge/playforge/GameLibrary301$WhenMappings.smali": "Exact reviewed nested WhenMappings class from GameLibrary301, actual source .source \"GameLibrary301.kt\", methods <clinit>. Adds neutral fixed test choice only for no-argument existing fixture menu, mode choices gated by process admission. No user URI/selection for new route; existing selected-game and graphics inventory branches exact source preserved. Constructor adds dedicated Function1 callback and expected UI lambdas.",
+    "com/playforge/playforge/GameLibrary301.smali": "Adds neutral fixed test choice only for no-argument existing fixture menu, mode choices gated by process admission. No user URI/selection for new route; existing selected-game and graphics inventory branches exact source preserved. Constructor adds dedicated Function1 callback and expected UI lambdas.",
+    "com/playforge/playforge/LiveDeltaCalTimed426$Frame.smali": "Exact reviewed nested Frame class from LiveDeltaCalTimed426, actual source .source \"LiveDeltaCalTimed426.java\", methods -$$Nest$fgetdigest, -$$Nest$fgetrgb, <init>, <init>, centerTag, copyArgb, observerSha, updateArgb. New separate PFS2 calibration clone from exact old source, full sender SHA checks retained at two actual read call sites; first byte/transfer/reconstruct/verify timing separate; fixed center colors and optional correctness observer on private reconstructed RGB. Old production class has no residual executable changes.",
+    "com/playforge/playforge/LiveDeltaCalTimed426$Region.smali": "Exact reviewed nested Region class from LiveDeltaCalTimed426, actual source .source \"LiveDeltaCalTimed426.java\", methods <init>, <init>. New separate PFS2 calibration clone from exact old source, full sender SHA checks retained at two actual read call sites; first byte/transfer/reconstruct/verify timing separate; fixed center colors and optional correctness observer on private reconstructed RGB. Old production class has no residual executable changes.",
+    "com/playforge/playforge/LiveDeltaCalTimed426$Update.smali": "Exact reviewed nested Update class from LiveDeltaCalTimed426, actual source .source \"LiveDeltaCalTimed426.java\", methods <init>, <init>, region, regionCount. New separate PFS2 calibration clone from exact old source, full sender SHA checks retained at two actual read call sites; first byte/transfer/reconstruct/verify timing separate; fixed center colors and optional correctness observer on private reconstructed RGB. Old production class has no residual executable changes.",
+    "com/playforge/playforge/LiveDeltaCalTimed426-IA.smali": "Exact D8 package nest-access marker with three metadata lines only and no executable methods or fields; required by separate clone synthetic constructor. New separate PFS2 calibration clone from exact old source, full sender SHA checks retained at two actual read call sites; first byte/transfer/reconstruct/verify timing separate; fixed center colors and optional correctness observer on private reconstructed RGB. Old production class has no residual executable changes.",
+    "com/playforge/playforge/LiveDeltaCalTimed426.smali": "New separate PFS2 calibration clone from exact old source, full sender SHA checks retained at two actual read call sites; first byte/transfer/reconstruct/verify timing separate; fixed center colors and optional correctness observer on private reconstructed RGB. Old production class has no residual executable changes.",
+    "com/playforge/playforge/LiveDeltaPerfTimed426$Frame.smali": "Exact reviewed nested Frame class from LiveDeltaPerfTimed426, actual source .source \"LiveDeltaPerfTimed426.java\", methods -$$Nest$fgetdigest, -$$Nest$fgetrgb, <init>, <init>, centerTag, copyArgb, observerSha, updateArgb. New separate PFP2 parser clone with mode magic 0x50465032, digest fields all zero, no sender hash call in read; exact sequence, order, payload limits, base/static equality, reconstruction and one-response logic retained. Observer separate correctness only. No arbitrary game path or integrity certification.",
+    "com/playforge/playforge/LiveDeltaPerfTimed426$Region.smali": "Exact reviewed nested Region class from LiveDeltaPerfTimed426, actual source .source \"LiveDeltaPerfTimed426.java\", methods <init>, <init>. New separate PFP2 parser clone with mode magic 0x50465032, digest fields all zero, no sender hash call in read; exact sequence, order, payload limits, base/static equality, reconstruction and one-response logic retained. Observer separate correctness only. No arbitrary game path or integrity certification.",
+    "com/playforge/playforge/LiveDeltaPerfTimed426$Update.smali": "Exact reviewed nested Update class from LiveDeltaPerfTimed426, actual source .source \"LiveDeltaPerfTimed426.java\", methods <init>, <init>, region, regionCount. New separate PFP2 parser clone with mode magic 0x50465032, digest fields all zero, no sender hash call in read; exact sequence, order, payload limits, base/static equality, reconstruction and one-response logic retained. Observer separate correctness only. No arbitrary game path or integrity certification.",
+    "com/playforge/playforge/LiveDeltaPerfTimed426-IA.smali": "Exact D8 package nest-access marker with three metadata lines only and no executable methods or fields; required by separate clone synthetic constructor. New separate PFP2 parser clone with mode magic 0x50465032, digest fields all zero, no sender hash call in read; exact sequence, order, payload limits, base/static equality, reconstruction and one-response logic retained. Observer separate correctness only. No arbitrary game path or integrity certification.",
+    "com/playforge/playforge/LiveDeltaPerfTimed426.smali": "New separate PFP2 parser clone with mode magic 0x50465032, digest fields all zero, no sender hash call in read; exact sequence, order, payload limits, base/static equality, reconstruction and one-response logic retained. Observer separate correctness only. No arbitrary game path or integrity certification.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda151.smali": "Added exact generated wrapper with actual forwarding target MainActivity->$r8$lambda$nGsxDJTPRvKoMUvzblx8D3d28Gg(Lcom/playforge/playforge/PerfSession426$State;)Lkotlin/Unit;. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda292.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$2(Lcom/playforge/playforge/MainActivity;)Z. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda293.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$3(Lcom/playforge/playforge/PerfSession426$State;Lcom/playforge/playforge/MainActivity;Lkotlin/jvm/functions/Function0;)Lkotlin/Unit;. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda294.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$6(Lcom/playforge/playforge/MainActivity;Ljava/lang/String;)Ljava/io/InputStream;. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda295.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$7(Lcom/playforge/playforge/MainActivity;)Ljava/io/InputStream;. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda296.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$8(Lkotlin/jvm/functions/Function0;Ljava/io/File;)Lkotlin/Unit;. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda297.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$9(Lcom/playforge/playforge/MainActivity;Ljava/io/File;Ljava/io/File;Lcom/playforge/playforge/PerfSession426$State;)Lkotlin/Unit;. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda298.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$10(Lcom/playforge/playforge/MainActivity;Ljava/lang/ProcessBuilder;)Ljava/lang/Process;. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda299.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$11(Lcom/playforge/playforge/MainActivity;Ljava/lang/Process;)Lkotlin/Unit;. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$$ExternalSyntheticLambda300.smali": "Added exact generated wrapper with actual forwarding target MainActivity->runPerfNoHash426$lambda$12(Lcom/playforge/playforge/MainActivity;Lcom/playforge/playforge/PerfSession426$State;)Z. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity$gameLibrary301$2$6.smali": "Exact reviewed nested gameLibrary301$2$6 class from MainActivity, actual source .source \"MainActivity.kt\", methods <init>, invoke, invoke. Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/MainActivity.smali": "Adds no-argument fixed fixture route with exact private signed assets, no ContentResolver/SAF, same root/engine/data/thermal/foreground locks and cleanup, onStop cancels diagnostic. Old direct/prepared/fixed profile calls use actual new default-null mask; normal paths preserved.",
+    "com/playforge/playforge/PerfAdmission426$Run.smali": "Exact reviewed nested Run class from PerfAdmission426, actual source .source \"PerfAdmission426.kt\", methods $values, <clinit>, <init>, getEntries, valueOf, values. Process-local admission state; timing prohibited until actual complete correctness accepted by caller after all cleanup/evidence gates; failures clear correctness admission; no persistence or automatic mode fallback.",
+    "com/playforge/playforge/PerfAdmission426.smali": "Process-local admission state; timing prohibited until actual complete correctness accepted by caller after all cleanup/evidence gates; failures clear correctness admission; no persistence or automatic mode fallback.",
+    "com/playforge/playforge/PerfAggregate426$Kind.smali": "Exact reviewed nested Kind class from PerfAggregate426, actual source .source \"PerfAggregate426.kt\", methods $values, <clinit>, <init>, getEntries, valueOf, values. Timing-only numeric counters per key/dynamic/static measured active green after fixed TAP, excludes boot first, no observer SHA; disjoint parser stages and present→ACK, conversion/canvas/ACK subsets and fallback counts, no game FPS claim.",
+    "com/playforge/playforge/PerfAggregate426$Mode.smali": "Exact reviewed nested Mode class from PerfAggregate426, actual source .source \"PerfAggregate426.kt\", methods $values, <clinit>, <init>, getEntries, valueOf, values. Timing-only numeric counters per key/dynamic/static measured active green after fixed TAP, excludes boot first, no observer SHA; disjoint parser stages and present→ACK, conversion/canvas/ACK subsets and fallback counts, no game FPS claim.",
+    "com/playforge/playforge/PerfAggregate426$Stats.smali": "Exact reviewed nested Stats class from PerfAggregate426, actual source .source \"PerfAggregate426.kt\", methods <init>, add, getAckWrite, getCanvas, getConvert, getFallback, getFirstWait, getN, getOverhead, getPayload, getPixels, getPresent, getReconstruct, getRegions, getTransfer, getVerify, getVerifyN, setAckWrite, setCanvas, setConvert, setFallback, setFirstWait, setN, setOverhead, setPayload, setPixels, setPresent, setReconstruct, setRegions, setTransfer, setVerify, setVerifyN. Timing-only numeric counters per key/dynamic/static measured active green after fixed TAP, excludes boot first, no observer SHA; disjoint parser stages and present→ACK, conversion/canvas/ACK subsets and fallback counts, no game FPS claim.",
+    "com/playforge/playforge/PerfAggregate426$WhenMappings.smali": "Exact reviewed nested WhenMappings class from PerfAggregate426, actual source .source \"PerfAggregate426.kt\", methods <clinit>. Timing-only numeric counters per key/dynamic/static measured active green after fixed TAP, excludes boot first, no observer SHA; disjoint parser stages and present→ACK, conversion/canvas/ACK subsets and fallback counts, no game FPS claim.",
+    "com/playforge/playforge/PerfAggregate426.smali": "Timing-only numeric counters per key/dynamic/static measured active green after fixed TAP, excludes boot first, no observer SHA; disjoint parser stages and present→ACK, conversion/canvas/ACK subsets and fallback counts, no game FPS claim.",
+    "com/playforge/playforge/PerfCorrectness426$$ExternalSyntheticLambda0.smali": "Added exact generated wrapper with actual forwarding target PerfCorrectness426->observeAfterResponse$lambda$1(B)Ljava/lang/CharSequence;. Correctness-only independent RGB fingerprints after ACK; first blue starts 5s gate; at least three blue and distinct hashes before one fixed center TAP, five green and distinct green proof, exact failure/last hash. Timing mode absent.",
+    "com/playforge/playforge/PerfCorrectness426$Sample.smali": "Exact reviewed nested Sample class from PerfCorrectness426, actual source .source \"PerfCorrectness426.kt\", methods <init>, component1, component2, component3, copy$default, copy, equals, getParsedNs, getRgbSha, getSequence, hashCode, toString. Correctness-only independent RGB fingerprints after ACK; first blue starts 5s gate; at least three blue and distinct hashes before one fixed center TAP, five green and distinct green proof, exact failure/last hash. Timing mode absent.",
+    "com/playforge/playforge/PerfCorrectness426.smali": "Correctness-only independent RGB fingerprints after ACK; first blue starts 5s gate; at least three blue and distinct hashes before one fixed center TAP, five green and distinct green proof, exact failure/last hash. Timing mode absent.",
+    "com/playforge/playforge/PerfFixture426$$ExternalSyntheticLambda0.smali": "Added exact generated wrapper with actual forwarding target PerfFixture426->verified$lambda$1(B)Ljava/lang/CharSequence;. Exact three signed app-owned PF417 files size/SHA checked into bounded byte arrays, immutable read-only DirectGameManifest and chunk pins, no caller URI/SAF or private game data.",
+    "com/playforge/playforge/PerfFixture426$$ExternalSyntheticLambda1.smali": "Added exact generated wrapper with actual forwarding target PerfFixture426->$r8$lambda$X98t7VdJC4mxpJrF57EkbYf28N4(Lcom/playforge/playforge/DirectGameSource355$Identity;[B)Lcom/playforge/playforge/DirectGameSource355$Source;. Exact three signed app-owned PF417 files size/SHA checked into bounded byte arrays, immutable read-only DirectGameManifest and chunk pins, no caller URI/SAF or private game data.",
+    "com/playforge/playforge/PerfFixture426$FilePin.smali": "Exact reviewed nested FilePin class from PerfFixture426, actual source .source \"PerfFixture426.kt\", methods <init>, component1, component2, component3, copy$default, copy, equals, getBytes, getPath, getSha, hashCode, toString. Exact three signed app-owned PF417 files size/SHA checked into bounded byte arrays, immutable read-only DirectGameManifest and chunk pins, no caller URI/SAF or private game data.",
+    "com/playforge/playforge/PerfFixture426$manifest$entries$1$1$1.smali": "Exact reviewed nested manifest$entries$1$1$1 class from PerfFixture426, actual source .source \"PerfFixture426.kt\", methods <init>, close, identity, readAt. Exact three signed app-owned PF417 files size/SHA checked into bounded byte arrays, immutable read-only DirectGameManifest and chunk pins, no caller URI/SAF or private game data.",
+    "com/playforge/playforge/PerfFixture426.smali": "Exact three signed app-owned PF417 files size/SHA checked into bounded byte arrays, immutable read-only DirectGameManifest and chunk pins, no caller URI/SAF or private game data.",
+    "com/playforge/playforge/PerfGuestEvidence426.smali": "Requires exact old structural terminal and PFS2 production verification when calibration; PFP2 requires distinct nohash markers, eight count/timing bounds, source isolation and cleanup exact order, fixed PF417 actual benchmark pass and matching terminal counts; no sender integrity claim.",
+    "com/playforge/playforge/PerfReadTiming426$Snapshot.smali": "Exact reviewed nested Snapshot class from PerfReadTiming426, actual source .source \"PerfReadTiming426.java\", methods <init>. Monotonic per-frame first explicit one-byte read interval, subsequent transfer, reconstruction and sender check only in calibration, residual nonoverlap assertions. Snapshot immutable timings, no game or FPS claims.",
+    "com/playforge/playforge/PerfReadTiming426.smali": "Monotonic per-frame first explicit one-byte read interval, subsequent transfer, reconstruction and sender check only in calibration, residual nonoverlap assertions. Snapshot immutable timings, no game or FPS claims.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda0.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda1.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->requireEpoch424$lambda$0(Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)Z. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda10.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->$r8$lambda$czXz4ne1NV2YahX21F7JNdEjEeI(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;Lcom/playforge/playforge/PerfScreen426$SurfaceEpoch424;)Lkotlin/Unit;. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda2.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->show$lambda$0(Lcom/playforge/playforge/PerfScreen426;)V. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda3.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->updateStatus$lambda$0(Lcom/playforge/playforge/PerfScreen426;J)V. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda4.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->$r8$lambda$FrIRQ5MT7EcgTWFVcihduCwoTEI(Landroid/view/View;Landroid/view/MotionEvent;)Z. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda5.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->$r8$lambda$cD8rzbg_dWbSYDO5QgYPOUg9GyA(Lcom/playforge/playforge/PerfScreen426;Landroid/view/View;)V. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda6.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->$r8$lambda$KZcx6eLhrtSgM5n48XxfK-strNc(Lcom/playforge/playforge/PerfScreen426;Landroid/content/DialogInterface;)V. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda7.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->finishUi$lambda$0(Lcom/playforge/playforge/PerfScreen426;)V. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda8.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->serve$lambda$0(Lcom/playforge/playforge/PerfScreen426;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$$ExternalSyntheticLambda9.smali": "Added exact generated wrapper with actual forwarding target PerfScreen426->$r8$lambda$A5sllqtThBCROvgUkSK_b65qZ-8(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/PerfScreen426;)Lkotlin/Unit;. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$Companion.smali": "Exact reviewed nested Companion class from PerfScreen426, actual source .source \"PerfScreen426.kt\", methods <init>, <init>, displayArgs, prepare. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$FrameInput.smali": "Exact reviewed nested FrameInput class from PerfScreen426, actual source .source \"PerfScreen426.kt\", methods <init>, read, read. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$Size.smali": "Exact reviewed nested Size class from PerfScreen426, actual source .source \"PerfScreen426.kt\", methods <init>, component1, component2, copy$default, copy, equals, getH, getW, hashCode, toString. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$SurfaceEpoch424.smali": "Exact reviewed nested SurfaceEpoch424 class from PerfScreen426, actual source .source \"PerfScreen426.kt\", methods <init>, component1, component2, copy$default, copy, equals, getGeometry, getHolder, hashCode, toString. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$responseOutput$1.smali": "Exact reviewed nested responseOutput$1 class from PerfScreen426, actual source .source \"PerfScreen426.kt\", methods <init>, write, write. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426$show$1$2.smali": "Exact reviewed nested show$1$2 class from PerfScreen426, actual source .source \"PerfScreen426.kt\", methods <init>, surfaceChanged, surfaceCreated, surfaceDestroyed. Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfScreen426.smali": "Separate private fixed-fixture screen, exact expected mode parser, same PID/UID, poll deadlines and Surface epoch/full draw, one response after post, fixed controlled TAP only and ordinary ACK pre-admission; observer after ACK only correctness; timing stats active green; terminal/source/cleanup strict. Old PFS2 screen class absent from residual.",
+    "com/playforge/playforge/PerfSerial426.smali": "Separate copy of strict existing serial collector plus single exact trusted selected-ready marker; bounded lines, exit/terminal order and counters verified. No untrusted app trace may supply markers.",
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda0.smali": "Added exact generated wrapper with actual forwarding target PerfSession426$State->phase$lambda$1(Lcom/playforge/playforge/PerfSession426$State;Ljava/lang/String;)V. Dedicated ephemeral diagnostic session state, deadline, foreground and explicit Stop; no stored game source, process-only admission completes only after cleanup. UI callbacks show/phase/hide fixed benchmark only.",
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda1.smali": "Added exact generated wrapper with actual forwarding target PerfSession426$State->$r8$lambda$ONdLTIbzxNnouvBISyAxZyjAQz0(Lcom/playforge/playforge/PerfSession426$State;Landroid/app/AlertDialog;Landroid/view/View;)V. Dedicated ephemeral diagnostic session state, deadline, foreground and explicit Stop; no stored game source, process-only admission completes only after cleanup. UI callbacks show/phase/hide fixed benchmark only.",
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda2.smali": "Added exact generated wrapper with actual forwarding target PerfSession426$State->hide$lambda$0(Lcom/playforge/playforge/PerfSession426$State;)V. Dedicated ephemeral diagnostic session state, deadline, foreground and explicit Stop; no stored game source, process-only admission completes only after cleanup. UI callbacks show/phase/hide fixed benchmark only.",
+    "com/playforge/playforge/PerfSession426$State$$ExternalSyntheticLambda3.smali": "Added exact generated wrapper with actual forwarding target PerfSession426$State->show$lambda$0(Lcom/playforge/playforge/PerfSession426$State;)V. Dedicated ephemeral diagnostic session state, deadline, foreground and explicit Stop; no stored game source, process-only admission completes only after cleanup. UI callbacks show/phase/hide fixed benchmark only.",
+    "com/playforge/playforge/PerfSession426$State.smali": "Exact reviewed nested State class from PerfSession426, actual source .source \"PerfSession426.kt\", methods $r8$lambda$ONdLTIbzxNnouvBISyAxZyjAQz0, <init>, capDeadline, check, enterBoot, getLedger, getRun, hide$lambda$0, hide, phase$lambda$1, phase, report, scanDeadline, show$lambda$0$0, show$lambda$0, show, stop. Dedicated ephemeral diagnostic session state, deadline, foreground and explicit Stop; no stored game source, process-only admission completes only after cleanup. UI callbacks show/phase/hide fixed benchmark only.",
+    "com/playforge/playforge/PerfSession426.smali": "Dedicated ephemeral diagnostic session state, deadline, foreground and explicit Stop; no stored game source, process-only admission completes only after cleanup. UI callbacks show/phase/hide fixed benchmark only.",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda0.smali": "Added exact generated wrapper with actual forwarding target PerfWire426->read$lambda$0(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)[B. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda1.smali": "Added exact generated wrapper with actual forwarding target PerfWire426->read$lambda$1(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;)I. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda2.smali": "Added exact generated wrapper with actual forwarding target PerfWire426->read$lambda$2(Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;[IJZ)Lcom/playforge/playforge/PerfWire426$Update;. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda3.smali": "Added exact generated wrapper with actual forwarding target PerfWire426->read$lambda$3(Lcom/playforge/playforge/PerfWire426;Lcom/playforge/playforge/LiveDeltaCalTimed426$Frame;Ljava/io/OutputStream;III)Lkotlin/Unit;. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda4.smali": "Added exact generated wrapper with actual forwarding target PerfWire426->read$lambda$4(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)[B. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda5.smali": "Added exact generated wrapper with actual forwarding target PerfWire426->read$lambda$5(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;)I. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda6.smali": "Added exact generated wrapper with actual forwarding target PerfWire426->read$lambda$6(Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;[IJZ)Lcom/playforge/playforge/PerfWire426$Update;. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$$ExternalSyntheticLambda7.smali": "Added exact generated wrapper with actual forwarding target PerfWire426->read$lambda$7(Lcom/playforge/playforge/LiveDeltaPerfTimed426;Lcom/playforge/playforge/LiveDeltaPerfTimed426$Frame;Ljava/io/OutputStream;III)Lkotlin/Unit;. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$Companion.smali": "Exact reviewed nested Companion class from PerfWire426, actual source .source \"PerfWire426.kt\", methods <init>, <init>. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$Frame.smali": "Exact reviewed nested Frame class from PerfWire426, actual source .source \"PerfWire426.kt\", methods <init>, category, centerTag, getChangedTiles, getKind, getPayload, getSequence, getTiming, observerSha, respond, updateArgb. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$Region.smali": "Exact reviewed nested Region class from PerfWire426, actual source .source \"PerfWire426.kt\", methods <init>, component1, component2, component3, component4, copy$default, copy, equals, getHeight, getWidth, getX, getY, hashCode, toString. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426$Update.smali": "Exact reviewed nested Update class from PerfWire426, actual source .source \"PerfWire426.kt\", methods <init>, component1, component2, component3, component4, copy$default, copy, equals, getConvertedPixels, getFallbackFull, getFull, getRegions, hashCode, toString. Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata.",
+    "com/playforge/playforge/PerfWire426.smali": "Explicit mode-specific typed parser adapter; no auto mode detection/fallback, exact frame response closure and private observer/center sampling, region conversion and immutable metadata."
+  }
+}
