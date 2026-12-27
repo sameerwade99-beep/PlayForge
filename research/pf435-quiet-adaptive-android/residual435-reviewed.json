@@ -1,0 +1,1265 @@
+{
+  "aliases": [],
+  "evidence_sha256": {
+    "dex-inventory.json": "8e0b52f3bdd8f0fc5b69166c3363dca0dc3bbf11e00e874fa0dc4968f1a0d013",
+    "dex-relocation-proof.json": "a460ff6be39fb8e969e6f3a7b06971cd01c6748718075db410836899f1e0bd78",
+    "unmatched-old-collision-aliases.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570"
+  },
+  "explicit_residual_exceptions": {
+    "com/playforge/playforge/LiveDeltaAdaptive433-IA.smali": {
+      "new_sha256": "bc022e75e7c6c112a9ff496dff88a4d790257fe69f45b676826d6c55f71a80ee",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "reason": "Exact new D8 synthetic marker class, no methods or fields; Java private nest access bridge only."
+    }
+  },
+  "inventory": {
+    "exact_debug_remaps": [
+      "com/playforge/playforge/FixedSessionEvidence315.smali",
+      "com/playforge/playforge/GameDisk307$Entry.smali",
+      "com/playforge/playforge/GameDisk307$Proof.smali",
+      "com/playforge/playforge/GameDisk307$write$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameDisk307$write$lambda$3$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameDisk307.smali",
+      "com/playforge/playforge/GameLibrary301$prepare$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GameLibrary301$scanFolder$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/GamePe301.smali",
+      "com/playforge/playforge/GameStage306.smali",
+      "com/playforge/playforge/LibraryAccel331.smali",
+      "com/playforge/playforge/LibraryCpu321.smali",
+      "com/playforge/playforge/LibraryDiskGuard335$Pin.smali",
+      "com/playforge/playforge/LibraryDiskGuard335.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335$Identity.smali",
+      "com/playforge/playforge/LibraryDiskIdentity335.smali",
+      "com/playforge/playforge/LibraryGraphics319.smali",
+      "com/playforge/playforge/LibraryGraphics320.smali",
+      "com/playforge/playforge/LibraryLaunch322.smali",
+      "com/playforge/playforge/LibraryObservation323.smali",
+      "com/playforge/playforge/LibraryOutput318.smali",
+      "com/playforge/playforge/LibraryRender334.smali",
+      "com/playforge/playforge/LibraryRoot338.smali",
+      "com/playforge/playforge/LibraryX11324$Reading.smali",
+      "com/playforge/playforge/LibraryX11324$report$$inlined$sortedBy$1.smali",
+      "com/playforge/playforge/LibraryX11324.smali",
+      "com/playforge/playforge/LiveAwake422.smali",
+      "com/playforge/playforge/SelectedLaunch422.smali"
+    ],
+    "exact_relocated_classes": 712,
+    "mapped_methods": 1164,
+    "new_classes": 9755,
+    "old_classes": 9721,
+    "unchanged_semantic": [
+      "com/playforge/playforge/LiveScreen416$show$1$2.smali",
+      "com/playforge/playforge/LiveScreen416.smali",
+      "com/playforge/playforge/PerfScreen426$show$1$2.smali",
+      "com/playforge/playforge/PerfSession426.smali",
+      "com/playforge/playforge/SyntheticSession390.smali",
+      "com/playforge/playforge/UpdateCenterActivity.smali"
+    ]
+  },
+  "new_java_sha256": {
+    "AdaptiveTree433.java": "16befcfc942c33d534b9ef61db902c68c8d96418aacd998a7cee4e58ef52c17b",
+    "LiveDelta415.java": "846d6219e358d671db022dce102ac97bda346b0ff18c41c1e2347c40c330b09a",
+    "LiveDeltaAdaptive433.java": "3dd9a9b1d9f8032224f9b36934654dfbf82291cf70a0fec9e2effa151ff7c905",
+    "LiveDeltaCalTimed426.java": "1f46481988a9df0ca048f251a366544798d13cad7949d7e476e36a09c66f3be4",
+    "LiveDeltaPerfTimed426.java": "b23413c29b975ac712fcd70c1fd91f71af250bc426ccecea8b84200c13db91b6",
+    "LiveFrame414.java": "28d90d02c78908d4bd94d880c140eb18299c37dc6e4ae33112c5c4d0ac5d6b80",
+    "PerfReadTiming426.java": "2fc47a9511aab7c506d0bfa8531da0aa958c7bd3729e306067ca246c91733627"
+  },
+  "new_kotlin_sha256": {
+    "AdaptiveScreen435.kt": "c6c9bfb2465b79d2604fcc795c3dc93507b9446630a097d334f1a54bc0903ba2",
+    "AdaptiveScreenEvidence435.kt": "87cb69863784095de9be86c26682952893b756a6ff709d0b63ce93d380a47e0e",
+    "AdaptiveScreenEvidence435Test.kt": "ed120828f02d2cdc0fce73f005fbf9e89ffd0293f3be19a6437becaf822c3117",
+    "AndroidDirectBridge355.kt": "2156aed14d8eb03ae394aebf70900b9aeeb09ea869720d3301a4109186403cf7",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "e3a520155c71e0f9c233b267feddb95643a6c6b02de5b5ddb3617b63013d7939",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "76f00c36dd0ac9c6e9845ffc8ad6df3f6ab62707cf6de37886c15d6817f59df4",
+    "GameLibrary301.kt": "d4ad9252694088fbaed307fe92a249ea499ffdc6c1be09b3d48de7eacc81d6a1",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "d819a1bc52a47f4d0e62dba1042cb37efd7fc935b7f5b80082a47f46a7ab781b",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "acae8d4eff6232346f0c6df58577de091cbbfe8813a0593e003c005393dbdeda",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "PerfAdmission426.kt": "6b48c2bbf1ff1599d06c8e4b9dbf2cfc660fe537e5e72c440429dff8d2979809",
+    "PerfAdmission426Test.kt": "4d4c24c484f285629efc8c860280693e8e35920ae9a900c6942e39d21ea6efdc",
+    "PerfAggregate426.kt": "99207e4f014c9670c923cfbd52c29a99136df08d57f899cdeaf75cb589ec7b32",
+    "PerfAggregate426Test.kt": "cee7c0230ac7c7debdbb06163c968fcce50e172a407d2e68f154139c20f0a30b",
+    "PerfCorrectness426.kt": "abed5c46f82cd26470b309384c9d4ba1f0ff1f9fedc02b6ee7e10975d8c1351a",
+    "PerfFixture426.kt": "7feee5f2058c22571572d03e0ef093d0fac8eefd802d6a5d421b89566b30f349",
+    "PerfFixture426Test.kt": "18b0255ec6e6d0e5c25c89983691ebd2c736e2ed23412c742c40462ed8c4e23c",
+    "PerfGuestEvidence426.kt": "aa430b03872ea65b8084ce9cd2fb2f33d31787970e1125ee7c7934f67853a79e",
+    "PerfGuestEvidence426Test.kt": "fe2ee650560cc6d746d59d082eeb2423f2a7e6b33664aaf9a5faf9402878bd19",
+    "PerfScreen426.kt": "bc60e31107c4cf0bf612d227e96f602da0463a166125d575588119ace9bffc19",
+    "PerfSerial426.kt": "0727b3702a168a03e0bd924c41f6200b2d9483a59875b175dbfeb87a6016171c",
+    "PerfSession426.kt": "20e74f3c45144981688748635e10f4aba35f7de5129c921d510fe65afdd8ac94",
+    "PerfWire426.kt": "bc85a7a3254b7df1e9c2495db6461407a19ef14f2183a4641a3a09cbd4082fca",
+    "ProductionScreen425.kt": "2c049b49012bde1cb77c95568018645e63e818f0f1382cf89ffc7f0d2fa3bb45",
+    "ProductionScreen425Test.kt": "7aa63920490f6c4667e1eadad23d57f31d494d2e5f8f17e5bd9ac96deaa0703c",
+    "SelectedDesktopSession395.kt": "9f6c4233479d2b67e5a4b0349171f81369ace09b117dfcebca6310385cd2b136",
+    "SelectedLaunch422.kt": "5f124f4715b2fb5a04272b270987fb39c93fdc61c94537e92e15421f16bd82da",
+    "SelectedLaunch422Test.kt": "00d8747723d7fd2f6b22f0cf35aae183a0b650a59fa4f3c8eb52187ba1947590",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "old_kotlin_sha256": {
+    "AndroidDirectBridge355.kt": "2156aed14d8eb03ae394aebf70900b9aeeb09ea869720d3301a4109186403cf7",
+    "ApprovedUpdatePolicy.kt": "eccc4435cf99275c2e600e810f26f88eb4fb172c2c6570b7b2863a28a9462427",
+    "DeltaPfd394.kt": "2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c",
+    "DeltaPfd394Test.kt": "8ef79ae36b0193124c1ba9c89a1f977a096cf9a6eb95940641c7aaa3053c8085",
+    "DesktopCallbackEvidence394.kt": "02d8ed8da4013ccd005cbb9c783c726bbff504b4720ebb431db95a1560a2faef",
+    "DesktopCallbackEvidence394Test.kt": "1e453601ca5152e2efe4edd0e3712e3c70426cff1bd1597d7d353aa7eb6da521",
+    "DesktopGameRoute395.kt": "3f27b749ed08160feacdd6723c6b36381d747e17d9fe347808beb2646664e4b1",
+    "DesktopGameRoute395Test.kt": "10e59311435e57026744702810de7f6bba79929ecf261eea6ceaacd23e186733",
+    "DesktopGameRoute416.kt": "aa9db173331df66812b88a985ebe1a119547d0a6d848b241266ca6cea265bb24",
+    "DesktopGameRoute416Test.kt": "3431c3ac445e4e45116cf9590b2340878a06ad42fd5646b2435797cef57b9d55",
+    "DesktopInventory395Test.kt": "1e66b5d71fbc376aa24e786b14d93b306acfb5bcaa766a3d4c381df51c6caa9a",
+    "DesktopModule393.kt": "dfbabc9123dad798e6fc0221eef4391c6b46a26e42dec4bcefb6194effc59569",
+    "DesktopRoute393.kt": "6f5a56bea850a797da9ae9a8b27712fa83ccf82db9075ebbf66c3f1da79d7230",
+    "DesktopRoute393Test.kt": "442e1ef8a144267a7421ca8b88f2f3bf5c640b9eb93a8ac3e233d4aac61f4941",
+    "DirectChoiceStyle394.kt": "1a7e3f7945d31dd1be9ef357571ef6ef49834076bac5c157082fe2528e310f84",
+    "DirectChoiceStyle394Test.kt": "f6a0f807ca8a5d3320b627172fb9b02895bee3c72006db9d4915c2840862cc85",
+    "FixedSession315.kt": "5ec5dca73324ff9baa57610ea78a48533a969b9e0477512fe9593159acfe8d08",
+    "GameLibrary301.kt": "67e4751c8d6838893644dba12bd3b044738d22400bcdfb79403713798220bb2e",
+    "GraphicsInventory360.kt": "334637c67b6a17994a2b5f5609776f819424dcdd91ab099fa9b1de13455c4b58",
+    "GraphicsInventory360HostTest.kt": "2cc8701ac89568e3a817bbea478484814b50adfc5f6102b2b250c745c12cb86e",
+    "GraphicsInventory360Test.kt": "57b68b2a9a5205f2b84434f810ccd159b10c3b1259d85a7fa68b2dd928b63d9d",
+    "GraphicsRoute391.kt": "91f5a6a509d9cee25959a8ecfb968ad8d8e10941a44317257c051b8922223e52",
+    "GraphicsRoute391Test.kt": "183aa18284981426ec6efddc0e5fa19968679dc5c79d505a383c18eeaaa27fb5",
+    "LiveEpoch424.kt": "3d3c2dfc8c2504b07fd5218c322dc114525c2224667af1c488ec5c86ec64140d",
+    "LiveEpoch424Test.kt": "260ed5c112ff29a582d3d6ac3205a27846bddb381d71d50f16802e73a75321e5",
+    "LiveScreen416.kt": "d819a1bc52a47f4d0e62dba1042cb37efd7fc935b7f5b80082a47f46a7ab781b",
+    "LiveScreenExit416.kt": "ceaf2f4c728377d4e16febad092754b1038172ff758b3b3a06f8fe864fd11e03",
+    "LiveScreenExit416Test.kt": "ebc29d45b6f4a551bd6fce5130406a39f845ba7f5e2048e81c3bf4c37c9f7474",
+    "LiveScreenMode416Test.kt": "02d7e3c0f49e19c73eba1e5e06ca280f09f1e904586656e6775ab845fc01530a",
+    "LiveStop421.kt": "efe7d1cebc7c5156ce24f5bfdbeb9559474804cd0be61cdc455ebe7156dc6758",
+    "LiveStop421Test.kt": "670552023fc8cbe17d945c68ca24469646640bc76ec1fd88b8e583b20e415f3f",
+    "MainActivity.kt": "acae8d4eff6232346f0c6df58577de091cbbfe8813a0593e003c005393dbdeda",
+    "OfflineDelta394.kt": "266dc06229ccf80160e47189dd9b275011fe17096ccc9fe69c5c209fe6c6c778",
+    "PerfAdmission426.kt": "6b48c2bbf1ff1599d06c8e4b9dbf2cfc660fe537e5e72c440429dff8d2979809",
+    "PerfAdmission426Test.kt": "4d4c24c484f285629efc8c860280693e8e35920ae9a900c6942e39d21ea6efdc",
+    "PerfAggregate426.kt": "99207e4f014c9670c923cfbd52c29a99136df08d57f899cdeaf75cb589ec7b32",
+    "PerfAggregate426Test.kt": "cee7c0230ac7c7debdbb06163c968fcce50e172a407d2e68f154139c20f0a30b",
+    "PerfCorrectness426.kt": "abed5c46f82cd26470b309384c9d4ba1f0ff1f9fedc02b6ee7e10975d8c1351a",
+    "PerfFixture426.kt": "7feee5f2058c22571572d03e0ef093d0fac8eefd802d6a5d421b89566b30f349",
+    "PerfFixture426Test.kt": "18b0255ec6e6d0e5c25c89983691ebd2c736e2ed23412c742c40462ed8c4e23c",
+    "PerfGuestEvidence426.kt": "aa430b03872ea65b8084ce9cd2fb2f33d31787970e1125ee7c7934f67853a79e",
+    "PerfGuestEvidence426Test.kt": "fe2ee650560cc6d746d59d082eeb2423f2a7e6b33664aaf9a5faf9402878bd19",
+    "PerfScreen426.kt": "bc60e31107c4cf0bf612d227e96f602da0463a166125d575588119ace9bffc19",
+    "PerfSerial426.kt": "0727b3702a168a03e0bd924c41f6200b2d9483a59875b175dbfeb87a6016171c",
+    "PerfSession426.kt": "20e74f3c45144981688748635e10f4aba35f7de5129c921d510fe65afdd8ac94",
+    "PerfWire426.kt": "bc85a7a3254b7df1e9c2495db6461407a19ef14f2183a4641a3a09cbd4082fca",
+    "ProductionScreen425.kt": "2c049b49012bde1cb77c95568018645e63e818f0f1382cf89ffc7f0d2fa3bb45",
+    "ProductionScreen425Test.kt": "7aa63920490f6c4667e1eadad23d57f31d494d2e5f8f17e5bd9ac96deaa0703c",
+    "SelectedDesktopSession395.kt": "2eba6a02f98d6446052d3b6c7a6b4f13d0e8ff37021718ed9c98aebf781757e3",
+    "SelectedLaunch422.kt": "5f239753e16fa397412446602dfeba589f46ce25f9ce1fd238e61848d9625f61",
+    "SelectedLaunch422Test.kt": "d494be72aee6015add63df17ee812442226894b0fb6452c9eba3c226516404f8",
+    "SyntheticFixture390.kt": "96fecdee5b00687c1201b8627db641fec8383a7a1313b442c8a26812ae5723ad",
+    "SyntheticFixture390Test.kt": "3f5dd525230cd2a0fa82f4653d8d913ab7d0ce7c6a707f4a254fae262e31ee10",
+    "SyntheticSession390.kt": "ec7f822416a407b24ace75fa676f8370e24ae7cc4d4ff97bda1f16f7764c6430",
+    "UpdateCenterActivity.kt": "f57b74712d9bc6e374394300bb4cf54f418c18c49d16bb92fccce0fa07acaa05",
+    "ZinkModule389.kt": "2faeeef4f04c5c285525989776094e4bdb17d90d88703c967e251a3ef423775d",
+    "ZinkModule389Test.kt": "4661da3a9f57a48d07c8c710e7bbb3a0c4276e6375199e98898d3427ae0bef53"
+  },
+  "residual": {
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda1.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/AdaptiveScreen435;",
+        ".field public final synthetic f$1:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$2:J"
+      ],
+      "key": "465e2a16f2c29c95",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/functions/Function0;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "4dba5c2701f4b9fc611462f8b5a81bbcb158d6c71c3c5fadc9e2d41f71d90d7c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda10.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/AdaptiveScreen435;"
+      ],
+      "key": "ee968d9819a1ad18",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+        "onDismiss(Landroid/content/DialogInterface;)V"
+      ],
+      "new_sha256": "77ff3dd88123130438aa913005555d32d7a89a191e2beef7bbfd3ecb51874740",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda2.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/functions/Function0;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/AdaptiveScreen435;",
+        ".field public final synthetic f$2:Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;"
+      ],
+      "key": "a861c3334fe7ae27",
+      "methods": [
+        "<init>(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "630a26d60a9c9239b98d399156532fb2507cfa6891445a6652b8041bdfb0cd33",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda3.smali": {
+      "fields": [],
+      "key": "e893ae74953b51b8",
+      "methods": [
+        "<init>()V",
+        "invoke(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "297b8daf8681761108f2df27045c8342f09cdc384aa1f72b5fffd0c3ae515969",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda4.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/AdaptiveScreen435;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "b5dde3f3f4816994",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;J)V",
+        "run()V"
+      ],
+      "new_sha256": "6ea71c37054fddc9742d28970da40a9bb7e62a9ebc00d6c019c8f1823db458c6",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda5.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/AdaptiveScreen435;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;"
+      ],
+      "key": "6ae5dc9914ae7c7d",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "a469e49abc6cb5205a2bee1865d95d8a733cb4eb253f9a02eab50993d15b3c8a",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda6.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/AdaptiveScreen435;"
+      ],
+      "key": "961610f51d27958e",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+        "run()V"
+      ],
+      "new_sha256": "a502696938afdf55ac4a32fb45bb4a25e604b01f0fc4ab7f644623c73ef638e2",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda7.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/AdaptiveScreen435;"
+      ],
+      "key": "9ce0667f9a4dfd72",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+        "run()V"
+      ],
+      "new_sha256": "542600d92433bc26ca1ed4495e025bb5f3add29d85c8da0ab3a5e42960c45ffb",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda8.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/internal/Ref$IntRef;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/AdaptiveScreen435;",
+        ".field public final synthetic f$2:Lkotlin/jvm/internal/Ref$FloatRef;",
+        ".field public final synthetic f$3:Lkotlin/jvm/internal/Ref$FloatRef;",
+        ".field public final synthetic f$4:I"
+      ],
+      "key": "22e3f45ddf5e16d9",
+      "methods": [
+        "<init>(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;I)V",
+        "onTouch(Landroid/view/View;Landroid/view/MotionEvent;)Z"
+      ],
+      "new_sha256": "91256a6ba4694b5f1272ef2c12b013f643e3c3e91fe011d919f00dbe9ff55099",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda9.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/AdaptiveScreen435;"
+      ],
+      "key": "2b42f273e9929f15",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+        "onClick(Landroid/view/View;)V"
+      ],
+      "new_sha256": "7787c5d8504844ddd130a615d70007acef7effae1ed47a4954ddb5602f4389bd",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$Companion.smali": {
+      "fields": [],
+      "key": "1e20db48e98df6cd",
+      "methods": [
+        "<init>()V",
+        "<init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "displayArgs(Ljava/util/List;)Ljava/util/List;",
+        "prepare(Landroid/app/Activity;Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/AdaptiveScreen435;"
+      ],
+      "new_sha256": "299674e6881b2891bb6529a6bbb65532baa5ec334781125e4690a648cbc3e6c6",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$FrameInput.smali": {
+      "fields": [
+        ".field final synthetic this$0:Lcom/playforge/playforge/AdaptiveScreen435;",
+        ".field private deadline:J",
+        ".field private final fd:Ljava/io/FileDescriptor;",
+        ".field private final guard:Lkotlin/jvm/functions/Function0;",
+        ".field private started:Z"
+      ],
+      "key": "d835688b4529e68e",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)V",
+        "read()I",
+        "read([BII)I"
+      ],
+      "new_sha256": "63143bd80a19eacf1cd7591fff32fa17df0364218cf5ff29467caa0b4c3ce5d8",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$Size.smali": {
+      "fields": [
+        ".field private final h:I",
+        ".field private final w:I"
+      ],
+      "key": "d561bdc41d99a64d",
+      "methods": [
+        "<init>(II)V",
+        "component1()I",
+        "component2()I",
+        "copy$default(Lcom/playforge/playforge/AdaptiveScreen435$Size;IIILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreen435$Size;",
+        "copy(II)Lcom/playforge/playforge/AdaptiveScreen435$Size;",
+        "equals(Ljava/lang/Object;)Z",
+        "getH()I",
+        "getW()I",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "8cd29d7c74f935fb6e136acf8628f953a76d7893384f4291b3128a90532775d4",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424.smali": {
+      "fields": [
+        ".field private final geometry:Lcom/playforge/playforge/AdaptiveScreen435$Size;",
+        ".field private final holder:Landroid/view/SurfaceHolder;"
+      ],
+      "key": "4d59f89c95c9dfba",
+      "methods": [
+        "<init>(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/AdaptiveScreen435$Size;)V",
+        "component1()Landroid/view/SurfaceHolder;",
+        "component2()Lcom/playforge/playforge/AdaptiveScreen435$Size;",
+        "copy$default(Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;Landroid/view/SurfaceHolder;Lcom/playforge/playforge/AdaptiveScreen435$Size;ILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;",
+        "copy(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/AdaptiveScreen435$Size;)Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;",
+        "equals(Ljava/lang/Object;)Z",
+        "getGeometry()Lcom/playforge/playforge/AdaptiveScreen435$Size;",
+        "getHolder()Landroid/view/SurfaceHolder;",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "ad46f0cf706c8a05f2ee601088159a3b69f18b7a0d37e5c876633ba62cfd267f",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$Tap.smali": {
+      "fields": [
+        ".field private final seq:J",
+        ".field private final time:J",
+        ".field private final x:I",
+        ".field private final y:I"
+      ],
+      "key": "3d3c0c4826a3f03e",
+      "methods": [
+        "<init>(JIIJ)V",
+        "component1()J",
+        "component2()I",
+        "component3()I",
+        "component4()J",
+        "copy$default(Lcom/playforge/playforge/AdaptiveScreen435$Tap;JIIJILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreen435$Tap;",
+        "copy(JIIJ)Lcom/playforge/playforge/AdaptiveScreen435$Tap;",
+        "equals(Ljava/lang/Object;)Z",
+        "getSeq()J",
+        "getTime()J",
+        "getX()I",
+        "getY()I",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "a01327f9fc5b310c66fb43ba82a24bbb050ed302c6eef32e34f34cc5f8f2ca02",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$responseOutput$1.smali": {
+      "fields": [
+        ".field final synthetic $deadline:J",
+        ".field final synthetic $fd:Ljava/io/FileDescriptor;",
+        ".field final synthetic $guard:Lkotlin/jvm/functions/Function0;",
+        ".field final synthetic this$0:Lcom/playforge/playforge/AdaptiveScreen435;"
+      ],
+      "key": "53acea9f8689f136",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)V",
+        "write(I)V",
+        "write([BII)V"
+      ],
+      "new_sha256": "dfdf1331f149b27e576618490eac83d73f6e0b20af1440b6e12c53789f99e4fb",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435$show$1$2.smali": {
+      "fields": [
+        ".field final synthetic this$0:Lcom/playforge/playforge/AdaptiveScreen435;"
+      ],
+      "key": "8d13b80498ec250a",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+        "surfaceChanged(Landroid/view/SurfaceHolder;III)V",
+        "surfaceCreated(Landroid/view/SurfaceHolder;)V",
+        "surfaceDestroyed(Landroid/view/SurfaceHolder;)V"
+      ],
+      "new_sha256": "818bbcc4373bacb765c0b853f37fae4269b53a541227d256f8c85000336804cb",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreen435.smali": {
+      "fields": [
+        ".field private dialog:Landroid/app/Dialog;",
+        ".field private final ackCount424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final ackNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final activity:Landroid/app/Activity;",
+        ".field private final awake422:Lcom/playforge/playforge/LiveAwake422;",
+        ".field private final binding:Landroid/net/LocalSocket;",
+        ".field private final bitmapRegions424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final canvasNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final clean:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final closed:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final closingUi:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final convertBitmapNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final convertedPixels424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final dirtyUpdates424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final displayed:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final epoch424:Lcom/playforge/playforge/LiveEpoch424;",
+        ".field private final fallbackFull424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final fullUpdates424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final modes435:Lcom/playforge/playforge/AdaptiveScreenEvidence435$AckCounts;",
+        ".field private final peerOk:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final pendingTap:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final readVerifyNs424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final ready:Ljava/util/concurrent/CountDownLatch;",
+        ".field private final serial:Lcom/playforge/playforge/LiveScreenExit416;",
+        ".field private final served:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final server:Landroid/net/LocalServerSocket;",
+        ".field private final size:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final socketFile:Ljava/io/File;",
+        ".field private final stage:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final staticSkipped424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final stopSent:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final stopSession:Lkotlin/jvm/functions/Function1;",
+        ".field private final submitted:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final surface:Ljava/util/concurrent/atomic/AtomicReference;",
+        ".field private final taps:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final timedReads424:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private final uiFailure:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field private final verified:Ljava/util/concurrent/atomic/AtomicLong;",
+        ".field private lastStatus:J",
+        ".field private status:Landroid/widget/TextView;",
+        ".field private stopButton:Landroid/widget/Button;",
+        ".field private volatile peer:Landroid/net/LocalSocket;",
+        ".field public static final Companion:Lcom/playforge/playforge/AdaptiveScreen435$Companion;"
+      ],
+      "key": "21347a9366743540",
+      "methods": [
+        "$r8$lambda$7L4VsHIhsCp6Y_7P8d3hi6qK3PE(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z",
+        "$r8$lambda$W9dlUTq-xZ0PapwG4LXDDaJFnWo(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/content/DialogInterface;)V",
+        "$r8$lambda$nIlyMUqa_z1glaA5uR-I6Lmer3Q(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/view/View;)V",
+        "$r8$lambda$xlvdfxz2CoIFV7k1-VAR_LCHZ6c(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Lkotlin/Unit;",
+        "<clinit>()V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;)V",
+        "<init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "access$getActivity$p(Lcom/playforge/playforge/AdaptiveScreen435;)Landroid/app/Activity;",
+        "access$getAwake422$p(Lcom/playforge/playforge/AdaptiveScreen435;)Lcom/playforge/playforge/LiveAwake422;",
+        "access$getClosed$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicBoolean;",
+        "access$getClosingUi$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicBoolean;",
+        "access$getEpoch424$p(Lcom/playforge/playforge/AdaptiveScreen435;)Lcom/playforge/playforge/LiveEpoch424;",
+        "access$getPendingTap$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicReference;",
+        "access$getReady$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/CountDownLatch;",
+        "access$getSize$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicReference;",
+        "access$getStopSession$p(Lcom/playforge/playforge/AdaptiveScreen435;)Lkotlin/jvm/functions/Function1;",
+        "access$getSurface$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicReference;",
+        "access$poll(Lcom/playforge/playforge/AdaptiveScreen435;Ljava/io/FileDescriptor;IJLkotlin/jvm/functions/Function0;)V",
+        "access$show(Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/functions/Function0;)V",
+        "awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;",
+        "close()V",
+        "finishUi$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+        "finishUi()V",
+        "observe([BI)V",
+        "paint(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;Landroid/graphics/Bitmap;[IJZLcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)V",
+        "poll(Ljava/io/FileDescriptor;IJLkotlin/jvm/functions/Function0;)V",
+        "qemuArgs()Ljava/util/List;",
+        "requireClean(Ljava/lang/String;)V",
+        "requireEpoch424$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Z",
+        "requireEpoch424(Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)V",
+        "responseOutput(Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)Ljava/io/OutputStream;",
+        "serve$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;",
+        "serve$lambda$1$3(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Lkotlin/Unit;",
+        "serve(IJLkotlin/jvm/functions/Function0;)V",
+        "show$lambda$0$2(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z",
+        "show$lambda$0$3$0(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/view/View;)V",
+        "show$lambda$0$4(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/content/DialogInterface;)V",
+        "show$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+        "show(Lkotlin/jvm/functions/Function0;)V",
+        "stopFromUi()V",
+        "summary()Ljava/lang/String;",
+        "updateStatus$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;J)V",
+        "updateStatus()V"
+      ],
+      "new_sha256": "bd0d8cf021cdb5a809b922021f0325b37679c840e59c2e399089f076832f559b",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreenEvidence435$$ExternalSyntheticLambda0.smali": {
+      "fields": [],
+      "key": "0323d9b977a7ba5a",
+      "methods": [
+        "<init>()V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "599a7730df6df10c6b22759ee37abd3bfa9cb19e3436e15c75a4fbcbce20a2ac",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreenEvidence435$AckCounts.smali": {
+      "fields": [
+        ".field private bytes:J",
+        ".field private final modes:[J"
+      ],
+      "key": "bc967845ccad65cd",
+      "methods": [
+        "<init>()V",
+        "accept(III)V",
+        "snapshot()Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;"
+      ],
+      "new_sha256": "890ca9630ed2f6af9dcc56060b934fc2050abd7d559899082a658e9f51be044c",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreenEvidence435$Counts$$ExternalSyntheticLambda0.smali": {
+      "fields": [],
+      "key": "232b53c6d0fcd392",
+      "methods": [
+        "<init>()V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "ef517b0ab0685a9ac336024d4a4792b63e024837fe25e8662e8387761362aa64",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreenEvidence435$Counts.smali": {
+      "fields": [
+        ".field private final flatDynamic:J",
+        ".field private final flatKey:J",
+        ".field private final flatStatic:J",
+        ".field private final payload:J",
+        ".field private final treeDynamic:J",
+        ".field private final treeRebuild:J",
+        ".field private final treeStatic:J"
+      ],
+      "key": "ef0cfea9b96a2b1a",
+      "methods": [
+        "<init>(JJJJJJJ)V",
+        "component1()J",
+        "component2()J",
+        "component3()J",
+        "component4()J",
+        "component5()J",
+        "component6()J",
+        "component7()J",
+        "copy$default(Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;JJJJJJJILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;",
+        "copy(JJJJJJJ)Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;",
+        "equals(Ljava/lang/Object;)Z",
+        "getFlatDynamic()J",
+        "getFlatKey()J",
+        "getFlatStatic()J",
+        "getPayload()J",
+        "getTreeDynamic()J",
+        "getTreeRebuild()J",
+        "getTreeStatic()J",
+        "hashCode()I",
+        "modes()Ljava/util/List;",
+        "report$lambda$0(Lkotlin/Pair;)Ljava/lang/CharSequence;",
+        "report()Ljava/lang/String;",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "bf515bb893337e73b9357295f5d2ef1d55fbcbdcc60b3c242afd90bc873a1d02",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreenEvidence435$Stage.smali": {
+      "fields": [
+        ".field private final max:J",
+        ".field private final min:J",
+        ".field private final n:J",
+        ".field private final sum:J"
+      ],
+      "key": "8ae442175cfc83c1",
+      "methods": [
+        "<init>(JJJJ)V",
+        "component1()J",
+        "component2()J",
+        "component3()J",
+        "component4()J",
+        "copy$default(Lcom/playforge/playforge/AdaptiveScreenEvidence435$Stage;JJJJILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreenEvidence435$Stage;",
+        "copy(JJJJ)Lcom/playforge/playforge/AdaptiveScreenEvidence435$Stage;",
+        "equals(Ljava/lang/Object;)Z",
+        "getMax()J",
+        "getMin()J",
+        "getN()J",
+        "getSum()J",
+        "hashCode()I",
+        "toString()Ljava/lang/String;"
+      ],
+      "new_sha256": "dff9dca445a596261e59b047631950f3c7f20452bc216ce97e4414b93d9bc0e6",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveScreenEvidence435.smali": {
+      "fields": [
+        ".field private static final MAX_FRAMES:J = 0xbb80L",
+        ".field private static final MAX_NS:J = 0x22ecb25c000L",
+        ".field private static final modeNames:Ljava/util/List;",
+        ".field private static final stageNames:Ljava/util/List;",
+        ".field public static final INSTANCE:Lcom/playforge/playforge/AdaptiveScreenEvidence435;"
+      ],
+      "key": "febdf8a78fe3aa0e",
+      "methods": [
+        "<clinit>()V",
+        "<init>()V",
+        "access$getModeNames$p()Ljava/util/List;",
+        "verify$exact(Ljava/util/List;Ljava/lang/String;)I",
+        "verify$lambda$7(Ljava/lang/String;)Ljava/lang/CharSequence;",
+        "verify$numbers(Lkotlin/text/MatchResult;)Ljava/util/List;",
+        "verify$one(Ljava/util/List;Ljava/lang/String;Lkotlin/text/Regex;)Lkotlin/Pair;",
+        "verify(Ljava/lang/String;JLcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;)V"
+      ],
+      "new_sha256": "05d33158f90c7e0c40693e3685a8d210b0efa9bc9f9c8773875bc89b08b02f06",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/AdaptiveTree433.smali": {
+      "fields": [
+        ".field static final COLS:I = 0x14",
+        ".field static final HEIGHT:I = 0x2d0",
+        ".field static final LEAVES:I = 0x100",
+        ".field static final RGB:I = 0x2a3000",
+        ".field static final ROWS:I = 0xc",
+        ".field static final TILE:I = 0x40",
+        ".field static final TILES:I = 0xf0",
+        ".field static final WIDTH:I = 0x500"
+      ],
+      "key": "fb0784c1342dd9ef",
+      "methods": [
+        "<init>()V",
+        "content([[B)[B",
+        "domain(Ljava/security/MessageDigest;I)V",
+        "envelope(JIIJ[B[B)[B",
+        "key([B)[[B",
+        "leaf([BILjava/security/MessageDigest;)[B",
+        "pad(ILjava/security/MessageDigest;)[B",
+        "parent(I[B[BLjava/security/MessageDigest;)[B",
+        "sha()Ljava/security/MessageDigest;",
+        "u16(Ljava/security/MessageDigest;I)V",
+        "u64(Ljava/security/MessageDigest;J)V",
+        "update([[B[B[I)[[B"
+      ],
+      "new_sha256": "f8cbb7407abec2c328ffedb74c4523ac9af232c5c79fc553a692cefb918f10b2",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/DirectChoiceStyle394.smali": {
+      "fields": [],
+      "key": "f28e0f2e2896499d",
+      "methods": [
+        "content(Landroid/widget/RadioGroup;Ljava/util/List;)Landroid/widget/ScrollView;"
+      ],
+      "new_sha256": "c740e3c6eb7bca9267fcedb6eb1855ce25c285382ddc19a71b0a1bb60d9c2d42",
+      "old_sha256": "30ab26ad47bf991c3da35ec16794d8d56dd0dc0964a69fc6b8f842e393bcccf0"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda10.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        ".field public final synthetic f$0:Ljava/lang/Process;",
+        ".field public final synthetic f$1:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$2:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lcom/playforge/playforge/LibraryLive328;",
+        ".field public final synthetic f$4:Ljava/io/ByteArrayOutputStream;",
+        ".field public final synthetic f$5:Z",
+        ".field public final synthetic f$6:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$7:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$8:Lkotlin/jvm/internal/Ref$ObjectRef;"
+      ],
+      "key": "e3a8c2b34b638600",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/SelectedDesktopSession395$State;)V",
+        "<init>(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;",
+        "run()V"
+      ],
+      "new_sha256": "1aa96014e84830057e188d1ec4e5b7e6ce9f1eaa20d65d913572eea31920dfb6",
+      "old_sha256": "35b371a79c364e7c397451513245387f310bfcae72d5e603ec6a0f8c36098967"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda11.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "d37bce7aea9466b9",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "old_sha256": "b2a2e8a97e429b574f9bdc2cc9a72752c6aa86448a15c187269cb3ece5542a43"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda15.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/SelectedDesktopSession395$State;"
+      ],
+      "key": "fe5d5369d295beef",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/SelectedDesktopSession395$State;)V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "00473862fa26ba582edeba59b5aaa504a379168668897f8e77fd568661617201",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda16.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "a67db168d23445cd",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "45c95010f3b8acc812c7a174a1597321555fdf86c5ea31cfbb3e594af2b6f725",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda17.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/SelectedDesktopSession395$State;"
+      ],
+      "key": "b6debce32896a72c",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/SelectedDesktopSession395$State;)V",
+        "invoke(Ljava/lang/Object;)Ljava/lang/Object;"
+      ],
+      "new_sha256": "923b3644c595117c8835787e21617a618b1ed60d09db8083f8b9519eda5370d2",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda18.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "23c0dc00bfcc7a93",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "502c52d701b62f31ed2be2a74bc57ccad519b6c61b57700ef096b9cfb8b7d389",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda21.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/FixedSession315;",
+        ".field public final synthetic f$1:J"
+      ],
+      "key": "2a9790f673dd6389",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/FixedSession315;J)V",
+        "invoke()Ljava/lang/Object;"
+      ],
+      "new_sha256": "2c1dbf0ced8db3c1ae653e56e6a261bfb262f80309b7a31558428f41e619d9a6",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda5.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Ljava/lang/Process;",
+        ".field public final synthetic f$1:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$2:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$3:Lcom/playforge/playforge/LibraryLive328;",
+        ".field public final synthetic f$4:Ljava/io/ByteArrayOutputStream;",
+        ".field public final synthetic f$5:Z",
+        ".field public final synthetic f$6:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$7:Lkotlin/jvm/internal/Ref$ObjectRef;"
+      ],
+      "key": "0d119f348523c100",
+      "methods": [
+        "<init>(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()V"
+      ],
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "old_sha256": "5a73a4b7d2c8a541959819cb5d576e4e6b7c977c05539a9f5bef621f03c74e37"
+    },
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda8.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lcom/playforge/playforge/AdaptiveScreen435;",
+        ".field public final synthetic f$1:I",
+        ".field public final synthetic f$2:J",
+        ".field public final synthetic f$3:Lkotlin/jvm/internal/Ref$ObjectRef;",
+        ".field public final synthetic f$4:Ljava/util/concurrent/atomic/AtomicBoolean;",
+        ".field public final synthetic f$5:Ljava/lang/Process;",
+        ".field public final synthetic f$6:Lcom/playforge/playforge/FixedSession315;"
+      ],
+      "key": "1dab8e7c4efafadc",
+      "methods": [
+        "<init>(Lcom/playforge/playforge/AdaptiveScreen435;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run()V"
+      ],
+      "new_sha256": "33fe6e98386c0a8c87f93c060ef738f91a895bd08657495848b5cd0393c08c49",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/FixedSession315.smali": {
+      "fields": [],
+      "key": "5da66b68089c3ce2",
+      "methods": [
+        "$r8$lambda$hOF-gyL2LvR-v0FnEu5jVmIPQjE(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "$r8$lambda$skrv2bEj6EGBOseywuLcUpDDS7M(Lcom/playforge/playforge/AdaptiveScreen435;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run$lambda$22(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;",
+        "run$lambda$23(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "run$lambda$23(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;",
+        "run$lambda$24(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "run$lambda$25(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;",
+        "run$lambda$26(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "run$lambda$31(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run$lambda$33$0$0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+        "run$lambda$33$0(Lcom/playforge/playforge/AdaptiveScreen435;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+        "run$lambda$35(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+        "run()Ljava/util/Map;"
+      ],
+      "new_sha256": "1db93faa56afb2d710b9b3d9bd81bd0f71b5d76d84c223b60969aacdea33807e",
+      "old_sha256": "5a6e66ed7d0c74bac83a5815ef69de5bbe6e91cf370b944011d843608a4e04fb"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda18.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/internal/Ref$BooleanRef;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$2:Lio/flutter/plugin/common/MethodChannel$Result;",
+        ".field public final synthetic f$3:Landroid/widget/RadioGroup;",
+        ".field public final synthetic f$4:Ljava/util/List;",
+        ".field public final synthetic f$5:Landroid/net/Uri;",
+        ".field public final synthetic f$6:Ljava/lang/String;",
+        ".field public final synthetic f$7:Landroid/net/Uri;"
+      ],
+      "key": "23e31c3f00172abe",
+      "methods": [
+        "<init>(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)V",
+        "onClick(Landroid/content/DialogInterface;I)V"
+      ],
+      "new_sha256": "7d306a80bb4e1e993388e1d9924d8e55568495ccd63cf32c71ef40d89593d059",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda22.smali": {
+      "fields": [
+        ".field public final synthetic f$0:Lkotlin/jvm/internal/Ref$BooleanRef;",
+        ".field public final synthetic f$1:Lcom/playforge/playforge/GameLibrary301;",
+        ".field public final synthetic f$2:Lio/flutter/plugin/common/MethodChannel$Result;",
+        ".field public final synthetic f$3:Landroid/widget/RadioGroup;",
+        ".field public final synthetic f$4:Ljava/util/List;",
+        ".field public final synthetic f$5:Landroid/net/Uri;",
+        ".field public final synthetic f$6:Ljava/lang/String;",
+        ".field public final synthetic f$7:Landroid/net/Uri;"
+      ],
+      "key": "a27152cf9804c406",
+      "methods": [
+        "<init>(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;)V",
+        "onClick(Landroid/content/DialogInterface;I)V"
+      ],
+      "new_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "old_sha256": "78cd3fa3af201a5a9724b4473bf3ca377a4ac5c2141f113e704af2346f77c7ee"
+    },
+    "com/playforge/playforge/GameLibrary301.smali": {
+      "fields": [],
+      "key": "424fdd3ec61a72e4",
+      "methods": [
+        "handle$lambda$21(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V",
+        "handle$lambda$22(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V",
+        "handle(Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V"
+      ],
+      "new_sha256": "50c06ce7d56f106be956450aacde1dc28026197086bd5b034f0dc1a0d2732ef4",
+      "old_sha256": "f0a6ebd792a8d8b2a3389be16d3efc97cf94d32e72fc5a2cdbafb9af8e21fca0"
+    },
+    "com/playforge/playforge/LiveDeltaAdaptive433$Frame.smali": {
+      "fields": [
+        ".field final changedTiles:I",
+        ".field final kind:I",
+        ".field final sequence:J",
+        ".field final wirePayload:I",
+        ".field private final digest:[B",
+        ".field private final dirtyIds:[I",
+        ".field private final flatContent:[B",
+        ".field private final rgb:[B",
+        ".field private final streak:I",
+        ".field private final tree:[[B"
+      ],
+      "key": "22b8c7c57d130bb4",
+      "methods": [
+        "-$$Nest$fgetdigest(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)[B",
+        "-$$Nest$fgetflatContent(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)[B",
+        "-$$Nest$fgetrgb(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)[B",
+        "-$$Nest$fgetstreak(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)I",
+        "-$$Nest$fgettree(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)[[B",
+        "<init>(J[B[BIII[I[[BI[B)V",
+        "<init>(J[B[BIII[I[[BI[BLcom/playforge/playforge/LiveDeltaAdaptive433-IA;)V",
+        "copyArgb([I)V",
+        "independentRgbCopy()[B",
+        "updateArgb([IJZ)Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;"
+      ],
+      "new_sha256": "458862f0abbf314b57b0ccd91aff9b64375116be6ac7dca8a8316d0894794800",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaAdaptive433$Region.smali": {
+      "fields": [
+        ".field final height:I",
+        ".field final width:I",
+        ".field final x:I",
+        ".field final y:I"
+      ],
+      "key": "2d959646d0c06117",
+      "methods": [
+        "<init>(IIII)V",
+        "<init>(IIIILcom/playforge/playforge/LiveDeltaAdaptive433-IA;)V"
+      ],
+      "new_sha256": "c3608b42063c5ab66858500e3fe63c8991c904b6370c0b071b98de5958b92b2e",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaAdaptive433$Update.smali": {
+      "fields": [
+        ".field final convertedPixels:I",
+        ".field final fallbackFull:Z",
+        ".field final full:Z",
+        ".field private final regions:[Lcom/playforge/playforge/LiveDeltaAdaptive433$Region;"
+      ],
+      "key": "73d8072e8e43f96b",
+      "methods": [
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDeltaAdaptive433$Region;)V",
+        "<init>(IZZ[Lcom/playforge/playforge/LiveDeltaAdaptive433$Region;Lcom/playforge/playforge/LiveDeltaAdaptive433-IA;)V",
+        "region(I)Lcom/playforge/playforge/LiveDeltaAdaptive433$Region;",
+        "regionCount()I"
+      ],
+      "new_sha256": "d64e96be041ef69100732bc557a173d35f27edb002be91a8edbf369e8147392a",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaAdaptive433-IA.smali": {
+      "fields": [],
+      "key": "06554002f733c922",
+      "methods": [],
+      "new_sha256": "bc022e75e7c6c112a9ff496dff88a4d790257fe69f45b676826d6c55f71a80ee",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/LiveDeltaAdaptive433.smali": {
+      "fields": [
+        ".field private base:Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;",
+        ".field private next:J",
+        ".field private pending:Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;",
+        ".field private static final EMPTY_UPDATE:Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;",
+        ".field private static final FULL_FALLBACK:Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;",
+        ".field private static final FULL_REGION:[Lcom/playforge/playforge/LiveDeltaAdaptive433$Region;",
+        ".field private static final FULL_UPDATE:Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;",
+        ".field private terminal:Z",
+        ".field static final ACK:I = 0x0",
+        ".field static final COLS:I = 0x14",
+        ".field static final CONTROL:I = 0x18",
+        ".field static final CONTROL_MAGIC:I = 0x50464131",
+        ".field static final FLAT_DELTA:I = 0x1",
+        ".field static final HEADER:I = 0x88",
+        ".field static final HEIGHT:I = 0x2d0",
+        ".field static final KEY:I = 0x0",
+        ".field static final MAGIC:I = 0x50464134",
+        ".field static final RGB:I = 0x2a3000",
+        ".field static final ROWS:I = 0xc",
+        ".field static final STOP:I = 0x2",
+        ".field static final TAP:I = 0x1",
+        ".field static final TILE:I = 0x40",
+        ".field static final TILES:I = 0xf0",
+        ".field static final TREE_DELTA:I = 0x2",
+        ".field static final TREE_REBUILD:I = 0x3",
+        ".field static final WIDTH:I = 0x500"
+      ],
+      "key": "05853539b97e8dfe",
+      "methods": [
+        "-$$Nest$sfgetEMPTY_UPDATE()Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;",
+        "-$$Nest$sfgetFULL_FALLBACK()Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;",
+        "-$$Nest$sfgetFULL_UPDATE()Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;",
+        "<clinit>()V",
+        "<init>()V",
+        "active()V",
+        "allZero([B)Z",
+        "changedWireBytes([B[B)J",
+        "closeState()V",
+        "fail(Ljava/lang/String;)Ljava/io/IOException;",
+        "read(Ljava/io/InputStream;)Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;",
+        "readFully(Ljava/io/InputStream;[BII)V",
+        "respond(Ljava/io/OutputStream;Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;III)V"
+      ],
+      "new_sha256": "707541771465074ca933939dfedc5ac9d3a1962df9c6a4da49907e32ffbd757b",
+      "old_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "com/playforge/playforge/SelectedDesktopSession395$State.smali": {
+      "fields": [
+        ".field private final adaptive435:Z"
+      ],
+      "key": "6c9150295a78caec",
+      "methods": [
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;Z)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZ)V",
+        "<init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V",
+        "getAdaptive435()Z"
+      ],
+      "new_sha256": "ba7cf1f74586a743f4d213a34cf1c3c1e9eda5b293041bc95f24ddf9b7b40783",
+      "old_sha256": "7c898b208acfcb62802aaabe1d7fd6bb8d40e35849c36afba9b4e728a9d5d483"
+    },
+    "com/playforge/playforge/SelectedDesktopSession395.smali": {
+      "fields": [],
+      "key": "12e92ccfd9a84419",
+      "methods": [
+        "begin$default(Lcom/playforge/playforge/SelectedDesktopSession395;Landroid/app/Activity;ZILjava/lang/Object;)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin$default(Lcom/playforge/playforge/SelectedDesktopSession395;Landroid/app/Activity;ZZILjava/lang/Object;)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin(Landroid/app/Activity;Z)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+        "begin(Landroid/app/Activity;ZZ)Lcom/playforge/playforge/SelectedDesktopSession395$State;"
+      ],
+      "new_sha256": "d6001b68cc15059a738f2b84d53f3eabc880e6f3f7f6e80767fb2458429ec136",
+      "old_sha256": "d229782ba7d71564f8162f48642e827c82d84c914086a799931096d6f5e84986"
+    },
+    "com/playforge/playforge/SelectedLaunch422$Mode.smali": {
+      "fields": [
+        ".field public static final enum SELECTED_LIVE_ADAPTIVE:Lcom/playforge/playforge/SelectedLaunch422$Mode;"
+      ],
+      "key": "69095d37645433af",
+      "methods": [
+        "$values()[Lcom/playforge/playforge/SelectedLaunch422$Mode;",
+        "<clinit>()V",
+        "getAdaptive435()Z"
+      ],
+      "new_sha256": "d790ea1b8318b547c8850948c12efb8c67bf0b706b5d82d19b18fe9b841d933e",
+      "old_sha256": "90b2738f6bc5a0a9f5d536e641a7a97c9256d4267406c968120abce98a1fc71a"
+    }
+  },
+  "residual_review_notes": {
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda1.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {v0, v1, v2, v3}, Lcom/playforge/playforge/AdaptiveScreen435;->serve$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda10.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {v0, p1}, Lcom/playforge/playforge/AdaptiveScreen435;->$r8$lambda$W9dlUTq-xZ0PapwG4LXDDaJFnWo(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/content/DialogInterface;)V",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda2.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {v0, v1, v2}, Lcom/playforge/playforge/AdaptiveScreen435;->$r8$lambda$xlvdfxz2CoIFV7k1-VAR_LCHZ6c(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Lkotlin/Unit;",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda3.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {p1, p2}, Lcom/playforge/playforge/AdaptiveScreen435;->awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda4.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {v0, v1, v2}, Lcom/playforge/playforge/AdaptiveScreen435;->updateStatus$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;J)V",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda5.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {v0, v1}, Lcom/playforge/playforge/AdaptiveScreen435;->requireEpoch424$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Z",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda6.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {v0}, Lcom/playforge/playforge/AdaptiveScreen435;->show$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda7.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {v0}, Lcom/playforge/playforge/AdaptiveScreen435;->finishUi$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;)V",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda8.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static/range {v0 .. v6}, Lcom/playforge/playforge/AdaptiveScreen435;->$r8$lambda$7L4VsHIhsCp6Y_7P8d3hi6qK3PE(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda9.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact compiler synthetic forwarding call(s): invoke-static {v0, p1}, Lcom/playforge/playforge/AdaptiveScreen435;->$r8$lambda$nIlyMUqa_z1glaA5uR-I6Lmer3Q(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/view/View;)V",
+    "com/playforge/playforge/AdaptiveScreen435$Companion.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact residual methods: <init>()V, <init>(Lkotlin/jvm/internal/DefaultConstructorMarker;)V, displayArgs(Ljava/util/List;)Ljava/util/List;, prepare(Landroid/app/Activity;Ljava/io/File;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function0;)Lcom/playforge/playforge/AdaptiveScreen435;",
+    "com/playforge/playforge/AdaptiveScreen435$FrameInput.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact residual methods: <init>(Lcom/playforge/playforge/AdaptiveScreen435;Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)V, read()I, read([BII)I",
+    "com/playforge/playforge/AdaptiveScreen435$Size.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact residual methods: <init>(II)V, component1()I, component2()I, copy$default(Lcom/playforge/playforge/AdaptiveScreen435$Size;IIILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreen435$Size;, copy(II)Lcom/playforge/playforge/AdaptiveScreen435$Size;, equals(Ljava/lang/Object;)Z, getH()I, getW()I, hashCode()I, toString()Ljava/lang/String;",
+    "com/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact residual methods: <init>(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/AdaptiveScreen435$Size;)V, component1()Landroid/view/SurfaceHolder;, component2()Lcom/playforge/playforge/AdaptiveScreen435$Size;, copy$default(Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;Landroid/view/SurfaceHolder;Lcom/playforge/playforge/AdaptiveScreen435$Size;ILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;, copy(Landroid/view/SurfaceHolder;Lcom/playforge/playforge/AdaptiveScreen435$Size;)Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;, equals(Ljava/lang/Object;)Z, getGeometry()Lcom/playforge/playforge/AdaptiveScreen435$Size;, getHolder()Landroid/view/SurfaceHolder;, hashCode()I, toString()Ljava/lang/String;",
+    "com/playforge/playforge/AdaptiveScreen435$Tap.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact residual methods: <init>(JIIJ)V, component1()J, component2()I, component3()I, component4()J, copy$default(Lcom/playforge/playforge/AdaptiveScreen435$Tap;JIIJILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreen435$Tap;, copy(JIIJ)Lcom/playforge/playforge/AdaptiveScreen435$Tap;, equals(Ljava/lang/Object;)Z, getSeq()J, getTime()J, getX()I, getY()I, hashCode()I, toString()Ljava/lang/String;",
+    "com/playforge/playforge/AdaptiveScreen435$responseOutput$1.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact residual methods: <init>(Lcom/playforge/playforge/AdaptiveScreen435;Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)V, write(I)V, write([BII)V",
+    "com/playforge/playforge/AdaptiveScreen435$show$1$2.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact residual methods: <init>(Lcom/playforge/playforge/AdaptiveScreen435;)V, surfaceChanged(Landroid/view/SurfaceHolder;III)V, surfaceCreated(Landroid/view/SurfaceHolder;)V, surfaceDestroyed(Landroid/view/SurfaceHolder;)V",
+    "com/playforge/playforge/AdaptiveScreen435.smali": "New transport is exact derived old UI/peer/guard/epoch/paint/stop logic, new strict PFA4 parser and ACK mode counters verified. Exact residual methods: $r8$lambda$7L4VsHIhsCp6Y_7P8d3hi6qK3PE(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z, $r8$lambda$W9dlUTq-xZ0PapwG4LXDDaJFnWo(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/content/DialogInterface;)V, $r8$lambda$nIlyMUqa_z1glaA5uR-I6Lmer3Q(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/view/View;)V, $r8$lambda$xlvdfxz2CoIFV7k1-VAR_LCHZ6c(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Lkotlin/Unit;, <clinit>()V, <init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;)V, <init>(Landroid/app/Activity;Ljava/io/File;Landroid/net/LocalSocket;Landroid/net/LocalServerSocket;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/internal/DefaultConstructorMarker;)V, access$getActivity$p(Lcom/playforge/playforge/AdaptiveScreen435;)Landroid/app/Activity;, access$getAwake422$p(Lcom/playforge/playforge/AdaptiveScreen435;)Lcom/playforge/playforge/LiveAwake422;, access$getClosed$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicBoolean;, access$getClosingUi$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicBoolean;, access$getEpoch424$p(Lcom/playforge/playforge/AdaptiveScreen435;)Lcom/playforge/playforge/LiveEpoch424;, access$getPendingTap$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicReference;, access$getReady$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/CountDownLatch;, access$getSize$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicReference;, access$getStopSession$p(Lcom/playforge/playforge/AdaptiveScreen435;)Lkotlin/jvm/functions/Function1;, access$getSurface$p(Lcom/playforge/playforge/AdaptiveScreen435;)Ljava/util/concurrent/atomic/AtomicReference;, access$poll(Lcom/playforge/playforge/AdaptiveScreen435;Ljava/io/FileDescriptor;IJLkotlin/jvm/functions/Function0;)V, access$show(Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/functions/Function0;)V, awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;, close()V, finishUi$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;)V, finishUi()V, observe([BI)V, paint(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;Landroid/graphics/Bitmap;[IJZLcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)V, poll(Ljava/io/FileDescriptor;IJLkotlin/jvm/functions/Function0;)V, qemuArgs()Ljava/util/List;, requireClean(Ljava/lang/String;)V, requireEpoch424$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Z, requireEpoch424(Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)V, responseOutput(Ljava/io/FileDescriptor;JLkotlin/jvm/functions/Function0;)Ljava/io/OutputStream;, serve$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;, serve$lambda$1$3(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Lkotlin/Unit;, serve(IJLkotlin/jvm/functions/Function0;)V, show$lambda$0$2(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z, show$lambda$0$3$0(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/view/View;)V, show$lambda$0$4(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/content/DialogInterface;)V, show$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;)V, show(Lkotlin/jvm/functions/Function0;)V, stopFromUi()V, summary()Ljava/lang/String;, updateStatus$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;J)V, updateStatus()V",
+    "com/playforge/playforge/AdaptiveScreenEvidence435$$ExternalSyntheticLambda0.smali": "New strict ACKed mode/payload and exact qualified production marker/stage/SHM cleanup verifier, no old scalar/trace claim. Exact compiler synthetic forwarding call(s): invoke-static {p1}, Lcom/playforge/playforge/AdaptiveScreenEvidence435;->verify$lambda$7(Ljava/lang/String;)Ljava/lang/CharSequence;",
+    "com/playforge/playforge/AdaptiveScreenEvidence435$AckCounts.smali": "New strict ACKed mode/payload and exact qualified production marker/stage/SHM cleanup verifier, no old scalar/trace claim. Exact residual methods: <init>()V, accept(III)V, snapshot()Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;",
+    "com/playforge/playforge/AdaptiveScreenEvidence435$Counts$$ExternalSyntheticLambda0.smali": "New strict ACKed mode/payload and exact qualified production marker/stage/SHM cleanup verifier, no old scalar/trace claim. Exact compiler synthetic forwarding call(s): invoke-static {p1}, Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;->report$lambda$0(Lkotlin/Pair;)Ljava/lang/CharSequence;",
+    "com/playforge/playforge/AdaptiveScreenEvidence435$Counts.smali": "New strict ACKed mode/payload and exact qualified production marker/stage/SHM cleanup verifier, no old scalar/trace claim. Exact residual methods: <init>(JJJJJJJ)V, component1()J, component2()J, component3()J, component4()J, component5()J, component6()J, component7()J, copy$default(Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;JJJJJJJILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;, copy(JJJJJJJ)Lcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;, equals(Ljava/lang/Object;)Z, getFlatDynamic()J, getFlatKey()J, getFlatStatic()J, getPayload()J, getTreeDynamic()J, getTreeRebuild()J, getTreeStatic()J, hashCode()I, modes()Ljava/util/List;, report$lambda$0(Lkotlin/Pair;)Ljava/lang/CharSequence;, report()Ljava/lang/String;, toString()Ljava/lang/String;",
+    "com/playforge/playforge/AdaptiveScreenEvidence435$Stage.smali": "New strict ACKed mode/payload and exact qualified production marker/stage/SHM cleanup verifier, no old scalar/trace claim. Exact residual methods: <init>(JJJJ)V, component1()J, component2()J, component3()J, component4()J, copy$default(Lcom/playforge/playforge/AdaptiveScreenEvidence435$Stage;JJJJILjava/lang/Object;)Lcom/playforge/playforge/AdaptiveScreenEvidence435$Stage;, copy(JJJJ)Lcom/playforge/playforge/AdaptiveScreenEvidence435$Stage;, equals(Ljava/lang/Object;)Z, getMax()J, getMin()J, getN()J, getSum()J, hashCode()I, toString()Ljava/lang/String;",
+    "com/playforge/playforge/AdaptiveScreenEvidence435.smali": "New strict ACKed mode/payload and exact qualified production marker/stage/SHM cleanup verifier, no old scalar/trace claim. Exact residual methods: <clinit>()V, <init>()V, access$getModeNames$p()Ljava/util/List;, verify$exact(Ljava/util/List;Ljava/lang/String;)I, verify$lambda$7(Ljava/lang/String;)Ljava/lang/CharSequence;, verify$numbers(Lkotlin/text/MatchResult;)Ljava/util/List;, verify$one(Ljava/util/List;Ljava/lang/String;Lkotlin/text/Regex;)Lkotlin/Pair;, verify(Ljava/lang/String;JLcom/playforge/playforge/AdaptiveScreenEvidence435$Counts;)V",
+    "com/playforge/playforge/AdaptiveTree433.smali": "New domain-separated PFA4 tree and envelope, independent vectors and exact source pinned. Exact residual methods: <init>()V, content([[B)[B, domain(Ljava/security/MessageDigest;I)V, envelope(JIIJ[B[B)[B, key([B)[[B, leaf([BILjava/security/MessageDigest;)[B, pad(ILjava/security/MessageDigest;)[B, parent(I[B[BLjava/security/MessageDigest;)[B, sha()Ljava/security/MessageDigest;, u16(Ljava/security/MessageDigest;I)V, u64(Ljava/security/MessageDigest;J)V, update([[B[B[I)[[B",
+    "com/playforge/playforge/DirectChoiceStyle394.smali": "Only radio bound expands 6 to 7; palette, contrast and radio membership checks retained. Exact residual methods: content(Landroid/widget/RadioGroup;Ljava/util/List;)Landroid/widget/ScrollView;",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda10.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static {v0, p1}, Lcom/playforge/playforge/FixedSession315;->run$lambda$22(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit; | invoke-static/range {v0 .. v8}, Lcom/playforge/playforge/FixedSession315;->run$lambda$35(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda11.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static {v0, v1, v2}, Lcom/playforge/playforge/FixedSession315;->run$lambda$23(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda15.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static {v0, p1}, Lcom/playforge/playforge/FixedSession315;->run$lambda$23(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda16.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static {v0, v1, v2}, Lcom/playforge/playforge/FixedSession315;->run$lambda$24(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda17.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static {v0, p1}, Lcom/playforge/playforge/FixedSession315;->run$lambda$25(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda18.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static {v0, v1, v2}, Lcom/playforge/playforge/FixedSession315;->run$lambda$26(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda21.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static {v0, v1, v2}, Lcom/playforge/playforge/FixedSession315;->$r8$lambda$hOF-gyL2LvR-v0FnEu5jVmIPQjE(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda5.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static/range {v0 .. v7}, Lcom/playforge/playforge/FixedSession315;->run$lambda$31(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda8.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact compiler synthetic forwarding call(s): invoke-static/range {v0 .. v7}, Lcom/playforge/playforge/FixedSession315;->$r8$lambda$skrv2bEj6EGBOseywuLcUpDDS7M(Lcom/playforge/playforge/AdaptiveScreen435;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V",
+    "com/playforge/playforge/FixedSession315.smali": "New adaptive pin/staging/worker/reader/terminal/cleanup branch; old PF425 and fixed diagnostic branches retained and exact checks preserved. Exact residual methods: $r8$lambda$hOF-gyL2LvR-v0FnEu5jVmIPQjE(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;, $r8$lambda$skrv2bEj6EGBOseywuLcUpDDS7M(Lcom/playforge/playforge/AdaptiveScreen435;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V, run$lambda$22(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;, run$lambda$23(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;, run$lambda$23(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;, run$lambda$24(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;, run$lambda$25(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;, run$lambda$26(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;, run$lambda$31(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V, run$lambda$33$0$0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;, run$lambda$33$0(Lcom/playforge/playforge/AdaptiveScreen435;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V, run$lambda$35(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V, run()Ljava/util/Map;",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda18.smali": "New explicit seventh radio and adaptive flag; selected persisted URI/entry and cancellation-aware SAF checks unchanged, old fixed diagnostic retained. Exact compiler synthetic forwarding call(s): invoke-static/range {v0 .. v9}, Lcom/playforge/playforge/GameLibrary301;->handle$lambda$22(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda22.smali": "New explicit seventh radio and adaptive flag; selected persisted URI/entry and cancellation-aware SAF checks unchanged, old fixed diagnostic retained. Exact compiler synthetic forwarding call(s): invoke-static/range {v0 .. v9}, Lcom/playforge/playforge/GameLibrary301;->handle$lambda$21(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V",
+    "com/playforge/playforge/GameLibrary301.smali": "New explicit seventh radio and adaptive flag; selected persisted URI/entry and cancellation-aware SAF checks unchanged, old fixed diagnostic retained. Exact residual methods: handle$lambda$21(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V, handle$lambda$22(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V, handle(Lio/flutter/plugin/common/MethodCall;Lio/flutter/plugin/common/MethodChannel$Result;)V",
+    "com/playforge/playforge/LiveDeltaAdaptive433$Frame.smali": "New parser checks explicit PFA4 v4, key period, immutable ACK base/mode/digest, sparse admission, flat static reuse, full reconstruction, fresh envelope. Exact residual methods: -$$Nest$fgetdigest(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)[B, -$$Nest$fgetflatContent(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)[B, -$$Nest$fgetrgb(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)[B, -$$Nest$fgetstreak(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)I, -$$Nest$fgettree(Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;)[[B, <init>(J[B[BIII[I[[BI[B)V, <init>(J[B[BIII[I[[BI[BLcom/playforge/playforge/LiveDeltaAdaptive433-IA;)V, copyArgb([I)V, independentRgbCopy()[B, updateArgb([IJZ)Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;",
+    "com/playforge/playforge/LiveDeltaAdaptive433$Region.smali": "New parser checks explicit PFA4 v4, key period, immutable ACK base/mode/digest, sparse admission, flat static reuse, full reconstruction, fresh envelope. Exact residual methods: <init>(IIII)V, <init>(IIIILcom/playforge/playforge/LiveDeltaAdaptive433-IA;)V",
+    "com/playforge/playforge/LiveDeltaAdaptive433$Update.smali": "New parser checks explicit PFA4 v4, key period, immutable ACK base/mode/digest, sparse admission, flat static reuse, full reconstruction, fresh envelope. Exact residual methods: <init>(IZZ[Lcom/playforge/playforge/LiveDeltaAdaptive433$Region;)V, <init>(IZZ[Lcom/playforge/playforge/LiveDeltaAdaptive433$Region;Lcom/playforge/playforge/LiveDeltaAdaptive433-IA;)V, region(I)Lcom/playforge/playforge/LiveDeltaAdaptive433$Region;, regionCount()I",
+    "com/playforge/playforge/LiveDeltaAdaptive433-IA.smali": "Exact new D8 synthetic marker class, no methods or fields; Java private nest access bridge only.",
+    "com/playforge/playforge/LiveDeltaAdaptive433.smali": "New parser checks explicit PFA4 v4, key period, immutable ACK base/mode/digest, sparse admission, flat static reuse, full reconstruction, fresh envelope. Exact residual methods: -$$Nest$sfgetEMPTY_UPDATE()Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;, -$$Nest$sfgetFULL_FALLBACK()Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;, -$$Nest$sfgetFULL_UPDATE()Lcom/playforge/playforge/LiveDeltaAdaptive433$Update;, <clinit>()V, <init>()V, active()V, allZero([B)Z, changedWireBytes([B[B)J, closeState()V, fail(Ljava/lang/String;)Ljava/io/IOException;, read(Ljava/io/InputStream;)Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;, readFully(Ljava/io/InputStream;[BII)V, respond(Ljava/io/OutputStream;Lcom/playforge/playforge/LiveDeltaAdaptive433$Frame;III)V",
+    "com/playforge/playforge/SelectedDesktopSession395$State.smali": "Adds immutable adaptive flag, requires existing live flag; old session ownership/cancellation and foreground checks retained. Exact residual methods: <init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;Z)V, <init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZ)V, <init>(Landroid/app/Activity;Lcom/playforge/playforge/LibraryLive328;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V, getAdaptive435()Z",
+    "com/playforge/playforge/SelectedDesktopSession395.smali": "Adds immutable adaptive flag, requires existing live flag; old session ownership/cancellation and foreground checks retained. Exact residual methods: begin$default(Lcom/playforge/playforge/SelectedDesktopSession395;Landroid/app/Activity;ZILjava/lang/Object;)Lcom/playforge/playforge/SelectedDesktopSession395$State;, begin$default(Lcom/playforge/playforge/SelectedDesktopSession395;Landroid/app/Activity;ZZILjava/lang/Object;)Lcom/playforge/playforge/SelectedDesktopSession395$State;, begin(Landroid/app/Activity;Z)Lcom/playforge/playforge/SelectedDesktopSession395$State;, begin(Landroid/app/Activity;ZZ)Lcom/playforge/playforge/SelectedDesktopSession395$State;",
+    "com/playforge/playforge/SelectedLaunch422$Mode.smali": "Appends enum only; first six exact order and flag values, seventh explicit adaptive, same selected basename. Exact residual methods: $values()[Lcom/playforge/playforge/SelectedLaunch422$Mode;, <clinit>()V, getAdaptive435()Z"
+  },
+  "review_version": 435,
+  "unmatched_new_classes": [
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda1.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda10.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda2.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda3.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda4.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda5.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda6.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda7.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda8.smali",
+    "com/playforge/playforge/AdaptiveScreen435$$ExternalSyntheticLambda9.smali",
+    "com/playforge/playforge/AdaptiveScreenEvidence435$$ExternalSyntheticLambda0.smali",
+    "com/playforge/playforge/AdaptiveScreenEvidence435$Counts$$ExternalSyntheticLambda0.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda10.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda15.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda16.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda17.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda18.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda21.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda8.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda18.smali"
+  ],
+  "unmatched_new_methods": [
+    [
+      "AdaptiveScreen435",
+      "$r8$lambda$7L4VsHIhsCp6Y_7P8d3hi6qK3PE(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z"
+    ],
+    [
+      "AdaptiveScreen435",
+      "$r8$lambda$W9dlUTq-xZ0PapwG4LXDDaJFnWo(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "AdaptiveScreen435",
+      "$r8$lambda$nIlyMUqa_z1glaA5uR-I6Lmer3Q(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/view/View;)V"
+    ],
+    [
+      "AdaptiveScreen435",
+      "$r8$lambda$xlvdfxz2CoIFV7k1-VAR_LCHZ6c(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Lkotlin/Unit;"
+    ],
+    [
+      "AdaptiveScreen435",
+      "awake422$lambda$0(Landroid/view/SurfaceHolder;Z)Lkotlin/Unit;"
+    ],
+    [
+      "AdaptiveScreen435",
+      "finishUi$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;)V"
+    ],
+    [
+      "AdaptiveScreen435",
+      "requireEpoch424$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Z"
+    ],
+    [
+      "AdaptiveScreen435",
+      "serve$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/functions/Function0;J)Lkotlin/Unit;"
+    ],
+    [
+      "AdaptiveScreen435",
+      "serve$lambda$1$3(Lkotlin/jvm/functions/Function0;Lcom/playforge/playforge/AdaptiveScreen435;Lcom/playforge/playforge/AdaptiveScreen435$SurfaceEpoch424;)Lkotlin/Unit;"
+    ],
+    [
+      "AdaptiveScreen435",
+      "show$lambda$0$2(Lkotlin/jvm/internal/Ref$IntRef;Lcom/playforge/playforge/AdaptiveScreen435;Lkotlin/jvm/internal/Ref$FloatRef;Lkotlin/jvm/internal/Ref$FloatRef;ILandroid/view/View;Landroid/view/MotionEvent;)Z"
+    ],
+    [
+      "AdaptiveScreen435",
+      "show$lambda$0$3$0(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/view/View;)V"
+    ],
+    [
+      "AdaptiveScreen435",
+      "show$lambda$0$4(Lcom/playforge/playforge/AdaptiveScreen435;Landroid/content/DialogInterface;)V"
+    ],
+    [
+      "AdaptiveScreen435",
+      "show$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;)V"
+    ],
+    [
+      "AdaptiveScreen435",
+      "updateStatus$lambda$0(Lcom/playforge/playforge/AdaptiveScreen435;J)V"
+    ],
+    [
+      "AdaptiveScreenEvidence435",
+      "verify$lambda$7(Ljava/lang/String;)Ljava/lang/CharSequence;"
+    ],
+    [
+      "AdaptiveScreenEvidence435$Counts",
+      "report$lambda$0(Lkotlin/Pair;)Ljava/lang/CharSequence;"
+    ],
+    [
+      "FixedSession315",
+      "$r8$lambda$hOF-gyL2LvR-v0FnEu5jVmIPQjE(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "$r8$lambda$skrv2bEj6EGBOseywuLcUpDDS7M(Lcom/playforge/playforge/AdaptiveScreen435;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$23(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$24(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$25(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$26(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$33$0$0(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$33$0(Lcom/playforge/playforge/AdaptiveScreen435;IJLkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Ljava/lang/Process;Lcom/playforge/playforge/FixedSession315;)V"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$35(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$22(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V"
+    ]
+  ],
+  "unmatched_old_classes": [
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda10.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda11.smali",
+    "com/playforge/playforge/FixedSession315$$ExternalSyntheticLambda5.smali",
+    "com/playforge/playforge/GameLibrary301$$ExternalSyntheticLambda22.smali"
+  ],
+  "unmatched_old_methods": [
+    [
+      "FixedSession315",
+      "run$lambda$22(Lcom/playforge/playforge/SelectedDesktopSession395$State;Lcom/playforge/playforge/LiveStopCause421;)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$23(Lcom/playforge/playforge/FixedSession315;J)Lkotlin/Unit;"
+    ],
+    [
+      "FixedSession315",
+      "run$lambda$31(Ljava/lang/Process;Lkotlin/jvm/internal/Ref$ObjectRef;Ljava/util/concurrent/atomic/AtomicBoolean;Lcom/playforge/playforge/LibraryLive328;Ljava/io/ByteArrayOutputStream;ZLkotlin/jvm/internal/Ref$ObjectRef;Lkotlin/jvm/internal/Ref$ObjectRef;)V"
+    ],
+    [
+      "GameLibrary301",
+      "handle$lambda$21(Lkotlin/jvm/internal/Ref$BooleanRef;Lcom/playforge/playforge/GameLibrary301;Lio/flutter/plugin/common/MethodChannel$Result;Landroid/widget/RadioGroup;Ljava/util/List;Landroid/net/Uri;Ljava/lang/String;Landroid/net/Uri;Landroid/content/DialogInterface;I)V"
+    ]
+  ]
+}
