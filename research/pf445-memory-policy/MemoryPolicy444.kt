@@ -47,14 +47,25 @@ internal object MemoryPolicy444 {
         }
         return lines.takeLast(3)==listOf("PF444_SYNTHETIC_FILE_BYTES_UNCHANGED","PF444_SYNTHETIC_FILE_REMOVED","PF444_POLICY_CLASSIFICATION_COMPLETE_NOT_GAME_OR_SELINUX_ATTRIBUTION")
     }
-    internal fun shouldContinue(now:Long,deadline:Long,foreground:Boolean,lowMemory:Boolean,avail:Long,thermal:Int):Boolean =\n        now<deadline&&foreground&&!lowMemory&&avail>=268435456L&&thermal<3\n    internal fun terminalOkay(done:Boolean,exit:Int,readerAlive:Boolean,incomplete:Boolean,verified:Boolean,tempEmpty:Boolean):Boolean =\n        done&&exit==0&&!readerAlive&&!incomplete&&verified&&tempEmpty\n    fun run(activity:Activity,foreground:()->Boolean,start:(ProcessBuilder)->Process,release:(Process)->Unit):Map<String,Any>{
+    internal fun shouldContinue(now:Long,deadline:Long,foreground:Boolean,lowMemory:Boolean,avail:Long,thermal:Int):Boolean =
+        now<deadline&&foreground&&!lowMemory&&avail>=268435456L&&thermal<3
+    internal fun terminalOkay(done:Boolean,exit:Int,readerAlive:Boolean,incomplete:Boolean,verified:Boolean,tempEmpty:Boolean):Boolean =
+        done&&exit==0&&!readerAlive&&!incomplete&&verified&&tempEmpty
+    internal fun partialReport(raw:String,exit:Int?):String {
+        val safe=Regex("PF444_CASE name=(FILE_CLEAN_R_TO_RX|FILE_DIRTY_RW_TO_RX|ANON_DIRTY_RW_TO_RX) (mmap_rc=-1 mmap_errno=[0-9]{1,10} mprotect=not_attempted|mmap_rc=0 mmap_errno=0 mprotect_rc=(0|-1) mprotect_errno=[0-9]{1,10} bytes_never_executed=1)")
+        val partial=raw.lineSequence().mapNotNull{line->safe.matchEntire(line)?.let{it.groupValues[1] to line}}
+            .take(12).toList().groupBy{it.first}.values.filter{it.size==1}.map{it.single().second}.take(3).joinToString("\n")
+        return "PF445_ANDROID_CHILD_REPORT_INCOMPLETE_OR_UNRECOGNIZED; raw output withheld.\nPF445_ANDROID_CHILD_EXIT="+(exit?.toString() ?: "unavailable")+"\n"+partial
+    }
+    fun run(activity:Activity,foreground:()->Boolean,start:(ProcessBuilder)->Process,release:(Process)->Unit):Map<String,Any>{
         var dir:File?=null;var child:Process?=null;var reader:Thread?=null
         var report="";var status="memory_policy_incomplete";var clean=false
         try{
             fun resources():Boolean {
                 val info=ActivityManager.MemoryInfo()
                 (activity.getSystemService(Activity.ACTIVITY_SERVICE) as ActivityManager).getMemoryInfo(info)
-                return shouldContinue(SystemClock.elapsedRealtime(),Long.MAX_VALUE,foreground(),info.lowMemory,info.availMem,\n                    (activity.getSystemService(Activity.POWER_SERVICE) as PowerManager).currentThermalStatus)
+                return shouldContinue(SystemClock.elapsedRealtime(),Long.MAX_VALUE,foreground(),info.lowMemory,info.availMem,
+                    (activity.getSystemService(Activity.POWER_SERVICE) as PowerManager).currentThermalStatus)
             }
             check(activity.applicationInfo.targetSdkVersion==37&&resources())
             val native=File(activity.applicationInfo.nativeLibraryDir).canonicalFile
@@ -93,8 +104,10 @@ internal object MemoryPolicy444 {
             if(!done){p.destroyForcibly();check(p.waitFor(1500,TimeUnit.MILLISECONDS))}
             r.join(1500)
             check(!r.isAlive&&!incomplete.get())
-            report=output.toString("UTF-8").trimEnd()
-            check(terminalOkay(done,p.exitValue(),r.isAlive,incomplete.get(),validate(report,android.os.Process.myUid()),work.list()?.isEmpty()==true))
+            val raw=output.toString("UTF-8").trimEnd()
+            val valid=validate(raw,android.os.Process.myUid())
+            report=if(valid)raw else partialReport(raw,if(done)p.exitValue() else null)
+            check(terminalOkay(done,p.exitValue(),r.isAlive,incomplete.get(),valid,work.list()?.isEmpty()==true))
             status="memory_policy_observed_not_game"
         }catch(_:Exception){
             status="memory_policy_incomplete"

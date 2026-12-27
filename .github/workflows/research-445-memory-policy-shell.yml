@@ -1,4 +1,4 @@
-name: PF445 one additive synthetic Android memory policy diagnostic, retained PF443 app shell
+name: PF445 retained exact native proof, corrected Kotlin-only classification report
 on:
   push:
     branches: [research-355-direct-game-storage]
@@ -906,17 +906,20 @@ jobs:
           (d/"evidence/source-delta445.json").write_text(json.dumps({"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)},indent=2)+"\n")
           print("PF445_EXACT_ADDITIVE_DIAGNOSTIC_SOURCE_ONLY")
           PY445SOURCE
-      - name: Compile only the tiny NDK policy classifier and run synthetic host negatives
+      - name: Authenticate retained successful native and host proof; recreate exact tiny helper only
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          d="$RUNNER_TEMP/pf356-kotlin-replay";s=research/pf445-memory-policy;mkdir "$d/policy-host"
-          cp "$s/"{memory_policy444.c,host_inject_eacces444.c,host_inject_mmap444.c,test_policy444.py} "$d/policy-host/"
-          (cd "$d/policy-host";gcc -std=c11 -O2 -Wall -Wextra -Werror memory_policy444.c -o memory_policy444
-           gcc -std=c11 -O2 -Wall -Wextra -Werror memory_policy444.c host_inject_eacces444.c -Wl,--wrap=mprotect -o memory_policy444-injected
-           gcc -std=c11 -O2 -Wall -Wextra -Werror memory_policy444.c host_inject_mmap444.c -Wl,--wrap=mmap -o memory_policy444-mmap-injected
-           python3 -B test_policy444.py) | tee "$d/evidence/pf445-host-tests.txt"
+          d="$RUNNER_TEMP/pf356-kotlin-replay";s=research/pf445-memory-policy
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18001684879" | jq -e '.workflow_run.id==52175154007 and .size_in_bytes==60092 and .digest=="sha256:6dd47893ad813c73fd0b23eaf5ba5d313157fdfac1698c29f52eaf6d207cfd19" and .expired==false'
+          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize 60092 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18001684879/zip" -o "$d/retained-policy-proof.zip"
+          (cd "$d";echo '6dd47893ad813c73fd0b23eaf5ba5d313157fdfac1698c29f52eaf6d207cfd19  retained-policy-proof.zip'|sha256sum -c -)
+          mkdir "$d/retained-policy-proof";unzip -q "$d/retained-policy-proof.zip" -d "$d/retained-policy-proof"
+          cp "$d/retained-policy-proof/"{pf445-host-tests.txt,policy445-source.sha256} "$d/evidence/"
           grep -Fx PF444_ALL_HOST_TESTS_PASS_NO_MAPPED_BYTE_EXECUTION "$d/evidence/pf445-host-tests.txt"
           grep -Fx PF444_NEGATIVE_INJECTED_MMAP_FAILURE_FAIL_CLOSED_CLEANUP_PASS "$d/evidence/pf445-host-tests.txt"
+          sha256sum -c "$d/evidence/policy445-source.sha256"
           ndk="$ANDROID_HOME/ndk/27.3.13750724"
           if ! test -d "$ndk";then sdkmanager --install "ndk;27.3.13750724";fi
           tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -939,6 +942,9 @@ jobs:
           print("PF445_NEW_NATIVE_PIE_16K_PUBLIC_LIBC_ONLY")
           PYELF445
           sha256sum "$n" | awk '{print $1}' > app/android/app/src/main/assets/diagnostic/memory-policy444.sha256
+          cmp app/android/app/src/main/assets/diagnostic/memory-policy444.sha256 "$d/retained-policy-proof/memory-policy444.sha256"
+          grep -Fx 5ebabc75f3f19a91a46d90e8e300938cd41ae77855c278858aabf144405c720e app/android/app/src/main/assets/diagnostic/memory-policy444.sha256
+          test "$(stat -c %s "$n")" = 10856
           cp app/android/app/src/main/assets/diagnostic/memory-policy444.sha256 "$d/evidence/"
           stat -c %s "$n" > "$d/evidence/memory-policy444.bytes"
           sha256sum "$s/"{memory_policy444.c,host_inject_eacces444.c,host_inject_mmap444.c,test_policy444.py} > "$d/evidence/policy445-source.sha256"
@@ -965,7 +971,7 @@ jobs:
           python3 - "$d/evidence" <<'PYTEST'
           import pathlib,sys,xml.etree.ElementTree as ET
           d=pathlib.Path(sys.argv[1])
-          for n,count in (("DirectSessionEvidence355Test",2),("DirectHeaderWait356Test",3),("GraphicsInventory360Test",7),("GraphicsInventory360HostTest",1),("ZinkModule389Test",6),("SyntheticFixture390Test",8),("GraphicsRoute391Test",11),("DesktopRoute393Test",10),("DesktopCallbackEvidence394Test",7),("DirectChoiceStyle394Test",2),("DeltaPfd394Test",11),("ApprovedUpdatePolicyTest",4),("DesktopInventory395Test",6),("DesktopGameRoute395Test",5),("DesktopGameRoute416Test",5),("LiveScreenExit416Test",5),("LiveScreenMode416Test",1),("LiveStop421Test",16),("SelectedLaunch422Test",10),("LiveEpoch424Test",6),("ProductionScreen425Test",10),("PerfFixture426Test",5),("PerfAggregate426Test",7),("PerfAdmission426Test",2),("PerfGuestEvidence426Test",5),("AdaptiveScreenEvidence435Test",4),("KeyboardEvidence436Test",4),("PrivateUser438Test",6),("Optimization443Test",5),("DeveloperLinks395Test",2),("MemoryPolicy445Test",5)):
+          for n,count in (("DirectSessionEvidence355Test",2),("DirectHeaderWait356Test",3),("GraphicsInventory360Test",7),("GraphicsInventory360HostTest",1),("ZinkModule389Test",6),("SyntheticFixture390Test",8),("GraphicsRoute391Test",11),("DesktopRoute393Test",10),("DesktopCallbackEvidence394Test",7),("DirectChoiceStyle394Test",2),("DeltaPfd394Test",11),("ApprovedUpdatePolicyTest",4),("DesktopInventory395Test",6),("DesktopGameRoute395Test",5),("DesktopGameRoute416Test",5),("LiveScreenExit416Test",5),("LiveScreenMode416Test",1),("LiveStop421Test",16),("SelectedLaunch422Test",10),("LiveEpoch424Test",6),("ProductionScreen425Test",10),("PerfFixture426Test",5),("PerfAggregate426Test",7),("PerfAdmission426Test",2),("PerfGuestEvidence426Test",5),("AdaptiveScreenEvidence435Test",4),("KeyboardEvidence436Test",4),("PrivateUser438Test",6),("Optimization443Test",5),("DeveloperLinks395Test",2),("MemoryPolicy445Test",6)):
               x=ET.parse(d/(n+".xml")).getroot()
               assert x.attrib["tests"]==str(count) and x.attrib["failures"]==x.attrib["errors"]=="0",(n,x.attrib)
               assert x.attrib["skipped"]==("1" if n=="DeltaPfd394Test" else "0"),(n,x.attrib)

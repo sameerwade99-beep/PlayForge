@@ -45,6 +45,16 @@ class MemoryPolicy445Test {
         assertTrue(ready());assertFalse(ready(now=2));assertFalse(ready(fg=false));assertFalse(ready(low=true))
         assertFalse(ready(avail=268435455L));assertFalse(ready(thermal=3))
     }
+    @Test fun partialFailureWhitelistNeverLeaksUnexpectedPathsOrDuplicateCases(){
+        val one="PF444_CASE name=FILE_DIRTY_RW_TO_RX mmap_rc=0 mmap_errno=0 mprotect_rc=-1 mprotect_errno=13 bytes_never_executed=1"
+        val two="PF444_CASE name=ANON_DIRTY_RW_TO_RX mmap_rc=-1 mmap_errno=12 mprotect=not_attempted"
+        val privatePath="CANNOT LINK EXECUTABLE /data/user/0/com.playforge.playforge/cache/secret"
+        val x=MemoryPolicy444.partialReport(privatePath+"\n"+one+"\n"+two+"\n"+one,24)
+        assertFalse(x.contains("/data/"));assertFalse(x.contains("secret"));assertFalse(x.contains(one))
+        assertTrue(x.contains(two));assertTrue(x.contains("PF445_ANDROID_CHILD_EXIT=24"))
+        val y=MemoryPolicy444.partialReport(one+" /private/payload",null)
+        assertFalse(y.contains("/private/"));assertFalse(y.contains(one));assertTrue(y.contains("unavailable"))
+    }
     @Test fun terminalRequiresExitReaderIntegrityAndEmptyTemporaryDirectory(){
         fun good(done:Boolean=true,exit:Int=0,alive:Boolean=false,incomplete:Boolean=false,verified:Boolean=true,empty:Boolean=true)=
             MemoryPolicy444.terminalOkay(done,exit,alive,incomplete,verified,empty)
