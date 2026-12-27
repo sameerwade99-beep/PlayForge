@@ -983,7 +983,7 @@ jobs:
               assert stat.S_IMODE(parent.stat().st_mode)==0o2700
               child=pathlib.Path(tempfile.mkdtemp(prefix='fresh-',dir=parent))
               original=child.lstat();assert stat.S_IMODE(original.st_mode)==0o2700 and original.st_uid==os.getuid()
-              fd=os.open(child,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW|os.O_CLOEXEC)
+              fd=os.open(child,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
               try:
                   before=os.fstat(fd);ident=lambda s:(s.st_dev,s.st_ino,s.st_uid,s.st_gid)
                   assert ident(original)==ident(before) and stat.S_IMODE(before.st_mode)==0o2700
@@ -992,6 +992,20 @@ jobs:
                   assert stat.S_IMODE(before.st_mode)^stat.S_IMODE(after.st_mode)==0o2000
                   assert stat.S_IMODE(parent.stat().st_mode)==0o2700
               finally:os.close(fd)
+              # SDK has no public O_DIRECTORY; O_NOFOLLOW and O_NONBLOCK plus
+              # exact fstat directory gate reject symlink and wrong type
+              # before any descriptor mutation.
+              symlink=parent/'symlink';symlink.symlink_to(child)
+              try:
+                  os.open(symlink,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+              except OSError as e:assert e.errno==__import__('errno').ELOOP
+              else:raise AssertionError('symlink opened')
+              symlink.unlink()
+              fifo=parent/'fifo';os.mkfifo(fifo,0o600)
+              testfd=os.open(fifo,os.O_RDONLY|os.O_NOFOLLOW|os.O_CLOEXEC|os.O_NONBLOCK)
+              try:assert not stat.S_ISDIR(os.fstat(testfd).st_mode)
+              finally:os.close(testfd)
+              fifo.unlink()
               child.rmdir()
           (d/'evidence/pf448-host-mode.txt').write_text('PF448_HOST_OWN_FD_NORMALIZES_ONLY_SGID_EXACT_IDENTITY_AND_CLEANUP\n')
           print('PF448_HOST_OWN_FD_NORMALIZES_ONLY_SGID_EXACT_IDENTITY_AND_CLEANUP')

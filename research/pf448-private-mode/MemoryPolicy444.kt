@@ -147,7 +147,7 @@ internal object MemoryPolicy444 {
             check(privateModeAccepted(st.st_mode and 4095,OsConstants.S_ISDIR(st.st_mode),tempOwnerOkay==true,true))
             workspaceIdentity=st
             stage=Stage.TEMP_OPEN
-            val fd=Os.open(work.absolutePath,OsConstants.O_RDONLY or OsConstants.O_DIRECTORY or OsConstants.O_NOFOLLOW or OsConstants.O_CLOEXEC,0)
+            val fd=Os.open(work.absolutePath,OsConstants.O_RDONLY or OsConstants.O_NOFOLLOW or OsConstants.O_CLOEXEC or OsConstants.O_NONBLOCK,0)
             try{
                 val before=Os.fstat(fd)
                 check(sameDirectory(st,before)&&(before.st_mode and 4095)==tempMode)
