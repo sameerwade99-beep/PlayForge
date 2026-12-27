@@ -25,14 +25,14 @@ int main(void){
     puts("PF444_WINDOWS_X64_CPU_BEGIN");fflush(stdout);
     uint64_t f=0,h=workload(&f);
     if(!verified(h,f))return fail(72);
-    printf("PF398_FREESTANDING_UNTIMED_WORK_OK hash=%016" PRIx64 " fp=%" PRIu64 "\n",h,f);fflush(stdout);
+    printf("PF444_CPU_UNTIMED_WORK_OK hash=%016" PRIx64 " fp=%" PRIu64 "\n",h,f);fflush(stdout);
     if(!QueryPerformanceFrequency(&q)||q.QuadPart<=0||q.QuadPart>1000000000LL)return fail(73);
     frequency=(uint64_t)q.QuadPart;
     uint64_t initial;
     if(!clock_now(&initial))return fail(73);
     printf("PF444_QPC_FREQUENCY=%" PRIu64 "\n",frequency);fflush(stdout);
     for(int i=1;i<=ROUNDS;i++){
-        printf("PF398_FREESTANDING_TIMED_ROUND_BEGIN=%d\n",i);fflush(stdout);
+        printf("PF444_CPU_TIMED_ROUND_BEGIN=%d\n",i);fflush(stdout);
         uint64_t start,end;
         if(!clock_now(&start)||start<initial)return fail(73);
         f=0;h=workload(&f);
