@@ -48,6 +48,7 @@ try:
         base=None;base_sha=None;base_seq=0;blue=green=0;tapped=False;stopped=False;present_ready=False
         # Fixed synthetic all-printable input only; never save typed bytes in logs.
         input_codes=list(range(32,127))+[ord('X'),8,13];key_index=0
+        tap_rgb_sha=None;tap_deadline=None;edit_deadline=None;edit_hits=0;edit_ready=False
         first_capture=None;wine_exit=None;stop_reason=None;selected_ready=False
         def read_budget(default):
             if correctness and first_blue_ns is not None and not tapped:
@@ -134,6 +135,16 @@ try:
                     assert computed is not None;last_blue_hash=computed.hex();blue_hashes.add(last_blue_hash)
             if tag=='green' and tapped:green+=1
             op=0;x=y=0
+            # Known fixed synthetic EDIT rectangle from actual Win32 source, not an arbitrary game.
+            # Test real verified RGB in its lower interior (away from typed text), plus contrast.
+            edit_samples=[tuple(pixels[(yy*1280+xx)*3:(yy*1280+xx)*3+3]) for xx in (180,410,640,870,1100) for yy in (570,578)]
+            bright=sum(min(p)>=200 and max(p)-min(p)<=12 for p in edit_samples)
+            field_visible=bright>=8 and min(center)<160 and computed!=tap_rgb_sha
+            if tapped and not edit_ready and field_visible:edit_hits+=1
+            elif tapped and not edit_ready:edit_hits=0
+            if tapped and not edit_ready and edit_hits>=2:
+                edit_ready=True;edit_deadline=time.monotonic()+30
+                print('PF436_EDIT_VISIBLE_VERIFIED samples=%d/10 center=%s'%(bright,center),flush=True)
             if wine_exit is not None:
                 op=2;stopped=True
                 if tapped and green>=5 and wine_exit==0 and key_index==len(input_codes):
@@ -148,9 +159,16 @@ try:
                 op=2;stopped=True;stop_reason='NO_SECOND_FINGERPRINT_BEFORE_TAP' if len(blue_hashes)<2 else 'CORRECTNESS_TAP_GATE_DEADLINE'
                 print('%s frames=%d last_hash=%s'%(stop_reason,blue,last_blue_hash),flush=True)
             elif blue>=3 and not tapped and (not correctness or len(blue_hashes)>=2):
-                op=1;x=640;y=360;tapped=True
-            elif tapped and tag=='green' and key_index<len(input_codes):
-                op=3;x=input_codes[key_index];key_index+=1
+                op=1;x=640;y=360;tapped=True;tap_rgb_sha=computed;tap_deadline=time.monotonic()+5
+            elif tapped and not edit_ready and time.monotonic()>=tap_deadline:
+                op=2;stopped=True;stop_reason='EDIT_VISIBLE_DEADLINE'
+                print('PF436_EDIT_VISIBLE_DEADLINE samples=%s center=%s'%(edit_samples,center),flush=True)
+            elif edit_ready and key_index<len(input_codes):
+                if time.monotonic()>=edit_deadline or not field_visible:
+                    op=2;stopped=True;stop_reason='EDIT_INPUT_DEADLINE_OR_VISIBILITY_LOST'
+                    print('PF436_EDIT_INPUT_TIMEOUT_OR_LOSS count=%d samples=%s center=%s'%(key_index,edit_samples,center),flush=True)
+                else:
+                    op=3;x=input_codes[key_index];key_index+=1
             # Avoid saturating guest Xorg/TCG while the selected process starts.
             if not present_ready and op==0:time.sleep(0.5)
             ack_begin=time.monotonic_ns();c.sendall(struct.pack('!4sHHQHHHH',b'PFK2',2,24,seq,op,x,y,0));ack_end=time.monotonic_ns()
@@ -184,7 +202,7 @@ try:
     report={'wire_mode':mode,'trial':trial,'sender_digest_verified':True,'frames':rows,'visible_frames':len(visible),'visible_unique':len({r['sha256'] for r in visible}) if not nohash or correctness else None,'visible_wire_bytes':actual,'visible_full_frame_equivalent_bytes':full,'wire_reduction':1-actual/full if full else 0,'visible_transport_fps':(len(visible)-1)/span if span>0 else 0,'stop_reason':stop_reason,'wine_exit_before_stop':wine_exit,'qemu_exit':child_rc,'scope':'host exact accelerated Wine selected synthetic PE, full RGB viewport transport only; no tablet, GTA, game or physical scanout FPS'}
     (d/'evidence/frames.json').write_text(json.dumps(report,indent=2)+'\n')
     assert child_rc==0
-    assert key_index==len(input_codes)==98
+    assert edit_ready and key_index==len(input_codes)==98
     assert sum(r['op']==3 for r in rows)==98
     assert stop_reason=='verified_natural_wine_exit' and wine_exit==0 and tapped and blue>=3 and green>=5, stop_reason
     assert rows[0]['kind']==0
