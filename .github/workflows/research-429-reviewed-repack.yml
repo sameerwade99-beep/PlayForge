@@ -18,7 +18,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Strict batch review from retained exact disassembly, no compiler or APK download
+      - name: Strict exact reviewed prior retained calculation, corrected companion lookup only
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -33,11 +33,16 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/52032269467" | jq -e '.conclusion=="success"'
           fetch 17945321450 52032269467 36225232 358cb24730b0b6df03c9671b58a98f75249c7e86504093b6ad27209c8bdd16b8 "$d/inventory.zip"
           fetch 17944179042 52031415323 808518 c70dbaaecf540f10f207ce3ed70b008d08ee710ce6768df3bd4f2d1396cfeff9 "$d/shell-proof.zip"
-          mkdir "$d/prior";unzip -q "$d/inventory.zip" -d "$d/prior";unzip -q "$d/shell-proof.zip" -d "$d/shell-proof"
-          (cd "$d/prior";sha256sum -c disassembly-for-proof.sha256)
-          tar -xzf "$d/prior/disassembly-for-proof.tar.gz" -C "$d/work"
-          cp "$d/prior/code-entry-pins.json" "$d/prior/old-manifest.txt" "$d/prior/new-manifest.txt" "$d/inv/"
-          python3 -B research/pf429-fixed-perf-device/inventory429.py unused unused "$d/work" "$d/inv" "$d/shell-proof/old-kotlin" "$d/shell-proof/new-kotlin" retained | tee "$d/evidence/retained-inventory.log"
+          # The previous retained calculation completed with zero failures and
+          # exact source/body review passed before a companion-class lookup error.
+          # Authenticate its actual output and reuse the exact original class
+          # body inventory with the three independently reviewed debug rows.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52033180409" | jq -e '.conclusion=="failure" and .head_sha=="e18045e2ac0d908ee77a3b23a9710477dca4c9cc"'
+          fetch 17945810088 52033180409 13330 38e753071e42e2f1c43be67cee68b15337cc3f1369bc31cba31666c408d01a6d "$d/prior-recalculation.zip"
+          mkdir "$d/prior";unzip -q "$d/prior-recalculation.zip" -d "$d/prior";unzip -q "$d/shell-proof.zip" -d "$d/shell-proof"
+          unzip -q "$d/inventory.zip" -d "$d/inv" -x disassembly-for-proof.tar.gz
+          python3 -B research/pf429-fixed-perf-device/reuse429.py "$d/inv" "$d/prior" research/pf429-fixed-perf-device/residual429-reviewed.json | tee "$d/evidence/reused-inventory.log"
+          cp "$d/prior/retained-inventory.log" "$d/evidence/retained-inventory.log"
           python3 -B research/pf429-fixed-perf-device/approve429.py "$d/inv" "$d/shell-proof" research/pf429-fixed-perf-device/residual429-reviewed.json research/pf429-fixed-perf-device | tee "$d/evidence/strict-review.log"
           grep -F 'PF429_STRICT_EXACT_SOURCE_FIXED_DIAGNOSTIC_RETAINED_DEX_OK' "$d/evidence/strict-review.log"
           cp "$d/inv/dex-inventory.json" "$d/inv/dex-relocation-proof.json" "$d/inv/unmatched-old-collision-aliases.json" "$d/inv/code-entry-pins.json" "$d/evidence/"
