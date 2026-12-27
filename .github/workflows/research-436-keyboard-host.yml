@@ -279,11 +279,11 @@ jobs:
           cleanup(){ rc=$?; kill "$server" 2>/dev/null || true; (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256") >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; if test -f "$d/evidence/control.sha256"; then sha256sum -c "$d/evidence/control.sha256" >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; fi; exit "$rc"; }
           trap cleanup EXIT
           for i in $(seq 1 120); do
-            if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"; then break; fi
+            if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz" && grep -Fxq PF355_INTEGRATED_HOST_READY "$d/evidence/host.log"; then break; fi
             kill -0 "$server"; sleep 1
           done
           test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"
-          grep -F 'PF355_INTEGRATED_HOST_READY' "$d/evidence/host.log"
+          grep -Fx 'PF355_INTEGRATED_HOST_READY' "$d/evidence/host.log"
           data="$d/control/game.raw"; scratch="$d/scratch.raw"
           sha256sum "$data" > "$d/evidence/control.sha256"
           unzip -p "$d/benchmark-proof.zip" control.sha256 > "$d/pf417-control.sha256"
