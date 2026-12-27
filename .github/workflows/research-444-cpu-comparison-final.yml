@@ -1,0 +1,115 @@
+name: PF444 exact CPU PE empty isolated route gate correction
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-444-cpu-comparison-final.yml']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install signed distribution cross compiler and Wine host
+        run: |
+          set -euo pipefail
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update -qq
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends gcc-mingw-w64-x86-64 wine64 xvfb xauth zip
+      - name: Extract exact fixed workload; compile only Windows comparison executable
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf444"; mkdir -m700 "$d" "$d/evidence" "$d/PF444-CPU"
+          r=research/pf444-cpu-comparison; src=research/pf396-cpu-benchmark/bench.c
+          test "$(git hash-object "$src")" = 7c900c7f088e100a58bac36080d0ce8a995a5421
+          echo "f017c8718691e6c6930f9f2c25aa15807c9294d21bf1eeba740350de3e1bffff  $src" | sha256sum -c -
+          python3 - "$src" "$d/workload.h" <<'PY'
+          import pathlib,sys
+          a=pathlib.Path(sys.argv[1]).read_text()
+          begin=a.index("#define N ");end=a.index("int main(void)")
+          part=a[begin:end]
+          rows=part.splitlines(keepends=True);assert sum(l.startswith("static uint64_t now(") for l in rows)==1
+          work="".join(l for l in rows if not l.startswith("static uint64_t now("))
+          assert "static uint64_t workload" in work and "clock_gettime" not in work
+          pathlib.Path(sys.argv[2]).write_text(work)
+          PY
+          echo "85d3383175355490c2ea0887d7310624f5908605ceae9c05dfae6e49ccd8e9ee  $d/workload.h" | sha256sum -c -
+          x86_64-w64-mingw32-gcc -O2 -march=x86-64 -ffreestanding -fno-builtin -fno-fast-math -ffp-contract=off -Wall -Wextra -Werror -Wl,--no-insert-timestamp,--nxcompat,--dynamicbase -I"$d" "$r/win64_cpu444.c" -o "$d/PF444-CPU/PF444-CPU.exe"
+          x86_64-w64-mingw32-objdump -f "$d/PF444-CPU/PF444-CPU.exe" | tee "$d/evidence/pe-format.txt"
+          grep -F 'file format pei-x86-64' "$d/evidence/pe-format.txt"
+          x86_64-w64-mingw32-objdump -p "$d/PF444-CPU/PF444-CPU.exe" > "$d/evidence/pe-headers.txt"
+          grep -E 'Subsystem.*Windows CUI' "$d/evidence/pe-headers.txt"
+          grep -E 'DLL Name:' "$d/evidence/pe-headers.txt"
+          python3 - "$d/evidence/pe-headers.txt" <<'PY'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text()
+          names=re.findall(r'DLL Name: (\S+)',s);assert names and set(x.lower() for x in names)<= {'kernel32.dll','msvcrt.dll'}
+          assert re.search(r'NX_COMPAT',s) and re.search(r'DYNAMIC_BASE',s)
+          PY
+          (uname -m;x86_64-w64-mingw32-gcc --version; dpkg-query -W wine64 libwine gcc-mingw-w64-x86-64) > "$d/evidence/environment.txt"
+          cp "$src" "$r/win64_cpu444.c" "$d/workload.h" "$d/evidence/"
+          sha256sum "$src" "$d/workload.h" "$r/win64_cpu444.c" "$d/PF444-CPU/PF444-CPU.exe" > "$d/evidence/source-binary.sha256"
+          echo "00d04c9f5d885243c122b0425cf053f26e8416acab8720dbcf8ba346369188d7  $d/PF444-CPU/PF444-CPU.exe" | sha256sum -c -
+          test "$(stat -c %s "$d/PF444-CPU/PF444-CPU.exe")" -le 1048576
+          cp "$d/PF444-CPU/PF444-CPU.exe" "$d/evidence/compiled-PF444-CPU.exe"
+      - name: Actual hosted Wine execution in isolated network namespace
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf444"
+          test -x /usr/lib/wine/wine64
+          mkdir -m700 "$d/prefix"
+          # The package fetch was host-only. Actual Wine runs as the non-root runner
+          # in a private network namespace with no external interfaces/routes.
+          sudo unshare --net -- runuser -u "$(id -un)" -- env WINEPREFIX="$d/prefix" WINEDEBUG=-all WINEDLLOVERRIDES=mscoree,mshtml= timeout -k 5 120 xvfb-run -a -s '-screen 0 800x600x24' bash -c '
+            set -euo pipefail
+            test "$(id -u)" -ne 0
+            cat /proc/net/dev /proc/net/route > "$1/evidence/network-namespace.txt"
+            test "$(tail -n +3 /proc/net/dev | cut -d: -f1 | tr -d " ")" = lo
+            route_lines=$(wc -l < /proc/net/route)
+            test "$route_lines" -le 1
+            if test "$route_lines" -eq 1; then grep -q "^Iface" /proc/net/route; fi
+            echo PF444_PRIVATE_NETWORK_NAMESPACE_NO_EXTERNAL_ROUTE > "$1/evidence/network-gate.txt"
+            /usr/lib/wine/wine64 wineboot.exe -u >"$1/evidence/wineboot.txt" 2>&1
+            /usr/lib/wine/wine64 "$1/PF444-CPU/PF444-CPU.exe"
+          ' bash "$d" > "$d/evidence/wine-cpu.txt" 2> "$d/evidence/wine-stderr.txt"
+          tr -d '\r' < "$d/evidence/wine-cpu.txt" | tee "$d/evidence/wine-cpu-normalized.txt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,re,json,statistics
+          d=pathlib.Path(sys.argv[1]);s=(d/'evidence/wine-cpu-normalized.txt').read_text().splitlines()
+          assert s[0]=='PF444_WINDOWS_X64_CPU_BEGIN' and s[1]=='PF444_CPU_UNTIMED_WORK_OK hash=73a565af87967ad7 fp=1024539309'
+          assert re.fullmatch(r'PF444_QPC_FREQUENCY=[1-9][0-9]*',s[2]),s
+          assert len(s)==10 and s[-1]=='PF444_WINDOWS_X64_CPU_COMPLETE_NO_GAME_OR_FPS',s
+          result=[]
+          for i in range(1,4):
+              assert s[3+2*(i-1)]==f'PF444_CPU_TIMED_ROUND_BEGIN={i}'
+              m=re.fullmatch(fr'PF396_CPU round={i} hash=73a565af87967ad7 fp=1024539309 elapsed_ns=([1-9][0-9]*)',s[4+2*(i-1)])
+              assert m;result.append(int(m[1]))
+          assert all(0<n<=61_000_000_000 for n in result)
+          r=dict(samples_ns=result,median_ns=int(statistics.median(result)),scope='Hosted native x86-64 Wine distribution, same deterministic CPU workload; not Android QEMU or Box64 speed')
+          (d/'evidence/host-result.json').write_text(json.dumps(r,indent=2)+'\n')
+          print('PF444_ACTUAL_WINE_CPU_EXACT_3_ROUNDS_AND_NATURAL_EXIT_PASS',json.dumps(r))
+          PY
+      - name: Package tiny standalone fixture only
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf444"; cp research/pf444-cpu-comparison/README.txt "$d/README.txt"
+          (cd "$d"; zip -q -9 PF444-CPU.zip README.txt PF444-CPU/PF444-CPU.exe)
+          sha256sum "$d/PF444-CPU.zip" "$d/PF444-CPU/PF444-CPU.exe" > "$d/evidence/delivery.sha256"
+          stat -c '%s %n' "$d/PF444-CPU.zip" "$d/PF444-CPU/PF444-CPU.exe" > "$d/evidence/delivery.bytes"
+          test "$(stat -c %s "$d/PF444-CPU.zip")" -le 524288
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf444-tiny-cpu-comparison-zip
+          path: ${{ runner.temp }}/pf444/PF444-CPU.zip
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf444-exact-cpu-host-final-proof
+          path: ${{ runner.temp }}/pf444/evidence/
+          if-no-files-found: warn
+          retention-days: 14
