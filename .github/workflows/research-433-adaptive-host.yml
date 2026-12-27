@@ -59,10 +59,10 @@ jobs:
           unzip -p "$d/pf428-proof.zip" evidence-correctness/host-live.txt | grep -Fx "PF428_HOST_EXPECTED_WIRE=PFP2 trial=correctness sender_digest_verified=False observer_sha=all_correctness_only"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/52114040910" | jq -e '.conclusion=="success" and .head_sha=="3b8e87ef1e0a631e11cd4075237fe1c9fefdb060"'
           fetch 52114040910 17978741040 221086 cc177f60b599b305fc5a86137ca6fe1b0894ffbd07399030a83c85dbc047da29 "$d/pf430-proof.zip"
-          unzip -p "$d/pf430-proof.zip" evidence-pfa4/pfa4-java-negatives.txt > "$d/evidence/pf430-negatives-prior.txt"
+          unzip -p "$d/pf430-proof.zip" evidence-pfm3/pfm3-java-negatives.txt > "$d/evidence/pf430-negatives-prior.txt"
           grep -Fx 'REJECT omitted changed tile exact bounds' "$d/evidence/pf430-negatives-prior.txt"
           grep -Fx 'PYTHON/JAVA EXACT ROOTS AND INDEPENDENT RGB MATCH; 21 negatives' "$d/evidence/pf430-negatives-prior.txt"
-          unzip -p "$d/pf430-proof.zip" evidence-pfa4/actual-wire-java-proof.txt | grep -F PF430_ACTUAL_C_GUEST_JAVA_WIRE_ORACLE_PASS
+          unzip -p "$d/pf430-proof.zip" evidence-pfm3/actual-wire-java-proof.txt | grep -F PF430_ACTUAL_C_GUEST_JAVA_WIRE_ORACLE_PASS
           fetch 52026387827 17943325264 173679 0e8e411e64418958cf14b92621f7fed38534a0cbe4d838064a83e67377bf42d1 "$d/pf427-previous-failure.zip"
           unzip -p "$d/pf427-previous-failure.zip" evidence-shared/perf-java-proof.txt > "$d/evidence/prior-perf-java-proof.txt"
           grep -Fx 'PF426_PFP2_STRUCTURAL_NEGATIVES_PASS count=18 payload_tamper_NOT_detected_by_parser=1 independent_expected_pixels_detected=1 no_integrity_certification=1' "$d/evidence/prior-perf-java-proof.txt"
