@@ -88,6 +88,26 @@ assert "PerfScreen426;->prepare" in text("FixedSession315") or "PerfScreen426$Co
 assert "PerfGuestEvidence426;->verify" in text("PerfScreen426")
 assert "LiveDeltaCalTimed426" in text("PerfWire426") and "LiveDeltaPerfTimed426" in text("PerfWire426")
 assert "0x50465032" in text("LiveDeltaPerfTimed426") and "0x50465332" in text("LiveDeltaCalTimed426")
+def method(t,name):
+    m=[m.group(0) for m in re.finditer(r"(?ms)^\.method ([^\n]+)\n(.*?)^\.end method",t) if m[1].split()[-1].startswith(name+"(")]
+    assert len(m)==1,name
+    return m[0]
+main=text("MainActivity")
+for name,mask in (("runDirectGame355","const/high16 v20, 0x40000"),("runPreparedGame317","const v24, 0x7c000"),("testFixedProfile309","const v27, 0x7fe00")):
+    assert mask in method(main,name),name
+perf=method(main,"runPerfNoHash426")
+assert "preparePerf426" in perf and "ContentResolver" not in perf and "prepareSynthetic390" not in perf and "PerfSession426;->end" in perf
+bridge=method(text("AndroidDirectBridge355$Companion"),"preparePerf426")
+assert "PerfFixture426;->manifest" in bridge and "openManifest" in bridge and "const/4 v1, 0x0" in bridge
+p2=method(text("LiveDeltaPerfTimed426"),"read");p1=method(text("LiveDeltaCalTimed426"),"read")
+assert "LiveFrame414;->hash" not in p2 and "PerfReadTiming426;->verified" not in p2 and "PFP2 digest fields must be zero" in p2
+assert p1.count("LiveFrame414;->hash")==2 and p1.count("PerfReadTiming426;->verified")==2
+screen=method(text("PerfScreen426"),"serve")
+assert screen.count("PerfWire426$Frame;->respond")==1 and screen.index("PerfWire426$Frame;->respond")<screen.index("PerfWire426$Frame;->observerSha")
+assert all(token in screen for token in ("getPeerCredentials","getUid()","getPid()","PerfCorrectness426;->needsObserver","PerfAggregate426;->record","requireEpoch424"))
+assert all(not n.startswith(("com/playforge/playforge/LiveDelta415","com/playforge/playforge/LiveScreen416","com/playforge/playforge/ProductionScreen425")) for n in res)
+for n in ("LiveDeltaCalTimed426-IA","LiveDeltaPerfTimed426-IA"):
+    assert text(n)==".class public final synthetic Lcom/playforge/playforge/"+n+";\n.super Ljava/lang/Object;\n.source \"D8$SyntheticClass\"\n"
 import xml.etree.ElementTree as ET
 for name,count in (("PerfFixture426Test",5),("PerfAggregate426Test",7),("PerfAdmission426Test",2),("PerfGuestEvidence426Test",5)):
     x=ET.parse(src/(name+".xml")).getroot()
