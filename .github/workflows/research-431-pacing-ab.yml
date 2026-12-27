@@ -180,18 +180,15 @@ jobs:
           test "$(stat -c %s "$d/trusted-direct.bin")" = 36994324
           echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
           echo "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  $d/control.exe" | sha256sum -c -
-          g=16664341314; repo=sameerwade99-beep/PlayForge-Runtimes
-          gh api "repos/$repo/actions/artifacts/$g" | jq -e '.workflow_run.id==49085208471 and .expired==false and .size_in_bytes==98678025 and .digest=="sha256:7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787"'
-          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 98678025 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$repo/actions/artifacts/$g/zip" -o "$d/virgl.zip"
-          echo "7c5daa738d1104f74394a1f1bada517ebacf3fea85a0bf3cc2c7b20ddcdac787  $d/virgl.zip" | sha256sum -c -
-          python3 - "$d" <<'PY'
-          import pathlib,sys,zipfile
-          d=pathlib.Path(sys.argv[1])
-          with zipfile.ZipFile(d/"virgl.zip") as z:
-              names=[n for n in z.namelist() if n.endswith("/vgabios-virtio.bin") or n=="vgabios-virtio.bin"]
-              assert len(names)==1,names
-              (d/"boots/firmware/vgabios-virtio.bin").write_bytes(z.read(names[0]))
-          PY
+          # Exact previously staged firmware copy from retained PF386 compact candidate.
+          # Candidate boot qualification was separate; only one equally SHA-pinned firmware file is recovered.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51788984131" | jq -e '.conclusion=="failure" and .head_sha=="ee340d1400f74581f84425daddd1ca4190e4c722"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17850147259" | jq -e '.workflow_run.id==51788984131 and .expired==false and .size_in_bytes==96689597 and .digest=="sha256:3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 96689597 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17850147259/zip" -o "$d/firmware-recovery.zip"
+          test "$(stat -c %s "$d/firmware-recovery.zip")" = 96689597
+          echo "3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08  $d/firmware-recovery.zip" | sha256sum -c -
+          unzip -p "$d/firmware-recovery.zip" firmware/vgabios-virtio.bin > "$d/boots/firmware/vgabios-virtio.bin"
+          rm "$d/firmware-recovery.zip"
           echo "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee  $d/boots/firmware/vgabios-virtio.bin" | sha256sum -c -
           sha256sum "$d/boots/firmware/vgabios-virtio.bin" > "$d/evidence/extra-firmware.sha256"
           gh api "repos/$GITHUB_REPOSITORY/contents/android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt?ref=ff9ec6e1074fc851c462e40256c8e8bdf34388e8" --jq .content | base64 -d > "$d/library.kt"
