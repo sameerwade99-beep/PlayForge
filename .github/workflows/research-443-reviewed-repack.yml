@@ -1,4 +1,4 @@
-name: PF443 strict retained DEX review and exact unsigned PlayForge repack (no build)
+name: PF443 strict retained DEX review and exact unsigned PlayForge repack (machine event parsing corrected; no build)
 on:
   push:
     branches: [research-355-direct-game-storage]

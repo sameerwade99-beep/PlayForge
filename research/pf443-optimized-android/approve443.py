@@ -104,7 +104,19 @@ assert fsha(new["DeveloperLinks395Test.kt"])=="a719166bed710795238ebaf9b06d47324
 ui={"assets/flutter_assets/kernel_blob.bin":{"old_sha256":"36e94f82cdbf79cd8c5202715d8f26ef337dadfe6da982fb304fe7fc4aa6cf4b","new_sha256":"88184a01ac2e1f640fb8499ba6d3ff72d3eda253cf8d8007421001895e5e00b2","new_bytes":75296808,"new_compression":8}}
 assert J(src/"flutter-compiled-ui-delta.json")==ui
 assert "No issues found!" in (src/"flutter-analyze443.txt").read_text()
-ft=[json.loads(s) for s in (src/"flutter-tests443.jsonl").read_text().splitlines()]
+ft=[]
+started=0
+for s in (src/"flutter-tests443.jsonl").read_text().splitlines():
+    if not s.strip():continue
+    x=json.loads(s)
+    if isinstance(x,list):
+        assert x==[{"event":"test.startedProcess","params":{"vmServiceUri":None}}]
+        started+=1
+    else:
+        assert isinstance(x,dict)
+        ft.append(x)
+assert started==15
+assert all(x.get("result")=="success" and x.get("skipped") is False for x in ft if x.get("type")=="testDone" and x.get("hidden") is False)
 assert sum(x.get("type")=="testDone" and x.get("hidden") is False and x.get("skipped") is False and x.get("result")=="success" for x in ft)==39
 assert ft[-1]["type"]=="done" and ft[-1]["success"] is True
 work=d.parent/"work"
