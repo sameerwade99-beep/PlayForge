@@ -39,6 +39,7 @@ class MemoryPolicy445Test {
             x.replace("PF444_UNMAP case=FILE_CLEAN_R_TO_RX rc=0 errno=0","PF444_UNMAP case=FILE_CLEAN_R_TO_RX rc=-1 errno=22")
         ))assertFalse(MemoryPolicy444.validate(y,10123))
     }
+    @Test fun exactSignedBaselineTargetIs36WithoutChangingPolicy(){assertTrue(MemoryPolicy444.targetAccepted(36));assertFalse(MemoryPolicy444.targetAccepted(37));assertFalse(MemoryPolicy444.targetAccepted(28))}
     @Test fun timeoutAndForegroundResourceGates(){
         fun ready(now:Long=1,deadline:Long=2,fg:Boolean=true,low:Boolean=false,avail:Long=268435456L,thermal:Int=0)=
             MemoryPolicy444.shouldContinue(now,deadline,fg,low,avail,thermal)

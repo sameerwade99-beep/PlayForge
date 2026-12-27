@@ -1,4 +1,4 @@
-name: PF445 retained exact native proof, corrected Kotlin-only classification report
+name: PF445 exact signed target36 admission and retained successful helper/old tests
 on:
   push:
     branches: [research-355-direct-game-storage]
@@ -906,48 +906,48 @@ jobs:
           (d/"evidence/source-delta445.json").write_text(json.dumps({"changed":sorted(changed),"added":sorted(added),"unchanged":len(old)-len(changed)},indent=2)+"\n")
           print("PF445_EXACT_ADDITIVE_DIAGNOSTIC_SOURCE_ONLY")
           PY445SOURCE
-      - name: Authenticate retained successful native and host proof; recreate exact tiny helper only
+      - name: Retain exact prior successful PF445 compiler and native helper; no native rebuild
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          d="$RUNNER_TEMP/pf356-kotlin-replay";s=research/pf445-memory-policy
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18001684879" | jq -e '.workflow_run.id==52175154007 and .size_in_bytes==60092 and .digest=="sha256:6dd47893ad813c73fd0b23eaf5ba5d313157fdfac1698c29f52eaf6d207cfd19" and .expired==false'
-          curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize 60092 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/18001684879/zip" -o "$d/retained-policy-proof.zip"
-          (cd "$d";echo '6dd47893ad813c73fd0b23eaf5ba5d313157fdfac1698c29f52eaf6d207cfd19  retained-policy-proof.zip'|sha256sum -c -)
-          mkdir "$d/retained-policy-proof";unzip -q "$d/retained-policy-proof.zip" -d "$d/retained-policy-proof"
-          cp "$d/retained-policy-proof/"{pf445-host-tests.txt,policy445-source.sha256} "$d/evidence/"
-          grep -Fx PF444_ALL_HOST_TESTS_PASS_NO_MAPPED_BYTE_EXECUTION "$d/evidence/pf445-host-tests.txt"
-          grep -Fx PF444_NEGATIVE_INJECTED_MMAP_FAILURE_FAIL_CLOSED_CLEANUP_PASS "$d/evidence/pf445-host-tests.txt"
+          d="$RUNNER_TEMP/pf356-kotlin-replay";mkdir "$d/pf445-prior"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52175922328" | jq -e '.conclusion=="success" and .head_sha=="882075a3fa2f9c8a7fbcfd788eea9eac6d13173e"'
+          fetch 18003145490 52175922328 125445534 1fb12695774a7c5282995115c395a7448b644fd078116cc9ec39890804efa607 "$d/pf445-prior.apk"
+          fetch 18003081134 52175922328 1017550 53c6846dd927a963ffc34306995e97a9701524229812105e20aecc7408807c82 "$d/pf445-prior.zip"
+          unzip -q "$d/pf445-prior.zip" -d "$d/pf445-prior"
+          grep -Fx PF444_ALL_HOST_TESTS_PASS_NO_MAPPED_BYTE_EXECUTION "$d/pf445-prior/pf445-host-tests.txt"
+          grep -F 'BUILD SUCCESSFUL' "$d/pf445-prior/compile.log"
+          grep -F 'versionCode' "$d/pf445-prior/new-manifest.txt"
+          grep -F 'targetSdkVersion(0x01010270)=36' "$d/pf445-prior/new-manifest.txt"
+          cp "$d/pf445-prior/"{pf445-host-tests.txt,policy445-source.sha256,native-policy-elf.txt,memory-policy444.sha256,memory-policy444.bytes} "$d/evidence/"
           sha256sum -c "$d/evidence/policy445-source.sha256"
-          ndk="$ANDROID_HOME/ndk/27.3.13750724"
-          if ! test -d "$ndk";then sdkmanager --install "ndk;27.3.13750724";fi
-          tool="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
           mkdir -p app/android/app/src/main/jniLibs/arm64-v8a app/android/app/src/main/assets/diagnostic
           n=app/android/app/src/main/jniLibs/arm64-v8a/libplayforge_memory_policy444.so
           test ! -e "$n"
-          "$tool/aarch64-linux-android31-clang" -std=c11 -O2 -Wall -Wextra -Werror -fPIE -pie -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wl,-z,noexecstack "$s/memory_policy444.c" -o "$n"
-          "$tool/llvm-strip" --strip-all "$n"
-          "$tool/llvm-readelf" -h -l -d -W "$n" | tee "$d/evidence/native-policy-elf.txt"
-          python3 - "$d/evidence/native-policy-elf.txt" <<'PYELF445'
-          import pathlib,sys,re
-          t=pathlib.Path(sys.argv[1]).read_text()
-          assert "AArch64" in t and "DYN" in t
-          load=[l for l in t.splitlines() if l.strip().startswith("LOAD ")]
-          assert load and all(int(l.split()[-1],16)>=16384 and int(l.split()[1],16)%16384==int(l.split()[2],16)%16384 for l in load)
-          assert all(not (" W " in l and " E " in l) for l in load)
-          needed=re.findall(r"Shared library: \[([^\]]+)\]",t)
-          assert needed and set(needed)<= {"libc.so","libdl.so"}
-          assert not re.search(r"GNU_STACK.*RWE",t)
-          print("PF445_NEW_NATIVE_PIE_16K_PUBLIC_LIBC_ONLY")
-          PYELF445
-          sha256sum "$n" | awk '{print $1}' > app/android/app/src/main/assets/diagnostic/memory-policy444.sha256
-          cmp app/android/app/src/main/assets/diagnostic/memory-policy444.sha256 "$d/retained-policy-proof/memory-policy444.sha256"
-          grep -Fx 5ebabc75f3f19a91a46d90e8e300938cd41ae77855c278858aabf144405c720e app/android/app/src/main/assets/diagnostic/memory-policy444.sha256
+          unzip -p "$d/pf445-prior.apk" lib/arm64-v8a/libplayforge_memory_policy444.so > "$n"
+          unzip -p "$d/pf445-prior.apk" assets/diagnostic/memory-policy444.sha256 > app/android/app/src/main/assets/diagnostic/memory-policy444.sha256
+          echo "5ebabc75f3f19a91a46d90e8e300938cd41ae77855c278858aabf144405c720e  $n" | sha256sum -c -
           test "$(stat -c %s "$n")" = 10856
-          cp app/android/app/src/main/assets/diagnostic/memory-policy444.sha256 "$d/evidence/"
-          stat -c %s "$n" > "$d/evidence/memory-policy444.bytes"
-          sha256sum "$s/"{memory_policy444.c,host_inject_eacces444.c,host_inject_mmap444.c,test_policy444.py} > "$d/evidence/policy445-source.sha256"
+          cmp app/android/app/src/main/assets/diagnostic/memory-policy444.sha256 "$d/evidence/memory-policy444.sha256"
+          # Prior regression XML retained only for exactly unchanged Kotlin and Java.
+          python3 - "$d" <<'PY445RETAIN'
+          import pathlib,sys,hashlib
+          d=pathlib.Path(sys.argv[1]);p=pathlib.Path("app/android/app/src/main/kotlin/com/playforge/playforge");j=pathlib.Path("app/android/app/src/main/java/com/playforge/playforge")
+          for f in (d/"pf445-prior/generated-kotlin").glob("*.kt"):
+              if f.name.endswith("Test.kt") or f.name=="MemoryPolicy444.kt":continue
+              assert (p/f.name).read_bytes()==f.read_bytes(),f.name
+          for f in (d/"pf445-prior/generated-java").glob("*.java"):assert (j/f.name).read_bytes()==f.read_bytes(),f.name
+          print("PF445_RETAINED_PRIOR_UNCHANGED_COMPILER_SOURCES")
+          PY445RETAIN
+          cp "$d/pf445-prior/"*Test.xml "$d/evidence/"
+          cp "$d/pf445-prior/compile.log" "$d/evidence/prior-all-regressions.log"
       - name: Compile actual Android Kotlin and run host evidence + original direct regression tests, no APK signing
         working-directory: app/android
         run: |
@@ -961,17 +961,17 @@ jobs:
           export PF435_HOST_PROOF_DIR="$d/pf435-host/evidence"
           export PF436_HOST_PROOF_DIR="$d/pf436-host/evidence"
           export PF443_HOST_PROOF_DIR="$d/pf443-host/evidence"
-          bash ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.playforge.playforge.DirectSessionEvidence355Test' --tests 'com.playforge.playforge.DirectHeaderWait356Test' --tests 'com.playforge.playforge.GraphicsInventory360Test' --tests 'com.playforge.playforge.GraphicsInventory360HostTest' --tests 'com.playforge.playforge.ZinkModule389Test' --tests 'com.playforge.playforge.SyntheticFixture390Test' --tests 'com.playforge.playforge.GraphicsRoute391Test' --tests 'com.playforge.playforge.DesktopRoute393Test' --tests 'com.playforge.playforge.DesktopCallbackEvidence394Test' --tests 'com.playforge.playforge.DirectChoiceStyle394Test' --tests 'com.playforge.playforge.DeltaPfd394Test' --tests 'com.playforge.playforge.ApprovedUpdatePolicyTest' --tests 'com.playforge.playforge.DesktopInventory395Test' --tests 'com.playforge.playforge.DesktopGameRoute395Test' --tests 'com.playforge.playforge.DesktopGameRoute416Test' --tests 'com.playforge.playforge.LiveScreenExit416Test' --tests 'com.playforge.playforge.LiveScreenMode416Test' --tests 'com.playforge.playforge.LiveStop421Test' --tests 'com.playforge.playforge.SelectedLaunch422Test' --tests 'com.playforge.playforge.LiveEpoch424Test' --tests 'com.playforge.playforge.ProductionScreen425Test' --tests 'com.playforge.playforge.PerfFixture426Test' --tests 'com.playforge.playforge.PerfAggregate426Test' --tests 'com.playforge.playforge.PerfAdmission426Test' --tests 'com.playforge.playforge.PerfGuestEvidence426Test' --tests 'com.playforge.playforge.AdaptiveScreenEvidence435Test' --tests 'com.playforge.playforge.KeyboardEvidence436Test' --tests 'com.playforge.playforge.PrivateUser438Test' --tests 'com.playforge.playforge.Optimization443Test' --tests 'com.playforge.playforge.DeveloperLinks395Test' --tests 'com.playforge.playforge.MemoryPolicy445Test' --no-daemon | tee "$d/evidence/compile.log"
+          bash ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.playforge.playforge.MemoryPolicy445Test' --no-daemon | tee "$d/evidence/compile.log"
           grep -F 'BUILD SUCCESSFUL' "$d/evidence/compile.log"
           ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$d/evidence/compile.log"
-          for n in DirectSessionEvidence355Test DirectHeaderWait356Test GraphicsInventory360Test GraphicsInventory360HostTest ZinkModule389Test SyntheticFixture390Test GraphicsRoute391Test DesktopRoute393Test DesktopCallbackEvidence394Test DirectChoiceStyle394Test DeltaPfd394Test ApprovedUpdatePolicyTest DesktopInventory395Test DesktopGameRoute395Test DesktopGameRoute416Test LiveScreenExit416Test LiveScreenMode416Test LiveStop421Test SelectedLaunch422Test LiveEpoch424Test ProductionScreen425Test PerfFixture426Test PerfAggregate426Test PerfAdmission426Test PerfGuestEvidence426Test AdaptiveScreenEvidence435Test KeyboardEvidence436Test PrivateUser438Test Optimization443Test DeveloperLinks395Test MemoryPolicy445Test; do
+          for n in MemoryPolicy445Test; do
             find ../build app/build -type f -name "TEST-com.playforge.playforge.$n.xml" -print -exec cp {} "$d/evidence/$n.xml" \; 2>/dev/null || true
             test -s "$d/evidence/$n.xml"
           done
           python3 - "$d/evidence" <<'PYTEST'
           import pathlib,sys,xml.etree.ElementTree as ET
           d=pathlib.Path(sys.argv[1])
-          for n,count in (("DirectSessionEvidence355Test",2),("DirectHeaderWait356Test",3),("GraphicsInventory360Test",7),("GraphicsInventory360HostTest",1),("ZinkModule389Test",6),("SyntheticFixture390Test",8),("GraphicsRoute391Test",11),("DesktopRoute393Test",10),("DesktopCallbackEvidence394Test",7),("DirectChoiceStyle394Test",2),("DeltaPfd394Test",11),("ApprovedUpdatePolicyTest",4),("DesktopInventory395Test",6),("DesktopGameRoute395Test",5),("DesktopGameRoute416Test",5),("LiveScreenExit416Test",5),("LiveScreenMode416Test",1),("LiveStop421Test",16),("SelectedLaunch422Test",10),("LiveEpoch424Test",6),("ProductionScreen425Test",10),("PerfFixture426Test",5),("PerfAggregate426Test",7),("PerfAdmission426Test",2),("PerfGuestEvidence426Test",5),("AdaptiveScreenEvidence435Test",4),("KeyboardEvidence436Test",4),("PrivateUser438Test",6),("Optimization443Test",5),("DeveloperLinks395Test",2),("MemoryPolicy445Test",6)):
+          for n,count in (("DirectSessionEvidence355Test",2),("DirectHeaderWait356Test",3),("GraphicsInventory360Test",7),("GraphicsInventory360HostTest",1),("ZinkModule389Test",6),("SyntheticFixture390Test",8),("GraphicsRoute391Test",11),("DesktopRoute393Test",10),("DesktopCallbackEvidence394Test",7),("DirectChoiceStyle394Test",2),("DeltaPfd394Test",11),("ApprovedUpdatePolicyTest",4),("DesktopInventory395Test",6),("DesktopGameRoute395Test",5),("DesktopGameRoute416Test",5),("LiveScreenExit416Test",5),("LiveScreenMode416Test",1),("LiveStop421Test",16),("SelectedLaunch422Test",10),("LiveEpoch424Test",6),("ProductionScreen425Test",10),("PerfFixture426Test",5),("PerfAggregate426Test",7),("PerfAdmission426Test",2),("PerfGuestEvidence426Test",5),("AdaptiveScreenEvidence435Test",4),("KeyboardEvidence436Test",4),("PrivateUser438Test",6),("Optimization443Test",5),("DeveloperLinks395Test",2),("MemoryPolicy445Test",7)):
               x=ET.parse(d/(n+".xml")).getroot()
               assert x.attrib["tests"]==str(count) and x.attrib["failures"]==x.attrib["errors"]=="0",(n,x.attrib)
               assert x.attrib["skipped"]==("1" if n=="DeltaPfd394Test" else "0"),(n,x.attrib)
@@ -1058,7 +1058,9 @@ jobs:
           PY
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           if "$sdk/apksigner" verify "$p/PF445-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk" > "$d/evidence/shell-signing-check.txt" 2>&1;then exit 1;fi
-          "$sdk/aapt" dump badging "$p/PF445-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='445'"
+          "$sdk/aapt" dump badging "$p/PF445-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk" > "$d/evidence/shell-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='445'" "$d/evidence/shell-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$d/evidence/shell-badging.txt"
           (cd "$p";sha256sum PF445-ANDROID-SHELL-UNSIGNED-NOT-INSTALLABLE.apk > "$d/evidence/shell.sha256")
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: success()

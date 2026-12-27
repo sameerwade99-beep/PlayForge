@@ -47,6 +47,7 @@ internal object MemoryPolicy444 {
         }
         return lines.takeLast(3)==listOf("PF444_SYNTHETIC_FILE_BYTES_UNCHANGED","PF444_SYNTHETIC_FILE_REMOVED","PF444_POLICY_CLASSIFICATION_COMPLETE_NOT_GAME_OR_SELINUX_ATTRIBUTION")
     }
+    internal fun targetAccepted(target:Int):Boolean = target==36
     internal fun shouldContinue(now:Long,deadline:Long,foreground:Boolean,lowMemory:Boolean,avail:Long,thermal:Int):Boolean =
         now<deadline&&foreground&&!lowMemory&&avail>=268435456L&&thermal<3
     internal fun terminalOkay(done:Boolean,exit:Int,readerAlive:Boolean,incomplete:Boolean,verified:Boolean,tempEmpty:Boolean):Boolean =
@@ -67,7 +68,7 @@ internal object MemoryPolicy444 {
                 return shouldContinue(SystemClock.elapsedRealtime(),Long.MAX_VALUE,foreground(),info.lowMemory,info.availMem,
                     (activity.getSystemService(Activity.POWER_SERVICE) as PowerManager).currentThermalStatus)
             }
-            check(activity.applicationInfo.targetSdkVersion==37&&resources())
+            check(targetAccepted(activity.applicationInfo.targetSdkVersion)&&resources())
             val native=File(activity.applicationInfo.nativeLibraryDir).canonicalFile
             val exe=File(native,"libplayforge_memory_policy444.so")
             check(exe.isFile&&exe.canonicalFile==exe.absoluteFile&&exe.parentFile==native&&exe.length() in 1L..1048576L)
