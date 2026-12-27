@@ -110,6 +110,9 @@ jobs:
           x86_64-w64-mingw32-objdump -f "$d/fixtures/DirectRead355.exe" | tee "$d/evidence/pe-file-format.txt"
           x86_64-w64-mingw32-objdump -p "$d/fixtures/DirectRead355.exe" | grep -E 'DLL Name:|AddressOfEntryPoint|Subsystem' | tee "$d/evidence/pe-imports-entry.txt"
           sha256sum "$d/pf432-flat" "$d/bootdelta/pf416-capture" "$d/fixtures/DirectRead355.exe" > "$d/evidence/dense432-new-binaries.sha256"
+          echo "8aee06d4186c68fc03823db3fef9ba5ed50b20f379de4e10d64587d73988c9a2  $d/pf432-flat" | sha256sum -c -
+          echo "257d5c3c52af27c53afab8263f334336c0a349e7d53a289d522fd55cc41f48be  $d/bootdelta/pf416-capture" | sha256sum -c -
+          echo "f2ab9e5bd5d3732e13e79f0ee1e1be7abf23d58a1f1347af10755952534e6f79  $d/fixtures/DirectRead355.exe" | sha256sum -c -
           readelf --version-info --wide "$d/pf432-flat" > "$d/evidence/flat432-abi.txt"
           python3 - "$d/evidence/flat432-abi.txt" <<'PY'
           import pathlib,re,sys
@@ -242,7 +245,10 @@ jobs:
           test "$(stat -c %s "$d/dense432-tree.cpio.gz")" -le 131072
           sha256sum "$d/dense432-tree.cpio.gz" "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny} > "$d/evidence/experiment427.sha256"
           cp "$d/bootdelta/init-guest" "$d/evidence/init-guest-experiment427"
+          test -s "$d/dense432-tree.cpio.gz"
+          rm "$d/bootdelta/pf416-capture"
           cp "$d/pf432-flat" "$d/bootdelta/pf416-capture"
+          cmp "$d/pf432-flat" "$d/bootdelta/pf416-capture"
           chmod 0555 "$d/bootdelta/pf416-capture";touch -d @0 "$d/bootdelta/pf416-capture"
           (cd "$d/bootdelta";printf '%s\n' init init-guest pf416-capture pf418-shm-deny | cpio --quiet -o -H newc --owner=0:0 --reproducible | gzip -n -9) > "$d/dense432-flat.cpio.gz"
           test "$(stat -c %s "$d/dense432-flat.cpio.gz")" -le 131072
