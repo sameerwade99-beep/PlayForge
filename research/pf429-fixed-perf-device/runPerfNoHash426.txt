@@ -1,0 +1,60 @@
+    /** Explicit fixed app-owned PF417 benchmark only. No selected URI or game row. */
+    private fun runPerfNoHash426(run:PerfAdmission426.Run):Map<String,Any> {
+        check(wineCandidateBusy.compareAndSet(false,true)){"Engine operation already running"}
+        var state:PerfSession426.State?=null
+        var dir:File?=null;var direct:AndroidDirectBridge355?=null
+        var result:Map<String,Any>?=null
+        var cleanup=false
+        try{
+            val s=PerfSession426.begin(this,run);state=s
+            val source=raw338Source()
+            check(source.exists()){"Import the reviewed reconstructed Wine root first"}
+            val root=File(filesDir.canonicalFile,"linux-guest-review/verified-inert-linux-v1")
+            val foreground:()->Boolean={synchronized(linuxBootLock){linuxBootForeground&&linuxBootProcess==null}}
+            val guard:()->Unit={
+                s.check();check(android.os.SystemClock.elapsedRealtime()<s.scanDeadline()){"Fixed PERF source deadline"}
+                val info=android.app.ActivityManager.MemoryInfo()
+                checkNotNull(getSystemService(android.app.ActivityManager::class.java)).getMemoryInfo(info)
+                DirectConfig355.requireMemory(info.availMem,info.totalMem,info.lowMemory,foreground())
+                val power=checkNotNull(getSystemService(android.os.PowerManager::class.java))
+                check(android.os.Build.VERSION.SDK_INT<29||power.currentThermalStatus<android.os.PowerManager.THERMAL_STATUS_SEVERE){"Thermal limit"}
+            }
+            guard();verifySyntheticRaw338Source390(source,guard);guard()
+            check(verifyLinuxGuestStage(root)==15731354L){"Linux guest verification failed"}
+            val cache=cacheDir.canonicalFile
+            check(cache.usableSpace>=2L*1024*1024*1024){"Insufficient temporary control storage"}
+            val parent=java.nio.file.Files.createTempDirectory(cache.toPath(),"pf426-control-").toFile();dir=parent
+            check(parent.parentFile==cache&&parent.canonicalFile==parent.absoluteFile)
+            s.phase("CONTROL")
+            val bridge=AndroidDirectBridge355.preparePerf426(cache,{n->assets.open("library426/fixture/"+n)},guard);direct=bridge
+            bridge.requireWin64Entry(PerfFixture426.ENTRY)
+            val proof=DirectControl355.pack(parent,bridge.manifestFile,PerfFixture426.ENTRY,{assets.open("library353/fixture.exe")}){
+                guard();check(parent.usableSpace>=1073741824L)
+            }
+            val oldProof=GameDisk307.Proof(proof.bytes,proof.sha256,proof.sumsSha256)
+            val configSha=SessionPreparation314.write(parent,DirectControl355.CONTROL_ENTRY,oldProof,8,3072,"1280x720")
+            val meta=PreparedSession316.Meta(DirectControl355.CONTROL_ENTRY,proof.bytes,proof.sha256,proof.sumsSha256,configSha,8,3072,"1280x720")
+            val verify:()->Unit={verifySyntheticRaw338Source390(source){s.check()};check(verifyLinuxGuestStage(root)==15731354L)}
+            val start:(ProcessBuilder)->Process={builder->synchronized(linuxBootLock){
+                check(linuxBootForeground&&linuxBootProcess==null){"Engine not available"};builder.start().also{linuxBootProcess=it}
+            }}
+            val release:(Process)->Unit={process->synchronized(linuxBootLock){if(linuxBootProcess===process)linuxBootProcess=null;Unit}}
+            val liveForeground:()->Boolean={synchronized(linuxBootLock){linuxBootForeground}&&s.ledger.requested()==null}
+            result=FixedSession315(this,source,root,FixedProfile309.Pin(3221225472L,"305b66a59d15b252092fbda9d09711230c429f351897cbd430e7b55a35fd3b97"),SessionPins315.root,
+                verify,liveForeground,start,release,parent to meta,true,true,true,false,bridge,false,false,true,s).run()
+        }catch(e:Exception){
+            state?.ledger?.failure("OUTER",e)
+            result=mapOf("status" to "library_session_incomplete","phases" to "PF426_FIXED_DIAGNOSTIC_PREFLIGHT_FAILED","reason" to (e.message?.takeIf{it.length<=160&&!it.contains("/")&&!it.contains("content:")}?:e.javaClass.simpleName),"log" to "Fixed app-owned benchmark; no selected game source.","exitCode" to -1,"controlsVerified" to false,"graphicsVerified" to false,"rootSnapshots" to emptyList<Map<String,Any>>())
+        }finally{
+            try{state?.phase("CLEANUP");direct?.close();dir?.let{d->check(d.canonicalFile==d.absoluteFile&&d.parentFile==cacheDir.canonicalFile);check(!d.exists()||d.deleteRecursively())};cleanup=true}
+            catch(e:Exception){state?.ledger?.failure("CLEANUP",e)}
+            finally{
+                state?.let{s->val complete=cleanup&&result?.get("status")=="library_session_complete"&&s.ledger.snapshot().fault==null
+                    if(!complete&&result?.get("status")=="library_session_complete")result=result?.toMutableMap()?.also{it["status"]="library_session_incomplete";it["reason"]="Fixed diagnostic cleanup incomplete"}
+                    PerfSession426.end(s,complete)}
+                wineCandidateBusy.set(false)
+            }
+        }
+        return state?.report(checkNotNull(result))?:checkNotNull(result)
+    }
+
