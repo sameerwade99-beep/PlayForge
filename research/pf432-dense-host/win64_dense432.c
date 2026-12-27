@@ -1,0 +1,155 @@
+/* Win64 console fixture: actual Wine PE load and data reads from a read-only FUSE tree. */
+#define WIN32_LEAN_AND_MEAN
+#define COBJMACROS
+#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <d3d11.h>
+#include <dxgi.h>
+static int gui(void);
+int main(void){
+    puts("PF415_WIN64_ENTRY");fflush(stdout);
+    WCHAR exe[MAX_PATH],path[MAX_PATH];
+    DWORD n=GetModuleFileNameW(NULL,exe,MAX_PATH);
+    if(!n||n>=MAX_PATH)return 2;
+    while(n&&exe[n-1]!=L'\\'&&exe[n-1]!=L'/')n--;
+    if(n+15>=MAX_PATH)return 2;
+    for(DWORD i=0;i<n;i++)path[i]=exe[i];
+    lstrcpyW(path+n,L"data\\large.rpf");
+    HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+    if(file==INVALID_HANDLE_VALUE){printf("PF355_WINE_OPEN_FAILED error=%lu\n",(unsigned long)GetLastError());return 3;}
+    LARGE_INTEGER bytes,offset; if(!GetFileSizeEx(file,&bytes)||bytes.QuadPart!=2097152+777)return 4;
+    offset.QuadPart=1048576-99;
+    if(!SetFilePointerEx(file,offset,NULL,FILE_BEGIN))return 5;
+    unsigned char data[400];DWORD got=0;
+    if(!ReadFile(file,data,sizeof data,&got,NULL)||got!=sizeof data)return 6;
+    for(unsigned i=0;i<sizeof data;i++)if(data[i]!=(unsigned char)((offset.QuadPart+i)*19))return 7;
+    puts("PF355_WIN64_SOURCE_RANDOM_READ_OK");
+    HANDLE section=CreateFileMappingW(file,NULL,PAGE_READONLY,0,0,NULL);
+    if(!section){printf("PF355_WIN64_MAPPING_UNAVAILABLE error=%lu\n",(unsigned long)GetLastError());return 8;}
+    const unsigned char *view=MapViewOfFile(section,FILE_MAP_READ,0,0,2097152+777);
+    if(!view){printf("PF355_WIN64_MMAP_UNAVAILABLE error=%lu\n",(unsigned long)GetLastError());return 9;}
+    for(unsigned i=0;i<400;i++)if(view[offset.QuadPart+i]!=data[i])return 10;
+    if(view[2097152+776]!=(unsigned char)((2097152+776)*19ULL))return 11;
+    UnmapViewOfFile(view);CloseHandle(section);CloseHandle(file);
+    puts("PF355_WIN64_SOURCE_MAPPING_READ_OK");
+    HANDLE denied=CreateFileW(path,GENERIC_WRITE,FILE_SHARE_READ,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+    if(denied!=INVALID_HANDLE_VALUE){CloseHandle(denied);return 12;}
+    puts("PF355_WIN64_SOURCE_WRITE_REJECTED");
+    puts("PF355_WIN64_DIRECT_SOURCE_EXEC_OK");fflush(stdout);return gui();
+}
+
+/* Synthetic Windows app. Real D3D11 clear/copy/present; no file or Internet use. */
+static int clicked;
+static uint64_t clock_last,clock_freq;
+static int stamp(uint64_t *out){LARGE_INTEGER t;if(!QueryPerformanceCounter(&t)||t.QuadPart<=0||(uint64_t)t.QuadPart<clock_last)return 0;*out=clock_last=(uint64_t)t.QuadPart;return 1;}
+static uint64_t microseconds(uint64_t ticks){return (ticks/clock_freq)*1000000ULL+((ticks%clock_freq)*1000000ULL)/clock_freq;}
+static int sample_compare(const void*a,const void*b){uint64_t x=*(const uint64_t*)a,y=*(const uint64_t*)b;return x<y?-1:x>y?1:0;}
+#define SAMPLE_CAP 4096
+static LRESULT CALLBACK wndproc(HWND win,UINT msg,WPARAM w,LPARAM l){
+    if(msg==WM_LBUTTONDOWN&&!clicked){
+        clicked=1;puts("PF415_WIN64_REAL_LEFT_CLICK");fflush(stdout);return 0;
+    }
+    if(msg==WM_CLOSE){DestroyWindow(win);return 0;}
+    if(msg==WM_DESTROY){PostQuitMessage(0);return 0;}
+    return DefWindowProcW(win,msg,w,l);
+}
+static int gui(void){
+    HINSTANCE instance=GetModuleHandleW(NULL);
+    WNDCLASSW wc={0};wc.lpfnWndProc=wndproc;wc.hInstance=instance;wc.lpszClassName=L"PF415Window";wc.hCursor=LoadCursor(NULL,IDC_ARROW);
+    int metric_w=GetSystemMetrics(SM_CXSCREEN),metric_h=GetSystemMetrics(SM_CYSCREEN);
+    printf("PF415_GUI_METRICS width=%d height=%d\n",metric_w,metric_h);fflush(stdout);
+    ATOM cls=RegisterClassW(&wc);
+    if(!cls||metric_w!=1280||metric_h!=720){printf("PF415_GUI_STAGE_FAIL stage=register_or_metrics code=%lu\n",(unsigned long)GetLastError());fflush(stdout);return 20;}
+    HWND win=CreateWindowExW(WS_EX_TOPMOST,wc.lpszClassName,L"PlayForge benchmark - tap to start",WS_POPUP|WS_VISIBLE,0,0,1280,720,NULL,NULL,instance,NULL);
+    if(!win){printf("PF415_GUI_STAGE_FAIL stage=window code=%lu\n",(unsigned long)GetLastError());fflush(stdout);return 21;}
+    puts("PF415_GUI_WINDOW_CREATED");fflush(stdout);
+    ShowWindow(win,SW_SHOW);UpdateWindow(win);SetForegroundWindow(win);
+    DXGI_SWAP_CHAIN_DESC sd={0};sd.BufferDesc.Width=1280;sd.BufferDesc.Height=720;sd.BufferDesc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+    sd.SampleDesc.Count=1;sd.BufferUsage=DXGI_USAGE_RENDER_TARGET_OUTPUT;sd.BufferCount=1;sd.OutputWindow=win;sd.Windowed=TRUE;sd.SwapEffect=DXGI_SWAP_EFFECT_DISCARD;
+    ID3D11Device*device=NULL;ID3D11DeviceContext*ctx=NULL;IDXGISwapChain*swap=NULL;D3D_FEATURE_LEVEL actual=0,wanted=D3D_FEATURE_LEVEL_11_0;
+    HRESULT hr=D3D11CreateDeviceAndSwapChain(NULL,D3D_DRIVER_TYPE_HARDWARE,NULL,0,&wanted,1,D3D11_SDK_VERSION,&sd,&swap,&device,&actual,&ctx);
+    printf("PF415_GUI_DEVICE hr=%08lx fl=%04x\n",(unsigned long)hr,(unsigned)actual);fflush(stdout);
+    if(FAILED(hr)||actual!=D3D_FEATURE_LEVEL_11_0)return 22;
+    ID3D11Texture2D *back=NULL,*accent=NULL;ID3D11RenderTargetView*rt=NULL;
+    hr=IDXGISwapChain_GetBuffer(swap,0,&IID_ID3D11Texture2D,(void**)&back);printf("PF415_GUI_STAGE stage=buffer hr=%08lx\n",(unsigned long)hr);fflush(stdout);if(FAILED(hr))return 23;
+    hr=ID3D11Device_CreateRenderTargetView(device,(ID3D11Resource*)back,NULL,&rt);printf("PF415_GUI_STAGE stage=rtv hr=%08lx\n",(unsigned long)hr);fflush(stdout);if(FAILED(hr))return 24;
+    D3D11_TEXTURE2D_DESC td={0};td.Width=1152;td.Height=320;td.MipLevels=1;td.ArraySize=1;td.Format=DXGI_FORMAT_R8G8B8A8_UNORM;td.SampleDesc.Count=1;td.Usage=D3D11_USAGE_IMMUTABLE;td.BindFlags=D3D11_BIND_SHADER_RESOURCE;
+    static uint32_t pixels[1152*320];for(unsigned y=0;y<320;y++)for(unsigned x=0;x<1152;x++)pixels[y*1152+x]=((x/64)%2)?0xff1a33e6U:0xffe6331aU;
+    D3D11_SUBRESOURCE_DATA initial={0};initial.pSysMem=pixels;initial.SysMemPitch=1152*4;
+    hr=ID3D11Device_CreateTexture2D(device,&td,&initial,&accent);printf("PF415_GUI_STAGE stage=texture hr=%08lx\n",(unsigned long)hr);fflush(stdout);if(FAILED(hr))return 25;
+    ID3D11Query *event=NULL;D3D11_QUERY_DESC qd={D3D11_QUERY_EVENT,0};
+    hr=ID3D11Device_CreateQuery(device,&qd,&event);
+    printf("PF417_BENCH_QUERY hr=%08lx\n",(unsigned long)hr);fflush(stdout);
+    if(hr!=S_OK||!event)return 29;
+    LARGE_INTEGER freq;
+    uint64_t start,frame_begin,frame_end,warm_start=0,warm_us=0,measured_start=0,elapsed_us=0;
+    uint64_t samples[SAMPLE_CAP],sum_us=0;
+    unsigned frames=0,count=0,measured_presents=0,large_count=0,dense_count=0;int failure=0;
+    if(!QueryPerformanceFrequency(&freq)||freq.QuadPart<=0||freq.QuadPart>1000000000000LL){failure=30;goto cleanup;}
+    clock_freq=(uint64_t)freq.QuadPart;
+    if(!stamp(&start)){failure=30;goto cleanup;}
+    printf("PF417_BENCH_QPC frequency=%llu\n",(unsigned long long)clock_freq);fflush(stdout);
+    for(;;){
+        MSG m;
+        while(PeekMessageW(&m,NULL,0,0,PM_REMOVE)){
+            if(m.message==WM_QUIT){failure=26;goto cleanup;}
+            TranslateMessage(&m);DispatchMessageW(&m);
+        }
+        if(!stamp(&frame_begin)){failure=30;goto cleanup;}
+        if(!clicked&&microseconds(frame_begin-start)>=90000000ULL){failure=28;goto cleanup;}
+        if(clicked&&!warm_start){warm_start=frame_begin;puts("PF417_BENCH_WARMUP_BEGIN");fflush(stdout);}
+        FLOAT blue[4]={0.1f,0.2f,0.8f,1.0f},green[4]={0.0f,0.75f,0.1f,1.0f};
+        int dense=clicked&&measured_start&&microseconds(frame_begin-measured_start)>=6000000ULL;
+        if(dense)green[1]=(FLOAT)(189+frames%5)/255.0f;
+        ID3D11DeviceContext_ClearRenderTargetView(ctx,rt,clicked?green:blue);
+        if(!dense)ID3D11DeviceContext_CopySubresourceRegion(ctx,(ID3D11Resource*)back,0,(frames%2)*64,0,0,(ID3D11Resource*)accent,0,NULL);
+        ID3D11DeviceContext_End(ctx,(ID3D11Asynchronous*)event);
+        ID3D11DeviceContext_Flush(ctx);
+        hr=IDXGISwapChain_Present(swap,0,0);
+        if(hr!=S_OK){printf("PF417_BENCH_PRESENT_FAIL hr=%08lx\n",(unsigned long)hr);fflush(stdout);failure=27;goto cleanup;}
+        uint64_t wait_start,now;
+        if(!stamp(&wait_start)){failure=30;goto cleanup;}
+        for(;;){
+            BOOL done=FALSE;
+            hr=ID3D11DeviceContext_GetData(ctx,(ID3D11Asynchronous*)event,&done,sizeof(done),D3D11_ASYNC_GETDATA_DONOTFLUSH);
+            if(!stamp(&now)){failure=30;goto cleanup;}
+            if(hr==S_OK&&done){if(microseconds(now-wait_start)>2000000ULL){failure=32;goto cleanup;}break;}
+            if(FAILED(hr)){printf("PF417_BENCH_EVENT_FAIL hr=%08lx\n",(unsigned long)hr);fflush(stdout);failure=31;goto cleanup;}
+            if(microseconds(now-wait_start)>=2000000ULL){failure=32;goto cleanup;}
+            Sleep(1);
+        }
+        if(!stamp(&frame_end)){failure=30;goto cleanup;}
+        if(!frames){puts("PF415_WIN64_D3D11_GUI_READY fl=b000");fflush(stdout);}
+        frames++;
+        if(measured_start){
+            uint64_t us=microseconds(frame_end-frame_begin);
+            if(!us||count>=SAMPLE_CAP){failure=33;goto cleanup;}
+            samples[count++]=us;sum_us+=us;measured_presents++;if(dense)dense_count++;else large_count++;
+            elapsed_us=microseconds(frame_end-measured_start);
+            if(elapsed_us>=12000000ULL)break;
+            if(count==SAMPLE_CAP){failure=33;goto cleanup;}
+        }else if(clicked){
+            warm_us=microseconds(frame_end-warm_start);
+            if(warm_us>=2000000ULL){
+                if(warm_us>4000000ULL){failure=34;goto cleanup;}
+                measured_start=frame_end;puts("PF417_BENCH_MEASURE_BEGIN");fflush(stdout);
+            }
+        }else Sleep(200);
+    }
+    if(!large_count||!dense_count||large_count+dense_count!=count||!count||measured_presents!=count||elapsed_us<12000000ULL||elapsed_us>15000000ULL||sum_us>elapsed_us){failure=35;goto cleanup;}
+cleanup:
+    ID3D11Query_Release(event);ID3D11Texture2D_Release(accent);ID3D11RenderTargetView_Release(rt);ID3D11Texture2D_Release(back);IDXGISwapChain_Release(swap);ID3D11DeviceContext_Release(ctx);ID3D11Device_Release(device);
+    if(IsWindow(win))DestroyWindow(win);
+    if(failure){printf("PF417_BENCHMARK_FAIL code=%d\n",failure);fflush(stdout);return failure;}
+    qsort(samples,count,sizeof(samples[0]),sample_compare);
+    uint64_t p50=(count%2)?samples[count/2]:(samples[count/2-1]+samples[count/2])/2;
+    uint64_t p95=samples[(95U*count+99U)/100U-1U];
+    uint64_t fps1000=((uint64_t)count*1000000000ULL+elapsed_us/2)/elapsed_us;
+    uint64_t mean=(sum_us+count/2)/count;
+    printf("PF417_BENCHMARK_PASS schema=1 completed=%u presents=%u elapsed_us=%llu warmup_us=%llu fps_x1000=%llu min_us=%llu p50_us=%llu p95_us=%llu max_us=%llu mean_us=%llu gpu_event=1 present_interval=0\n",
+        count,measured_presents,(unsigned long long)elapsed_us,(unsigned long long)warm_us,(unsigned long long)fps1000,
+        (unsigned long long)samples[0],(unsigned long long)p50,(unsigned long long)p95,(unsigned long long)samples[count-1],(unsigned long long)mean);
+    printf("PF432_DENSE_PHASE_PASS large=%u dense=%u\n",large_count,dense_count);fflush(stdout);return 0;
+}
