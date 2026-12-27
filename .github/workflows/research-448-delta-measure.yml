@@ -1,0 +1,121 @@
+name: PF448 measured raw local delta and actual PF447 Kotlin importer proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-448-delta-measure.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate both approved signed APKs and reconstruct exact new bytes from measured delta
+        id: measure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf448delta";mkdir -p "$p/evidence" "$p/delta"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 18004594068 52182390813 1342684172 480487130ff45621ab403425bbdbc42f5a88e329d51ea407e6a6ef5330b033d7 "$p/old.apk"
+          fetch 18008143550 52191160889 1342692364 5c048d5b7b7ffee50c540a49ee42fa9bf3ed0d8d21d1a7948204afc955c3156b "$p/new.apk"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52182390813" | jq -e '.conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52191160889" | jq -e '.conclusion=="success"' >/dev/null
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          for name in old new;do
+            "$sdk/apksigner" verify --verbose --print-certs "$p/$name.apk" > "$p/evidence/$name-signer.txt"
+            grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/$name-signer.txt"
+            grep -Fx 'Number of signers: 1' "$p/evidence/$name-signer.txt"
+          done
+          "$sdk/aapt" dump badging "$p/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='447'"
+          "$sdk/aapt" dump badging "$p/new.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='448'"
+          python3 -B research/pf390-synthetic-direct/measure_delta390.py "$p/old.apk" "$p/new.apk" "$p/delta/PF447-to-PF448.pfd" | tee "$p/evidence/delta-measurement.txt"
+          cmp "$p/new.apk" "$p/delta/PF447-to-PF448.reconstructed.apk"
+          "$sdk/apksigner" verify --verbose --print-certs "$p/delta/PF447-to-PF448.reconstructed.apk" | tee "$p/evidence/reconstructed-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/reconstructed-signer.txt"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/delta/PF447-to-PF448.reconstructed.apk" > "$p/evidence/reconstructed-alignment.txt"
+          rm "$p/delta/PF447-to-PF448.reconstructed.apk"
+          # Exact production decoder from the already-installed PF447.
+          src=research/pf394-internal-delta/DeltaPfd394.kt
+          echo '2ec3386f2a27f1ebeb60dd2afd413968794a68e33f3e7818219cb3031033208c  '"$src" | sha256sum -c -
+          cat > "$p/Real416.kt" <<'KT'
+          package com.playforge.playforge
+          import java.io.File
+          fun main(args:Array<String>){
+              val old=File(args[0]);val patch=File(args[1]);val out=File(args[2])
+              val h=DeltaPfd394.inspect(patch)
+              check(h.sourceBytes==1342684172L && h.sourceSha=="480487130ff45621ab403425bbdbc42f5a88e329d51ea407e6a6ef5330b033d7")
+              check(h.targetBytes==1342692364L && h.targetSha=="5c048d5b7b7ffee50c540a49ee42fa9bf3ed0d8d21d1a7948204afc955c3156b")
+              check(h.records in 1..DeltaPfd394.MAX_RECORDS && patch.length() in 1..DeltaPfd394.MAX_PATCH_BYTES)
+              DeltaPfd394.apply(old,patch,out,h)
+              check(out.length()==h.targetBytes)
+              println("PF448_ACTUAL_INSTALLED_PF447_KOTLIN_DECODER_EXACT_SIGNED_TARGET_OK records="+h.records)
+              val temp=kotlin.io.path.createTempDirectory("pf447-negative").toFile()
+              try{
+                  val small=File(temp,"source");small.writeBytes(byteArrayOf(1,2,3))
+                  val md=java.security.MessageDigest.getInstance("SHA-256").digest(small.readBytes())
+                  fun packet(magic:String="PFDELTA1",count:Int=1,kind:Int=67,len:Long=3L,offset:Long=0L,tail:Boolean=false,sourceHash:ByteArray=md,targetHash:ByteArray=md):ByteArray {
+                      val buf=java.io.ByteArrayOutputStream()
+                      java.io.DataOutputStream(buf).use{o->
+                          o.write(magic.toByteArray(Charsets.US_ASCII));o.writeLong(3);o.writeLong(3)
+                          o.write(sourceHash);o.write(targetHash);o.writeInt(count);o.writeByte(kind);o.writeLong(len)
+                          if(kind==67)o.writeLong(offset) else o.writeByte(1)
+                          if(tail)o.writeByte(0)
+                      }
+                      return buf.toByteArray()
+                  }
+                  val patchFile=File(temp,"local.pfd");val output=File(temp,"out")
+                  patchFile.writeBytes(packet());DeltaPfd394.apply(small,patchFile,output,DeltaPfd394.inspect(patchFile));check(output.readBytes().contentEquals(small.readBytes()));check(output.delete())
+                  val failures=listOf(
+                      packet(magic="BADMAGIC"),packet(count=0),packet(count=8193),
+                      packet(offset=1),packet(len=4),packet(kind=73),packet(tail=true),
+                      packet(sourceHash=ByteArray(32)),packet(targetHash=ByteArray(32))
+                  )
+                  for((index,bytes) in failures.withIndex()){
+                      patchFile.writeBytes(bytes)
+                      val failed=runCatching{DeltaPfd394.apply(small,patchFile,output,DeltaPfd394.inspect(patchFile))}.isFailure
+                      check(failed&&!output.exists()){"negative accepted: "+index}
+                  }
+                  println("PF448_INSTALLED_DECODER_NEGATIVE_CASES_PASS count="+failures.size)
+              }finally{check(temp.deleteRecursively())}
+          }
+          KT
+          command -v kotlinc;kotlinc -version
+          kotlinc "$src" "$p/Real416.kt" -include-runtime -d "$p/real416.jar"
+          java -jar "$p/real416.jar" "$p/old.apk" "$p/delta/PF447-to-PF448.pfd" "$p/kotlin-reconstructed.apk" | tee "$p/evidence/kotlin-reconstruction.txt"
+          grep -Fx "PF448_INSTALLED_DECODER_NEGATIVE_CASES_PASS count=9" "$p/evidence/kotlin-reconstruction.txt"
+          cmp "$p/new.apk" "$p/kotlin-reconstructed.apk"
+          "$sdk/apksigner" verify --verbose --print-certs "$p/kotlin-reconstructed.apk" > "$p/evidence/kotlin-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/kotlin-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/kotlin-signer.txt"
+          "$sdk/aapt" dump badging "$p/kotlin-reconstructed.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='448'"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/kotlin-reconstructed.apk" > "$p/evidence/kotlin-alignment.txt"
+          rm "$p/kotlin-reconstructed.apk"
+          (cd "$p/delta";sha256sum PF447-to-PF448.pfd | tee "../evidence/raw-patch.sha256")
+          sz=$(stat -c %s "$p/delta/PF447-to-PF448.pfd")
+          if test "$sz" -le 100000000;then echo "small=true" >> "$GITHUB_OUTPUT";else echo "small=false" >> "$GITHUB_OUTPUT";fi
+          echo PF448_HOST_DELTA_EXACT_SIGNED_RECONSTRUCTION_VERIFIED_NOT_INSTALLER
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf448-binary-delta-measurement-proof
+          path: ${{ runner.temp }}/pf448delta/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success() && steps.measure.outputs.small == 'true'
+        with:
+          path: ${{ runner.temp }}/pf448delta/delta/PF447-to-PF448.pfd
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
