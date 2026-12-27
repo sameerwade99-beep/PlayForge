@@ -82,7 +82,7 @@ assert set(issues)=={n for n,v in res.items() if n.rsplit("/",1)[1].split("$",1)
 # Exact diagnostic-only compiled entry points, separate wire magic and untouched production source.
 def text(n):return texts[n+".smali"]
 assert text("FixedSession315").count("library426/experiment-screen-delta.bin")==1
-assert "preparePerf426" in text("AndroidDirectBridge355")
+assert "preparePerf426" in text("AndroidDirectBridge355$Companion")
 assert "runPerfNoHash426" in text("MainActivity")
 assert "PerfScreen426;->prepare" in text("FixedSession315") or "PerfScreen426$Companion;->prepare" in text("FixedSession315")
 assert "PerfGuestEvidence426;->verify" in text("PerfScreen426")
