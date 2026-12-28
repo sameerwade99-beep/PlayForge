@@ -1,0 +1,99 @@
+name: PF452 original key signing only after exact report correction repack
+on:
+  push:
+    branches: [research-pf452-cpu-report]
+    paths: ['.github/workflows/sign-452-retained-apk.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  sign:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate exact prior signed entry pins and unsigned reviewed candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf452sign";mkdir -p "$p"/{evidence,proof,oldproof,approved,quarantine}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52326193955" | jq -e '.conclusion=="success" and .head_sha=="1e6d45c34994c0387268999e8eac5c4c3251dd99"'
+          fetch 18064015611 52326193955 1342820804 554fb2ff12dc34b68f2ca082e44b047bea724cbce83ee741e8aa46b6e6f159b7 "$p/unsigned.apk"
+          fetch 18061793814 52326193955 160485 568a219199658892f41d1a4b5a400969dc8ccdf25eccb59cdbf1121fa18ebfc5 "$p/proof.zip"
+          fetch 18057947571 52316103357 42523 fe5a5da85104e4daaf9033dfcc7e7f27c56542840688bd91b904e1b15850ae8b "$p/oldproof.zip"
+          unzip -q "$p/proof.zip" -d "$p/proof";unzip -q "$p/oldproof.zip" -d "$p/oldproof"
+          grep -Fx '554fb2ff12dc34b68f2ca082e44b047bea724cbce83ee741e8aa46b6e6f159b7  PF452-UNSIGNED-DO-NOT-INSTALL.apk' "$p/proof/unsigned-apk.sha256"
+          grep -Fx 'PF452_METHOD_REVIEW_ZERO_RELOCATION_FAILURES_3_SCOPED_EXISTING_2_NEW_NO_DEFAULT_CHANGE_OK' "$p/proof/strict-review.log"
+          jq -e '.old_classes==9869 and .new_classes==9871 and .relocation_failures==[] and (.residual|length)==5' "$p/proof/dex-inventory.json"
+          jq -e '.relocation_failures==0 and (.old_residual_classes|length)==3 and (.new_residual_classes|length)==2 and .reviewed_inventory_sha256=="0fe3e455c8661771c2d3bcc402709a26140f9dd967c94f48414b8ebbefe88a23"' "$p/proof/method-review452.json"
+          jq -e '."assets/library451/PF444-CPU.exe"=={"bytes":252082,"sha256":"00d04c9f5d885243c122b0425cf053f26e8416acab8720dbcf8ba346369188d7","compression":8}' "$p/proof/retained-fixture451-pin.json"
+          jq -e '.retained_noncode==557 and .protected==311 and .native==63 and .flutter==12 and .resources==58 and .retained_compressed_streams==557' "$p/proof/retained-payload-proof.json"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          echo "PF452_SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/unsigned.apk" > "$p/evidence/unsigned-alignment.txt"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='452'"
+          "$sdk/aapt" dump badging "$p/unsigned.apk" | grep -Fx "targetSdkVersion:'36'"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/oldproof/final-signer.txt"
+          if "$sdk/apksigner" verify "$p/unsigned.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 -B research/pf452-cpu-report/verify_signed452.py "$p" unsigned
+      - name: Original authorized signing key only (no compile)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf452sign";umask 077
+          key=$(mktemp "$RUNNER_TEMP/pf416-key.XXXXXX");trap 'rm -f "$key"' EXIT
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$key"
+          keytool -list -keystore "$key" -storetype PKCS12 -storepass:env KEYSTORE_PASSWORD -alias playforge >/dev/null
+          "$PF452_SDK/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out "$p/quarantine/PF452-SIGNED-DO-NOT-INSTALL.apk" "$p/unsigned.apk"
+      - name: Verify final exact signer, package, manifest, alignment and all entries
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf452sign";signed="$p/quarantine/PF452-SIGNED-DO-NOT-INSTALL.apk"
+          "$PF452_SDK/apksigner" verify --verbose --print-certs "$signed" | tee "$p/evidence/final-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/final-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/final-signer.txt"
+          diff <(grep '^Verified using v' "$p/oldproof/final-signer.txt") <(grep '^Verified using v' "$p/evidence/final-signer.txt")
+          "$PF452_SDK/aapt" dump badging "$signed" > "$p/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='452'" "$p/evidence/final-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$p/evidence/final-badging.txt"
+          "$PF452_SDK/zipalign" -c -P 16 -v 4 "$signed" > "$p/evidence/final-alignment.txt"
+          "$PF452_SDK/aapt2" dump xmltree --file AndroidManifest.xml "$signed" > "$p/evidence/final-manifest.txt"
+          cmp "$p/proof/new-manifest.txt" "$p/evidence/final-manifest.txt"
+          python3 -B research/pf452-cpu-report/verify_signed452.py "$p" signed
+          mv "$signed" "$p/approved/PlayForge-preview-452.apk"
+          (cd "$p/approved";sha256sum PlayForge-preview-452.apk | tee "$p/evidence/final-apk.sha256")
+          stat -c 'PF452_SIGNED_APK_BYTES %s' "$p/approved/PlayForge-preview-452.apk"
+          echo PF452_SIGNED_RETAINED_FIXED_CPU_REPORT_CORRECTION_NOT_GAME_OR_FPS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf452-original-signer-and-retained-payload-proof
+          path: ${{ runner.temp }}/pf452sign/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf452sign/approved/PlayForge-preview-452.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: failure()
+        with:
+          path: ${{ runner.temp }}/pf452sign/quarantine/PF452-SIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: ignore
+          retention-days: 2
