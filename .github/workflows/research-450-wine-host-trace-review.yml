@@ -1,0 +1,45 @@
+name: PF450 Wine trace report independent scope readback (no execution)
+on:
+  push:
+    branches: [research-450-wine-trace-audit]
+    paths: ['.github/workflows/research-450-wine-host-trace-review.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Verify exact prior report, classify process graph and resource closure
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18055417092/zip > audit.zip
+          echo '867f075ddee8cb5a197a6d2a3be0ee40dd61d9949efab0571cce0300e000b405  audit.zip' | sha256sum -c -
+          python3 - <<'PY'
+          import zipfile,json,re,collections
+          with zipfile.ZipFile('audit.zip') as z:
+              def get(n):
+                  p=[x for x in z.namelist() if x==n or x.endswith('/'+n)];assert len(p)==1,p
+                  return z.read(p[0]).decode()
+              r=json.loads(get('audit-summary.json'));s=json.loads(get('sanitized-samples.json'))
+              assert 'timing' not in r and r['ipc_counts']['sendmsg:SCM_RIGHTS']==581
+              print('SYSCALL_VOCABULARY_COUNT',len(r['syscalls']))
+              print('SYSCALL_CALL_COUNT',sum(r['syscalls'].values()))
+              print('TRACE_THREADS_OR_PROCESSES',len(r['processes']))
+              print('PHASE_TRACE_COUNT',dict(collections.Counter(p['phase'] for p in r['processes'].values())))
+              print('OBSERVED_CREATION_EDGES',len(r['process_edges']),'thread',sum(x['thread'] for x in r['process_edges']),'process',sum(not x['thread'] for x in r['process_edges']))
+              # These are sample exec attempts, not a complete successful process inventory.
+              for x in s.get('exec',[]):print('EXEC_SAMPLE',x[:500])
+              for x in s.get('process',[]):print('PROCESS_SAMPLE',x[:500])
+              for x in s.get('ipc_SCM_RIGHTS',[]):print('FD_IPC_SAMPLE',x[:500])
+              for x in get('wine-elf-interpreter-libraries.txt').splitlines():
+                  if 'Requesting program interpreter' in x or '(NEEDED)' in x or x.startswith('File:'):print('ELF_CLOSURE',x)
+              for x in get('pf444-pe-imports.txt').splitlines():
+                  if 'DLL Name:' in x:print('PE_IMPORT',x.strip())
+              p=get('pf444-normalized.txt')
+              assert 'PF444_WINDOWS_X64_CPU_COMPLETE_NO_GAME_OR_FPS' in p and len(re.findall(r'^PF396_CPU round=[123] hash=73a565af87967ad7 fp=1024539309 elapsed_ns=\d+$',p,re.M))==3
+              print('PF450_WINE_HOST_REPORT_INDEPENDENT_SCOPE_OK_NO_REEXECUTION')
+          PY
