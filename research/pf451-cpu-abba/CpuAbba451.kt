@@ -71,9 +71,9 @@ internal object CpuAbba451 {
         exact("-smp",arm.cpu.toString());exact("-m","4096");exact("-cpu","Nehalem,-vmx")
         exact("-accel","tcg,thread=multi");exact("-machine","pc");exact("-nic","none")
     }
-    data class Measurement(val arm:Arm,val rounds:List<Long>,val frequency:Long,val wallMs:Long) {
+    data class Measurement(val arm:Arm,val rounds:List<Long>,val frequency:Long,val wallMs:Long,val frames:Long,val minGapNs:Long) {
         val median:Long get()=rounds.sorted()[1]
-        fun report()="PF451_ARM ${arm.name} vcpu=${arm.cpu} rounds_ns=${rounds.joinToString(",")} median_ns=$median qpc_hz=$frequency wall_ms=$wallMs"
+        fun report()="PF451_ARM ${arm.name} vcpu=${arm.cpu} rounds_ns=${rounds.joinToString(",")} median_ns=$median qpc_hz=$frequency wall_ms=$wallMs capture_frames=$frames min_capture_gap_ns=$minGapNs"
     }
     fun measured(arm:Arm,raw:String,wallMs:Long):Measurement {
         check(wallMs>0)
@@ -85,14 +85,17 @@ internal object CpuAbba451 {
         val lines=raw.replace("\r","").lines().filter{it.startsWith("PF318_APP_LOG: ")}.map{it.removePrefix("PF318_APP_LOG: ")}
         val work="hash=73a565af87967ad7 fp=1024539309"
         check(lines.size==10&&lines[0]=="PF444_WINDOWS_X64_CPU_BEGIN"&&lines[1]=="PF444_CPU_UNTIMED_WORK_OK $work")
-        val f=Regex("PF444_QPC_FREQUENCY=([0-9]+)").matchEntire(lines[2])!!.groupValues[1].toLong();check(f>0)
+        val f=Regex("PF444_QPC_FREQUENCY=([0-9]+)").matchEntire(lines[2])!!.groupValues[1].toLong();check(f==10000000L)
         val rounds=(1..3).map{i->
             check(lines[3+(i-1)*2]=="PF444_CPU_TIMED_ROUND_BEGIN=$i")
             val n=Regex("PF396_CPU round=$i $work elapsed_ns=([0-9]+)").matchEntire(lines[4+(i-1)*2])!!.groupValues[1].toLong()
             check(n in 1..61000000000L);n
         }
         check(lines[9]=="PF444_WINDOWS_X64_CPU_COMPLETE_NO_GAME_OR_FPS")
-        return Measurement(arm,rounds,f,wallMs)
+        val pace=Regex("PF435_CAPTURE_PACING frames=([0-9]{1,7}) min_start_gap_ns=([0-9]{1,19}) backend=shm").findAll(raw).toList().single()
+        val frames=pace.groupValues[1].toLong();val gap=pace.groupValues[2].toLong()
+        check(frames>=2&&gap>=50000000L)
+        return Measurement(arm,rounds,f,wallMs,frames,gap)
     }
     fun decision(values:List<Measurement>):String {
         check(values.map{it.arm}==Arm.values().toList())
