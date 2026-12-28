@@ -61,19 +61,34 @@
                     val liveForeground:()->Boolean={synchronized(linuxBootLock){linuxBootForeground}&&!s.live.stopRequested&&android.os.SystemClock.elapsedRealtime()<overall}
                     val r=FixedSession315(this,source,root,FixedProfile309.Pin(3221225472L,"305b66a59d15b252092fbda9d09711230c429f351897cbd430e7b55a35fd3b97"),SessionPins315.root,
                         verify,liveForeground,start,release,parent to meta,true,true,true,false,b,false,false,true,cpu451=arm).run()
-                    outcome=s.report(r)
                     val phase=r["phases"].toString()
                     check(r["status"]=="library_session_complete"&&r["exitCode"]==0)
                     check(s.stop421?.snapshot()?.cause==null&&s.stop421?.snapshot()?.fault==null)
                     check("PF421_ANDROID_LIVE_TERMINATION_FACTS child=STOPPED screen_worker=STOPPED direct_worker=STOPPED output_worker=STOPPED workspace=REMOVED_OR_ABSENT" in phase)
                     check("PF438_ANDROID_PRIVATE_USER_SESSION_ONLY_CAP_AND_CLEANUP_VERIFIED" in phase&&"PF443_ANDROID_VERIFIED_ADAPTIVE_SCREEN_AND_ESCAPE_NO_GAME_CERTIFICATION" in phase)
                     check("PF335_ANDROID_ACTIVE_DISK_IDENTITY_OK" in phase&&"PF315_ANDROID_DATA_SYNC_IO_PROVEN" in phase&&"PF355_ANDROID_METADATA_CONTROL_AND_DIRECT_SOURCE_OK" in phase)
-                    s.phase(SelectedDesktopSession395.Phase.COMPLETE)
+                    outcome=r
                 }finally{
-                    try{state?.phase(SelectedDesktopSession395.Phase.CLEANUP);bridge?.close();dir?.let{d->
-                        check(d.canonicalFile==d.absoluteFile&&d.parentFile==cache)
-                        check(!d.exists()||d.deleteRecursively()){"CPU control cleanup failed"}
-                    }}finally{state?.let{SelectedDesktopSession395.end(it)}}
+                    try{
+                        state?.phase(SelectedDesktopSession395.Phase.CLEANUP)
+                        bridge?.close()
+                        dir?.let{d->
+                            check(d.canonicalFile==d.absoluteFile&&d.parentFile==cache)
+                            check(!d.exists()||d.deleteRecursively()){"CPU control cleanup failed"}
+                        }
+                        state?.let{s->
+                            if(outcome==null)s.phase(SelectedDesktopSession395.Phase.FAILED)
+                            else{
+                                check(s.stop421?.snapshot()?.cause==null&&s.stop421?.snapshot()?.fault==null)
+                                s.phase(SelectedDesktopSession395.Phase.COMPLETE)
+                                outcome=s.report(checkNotNull(outcome))
+                            }
+                        }
+                    }catch(e:Exception){
+                        outcome=null
+                        state?.phase(SelectedDesktopSession395.Phase.FAILED)
+                        throw e
+                    }finally{state?.let{SelectedDesktopSession395.end(it)}}
                 }
                 val r=checkNotNull(outcome);val m=r["cpu451Measurement"] as? CpuAbba451.Measurement?:error("Missing fixed CPU measurement")
                 check(m.arm==arm)
