@@ -1029,7 +1029,7 @@ jobs:
           assert (k/'CpuAbba451.kt').is_file() and (t/'CpuAbba451Test.kt').is_file()
           (d/'evidence/source-delta451.json').write_text(json.dumps({'changed':sorted(changed),'added':['CpuAbba451.kt','CpuAbba451Test.kt']},indent=2)+'\n')
           PY451
-      - name: Compile actual Android Kotlin and run host evidence + original direct regression tests, no APK signing
+      - name: Compile corrected Android Kotlin, 98 actual scoped tests and authenticated retained evidence (no signing)
         working-directory: app/android
         run: |
           set -euo pipefail
@@ -1043,10 +1043,10 @@ jobs:
           export PF436_HOST_PROOF_DIR="$d/pf436-host/evidence"
           export PF443_HOST_PROOF_DIR="$d/pf443-host/evidence"
           export PF451_FIXED_PE="$d/PF444-CPU.exe"
-          bash ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.playforge.playforge.MemoryPolicy445Test' --tests 'com.playforge.playforge.MemoryPolicy447Test' --tests 'com.playforge.playforge.MemoryPolicy448Test' --tests 'com.playforge.playforge.CpuAbba451Test' --no-daemon | tee "$d/evidence/compile.log"
+          bash ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest --tests 'com.playforge.playforge.MemoryPolicy445Test' --tests 'com.playforge.playforge.MemoryPolicy447Test' --tests 'com.playforge.playforge.MemoryPolicy448Test' --tests 'com.playforge.playforge.CpuAbba451Test' --tests 'com.playforge.playforge.DirectSessionEvidence355Test' --tests 'com.playforge.playforge.DirectHeaderWait356Test' --tests 'com.playforge.playforge.PerfFixture426Test' --tests 'com.playforge.playforge.PerfAdmission426Test' --tests 'com.playforge.playforge.PrivateUser438Test' --tests 'com.playforge.playforge.LiveStop421Test' --tests 'com.playforge.playforge.SelectedLaunch422Test' --tests 'com.playforge.playforge.Optimization443Test' --tests 'com.playforge.playforge.KeyboardEvidence436Test' --tests 'com.playforge.playforge.DesktopGameRoute416Test' --tests 'com.playforge.playforge.DirectChoiceStyle394Test' --tests 'com.playforge.playforge.LiveScreenExit416Test' --tests 'com.playforge.playforge.LiveScreenMode416Test' --tests 'com.playforge.playforge.DesktopRoute393Test' --no-daemon | tee "$d/evidence/compile.log"
           grep -F 'BUILD SUCCESSFUL' "$d/evidence/compile.log"
           ! grep -E '^> Task .*compileFlutterBuildDebug($| )|^> Task .*externalNativeBuild|^> Task .*configureCMake|^> Task .*buildCMake' "$d/evidence/compile.log"
-          for n in MemoryPolicy445Test MemoryPolicy447Test MemoryPolicy448Test CpuAbba451Test; do
+          for n in MemoryPolicy445Test MemoryPolicy447Test MemoryPolicy448Test CpuAbba451Test DirectSessionEvidence355Test DirectHeaderWait356Test PerfFixture426Test PerfAdmission426Test PrivateUser438Test LiveStop421Test SelectedLaunch422Test Optimization443Test KeyboardEvidence436Test DesktopGameRoute416Test DirectChoiceStyle394Test LiveScreenExit416Test LiveScreenMode416Test DesktopRoute393Test; do
             find ../build app/build -type f -name "TEST-com.playforge.playforge.$n.xml" -print -exec cp {} "$d/evidence/$n.xml" \; 2>/dev/null || true
             test -s "$d/evidence/$n.xml"
           done
@@ -1069,7 +1069,7 @@ jobs:
           cp "$k"/{FixedSession315.kt,MainActivity.kt,GameLibrary301.kt,GraphicsInventory360.kt,ZinkModule389.kt,AndroidDirectBridge355.kt,SyntheticFixture390.kt,SyntheticSession390.kt,GraphicsRoute391.kt,DesktopModule393.kt,DesktopRoute393.kt,UpdateCenterActivity.kt,ApprovedUpdatePolicy.kt,DesktopCallbackEvidence394.kt,DirectChoiceStyle394.kt,DeltaPfd394.kt,OfflineDelta394.kt,DesktopGameRoute395.kt,SelectedDesktopSession395.kt,DesktopGameRoute416.kt,LiveScreen416.kt,LiveScreenExit416.kt,LiveStop421.kt,SelectedLaunch422.kt,LiveEpoch424.kt,ProductionScreen425.kt,PerfSerial426.kt,PerfScreen426.kt,PerfFixture426.kt,PerfAggregate426.kt,PerfCorrectness426.kt,PerfWire426.kt,PerfAdmission426.kt,PerfSession426.kt,PerfGuestEvidence426.kt,AdaptiveScreen435.kt,AdaptiveScreenEvidence435.kt,KeyboardScreen436.kt,KeyboardEvidence436.kt,PrivateUser438.kt,KeyboardScreen443.kt,KeyboardEvidence439.kt,RawEvidence443.kt,DeveloperLinks395.kt,MemoryPolicy444.kt,CpuAbba451.kt} "$d/evidence/generated-kotlin/"
           cp app/src/main/AndroidManifest.xml "$d/evidence/AndroidManifest.xml"
           cp "$t"/{GraphicsInventory360Test.kt,GraphicsInventory360HostTest.kt,ZinkModule389Test.kt,SyntheticFixture390Test.kt,GraphicsRoute391Test.kt,DesktopRoute393Test.kt,DesktopCallbackEvidence394Test.kt,DirectChoiceStyle394Test.kt,DeltaPfd394Test.kt,DesktopInventory395Test.kt,DesktopGameRoute395Test.kt,DesktopGameRoute416Test.kt,LiveScreenExit416Test.kt,LiveScreenMode416Test.kt,LiveStop421Test.kt,SelectedLaunch422Test.kt,LiveEpoch424Test.kt,ProductionScreen425Test.kt,PerfFixture426Test.kt,PerfAggregate426Test.kt,PerfAdmission426Test.kt,PerfGuestEvidence426Test.kt,AdaptiveScreenEvidence435Test.kt,KeyboardEvidence436Test.kt,PrivateUser438Test.kt,Optimization443Test.kt,DeveloperLinks395Test.kt,MemoryPolicy445Test.kt,MemoryPolicy447Test.kt,MemoryPolicy448Test.kt,CpuAbba451Test.kt} "$d/evidence/generated-kotlin/"
-          echo PF416_FULL_ANDROID_KOTLIN_OLD_AND_NEW_TESTS_OK
+          echo PF451_CURRENT_98_SCOPED_TESTS_AND_AUTHENTICATED_RETAINED_EVIDENCE_OK
       - name: Authenticate exact compiler proof and retained PF395 Flutter shell assets
         env:
           GH_TOKEN: ${{ github.token }}
