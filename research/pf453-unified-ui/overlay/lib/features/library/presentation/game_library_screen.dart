@@ -140,7 +140,7 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
     var ram = game['ram'] as int;
     var resolution = game['resolution'] as String;
     try {
-      final result = await showDialog<Map<String, dynamic>>(
+      final route = DialogRoute<Map<String, dynamic>>(
         context: context,
         builder: (context) => StatefulBuilder(
           builder: (context, setDialogState) => AlertDialog(
@@ -218,7 +218,9 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
           ),
         ),
       );
-      if (result != null) {
+      final result = await Navigator.of(context, rootNavigator: true).push(route);
+      await route.completed;
+      if (result != null && mounted) {
         await _channel.invokeMethod<dynamic>('settings', result);
         await _reload();
       }
@@ -603,19 +605,31 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
     );
   }
 
-  void _closeDiagnostic(BuildContext ctx, Future<void> Function() operation) {
-    Navigator.pop(ctx, operation);
-  }
-
   Future<void> openFixedDiagnostics() async {
     if (!mounted || _busy) return;
-    final route = DialogRoute<Future<void> Function()>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(t('فحوصات ثابتة للمطوّر', 'Fixed developer diagnostics')),
-        content: SizedBox(
-          width: 580,
-          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+    bool running = false;
+    await Navigator.of(context, rootNavigator: true).push<void>(MaterialPageRoute<void>(
+      builder: (_) => StatefulBuilder(
+        builder: (ctx, update) {
+          Future<void> execute(Future<void> Function() operation) async {
+            if (running || _busy || !mounted) return;
+            update(() => running = true);
+            try {
+              await _run(operation);
+            } finally {
+              if (ctx.mounted) update(() => running = false);
+            }
+          }
+          return PopScope(
+            canPop: !running,
+            child: Directionality(
+            textDirection: widget.locale.languageCode == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+            child: Scaffold(
+              appBar: AppBar(title: Text(t('فحوصات ثابتة للمطوّر', 'Fixed developer diagnostics')),
+                actions: [TextButton(onPressed: running ? null : () => Navigator.pop(ctx), child: Text(t('إغلاق', 'Close')))]),
+              body: SingleChildScrollView(padding: const EdgeInsets.all(16), child: Column(children: [
+      if (running) Text(t('جار إكمال العملية…', 'Operation in progress…')),
+      if (_error != null) ListTile(leading: const Icon(Icons.error_outline), title: Text(t('تعذر إكمال العملية', 'Operation could not complete')), subtitle: Text(_error!)),
       Card(
         child: ListTile(
           title: Text(
@@ -627,7 +641,7 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
               'Fixed fixture only; does not run library games.',
             ),
           ),
-          onTap: _busy ? null : () => _closeDiagnostic(ctx, _testFixedTransfer),
+          onTap: running ? null : () => execute( _testFixedTransfer),
         ),
       ),
       Card(
@@ -638,7 +652,7 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
           subtitle: const Text(
             '8 vCPU / 3072 MiB / 1280x720 / 2056 MiB synthetic data',
           ),
-          onTap: _busy ? null : () => _closeDiagnostic(ctx, () => _testFixedProfile(312)),
+          onTap: running ? null : () => execute( () => _testFixedProfile(312)),
         ),
       ),
       for (final selector in [313, 314])
@@ -650,7 +664,7 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
                   : t('اختبار جلسة Wine الثانية', 'Test Wine session nested'),
             ),
             subtitle: const Text('8 vCPU / 3072 MiB / 1280x720'),
-            onTap: _busy ? null : () => _closeDiagnostic(ctx, () => _testFixedProfile(selector)),
+            onTap: running ? null : () => execute( () => _testFixedProfile(selector)),
           ),
         ),
       for (final selector in [315, 316])
@@ -662,7 +676,7 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
                   : t('اختبار خروج Wine 23', 'Test Wine process exit 23'),
             ),
             subtitle: const Text('Fixed synthetic EXE / 8 vCPU / 3072 MiB'),
-            onTap: _busy ? null : () => _closeDiagnostic(ctx, () => _testFixedProfile(selector)),
+            onTap: running ? null : () => execute( () => _testFixedProfile(selector)),
           ),
         ),
       for (final cpu in [4, 8])
@@ -684,7 +698,7 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
                   ? '2048 MiB / 960x540 / 512 MiB'
                   : '3072 MiB / 1280x720 / 3 GiB',
             ),
-            onTap: _busy ? null : () => _closeDiagnostic(ctx, () => _testFixedProfile(cpu)),
+            onTap: running ? null : () => execute( () => _testFixedProfile(cpu)),
           ),
         ),
       Card(
@@ -702,18 +716,18 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
               'Fixed test, not a game. Wait for the green window, tap inside to turn it red, then copy the report.',
             ),
           ),
-          onTap: _busy
+          onTap: running
               ? null
-              : () => _closeDiagnostic(ctx,
+              : () => execute(
                   () => _launchPreparedGame317(
                     null,
                     method: 'testAccelerated353',
                   ),
                 ),
           trailing: TextButton(
-            onPressed: _busy
+            onPressed: running
                 ? null
-                : () => _closeDiagnostic(ctx,
+                : () => execute(
                     () => _launchPreparedGame317(
                       null,
                       method: 'testAccelerated353',
@@ -723,14 +737,12 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
           ),
         ),
       ),
-          ])),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('إغلاق', 'Close')))],
+              ])),
+            ),
+          ));
+        },
       ),
-    );
-    final operation = await Navigator.of(context, rootNavigator: true).push(route);
-    await route.completed;
-    if (mounted && !_busy && operation != null) await _run(operation);
+    ));
   }
 
   Future<void> _details(Map<String, dynamic> game) async {
