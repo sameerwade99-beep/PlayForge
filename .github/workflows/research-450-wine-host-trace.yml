@@ -1,0 +1,198 @@
+name: PF450 retained exact Wine11 and PF444 host syscall audit (no build)
+on:
+  push:
+    branches: [research-450-wine-trace-audit]
+    paths: ['.github/workflows/research-450-wine-host-trace.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Authenticate exact retained headless candidate and prior static evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf403";mkdir -p "$d"/{evidence,candidate,prior,trace}
+          fetch(){
+            id="$1" size="$2" sha="$3" dst="$4"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==51856387020 and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 180 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst"|sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51856387020" | jq -e '.conclusion=="success"' >/dev/null
+          fetch 17876306695 79526693 daac51f76ae2ff4d9493ca2b6afd3560b5d87a94d31637d5949dfa536c653852 "$d/candidate.zip"
+          fetch 17876446029 33057 4e7f026b25bf2e13710cab23bc8c894030f3f79fda504d7f418920e5a1439b1f "$d/prior.zip"
+          unzip -q "$d/candidate.zip" -d "$d/candidate";unzip -q "$d/prior.zip" -d "$d/prior"
+          (cd "$d/candidate";sha256sum -c "$d/prior/candidate.sha256")
+          grep -Fx 'PF403_ONLY_OPTIONAL_OMISSIONS_AND_TWO_SYNTHETIC_SERVICE_START_VALUES 21' "$d/prior/headless-prepare.txt"
+          jq -e '.==["__ctype_toupper_loc"]' "$d/prior/needs-review.json"
+          cmp "$d/candidate/headless-profile.json" "$d/prior/headless-profile.json"
+          cp "$d/prior/"{candidate.sha256,headless-profile.json,headless-prepare.txt,bionic-symbol-availability.json,needs-review.json} "$d/evidence/"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,json,hashlib,os
+          d=pathlib.Path(sys.argv[1]);src=d/"candidate";m=json.loads((src/"manifest.json").read_text());root=d/"chroot/runtime";root.mkdir(parents=True)
+          assert len(m["files"])==264 and m["total_bytes"]==352262838 and len(list((src/"blobs").iterdir()))==193
+          assert m["links"]=={"prefix/dosdevices/c:":"../drive_c"}
+          def safe(n):
+              p=pathlib.PurePosixPath(n);assert not p.is_absolute() and p.parts and all(x not in ("",".","..") for x in p.parts);return p
+          for n in sorted(m["dirs"],key=lambda n:(len(safe(n).parts),n)):(root/safe(n)).mkdir(mode=0o700,parents=True,exist_ok=True)
+          for n,r in m["files"].items():
+              b=(src/"blobs"/r["sha256"]).read_bytes();assert hashlib.sha256(b).hexdigest()==r["sha256"] and len(b)==r["bytes"] and r["mode"] in (0o600,0o700)
+              q=root/safe(n);q.parent.mkdir(mode=0o700,parents=True,exist_ok=True);q.write_bytes(b);q.chmod(r["mode"]);os.utime(q,ns=(r["mtime_ns"],r["mtime_ns"]))
+          (root/"prefix/dosdevices/c:").symlink_to("../drive_c")
+          assert (root/"prefix/dosdevices/c:").resolve()==(root/"prefix/drive_c").resolve()
+          print("PF403_EXACT_RETAINED_HEADLESS_CANDIDATE_NO_REBUILD")
+          PY
+          root="$d/chroot";mkdir -p "$root"/{lib/x86_64-linux-gnu,lib64,etc,proc,dev/shm,sys,tmp,home/pf401,private-tmp}
+          # Only actual host glibc-family libraries, never system optional DSOs.
+          for n in libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0 librt.so.1 libresolv.so.2 libutil.so.1 ld-linux-x86-64.so.2;do
+            p="/lib/x86_64-linux-gnu/$n";test -f "$p";cp -L "$p" "$root/lib/x86_64-linux-gnu/$n"
+          done
+          ln -s ../lib/x86_64-linux-gnu/ld-linux-x86-64.so.2 "$root/lib64/ld-linux-x86-64.so.2"
+          printf 'root:x:0:0:root:/root:/bin/false\npf401:x:%s:%s:fixed:/home/pf401:/bin/false\n' "$(id -u)" "$(id -g)" > "$root/etc/passwd"
+          printf 'root:x:0:\npf401:x:%s:\n' "$(id -g)" > "$root/etc/group"
+          printf 'passwd: files\ngroup: files\nhosts: files\n' > "$root/etc/nsswitch.conf"
+          printf '127.0.0.1 localhost\n' > "$root/etc/hosts";touch "$root/etc/resolv.conf"
+          cp -L /usr/share/zoneinfo/UTC "$root/etc/localtime"
+          chmod 700 "$root/runtime/prefix" "$root/home/pf401" "$root/private-tmp" "$root/dev/shm";chmod 555 "$root/tmp"
+          (cd "$root/lib/x86_64-linux-gnu";sha256sum * > "$d/evidence/host-glibc-only.sha256")
+          test "$(find "$root/lib/x86_64-linux-gnu" -type f|wc -l)" = 8
+          test ! -e "$root/usr/lib" && test ! -e "$root/lib/x86_64-linux-gnu/libfontconfig.so.1"
+          # Authenticate the identical Windows CPU executable used on the tablet.
+          gh api repos/$GITHUB_REPOSITORY/actions/runs/52173931390 | jq -e '.conclusion=="success" and .head_sha=="eb625a84c25763e86b89005eb90506317cef8699"' >/dev/null
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18001508407 | jq -e '.workflow_run.id==52173931390 and .expired==false and .size_in_bytes==102051 and .digest=="sha256:5e4f1ebad4bd2dc6b12f4acf25cb29eb81126cb6a2d3ba8c9aab8cf69ca180a1"' >/dev/null
+          gh api repos/$GITHUB_REPOSITORY/actions/artifacts/18001508407/zip > "$d/444.zip"
+          echo "5e4f1ebad4bd2dc6b12f4acf25cb29eb81126cb6a2d3ba8c9aab8cf69ca180a1  $d/444.zip" | sha256sum -c -
+          unzip -p "$d/444.zip" PF444-CPU.zip > "$d/PF444-CPU.zip"
+          echo "004f0ad6471380ab7d88cea4b01889866c4ab9fb8850e51381f78b63dcb38a8a  $d/PF444-CPU.zip" | sha256sum -c -
+          unzip -p "$d/PF444-CPU.zip" PF444-CPU/PF444-CPU.exe > "$root/runtime/prefix/drive_c/pf444.exe"
+          test "$(stat -c %s "$root/runtime/prefix/drive_c/pf444.exe")" = 252082
+          echo "00d04c9f5d885243c122b0425cf053f26e8416acab8720dbcf8ba346369188d7  $root/runtime/prefix/drive_c/pf444.exe" | sha256sum -c -
+          chmod 0400 "$root/runtime/prefix/drive_c/pf444.exe"
+          file "$root/runtime/prefix/drive_c/pf444.exe" | tee "$d/evidence/pf444-pe-type.txt"
+          objdump -p "$root/runtime/prefix/drive_c/pf444.exe" > "$d/evidence/pf444-pe-imports.txt"
+          readelf -W -l -d "$root/runtime/wine-wow64/bin/wine" "$root/runtime/wine-wow64/bin/wineserver" > "$d/evidence/wine-elf-interpreter-libraries.txt"
+          python3 - "$root/runtime" "$d/evidence/prefix-before.json" <<'PY'
+          import pathlib,sys,json,hashlib
+          root=pathlib.Path(sys.argv[1]);result={}
+          for p in sorted((root/'prefix').rglob('*')):
+              name=str(p.relative_to(root))
+              if p.is_symlink():result[name]=['link',p.readlink().as_posix()]
+              elif p.is_file():result[name]=['file',p.stat().st_size,hashlib.file_digest(p.open('rb'),'sha256').hexdigest()]
+              elif p.is_dir():result[name]=['dir']
+              else:raise ValueError(name)
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(result,indent=2)+'\n')
+          PY
+      - name: Trace exactly one synthetic PE run and finite wineserver inside offline disposable host chroot
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf403"
+          sudo unshare --net --mount --pid --fork -- bash -euo pipefail -c '
+            d="$1";u="$2";g="$3";root="$d/chroot";mount --make-rprivate /
+            mount -t proc -o ro,nosuid,nodev,noexec proc "$root/proc"
+            mount -t tmpfs -o ro,nosuid,nodev,noexec,size=1m tmpfs "$root/tmp"
+            for n in null zero urandom random;do touch "$root/dev/$n";mount --bind "/dev/$n" "$root/dev/$n";done
+            for n in wine-wow64 guest-libs;do
+              mount --bind "$root/runtime/$n" "$root/runtime/$n"
+              mount -o remount,bind,ro "$root/runtime/$n"
+            done
+            test -z "$(ip -4 route show)";test "$(ip -o link show|wc -l)" = 1
+            echo PF450_WINE_HOST_OFFLINE_NAMESPACE_AND_RUNTIME_READ_ONLY > "$d/evidence/namespace.txt"
+            run(){
+              local log="$1";shift
+              env -i PATH=/runtime/wine-wow64/bin LC_ALL=C HOME=/home/pf401 TMPDIR=/private-tmp USER=pf401 LOGNAME=pf401 WINEPREFIX=/runtime/prefix WINEARCH=win64 WINEDEBUG=-all WINEDLLOVERRIDES="mscoree,mshtml=;dnsapi=;winex11.drv=" LD_LIBRARY_PATH=/runtime/guest-libs /usr/bin/timeout --kill-after=5 75 /usr/bin/strace -ff -yy -s 256 -e trace=all -o "$d/trace/$log" /usr/sbin/chroot --userspec="$u:$g" "$root" "$@"
+            }
+            w=/runtime/wine-wow64/bin;p="$root/runtime/prefix"
+            run server "$w/wineserver" -f -p10 > "$d/evidence/server.txt" 2>&1 & srv=$!
+            cleanup(){ run cleanup "$w/wineserver" -k >/dev/null 2>&1 || true;kill "$srv" 2>/dev/null || true;wait "$srv" 2>/dev/null || true; }
+            trap cleanup EXIT
+            socket=""
+            for i in $(seq 1 100);do socket=$(find "$p/.wineserver" -maxdepth 2 -type s -name socket -print -quit 2>/dev/null || true);test -z "$socket" || break;sleep .1;done
+            test -n "$socket";test -S "$socket";test "$(stat -c %a "$(dirname "$socket")")" = 700;test "$(stat -c %u "$(dirname "$socket")")" = "$u"
+            echo PF450_WINE_HOST_PRIVATE_SERVER_SOCKET_OWNER_MODE_OK > "$d/evidence/socket.txt"
+            run client "$w/wine" "C:\pf444.exe" > "$d/evidence/pf444.txt" 2>&1
+            wait "$srv";trap - EXIT
+            run drain "$w/wineserver" -w > "$d/evidence/drain.txt" 2>&1
+            test ! -S "$socket";test ! -e "$p/dosdevices/z:";test ! -L "$p/dosdevices/z:"
+            echo PF450_WINE_HOST_EXACT_SERVER_DRAINED > "$d/evidence/cleanup.txt"
+            # Do not release an unaccounted long-lived child. Namespace teardown is independent.
+            test -z "$(pgrep -x wine || true)";test -z "$(pgrep -x wineserver || true)"
+          ' sh "$d" "$(id -u)" "$(id -g)"
+          sudo chown -R "$(id -u):$(id -g)" "$d/evidence" "$d/trace"
+          tr -d '\r' < "$d/evidence/pf444.txt" > "$d/evidence/pf444-normalized.txt"
+          grep -Fx PF444_WINDOWS_X64_CPU_BEGIN "$d/evidence/pf444-normalized.txt"
+          grep -Fx 'PF444_CPU_UNTIMED_WORK_OK hash=73a565af87967ad7 fp=1024539309' "$d/evidence/pf444-normalized.txt"
+          test "$(grep -Ec '^PF396_CPU round=[123] hash=73a565af87967ad7 fp=1024539309 elapsed_ns=[0-9]+$' "$d/evidence/pf444-normalized.txt")" = 3
+          grep -Fx PF444_WINDOWS_X64_CPU_COMPLETE_NO_GAME_OR_FPS "$d/evidence/pf444-normalized.txt"
+          echo '00d04c9f5d885243c122b0425cf053f26e8416acab8720dbcf8ba346369188d7  '"$d/chroot/runtime/prefix/drive_c/pf444.exe" | sha256sum -c -
+          (cd "$d/candidate";sha256sum -c "$d/evidence/candidate.sha256" > "$d/evidence/candidate-recheck.txt")
+          echo PF450_WINE_EXACT_PE_HOST_TRACE_OK_TIMING_INCOMPARABLE
+      - name: Summarize bounded syscall and process scope without copying unrelated host data
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf403"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,re,collections,json,hashlib
+          d=pathlib.Path(sys.argv[1]);count=collections.Counter();processes={};edges=[];paths=collections.Counter();pathchars=collections.Counter();ipc=collections.Counter();memory=collections.Counter();execs=collections.Counter();samples=collections.defaultdict(list);total=0
+          def add_sample(k,line):
+              if len(samples[k])<8:samples[k].append(line[:900])
+          for f in sorted((d/'trace').iterdir()):
+              if not f.is_file():continue
+              total+=f.stat().st_size;assert total<80*1024*1024
+              pid=int(f.suffix[1:]);phase=f.name.split('.')[0]
+              lines=f.read_text(errors='replace').splitlines();processes[str(pid)]={'phase':phase,'lines':len(lines)}
+              # Ignore traced host chroot setup; start at fixed Wine exec for launcher traces.
+              entry=next((i for i,line in enumerate(lines) if re.match(r'^execve\("/runtime/wine-wow64/bin/(?:wine|wineserver)"',line)),None)
+              if entry is not None:lines=lines[entry:]
+              for line in lines:
+                  m=re.match(r'^([A-Za-z_][A-Za-z0-9_]*)\(',line)
+                  if not m:continue
+                  sc=m[1];count[sc]+=1
+                  if sc in ('clone','clone3','fork','vfork'):
+                      q=re.search(r'\)\s+=\s+(\d+)',line)
+                      if q:edges.append({'parent':pid,'child':int(q[1]),'thread':'CLONE_THREAD' in line,'syscall':sc})
+                      add_sample('process',line)
+                  if sc in ('execve','execveat'):
+                      q=re.match(r'^execve\("([^"]+)"',line)
+                      if q:execs[q[1]]+=1
+                      add_sample('exec',line)
+                  if sc in ('socket','socketpair','bind','connect','accept','accept4','sendmsg','recvmsg','sendto','recvfrom'):
+                      for flag in ('AF_UNIX','AF_INET','AF_INET6','SCM_RIGHTS'):
+                          if flag in line:ipc[sc+':'+flag]+=1;add_sample('ipc_'+flag,line)
+                  if sc in ('mmap','mprotect','mremap','munmap','pkey_mprotect','memfd_create'):
+                      memory[sc]+=1
+                      if 'PROT_EXEC' in line:
+                          memory[sc+':EXEC']+=1
+                          if 'PROT_WRITE' in line:memory[sc+':WRITE_EXEC']+=1
+                          if sc=='mmap':memory['mmap:EXEC_ANON' if 'MAP_ANONYMOUS' in line else 'mmap:EXEC_FILE_OR_OTHER']+=1
+                          add_sample('exec_mapping',line)
+                  if sc in ('open','openat','openat2','creat','stat','statx','lstat','newfstatat','readlink','readlinkat','access','faccessat','faccessat2','mkdir','mkdirat','unlink','unlinkat','rename','renameat','renameat2','symlink','symlinkat','chmod','fchmod','fchmodat','truncate','ftruncate','chdir','fchdir','link','linkat'):
+                      for name in re.findall(r'"(/[^"]*)"',line):
+                          cls=next((c for c in ['/runtime/wine-wow64','/runtime/guest-libs','/runtime/prefix','/private-tmp','/home/pf401','/proc','/dev','/etc','/lib','/usr','/tmp'] if name==c or name.startswith(c+'/')),'OTHER_ABSOLUTE')
+                          paths[cls]+=1
+                          if 'O_WRONLY' in line or 'O_RDWR' in line or 'O_CREAT' in line or sc in ('mkdir','mkdirat','unlink','unlinkat','rename','renameat','renameat2','chmod','fchmod','fchmodat','truncate','ftruncate','symlink','symlinkat','link','linkat'):pathchars[cls]+=1
+          assert count and execs and ipc['socket:AF_UNIX']>0 and (ipc['sendmsg:SCM_RIGHTS'] or ipc['recvmsg:SCM_RIGHTS'])
+          root=d/'chroot/runtime';before=json.loads((d/'evidence/prefix-before.json').read_text());after={}
+          for p in sorted((root/'prefix').rglob('*')):
+              name=str(p.relative_to(root))
+              if p.is_symlink():after[name]=['link',p.readlink().as_posix()]
+              elif p.is_file():after[name]=['file',p.stat().st_size,hashlib.file_digest(p.open('rb'),'sha256').hexdigest()]
+              elif p.is_dir():after[name]=['dir']
+              else:raise ValueError(name)
+          diff={'created':sorted(set(after)-set(before)),'removed':sorted(set(before)-set(after)),'changed':sorted(k for k in set(before)&set(after) if before[k]!=after[k])}
+          result={'scope':'Host x86_64 exact retained PF403 and PF444 PE, strace overhead, not Android Wine/benchmark','trace_bytes':total,'syscalls':dict(sorted(count.items())),'processes':processes,'process_edges':edges,'exec_paths':dict(execs),'ipc_counts':dict(ipc),'mapping_counts':dict(memory),'absolute_path_classes':dict(paths),'write_path_classes':dict(pathchars),'prefix_diff':diff}
+          (d/'evidence/audit-summary.json').write_text(json.dumps(result,indent=2)+'\n')
+          (d/'evidence/sanitized-samples.json').write_text(json.dumps(samples,indent=2)+'\n')
+          print(json.dumps({k:v for k,v in result.items() if k not in ('processes','process_edges')},indent=2))
+          print('PF450_WINE_HOST_TRACE_SCOPE_COMPLETE_NO_ANDROID_NO_FPS')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf450-exact-wine11-pf444-host-trace-audit
+          path: ${{ runner.temp }}/pf403/evidence/
+          retention-days: 14
