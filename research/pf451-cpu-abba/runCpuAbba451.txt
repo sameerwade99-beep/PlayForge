@@ -1,0 +1,92 @@
+    private fun runCpuAbba451():String {
+        check(wineCandidateBusy.compareAndSet(false,true)){"Engine operation already running"}
+        val lines=mutableListOf("PF451_FIXED_CPU_ABBA_RESEARCH_ONLY_NO_GAME_OR_FPS", "PF451_FIXTURE sha256="+CpuAbba451.SHA+" bytes="+CpuAbba451.SIZE, "PF451_PROFILE ram=4096 viewport=1280x720 cpu=Nehalem,-vmx accel=tcg,thread=multi capture_ms=50 workers=4 order=8,4,4,8")
+        val results=mutableListOf<CpuAbba451.Measurement>()
+        val overall=android.os.SystemClock.elapsedRealtime()+2L*60*60*1000
+        var stage="BEGIN"
+        var expectedControl:String?=null
+        try{
+            val source=raw338Source()
+            check(source.exists()){"Reviewed Wine root required"}
+            val root=File(filesDir.canonicalFile,"linux-guest-review/verified-inert-linux-v1")
+            val cache=cacheDir.canonicalFile
+            val manager=checkNotNull(getSystemService(android.app.ActivityManager::class.java))
+            val power=checkNotNull(getSystemService(android.os.PowerManager::class.java))
+            val foreground:()->Boolean={synchronized(linuxBootLock){linuxBootForeground&&linuxBootProcess==null}}
+            fun resource(arm:CpuAbba451.Arm,point:String,pre:Boolean){
+                check(android.os.SystemClock.elapsedRealtime()<overall){"Batch deadline"}
+                val info=android.app.ActivityManager.MemoryInfo();manager.getMemoryInfo(info)
+                val thermal=if(android.os.Build.VERSION.SDK_INT>=29)power.currentThermalStatus else 0
+                val fg=foreground()
+                if(point!="CHECK")lines.add("PF451_RESOURCE arm=${arm.name} point=$point avail_bytes=${info.availMem} total_bytes=${info.totalMem} low_memory=${info.lowMemory} thermal=$thermal foreground=$fg power_save=${power.isPowerSaveMode} free_bytes=${cache.usableSpace}")
+                check(thermal<android.os.PowerManager.THERMAL_STATUS_SEVERE)
+                if(pre)DirectConfig355.requireMemory(info.availMem,info.totalMem,info.lowMemory,fg)
+            }
+            for(arm in CpuAbba451.Arm.values()){
+                stage=arm.name
+                resource(arm,"BEFORE",true)
+                val armStart=android.os.SystemClock.elapsedRealtime()
+                var state:SelectedDesktopSession395.State?=null
+                var bridge:AndroidDirectBridge355?=null
+                var dir:File?=null
+                var outcome:Map<String,Any>?=null
+                try{
+                    val s=SelectedDesktopSession395.begin(this,true,true,true,true,true);state=s
+                    val guard:()->Unit={s.check();resource(arm,"CHECK",true)}
+                    s.admitPrivateUser438(CpuAbba451.ENTRY,listOf(CpuAbba451.ENTRY))
+                    s.phase(SelectedDesktopSession395.Phase.MODULE)
+                    DesktopModule393.verify(this){guard()}
+                    s.phase(SelectedDesktopSession395.Phase.ROOT)
+                    verifySyntheticRaw338Source390(source,guard);guard()
+                    check(verifyLinuxGuestStage(root)==15731354L)
+                    check(cache.usableSpace>=2L*1024*1024*1024)
+                    val parent=java.nio.file.Files.createTempDirectory(cache.toPath(),"pf451-control-").toFile();dir=parent
+                    check(parent.parentFile==cache&&parent.canonicalFile==parent.absoluteFile)
+                    s.phase(SelectedDesktopSession395.Phase.CONTROL)
+                    val b=AndroidDirectBridge355.prepareCpu451(cache,{assets.open("library451/PF444-CPU.exe")},guard);bridge=b
+                    check(b.fixedCpu451);b.requireWin64Entry(CpuAbba451.ENTRY)
+                    val proof=DirectControl355.pack(parent,b.manifestFile,CpuAbba451.ENTRY,{assets.open("library353/fixture.exe")}){
+                        guard();check(parent.usableSpace>=1073741824L)
+                    }
+                    if(expectedControl==null)expectedControl=proof.sha256
+                    check(proof.sha256==expectedControl){"Control bytes changed between arms"}
+                    val p=GameDisk307.Proof(proof.bytes,proof.sha256,proof.sumsSha256)
+                    val cfg=SessionPreparation314.write(parent,DirectControl355.CONTROL_ENTRY,p,8,3072,"1280x720")
+                    val meta=PreparedSession316.Meta(DirectControl355.CONTROL_ENTRY,proof.bytes,proof.sha256,proof.sumsSha256,cfg,8,3072,"1280x720")
+                    val verify:()->Unit={verifySyntheticRaw338Source390(source){s.check()};check(verifyLinuxGuestStage(root)==15731354L)}
+                    val start:(ProcessBuilder)->Process={builder->synchronized(linuxBootLock){
+                        check(linuxBootForeground&&linuxBootProcess==null);builder.start().also{linuxBootProcess=it}
+                    }}
+                    val release:(Process)->Unit={process->synchronized(linuxBootLock){if(linuxBootProcess===process)linuxBootProcess=null;Unit}}
+                    val liveForeground:()->Boolean={synchronized(linuxBootLock){linuxBootForeground}&&!s.live.stopRequested&&android.os.SystemClock.elapsedRealtime()<overall}
+                    val r=FixedSession315(this,source,root,FixedProfile309.Pin(3221225472L,"305b66a59d15b252092fbda9d09711230c429f351897cbd430e7b55a35fd3b97"),SessionPins315.root,
+                        verify,liveForeground,start,release,parent to meta,true,true,true,false,b,false,false,true,cpu451=arm).run()
+                    outcome=s.report(r)
+                    val phase=r["phases"].toString()
+                    check(r["status"]=="library_session_complete"&&r["exitCode"]==0)
+                    check(s.stop421?.snapshot()?.cause==null&&s.stop421?.snapshot()?.fault==null)
+                    check("PF421_ANDROID_LIVE_TERMINATION_FACTS child=STOPPED screen_worker=STOPPED direct_worker=STOPPED output_worker=STOPPED workspace=REMOVED_OR_ABSENT" in phase)
+                    check("PF438_ANDROID_PRIVATE_USER_SESSION_ONLY_CAP_AND_CLEANUP_VERIFIED" in phase&&"PF443_ANDROID_VERIFIED_ADAPTIVE_SCREEN_AND_ESCAPE_NO_GAME_CERTIFICATION" in phase)
+                    check("PF335_ANDROID_ACTIVE_DISK_IDENTITY_OK" in phase&&"PF315_ANDROID_DATA_SYNC_IO_PROVEN" in phase&&"PF355_ANDROID_METADATA_CONTROL_AND_DIRECT_SOURCE_OK" in phase)
+                    s.phase(SelectedDesktopSession395.Phase.COMPLETE)
+                }finally{
+                    try{state?.phase(SelectedDesktopSession395.Phase.CLEANUP);bridge?.close();dir?.let{d->
+                        check(d.canonicalFile==d.absoluteFile&&d.parentFile==cache)
+                        check(!d.exists()||d.deleteRecursively()){"CPU control cleanup failed"}
+                    }}finally{state?.let{SelectedDesktopSession395.end(it)}}
+                }
+                val r=checkNotNull(outcome);val m=r["cpu451Measurement"] as? CpuAbba451.Measurement?:error("Missing fixed CPU measurement")
+                check(m.arm==arm)
+                val phase=r["phases"].toString()
+                val selected=phase.lines().filter{it.startsWith("PF443_ANDROID_OPTIMIZED_KEYBOARD_LIVE_SCREEN ")||it.startsWith("PF424_ANDROID_LIVE_COSTS ")||it.startsWith("PF435_ANDROID_ACKED_MODE_COUNTS ")||it.startsWith("PF421_ANDROID_LIVE_TERMINATION")}
+                lines.add(m.report());lines.add("PF451_ARM_TOTAL arm=${arm.name} elapsed_ms=${android.os.SystemClock.elapsedRealtime()-armStart} control_sha256=$expectedControl cleanup=true")
+                lines.addAll(selected);resource(arm,"AFTER",true)
+                results.add(m)
+            }
+            lines.add(CpuAbba451.decision(results))
+            lines.add("PF451_COMPLETE_FIXED_CPU_COMPARISON_NO_GAME_CERTIFICATION")
+        }catch(e:Exception){
+            lines.add("PF451_INCOMPLETE arm=$stage completed=${results.size} category=${e.javaClass.simpleName} no_decision=1")
+        }finally{wineCandidateBusy.set(false)}
+        return lines.joinToString("\n")
+    }
