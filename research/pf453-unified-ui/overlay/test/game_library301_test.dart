@@ -238,7 +238,7 @@ void main() {
     await tester.tap(find.text('Test Wine 11 disk connection'));
     await tester.pumpAndSettle();
     expect(calls, contains('testFixedTransfer308'));
-    expect(find.text('Fixed Wine disk test passed'), findsOneWidget);
+    expect(find.text('Fixed Wine disk test passed'), findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w)=>w.data).join(' | '));
     expect(find.textContaining('Your game was not run'), findsOneWidget);
   });
 
@@ -251,7 +251,7 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
     expect(calls, contains('testFixedProfile309'));
-    expect(find.text('Fixed Wine profile passed'), findsOneWidget);
+    expect(find.text('Fixed Wine profile passed'), findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w)=>w.data).join(' | '));
   });
 
   testWidgets('large data diagnostic sends its fixed selector', (tester) async {
@@ -263,7 +263,7 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
     expect(calls, contains('testFixedProfile309'));
-    expect(find.text('Fixed Wine profile passed'), findsOneWidget);
+    expect(find.text('Fixed Wine profile passed'), findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w)=>w.data).join(' | '));
   });
 
   testWidgets('variable session diagnostic root selector', (tester) async {
@@ -275,7 +275,7 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
     expect(calls, contains('testFixedProfile309'));
-    expect(find.text('Fixed Wine profile passed'), findsOneWidget);
+    expect(find.text('Fixed Wine profile passed'), findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w)=>w.data).join(' | '));
   });
   testWidgets('variable session diagnostic nested selector', (tester) async {
     await tester.pumpWidget(app(const Locale('en')));
@@ -286,7 +286,7 @@ void main() {
     await tester.tap(target);
     await tester.pumpAndSettle();
     expect(calls, contains('testFixedProfile309'));
-    expect(find.text('Fixed Wine profile passed'), findsOneWidget);
+    expect(find.text('Fixed Wine profile passed'), findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w)=>w.data).join(' | '));
   });
 
   for (final status in [0, 23]) {
@@ -299,7 +299,7 @@ void main() {
       await tester.tap(target);
       await tester.pumpAndSettle();
       expect(calls, contains('testFixedProfile309'));
-      expect(find.text('Fixed Wine profile passed'), findsOneWidget);
+      expect(find.text('Fixed Wine profile passed'), findsOneWidget, reason: tester.widgetList<Text>(find.byType(Text)).map((w)=>w.data).join(' | '));
     });
   }
 
