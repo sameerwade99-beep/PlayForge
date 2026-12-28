@@ -101,6 +101,14 @@ void main() {
             'reason': '',
             'log': 'fixed test'
           };
+        case 'settings':
+          expect(call.arguments, {'id': '1', 'name': 'renamed', 'cpu': 8, 'ram': 3072, 'resolution': '1280x720'});
+          records[0]['name'] = 'renamed';
+          return records[0];
+        case 'remove':
+          expect(call.arguments, {'id': '1'});
+          records.clear();
+          return null;
         case 'verify':
           return {'status': 'verified_header', 'architecture': 'x86_64'};
         default:
@@ -341,5 +349,47 @@ void main() {
     expect(find.text('Wine session completed'), findsOneWidget);
     expect(find.textContaining('Experimental Wine session. Exit code: 23'),
         findsOneWidget);
+  });
+  testWidgets('Saved-only preferences and destructive confirmations preserve source', (tester) async {
+    records.add({'id':'1','name':'game','path':'bin/game.exe','architecture':'x86_64','folder':true,'cpu':8,'ram':3072,'resolution':'1280x720'});
+    await tester.pumpWidget(app(const Locale('en')));
+    await tester.pumpAndSettle();
+    await details(tester);
+    await tester.ensureVisible(find.text('Settings'));
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('vCPU (saved only)'), findsOneWidget);
+    expect(find.text('RAM (MiB, saved only)'), findsOneWidget);
+    expect(find.text('Resolution (saved only)'), findsOneWidget);
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'renamed');
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(calls, contains('settings'));
+    expect(find.text('renamed'), findsOneWidget);
+    await details(tester);
+    await tester.ensureVisible(find.text('Clear temporary copy'));
+    await tester.tap(find.text('Clear temporary copy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(calls, isNot(contains('discardPrepared')));
+    await details(tester);
+    await tester.ensureVisible(find.text('Remove'));
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(find.text('Original game files will not be deleted.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(calls, isNot(contains('remove')));
+    await details(tester);
+    await tester.ensureVisible(find.text('Remove'));
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c == 'remove').length, 1);
+    expect(find.text('Your library is empty'), findsOneWidget);
+    expect(calls.any((c) => c.startsWith('launch')), isFalse);
   });
 }
