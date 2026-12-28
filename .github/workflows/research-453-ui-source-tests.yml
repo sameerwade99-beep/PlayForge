@@ -1,0 +1,79 @@
+name: PF453 unified UI source and widget tests (no APK)
+on:
+  push:
+    branches: [research-pf453-unified-ui]
+    paths: ['.github/workflows/research-453-ui-source-tests.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  widget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+      - name: Verify exact previous Flutter source and apply only allowed UI paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf453"
+          mkdir -p "$d/base" "$d/old" "$d/evidence"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17867205347 51832439742 899810 a9940843ec12ef973b3bff885c2e96084bb38ff5d8c5eb157ce66b357c73064e "$d/base.zip"
+          fetch 18060109644 52323465982 1104502 25957b57652ac37fe82532b9ab5d75dfa2669c687f5307e096cb0302aa1e7700 "$d/old.zip"
+          unzip -q "$d/base.zip" -d "$d/base"
+          unzip -q "$d/old.zip" -d "$d/old"
+          (cd "$d/base/replayed-flutter";sha256sum -c ../replayed-flutter.sha256)
+          cp -a "$d/base/replayed-flutter" "$d/app"
+          python3 - "$d" <<'PY'
+          import hashlib,json,pathlib,shutil,sys,tarfile
+          d=pathlib.Path(sys.argv[1]);app=d/'app'; old=d/'old'
+          paths=["lib/features/home/presentation/home_screen.dart","lib/features/library/presentation/game_library_screen.dart","lib/features/settings/presentation/settings_screen.dart","lib/features/settings/presentation/about_screen.dart","lib/features/runtime/presentation/engine_center_screen.dart","test/game_library301_test.dart","test/game_library353_viewport_test.dart","test/game_library355_direct_test.dart","test/pf395_home_about_test.dart"]
+          exact={"lib/features/home/presentation/home_screen.dart","lib/features/library/presentation/game_library_screen.dart","lib/features/settings/presentation/settings_screen.dart","test/pf395_home_about_test.dart"}
+          with tarfile.open(old/'flutter-ui-source/selected-dart.tar.gz') as t:
+              assert set(t.getnames())==exact and all(m.isfile() for m in t.getmembers())
+              for m in t.getmembers():
+                  p=app/m.name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(t.extractfile(m).read())
+          def inventory():
+              return {str(f.relative_to(app)):hashlib.sha256(f.read_bytes()).hexdigest() for group in ('lib','test','assets') for f in (app/group).rglob('*') if f.is_file()}|{n:hashlib.sha256((app/n).read_bytes()).hexdigest() for n in ('pubspec.yaml','pubspec.lock','analysis_options.yaml')}
+          prior=json.loads((old/'flutter-input-ui-pins.json').read_text())['new']
+          assert inventory()==prior
+          overlay=pathlib.Path('research/pf453-unified-ui/overlay')
+          assert {str(f.relative_to(overlay)) for f in overlay.rglob('*') if f.is_file()}==set(paths)
+          for n in paths:
+              p=app/n;p.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(overlay/n,p)
+          current=inventory()
+          assert {k for k,v in current.items() if prior.get(k)!=v}==set(paths)
+          assert set(prior)<=set(current)
+          (d/'evidence/flutter-pf453-pins.json').write_text(json.dumps({'old':prior,'new':current},indent=2,sort_keys=True)+'\n')
+          print('PF453_EXACT_PF452_FLUTTER_SOURCE_AND_NINE_UI_TEST_PATHS_ONLY')
+          PY
+          (cd "$d/app";flutter pub get)
+          cmp "$d/app/pubspec.lock" "$d/base/replayed-flutter/pubspec.lock"
+      - name: Analyze UI and run all widget regressions
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf453"
+          cd "$d/app"
+          flutter analyze 2>&1 | tee "$d/evidence/analyze.txt"
+          flutter test --machine 2>&1 | tee "$d/evidence/widgets.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf453-ui-source-widget-proof
+          path: ${{ runner.temp }}/pf453/evidence/
+          retention-days: 14
