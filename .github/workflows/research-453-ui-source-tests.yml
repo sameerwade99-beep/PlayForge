@@ -70,6 +70,7 @@ jobs:
           d="$RUNNER_TEMP/pf453"
           cd "$d/app"
           flutter analyze 2>&1 | tee "$d/evidence/analyze.txt"
+          flutter test --machine test/game_library301_test.dart test/game_library353_viewport_test.dart test/game_library355_direct_test.dart test/pf395_home_about_test.dart 2>&1 | tee "$d/evidence/affected.jsonl"
           flutter test --machine 2>&1 | tee "$d/evidence/widgets.jsonl"
       - uses: actions/upload-artifact@v4
         if: always()
