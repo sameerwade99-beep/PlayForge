@@ -1,0 +1,96 @@
+name: PF452 strict method review and exact retained unsigned report correction repack (no build)
+on:
+  push:
+    branches: [research-pf452-cpu-report]
+    paths: ['.github/workflows/research-452-reviewed-repack.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Strict fresh exact reviewed recalculation from retained disassembly (no compile)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf452-final";mkdir -p "$d"/{inv,shell-proof,evidence,work,oldproof}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 300 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52324856042" | jq -e '.conclusion=="success" and .head_sha=="1ec072ffb84bc1e4c86dd31a281845b3745b64ed"'
+          fetch 18063195724 52324856042 37026634 0c3f7040d7ad0418713741d8ba2188fdd104b9e08b0df58568bb4065eb043ee3 "$d/inventory.zip"
+          fetch 18060109644 52323465982 1104502 25957b57652ac37fe82532b9ab5d75dfa2669c687f5307e096cb0302aa1e7700 "$d/shell-proof.zip"
+          unzip -q "$d/inventory.zip" -d "$d/inv";unzip -q "$d/shell-proof.zip" -d "$d/shell-proof"
+          (cd "$d/inv";sha256sum -c disassembly-for-proof.sha256)
+          tar -xzf "$d/inv/disassembly-for-proof.tar.gz" -C "$d/work"
+          mkdir "$d/calc"
+          python3 -B research/pf448-private-mode/inventory448.py unused unused "$d/work" "$d/calc" "$d/shell-proof/old-kotlin" "$d/shell-proof/new-kotlin" retained | tee "$d/evidence/retained-inventory.log"
+          cmp "$d/inv/dex-inventory.json" "$d/calc/dex-inventory.json"
+          diff -qr "$d/inv/class-diffs" "$d/calc/class-diffs"
+          python3 -B research/pf452-cpu-report/review452.py "$d/inv" "$d/evidence" | tee "$d/evidence/strict-review.log"
+          grep -Fx 'PF452_METHOD_REVIEW_ZERO_RELOCATION_FAILURES_3_SCOPED_EXISTING_2_NEW_NO_DEFAULT_CHANGE_OK' "$d/evidence/strict-review.log"
+          cp "$d/inv/"{dex-inventory.json,dex-relocation-proof.json,code-entry-pins.json,retained-helper-pins.json,retained-fixture451-pin.json,source-delta452.json,shell-noncode-inventory.json} "$d/evidence/"
+      - name: Authenticate exact prior signed payload and approved shell, repack only after strict DEX review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf452-final"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 18057418631 52316103357 1342819417 84502eac240641b2a6d5de707c9754402475ce4c1083097eb46cddb6577e5c3e "$d/old.apk"
+          fetch 18057947571 52316103357 42523 fe5a5da85104e4daaf9033dfcc7e7f27c56542840688bd91b904e1b15850ae8b "$d/oldproof.zip"
+          fetch 18060109636 52323465982 125593503 c1658080a59c600f443862a1216b6e80dd4d9259286961cbc446ec1fb4a91073 "$d/shell.apk"
+          unzip -q "$d/oldproof.zip" -d "$d/oldproof"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$d/old.apk" | tee "$d/evidence/old-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$d/evidence/old-signer.txt"
+          grep -Fx 'Number of signers: 1' "$d/evidence/old-signer.txt"
+          "$sdk/aapt" dump badging "$d/old.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='451'"
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -E "^package: name='com.playforge.playforge' versionCode='452'"
+          "$sdk/aapt" dump badging "$d/old.apk" | grep -Fx "targetSdkVersion:'36'"
+          "$sdk/aapt" dump badging "$d/shell.apk" | grep -Fx "targetSdkVersion:'36'"
+          if "$sdk/apksigner" verify "$d/shell.apk" >/dev/null 2>&1;then exit 1;fi
+          python3 -B research/pf452-cpu-report/repack452.py repack "$d/old.apk" "$d/shell.apk" "$d/unaligned.apk" "$d/evidence" "$sdk/aapt2" "$d/oldproof/all-entry-pins.json" "$d/evidence/code-entry-pins.json"
+          "$sdk/zipalign" -P 16 -f 4 "$d/unaligned.apk" "$d/PF452-UNSIGNED-DO-NOT-INSTALL.apk"
+          "$sdk/zipalign" -c -P 16 -v 4 "$d/PF452-UNSIGNED-DO-NOT-INSTALL.apk" > "$d/evidence/alignment.txt"
+          rm "$d/unaligned.apk"
+          python3 -B research/pf452-cpu-report/repack452.py verify "$d/old.apk" "$d/PF452-UNSIGNED-DO-NOT-INSTALL.apk" "$d/shell.apk" "$d/evidence" "$d/oldproof/all-entry-pins.json" "$d/evidence/code-entry-pins.json"
+          "$sdk/aapt" dump badging "$d/PF452-UNSIGNED-DO-NOT-INSTALL.apk" | tee "$d/evidence/final-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='452'" "$d/evidence/final-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$d/evidence/final-badging.txt"
+          if "$sdk/apksigner" verify "$d/PF452-UNSIGNED-DO-NOT-INSTALL.apk" >/dev/null 2>&1;then exit 1;fi
+          (cd "$d";sha256sum PF452-UNSIGNED-DO-NOT-INSTALL.apk | tee evidence/unsigned-apk.sha256)
+          stat -c 'PF452_UNSIGNED_APK_BYTES %s' "$d/PF452-UNSIGNED-DO-NOT-INSTALL.apk"
+          echo PF452_UNSIGNED_RETAINED_APP_ONLY_REPACK_VERIFIED
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf452-strict-method-retained-repack-proof
+          path: ${{ runner.temp }}/pf452-final/evidence/
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf452-final/PF452-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 2
