@@ -2,7 +2,7 @@ name: PF453 original key signing only after exact UI-only retained repack
 on:
   push:
     branches: [research-pf453-unified-ui]
-    paths: ['.github/workflows/sign-452-retained-apk.yml']
+    paths: ['.github/workflows/sign-453-retained-apk.yml']
 permissions:
   contents: read
   actions: read
