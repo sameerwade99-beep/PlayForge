@@ -32,8 +32,10 @@ s=s[:a]+'''    enum class Gate {
         // Pinned guest emitter appends one newline before sed prefixing.
         // Exact PF444 ends with a newline; its 10 records are followed by exactly
         // one empty terminal PF318_APP_LOG record. Never trim/filter arbitrary empties.
-        val lines=raw.replace("\\r","").lines().filter{it.startsWith("PF318_APP_LOG: ")}.map{it.removePrefix("PF318_APP_LOG: ")}
-        requireEvidence(lines.size==11&&lines.last().isEmpty()&&lines.take(10).none{it.isEmpty()},Gate.CAPTURE_RECORDS)
+        val capture=raw.replace("\\r","").lines().filter{it.startsWith("PF318_APP_LOG:")}
+        requireEvidence(capture.size==11&&capture.all{it.startsWith("PF318_APP_LOG: ")},Gate.CAPTURE_RECORDS)
+        val lines=capture.map{it.removePrefix("PF318_APP_LOG: ")}
+        requireEvidence(lines.last().isEmpty()&&lines.take(10).none{it.isEmpty()},Gate.CAPTURE_RECORDS)
         val work="hash=73a565af87967ad7 fp=1024539309"
         requireEvidence(lines[0]=="PF444_WINDOWS_X64_CPU_BEGIN"&&lines[1]=="PF444_CPU_UNTIMED_WORK_OK $work",Gate.WORKLOAD)
         val f=Regex("PF444_QPC_FREQUENCY=([0-9]+)").matchEntire(lines[2])?.groupValues?.get(1)?.toLongOrNull()
@@ -91,7 +93,7 @@ changes=[
  ('                val r=checkNotNull(outcome);val m=','                gate452=CpuAbba451.Gate.TERMINAL\n                val r=checkNotNull(outcome);val m='),
  ('                lines.addAll(selected);resource(arm,"AFTER",true)','                lines.addAll(selected);gate452=CpuAbba451.Gate.RESOURCE_AFTER;resource(arm,"AFTER",true)'),
  ('            lines.add(CpuAbba451.decision(results))','            gate452=CpuAbba451.Gate.DECISION\n            lines.add(CpuAbba451.decision(results))'),
- ('lines.add("PF451_INCOMPLETE arm=$stage completed=${results.size} category=${e.javaClass.simpleName} no_decision=1")','lines.add("PF451_INCOMPLETE arm=$stage gate=${(failureGate452?:gate452).name} cleanup_failure=$cleanupFailed452 completed=${results.size} category=${e.javaClass.simpleName} no_decision=1")')
+ ('lines.add("PF451_INCOMPLETE arm=$stage completed=${results.size} category=${e.javaClass.simpleName} no_decision=1")','lines.add("PF451_INCOMPLETE arm=$stage gate=${(failureGate452?:gate452).name} outer_cleanup_failure=$cleanupFailed452 completed=${results.size} category=${e.javaClass.simpleName} no_decision=1")')
 ]
 for old,new in changes:x=rep(x,old,new)
 p.write_text(s[:a]+x+s[b:])
@@ -109,6 +111,7 @@ s=rep(s,'    @Test fun abbaOnlySignal(){','''    private fun rejected(gate:CpuAb
         val proof=evidence(4);val gate=CpuAbba451.Gate.CAPTURE_RECORDS
         rejected(gate,proof.removeSuffix("\\nPF318_APP_LOG: "))
         rejected(gate,proof+"\\nPF318_APP_LOG: ")
+        rejected(gate,proof+"\\nPF318_APP_LOG:malformed")
         rejected(gate,proof.removeSuffix(" ")+" x")
         rejected(gate,proof.replace("PF318_APP_LOG: PF444_CPU_TIMED_ROUND_BEGIN=1","PF318_APP_LOG: "))
         rejected(gate,proof.replace("PF318_APP_LOG: PF444_CPU_TIMED_ROUND_BEGIN=1","PF318_APP_LOG: \\nPF318_APP_LOG: PF444_CPU_TIMED_ROUND_BEGIN=1"))
@@ -134,7 +137,7 @@ s=rep(s,'    @Test fun abbaOnlySignal(){','''    private fun rejected(gate:CpuAb
         assertEquals(148L,x.frames);assertEquals(157L,y.frames)
         assertEquals(50113696L,x.minGapNs);assertEquals(50078849L,y.minGapNs)
         assertEquals(10000000L,x.frequency);assertEquals(10000000L,y.frequency)
-        rejected(CpuAbba451.Gate.CAPTURE_RECORDS,b.replace("PF318_APP_LOG: \\n",""))
+        rejected(CpuAbba451.Gate.CAPTURE_RECORDS,b.replace("\\r","").replace("PF318_APP_LOG: \\n",""))
     }
     @Test fun abbaOnlySignal(){''')
 p.write_text(s)
