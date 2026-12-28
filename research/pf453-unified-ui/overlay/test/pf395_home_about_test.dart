@@ -149,7 +149,7 @@ void main() {
     expect(find.text('PF353 Windows GPU window test'), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('library-search')), 'Second');
     await tester.pumpAndSettle();
-    expect(find.text('Second'), findsOneWidget);
+    expect(find.byWidgetPredicate((w) => w is Text && w.data == 'Second'), findsOneWidget);
     expect(find.text('First'), findsNothing);
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
