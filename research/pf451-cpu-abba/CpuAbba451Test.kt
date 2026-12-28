@@ -56,21 +56,24 @@ class CpuAbba451Test {
         val work="hash=73a565af87967ad7 fp=1024539309"
         val output=listOf("PF444_WINDOWS_X64_CPU_BEGIN","PF444_CPU_UNTIMED_WORK_OK $work","PF444_QPC_FREQUENCY=10000000")+
             (1..3).flatMap{listOf("PF444_CPU_TIMED_ROUND_BEGIN=$it","PF396_CPU round=$it $work elapsed_ns=${it*100}")}+listOf("PF444_WINDOWS_X64_CPU_COMPLETE_NO_GAME_OR_FPS")
-        return "smp: Brought up 1 node, $cpu CPUs\nsmpboot: Total of $cpu processors activated\nPF309_GUEST_PROFILE_OK\n"+output.joinToString("\n"){"PF318_APP_LOG: $it"}
+        return "smp: Brought up 1 node, $cpu CPUs\nsmpboot: Total of $cpu processors activated\nPF309_GUEST_PROFILE_OK\nPF435_CAPTURE_PACING frames=277 min_start_gap_ns=50178944 backend=shm\n"+output.joinToString("\n"){"PF318_APP_LOG: $it"}
     }
     @Test fun actualCpuAndExactWorkload(){
         val arm=CpuAbba451.Arm.B1;val proof=evidence(4)
         val m=CpuAbba451.measured(arm,proof,20);assertEquals(200L,m.median)
         deny{CpuAbba451.measured(arm,evidence(8),20)}
         deny{CpuAbba451.measured(arm,proof.replace("fp=1024539309","fp=0"),20)}
+        deny{CpuAbba451.measured(arm,proof.replace("PF444_QPC_FREQUENCY=10000000","PF444_QPC_FREQUENCY=10000001"),20)}
+        deny{CpuAbba451.measured(arm,proof.replace("min_start_gap_ns=50178944","min_start_gap_ns=49999999"),20)}
         deny{CpuAbba451.measured(arm,proof.replace("PF444_CPU_TIMED_ROUND_BEGIN=3","PF444_CPU_TIMED_ROUND_BEGIN=2"),20)}
         deny{CpuAbba451.measured(arm,proof+"\nPF309_GUEST_PROFILE_OK",20)}
     }
     @Test fun abbaOnlySignal(){
-        fun m(a:CpuAbba451.Arm,n:Long)=CpuAbba451.Measurement(a,listOf(n,n,n),10000000,20)
+        fun m(a:CpuAbba451.Arm,n:Long)=CpuAbba451.Measurement(a,listOf(n,n,n),10000000,20,277,50178944)
         val v=listOf(m(CpuAbba451.Arm.A1,100),m(CpuAbba451.Arm.B1,80),m(CpuAbba451.Arm.B2,85),m(CpuAbba451.Arm.A2,101))
         assertTrue(CpuAbba451.decision(v).contains("signal=true"))
         assertTrue(CpuAbba451.decision(v.map{if(it.arm==CpuAbba451.Arm.B2)m(it.arm,101) else it}).contains("signal=false"))
         deny{CpuAbba451.decision(v.reversed())}
+        deny{CpuAbba451.decision(v.take(3))}
     }
 }
