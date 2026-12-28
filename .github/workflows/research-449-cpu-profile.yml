@@ -1,0 +1,628 @@
+name: PF449 exact CPU PE vCPU ABBA host proof
+on:
+  push:
+    branches: [research-355-direct-game-storage]
+    paths: ['.github/workflows/research-449-cpu-profile.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf449-cpu-profile
+  cancel-in-progress: false
+jobs:
+  integrated:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Authenticate exact CPU PE and unchanged PF443 capsule
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mkdir -m700 "$d" "$d/evidence" "$d/bootdelta" "$d/fixtures" "$d/fixtures/data" "$d/control" "$d/classes"
+          fetch() {
+            run="$1" id="$2" bytes="$3" sha="$4" output="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e '.conclusion=="success"'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --max-time 90 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes";echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 52173931390 18001508407 102051 5e4f1ebad4bd2dc6b12f4acf25cb29eb81126cb6a2d3ba8c9aab8cf69ca180a1 "$d/444.zip"
+          fetch 52173931390 18001597711 114960 32b60fb748ac478b329234b17ea4cecfc532411b2597793b1eaba7bda2eb6799 "$d/444-proof.zip"
+          unzip -p "$d/444.zip" PF444-CPU.zip > "$d/PF444-CPU.zip"
+          echo "004f0ad6471380ab7d88cea4b01889866c4ab9fb8850e51381f78b63dcb38a8a  $d/PF444-CPU.zip" | sha256sum -c -
+          unzip -p "$d/PF444-CPU.zip" PF444-CPU/PF444-CPU.exe > "$d/fixtures/DirectRead355.exe"
+          echo "00d04c9f5d885243c122b0425cf053f26e8416acab8720dbcf8ba346369188d7  $d/fixtures/DirectRead355.exe" | sha256sum -c -
+          test "$(stat -c %s "$d/fixtures/DirectRead355.exe")" = 252082
+          unzip -p "$d/444-proof.zip" host-result.json > "$d/evidence/pf444-prior-host.json"
+          fetch 51937508767 17907429619 19226 3968efa2abc2c25bf012552e264336fddf5cff75edb16b84443d75651037d39b "$d/previous-delta.zip"
+          unzip -p "$d/previous-delta.zip" screen-delta.cpio.gz > "$d/screen-delta.cpio.gz"
+          echo "b97859c42335e54fefb5e6ac97e76adc662273ae0a1cdd1e9317251fd15c3781  $d/screen-delta.cpio.gz" | sha256sum -c -
+          fetch 52162315432 17997540392 30790 a2cf9b2c30d5978dd9031b676db300328b41501d351d6f19d3926a1adac020d9 "$d/443.zip"
+          fetch 52162315432 17997041752 123818 43e08bfeec44a7a5fa5797f1f459e6001f225ac86f9b170bcc1f4ff62807fe4b "$d/443-proof.zip"
+          unzip -p "$d/443.zip" combined443.cpio.gz > "$d/pace50.cpio.gz"
+          echo "b15380d4d3ec7b53fe8012df756baeb5c6164169fb2b7bd347ecc96c9f7ef81a  $d/pace50.cpio.gz" | sha256sum -c -
+          unzip -p "$d/443-proof.zip" evidence/raw443-validation.txt | grep -F PF443_PRODUCTION_RAW_ACKED_BGRX_COUNTS_AND_ORDER_PASS
+          timeout 180 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 update -qq
+          timeout 240 sudo apt-get -o Acquire::Retries=1 -o Acquire::http::Timeout=20 install -y --no-install-recommends libglib2.0-0t64 libpixman-1-0 libfdt1 libffi8 zlib1g libegl1 libgles2 libgbm1 libepoxy0 libdrm2 libsdl2-2.0-0 libsndio7.0 libxv1 xvfb xauth libgl1-mesa-dri mesa-vulkan-drivers libgl-dev libx11-dev libxtst-dev libxext-dev e2fsprogs cpio
+          (cd "$d/bootdelta";gzip -dc "$d/pace50.cpio.gz" | cpio --quiet -id --no-absolute-filenames)
+          test "$(find "$d/bootdelta" -type f | wc -l)" = 4
+          echo "eabedacff5fe0e0d3c4b1d5758f3aeec2865173b78299196657682ccfd9d8858  $d/bootdelta/pf416-capture" | sha256sum -c -
+          echo "f98296d377b0d77cf9345b82e787142d2badd5352ea92e53e3d3fbd1196517ab  $d/bootdelta/init" | sha256sum -c -
+          echo "dd8e08cc87fe6ce782832b2c961776c35b7868eb8499b5451a0ce78b1c6665c3  $d/bootdelta/init-guest" | sha256sum -c -
+          echo "10e5f97c21ad2c5f2a852fd00c94fd98466bfac79de1eb2985a36026aecac70c  $d/bootdelta/pf418-shm-deny" | sha256sum -c -
+          echo "831762b1f4cdd9edacb8381981110c0254f9409e9d47c2384d8e51b32ff475d5  research/pf443-combined-production/capture443.c" | sha256sum -c -
+          echo "09675e2682bbc97a0b9b486ae224269506a321d3a533b0c49d023ebf82626950  research/pf442-raw-compare/raw442.h" | sha256sum -c -
+          sha256sum "$d/pace50.cpio.gz" "$d/bootdelta/"{init,init-guest,pf416-capture,pf418-shm-deny} > "$d/evidence/capsules446.sha256"
+          grep -Fx 'test "$(getconf _NPROCESSORS_ONLN)" = "$(cat /pf309-cpu)"' "$d/bootdelta/init-guest"
+          (nproc; nproc --all; lscpu; grep -E '^Cpus_allowed_list:' /proc/self/status; cat /sys/fs/cgroup/cpu.max 2>/dev/null || true) > "$d/evidence/host-runner-cpu.txt"
+          cat "$d/evidence/host-runner-cpu.txt"
+          python3 -m py_compile research/pf446-cpu-pacing/*.py
+      - name: Fetch exact protected Wine guest and previously proven desktop host engine
+        id: boots
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"; mkdir "$d/host" "$d/boots"
+          fetch() {
+            run="$1" commit="$2" id="$3" bytes="$4" sha="$5" output="$6"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" | jq -e --arg c "$commit" '.conclusion=="success" and .head_sha==$c'
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson r "$run" --argjson b "$bytes" --arg h "sha256:$sha" '.workflow_run.id==$r and .size_in_bytes==$b and .digest==$h and .expired==false'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$bytes" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$output"
+            test "$(stat -c %s "$output")" = "$bytes"
+            echo "$sha  $output" | sha256sum -c -
+          }
+          fetch 51812458116 b53f0a315b7d6ea8369cee82815726c2157330a4 17859520134 79022 0819521751bca5131369247973f6ec07ba7efe56b53377258292963e905b87c5 "$d/desktop-proof.zip"
+          mkdir "$d/desktop-proof"
+          unzip -q "$d/desktop-proof.zip" -d "$d/desktop-proof"
+          grep -Fx sdl,gl=core "$d/desktop-proof/qualified-desktop-route.txt"
+          grep -Fx PF391_FINE_COARSE_DERIVATIVE_PASS "$d/desktop-proof/sdl_gl_core.log"
+          grep -F 'desktop=1 version=46' "$d/desktop-proof/sdl_gl_core.log"
+          fetch 51670169999 2f9fc90b0055e76a7e4dd74a8c029ac0b074408b 17803435289 42182 98ed304ff8b4cd317520a9ad82a908b330f5edcf565f1b047ad05b67496ecb35 "$d/original-proof.zip"
+          unzip -p "$d/original-proof.zip" original.sha256 > "$d/evidence/reviewed-original.sha256"
+          unzip -p "$d/original-proof.zip" guest.log | grep -F 'PF318_APP_LOG: PF355_WIN64_DIRECT_SOURCE_EXEC_OK'
+          unzip -p "$d/original-proof.zip" host.log | grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF
+          fetch 51829390507 60ef9789af1f74b5cbd8b6130745a3123a94a842 17865352235 43734 5fd1f34cd12b89f13f016554719c159b7b4eb8d21a27916b071117d0c2318ade "$d/pf395-proof.zip"
+          unzip -p "$d/pf395-proof.zip" exact-source-inputs.sha256 > "$d/evidence/pf395-source.sha256"
+          unzip -p "$d/pf395-proof.zip" guest.log | grep -Fx PF355_DIRECT_SOURCE_UNMOUNTED
+          fetch 50873659116 c4758b7dea7d3ceb96b3a193ddf26c1b6664c57d 17469877392 1470280728 7e6e5d4ebb4e0ea27e3ab722fd5c25136cc14975903182ce312c3aa0e1047adf "$d/root.zip"
+          fetch 51592723140 1a49c820c405ad76e1274ae198cd373fb48e4f36 17771895305 28645658 a76334ff4873a406c527864828d377704ec19db7e0172ee14489b6b2e8256d11 "$d/host.zip"
+          unzip -p "$d/root.zip" bzImage > "$d/boots/bzImage"
+          echo "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd  $d/boots/bzImage" | sha256sum -c -
+          unzip -p "$d/root.zip" root-bootstrap.cpio.gz > "$d/boots/root-bootstrap.cpio.gz"
+          unzip -q "$d/root.zip" 'firmware/*' -d "$d/boots"
+          unzip -j "$d/host.zip" 'host/*' -d "$d/host"
+          (cd "$d/host"; sha256sum -c SHA256SUMS)
+          chmod 0755 "$d/host/qemu-system-x86_64"
+          echo "eb261781890175321bd375be3a3e70d0fbc52cba763d473f0ec978232d610f26  $d/boots/root-bootstrap.cpio.gz" | sha256sum -c -
+          echo "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650  $d/boots/firmware/bios-256k.bin" | sha256sum -c -
+          (cd "$d/boots"; find . -type f -print0 | sort -z | xargs -0 sha256sum > "$d/evidence/boot-inputs.sha256")
+          unzip -p "$d/root.zip" wine-root.ext4.gz | gzip -dc | dd of="$d/root.ext4" bs=4M conv=sparse status=none
+          test "$(stat -c %s "$d/root.ext4")" = 8589934592
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          rm "$d/root.zip" "$d/host.zip"
+          fetch 51665233057 8633b6263c3c97aed4a1a75628918f12a71636ba 17799777832 37553982 a183e8d967020a8b46b30741add87bc5b8566bcd42de5fa35d544107ad94b5c2 "$d/direct.zip"
+          fetch 51608436831 1ba3fccd20fcc1b5a430076d4e357470672b10e8 17777233582 36645568 6877f58f2c46b3a207a0b00400a458607317dbafb948ce835566c62b3e379224 "$d/old.zip"
+          unzip -p "$d/direct.zip" trusted-direct.bin > "$d/trusted-direct.bin"
+          unzip -p "$d/direct.zip" init > "$d/bootdelta/init-original416"
+          unzip -p "$d/direct.zip" init-guest > "$d/bootdelta/init-guest-original416"
+          cp "$d/bootdelta/init-guest-original416" "$d/evidence/candidate-init-guest"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/qemu-system-x86_64" | tee "$d/evidence/host-ldd.txt"
+          env LD_LIBRARY_PATH="$d/host" ldd "$d/host/libvirglrenderer.so.1" | tee -a "$d/evidence/host-ldd.txt"
+          ! grep -F 'not found' "$d/evidence/host-ldd.txt"
+          unzip -p "$d/old.zip" fixture.exe > "$d/control.exe"
+          test "$(stat -c %s "$d/trusted-direct.bin")" = 36994324
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          echo "a403a98dd6d9f228f515af072b4984c5c937ed3fdedcd15ae37c418e4419e915  $d/control.exe" | sha256sum -c -
+          # Exact previously staged firmware copy from retained PF386 compact candidate.
+          # Candidate boot qualification was separate; only one equally SHA-pinned firmware file is recovered.
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/51788984131" | jq -e '.conclusion=="failure" and .head_sha=="ee340d1400f74581f84425daddd1ca4190e4c722"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/17850147259" | jq -e '.workflow_run.id==51788984131 and .expired==false and .size_in_bytes==96689597 and .digest=="sha256:3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08"'
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-time 300 --max-filesize 96689597 -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/17850147259/zip" -o "$d/firmware-recovery.zip"
+          test "$(stat -c %s "$d/firmware-recovery.zip")" = 96689597
+          echo "3aec3b557512b5f8f8474b52b9e7bdd444045a9dfe994c4d66f99d77f7889c08  $d/firmware-recovery.zip" | sha256sum -c -
+          unzip -p "$d/firmware-recovery.zip" firmware/vgabios-virtio.bin > "$d/boots/firmware/vgabios-virtio.bin"
+          rm "$d/firmware-recovery.zip"
+          echo "02853140c262001ecb7245b151ffe47a0f0c79767a6fb2a9eb60f5f1938c5cee  $d/boots/firmware/vgabios-virtio.bin" | sha256sum -c -
+          sha256sum "$d/boots/firmware/vgabios-virtio.bin" > "$d/evidence/extra-firmware.sha256"
+          gh api "repos/$GITHUB_REPOSITORY/contents/android/app/src/main/kotlin/com/playforge/playforge/GameLibrary301.kt?ref=ff9ec6e1074fc851c462e40256c8e8bdf34388e8" --jq .content | base64 -d > "$d/library.kt"
+          python3 - "$d" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1]);s=(d/"library.kt").read_text()
+          a=s.index("internal object GameStage306 {")
+          (d/"Writer.kt").write_text("package com.playforge.playforge\nimport java.io.File\nimport java.io.InputStream\nimport java.security.MessageDigest\nimport java.util.Locale\n"+s[a:])
+          PY
+      - name: Authenticate unchanged exact writer and stage fixed CPU fixture
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"; src=research/pf355-direct-storage
+          javac -d "$d/classes" research/game-launch313b/SessionConfig313.java
+          kotlinc "$src/DirectGameSource355.kt" "$src/DirectGameManifest355.kt" "$src/GuestRead355.kt" "$src/DirectControl355.kt" "$src/DirectConfig355.kt" "$src/IntegratedHost355.kt" "$d/Writer.kt" -cp "$d/classes" -jvm-target 17 -include-runtime -d "$d/host.jar"
+          python3 - "$d/fixtures" <<'PY'
+          import pathlib,sys
+          d=pathlib.Path(sys.argv[1])
+          (d/"data/large.rpf").write_bytes(bytes((i*19)%256 for i in range(2097152+777)))
+          (d/"data/empty.rpf").write_bytes(b"")
+          PY
+          (cd "$d/fixtures"; sha256sum DirectRead355.exe data/large.rpf data/empty.rpf) > "$d/evidence/original.sha256"
+          grep ' data/' "$d/evidence/original.sha256" > "$d/current-data.sha256"
+          grep ' data/' "$d/evidence/reviewed-original.sha256" > "$d/prior-data.sha256"
+          cmp "$d/current-data.sha256" "$d/prior-data.sha256"
+          chmod 0444 "$d/fixtures/DirectRead355.exe" "$d/fixtures/data/"*.rpf
+          sha256sum "$src/"{DirectGameSource355.kt,DirectGameManifest355.kt,GuestRead355.kt,DirectControl355.kt,DirectConfig355.kt,IntegratedHost355.kt,win64_direct355.c} "$d/Writer.kt" research/game-launch313b/SessionConfig313.java > "$d/evidence/exact-source-inputs.sha256"
+          cmp "$d/evidence/exact-source-inputs.sha256" "$d/evidence/pf395-source.sha256"
+          echo "b97859c42335e54fefb5e6ac97e76adc662273ae0a1cdd1e9317251fd15c3781  $d/screen-delta.cpio.gz" | sha256sum -c -
+          cp -a "$d/evidence" "$d/evidence-shared"
+      - name: Actual ABBA trial 1 vCPU 8
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mode=PFA4; capsule="$d/pace50.cpio.gz"; cpus=8
+          # Physical empty source directory is intentional; exact files-only writer omits it.
+          mkdir -m 0555 "$d/fixtures/user"
+          test -d "$d/fixtures/user" && test ! -L "$d/fixtures/user" && test -z "$(find "$d/fixtures/user" -mindepth 1 -print -quit)"
+          stat -Lc "%d:%i:%f" "$d/fixtures/user" > "$d/evidence/empty-user-before.txt"
+          java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost355Kt "$d/fixtures" "$d/private.sock" "$d/control" "$d/control.exe" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          cleanup(){ rc=$?; kill "$server" 2>/dev/null || true; if ! test -d "$d/fixtures/user" || test -L "$d/fixtures/user" || test -n "$(find "$d/fixtures/user" -mindepth 1 -print -quit)" || ! stat -Lc "%d:%i:%f" "$d/fixtures/user" | cmp - "$d/evidence/empty-user-before.txt"; then rc=1; fi; (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256") >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; if test -f "$d/evidence/control.sha256"; then sha256sum -c "$d/evidence/control.sha256" >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; fi; exit "$rc"; }
+          trap cleanup EXIT
+          for i in $(seq 1 120); do
+            if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz" && grep -Fxq PF355_INTEGRATED_HOST_READY "$d/evidence/host.log"; then break; fi
+            kill -0 "$server"; sleep 1
+          done
+          test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"
+          grep -Fx 'PF355_INTEGRATED_HOST_READY' "$d/evidence/host.log"
+          # Exact original writer first. Research-only admission changes one CPU byte in config.
+          python3 - "$d/control/direct-config.cpio.gz" "$d/evidence/cpu-config.json" "$cpus" <<'PY'
+          import gzip,hashlib,json,pathlib,sys
+          p=pathlib.Path(sys.argv[1]);orig=p.read_bytes();raw=gzip.decompress(orig);out=bytearray(raw)
+          count=int(sys.argv[3]);assert count in (4,8)
+          at=0;members=[];offsets=[]
+          while at<len(raw):
+              h=raw[at:at+110];assert len(h)==110 and h[:6]==b'070701'
+              size=int(h[54:62],16);ns=int(h[94:102],16)
+              assert 2<=ns<=128 and raw[at+110+ns-1]==0
+              name=raw[at+110:at+110+ns-1].decode('ascii');data=(at+110+ns+3)&~3
+              assert data+size<=len(raw);members.append(name)
+              if name=='cpu':
+                  assert raw[data:data+size]==b'8\n';offsets.append(data);out[data]=ord(str(count))
+              if name=='ram': assert raw[data:data+size]==b'4096\n'
+              at=(data+size+3)&~3
+              if name=='TRAILER!!!':
+                  assert size==0 and not any(raw[at:]);break
+          assert members==['entry','cpu','ram','disk.bytes','disk.sha256','scratch.bytes','expected.sha256','TRAILER!!!'] and len(offsets)==1
+          changes=[i for i,(a,b) in enumerate(zip(raw,out)) if a!=b]
+          assert changes==(offsets if count==4 else [])
+          if count==4: p.write_bytes(gzip.compress(bytes(out),mtime=0))
+          assert gzip.decompress(p.read_bytes())==bytes(out)
+          sha=lambda x:hashlib.sha256(x).hexdigest()
+          proof=dict(cpu=count,original_compressed_sha=sha(orig),candidate_compressed_sha=sha(p.read_bytes()),original_raw_sha=sha(raw),candidate_raw_sha=sha(out),changed_raw_offsets=changes,members=members)
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(proof,indent=2)+'\n');print(proof)
+          PY
+          data="$d/control/game.raw"; scratch="$d/scratch.raw"
+          sha256sum "$data" > "$d/evidence/control.sha256"
+
+
+          cat "$d/trusted-direct.bin" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/boot.cpio.gz"
+          cmp "$d/trusted-direct.bin" <(head -c 36994324 "$d/boot.cpio.gz")
+          cmp "$d/control/direct-config.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip=36994324 count="$(stat -c %s "$d/control/direct-config.cpio.gz")" status=none)
+          delta_offset=$((36994324+$(stat -c %s "$d/control/direct-config.cpio.gz")))
+          cmp "$d/screen-delta.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip="$delta_offset" count=19062 status=none)
+          sha256sum "$d/boot.cpio.gz" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/evidence/new-boot.sha256"
+          truncate -s 3221225472 "$scratch"
+          mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          rc=0
+          timeout -k 10 850 xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PF430_WIRE="$mode" PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" python3 -u research/pf446-cpu-pacing/host446.py "$d" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp "$cpus" -m 4096 -nodefaults -device virtio-vga-gl,xres=1280,yres=720 -display sdl,gl=core -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 | tee "$d/evidence/host-live.txt" || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -110 "$d/evidence/guest.log"
+          test "$rc" = 0
+          grep -F PF446_AUTHENTICATED_PFA4_ALL_FRAMES_NATURAL_CPU_EXIT_NO_INPUT_PASS "$d/evidence/host-live.txt"
+          python3 research/pf446-cpu-pacing/verify446.py "$d" 50
+          python3 - "$d" "$cpus" <<'PY'
+          import pathlib,json,re,sys
+          d=pathlib.Path(sys.argv[1])/'evidence';cpus=int(sys.argv[2]);s=(d/'guest.log').read_text()
+          assert re.findall(r'smp: Brought up 1 node, (\d+) CPUs',s)==[str(cpus)]
+          assert re.findall(r'smpboot: Total of (\d+) processors activated',s)==[str(cpus)]
+          assert s.splitlines().count('PF309_GUEST_PROFILE_OK')==1
+          f=d/'pacing446-result.json';r=json.loads(f.read_text());cfg=json.loads((d/'cpu-config.json').read_text());assert cfg['cpu']==cpus
+          r.update(vcpu=cpus,cpu_config=cfg,scope='One exact synthetic CPU PE, guest kernel verified actual vCPU and unchanged profile guard, host-only QEMU and not game or tablet FPS')
+          f.write_text(json.dumps(r,indent=2)+'\n')
+          print('PF449_ACTUAL_KERNEL_VCPU_AND_UNCHANGED_GUEST_PROFILE_PASS',cpus)
+          PY
+          test "$(grep -c '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log")" = 1
+          grep -E '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log"
+          grep -Fx 'direct rendering: Yes' "$d/evidence/guest.log"
+          grep -Ex ' +Accelerated: yes' "$d/evidence/guest.log"
+          grep -Fx 'OpenGL core profile version string: 4.3 (Core Profile) Mesa 22.3.6' "$d/evidence/guest.log"
+          grep -Fx 'PF353_NATIVE_X11_WINDOW mapped=1 child=1 root_blue=1' "$d/evidence/guest.log"
+          wait "$server"
+          cat "$d/evidence/host.log"
+          grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF "$d/evidence/host.log"
+          (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256"; test "$(find . -type f | wc -l)" = 3)
+          sha256sum -c "$d/evidence/control.sha256"
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          test "$(od -An -tx1 -j1080 -N2 "$scratch" | tr -d ' \n')" = 53ef
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          sha256sum -c "$d/evidence/exact-source-inputs.sha256"
+          test -d "$d/fixtures/user" && test ! -L "$d/fixtures/user" && test -z "$(find "$d/fixtures/user" -mindepth 1 -print -quit)"
+          stat -Lc "%d:%i:%f" "$d/fixtures/user" > "$d/evidence/empty-user-after.txt"
+          cmp "$d/evidence/empty-user-before.txt" "$d/evidence/empty-user-after.txt"
+          echo PF438_PHYSICAL_EMPTY_SOURCE_USER_DIRECTORY_UNCHANGED | tee "$d/evidence/empty-user-validation.txt"
+          echo PF446_ACTUAL_CPU_SOURCE_AND_CLEANUP_PASS
+          printf '%s\n' 'Host CPU-only exact PE, no scripted input, same quiet PF443 guest engine. No game/tablet/physical FPS claim; fixture untimed warmup excluded.' > "$d/evidence/SCOPE.txt"
+      - name: Retain trial 1 and reset disposable session
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mv "$d/evidence" "$d/evidence-trial1"
+          cp -a "$d/evidence-shared" "$d/evidence"
+          rm -rf "$d/control" "$d/xdg"
+          rm -f "$d/scratch.raw" "$d/private.sock" "$d/boot.cpio.gz"
+          rmdir "$d/fixtures/user"
+          mkdir -m700 "$d/control"
+          sha256sum -c "$d/evidence/capsules446.sha256"
+          (cd "$d/fixtures";sha256sum -c "$d/evidence/original.sha256")
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+      - name: Actual ABBA trial 2 vCPU 4
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mode=PFA4; capsule="$d/pace50.cpio.gz"; cpus=4
+          # Physical empty source directory is intentional; exact files-only writer omits it.
+          mkdir -m 0555 "$d/fixtures/user"
+          test -d "$d/fixtures/user" && test ! -L "$d/fixtures/user" && test -z "$(find "$d/fixtures/user" -mindepth 1 -print -quit)"
+          stat -Lc "%d:%i:%f" "$d/fixtures/user" > "$d/evidence/empty-user-before.txt"
+          java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost355Kt "$d/fixtures" "$d/private.sock" "$d/control" "$d/control.exe" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          cleanup(){ rc=$?; kill "$server" 2>/dev/null || true; if ! test -d "$d/fixtures/user" || test -L "$d/fixtures/user" || test -n "$(find "$d/fixtures/user" -mindepth 1 -print -quit)" || ! stat -Lc "%d:%i:%f" "$d/fixtures/user" | cmp - "$d/evidence/empty-user-before.txt"; then rc=1; fi; (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256") >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; if test -f "$d/evidence/control.sha256"; then sha256sum -c "$d/evidence/control.sha256" >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; fi; exit "$rc"; }
+          trap cleanup EXIT
+          for i in $(seq 1 120); do
+            if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz" && grep -Fxq PF355_INTEGRATED_HOST_READY "$d/evidence/host.log"; then break; fi
+            kill -0 "$server"; sleep 1
+          done
+          test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"
+          grep -Fx 'PF355_INTEGRATED_HOST_READY' "$d/evidence/host.log"
+          # Exact original writer first. Research-only admission changes one CPU byte in config.
+          python3 - "$d/control/direct-config.cpio.gz" "$d/evidence/cpu-config.json" "$cpus" <<'PY'
+          import gzip,hashlib,json,pathlib,sys
+          p=pathlib.Path(sys.argv[1]);orig=p.read_bytes();raw=gzip.decompress(orig);out=bytearray(raw)
+          count=int(sys.argv[3]);assert count in (4,8)
+          at=0;members=[];offsets=[]
+          while at<len(raw):
+              h=raw[at:at+110];assert len(h)==110 and h[:6]==b'070701'
+              size=int(h[54:62],16);ns=int(h[94:102],16)
+              assert 2<=ns<=128 and raw[at+110+ns-1]==0
+              name=raw[at+110:at+110+ns-1].decode('ascii');data=(at+110+ns+3)&~3
+              assert data+size<=len(raw);members.append(name)
+              if name=='cpu':
+                  assert raw[data:data+size]==b'8\n';offsets.append(data);out[data]=ord(str(count))
+              if name=='ram': assert raw[data:data+size]==b'4096\n'
+              at=(data+size+3)&~3
+              if name=='TRAILER!!!':
+                  assert size==0 and not any(raw[at:]);break
+          assert members==['entry','cpu','ram','disk.bytes','disk.sha256','scratch.bytes','expected.sha256','TRAILER!!!'] and len(offsets)==1
+          changes=[i for i,(a,b) in enumerate(zip(raw,out)) if a!=b]
+          assert changes==(offsets if count==4 else [])
+          if count==4: p.write_bytes(gzip.compress(bytes(out),mtime=0))
+          assert gzip.decompress(p.read_bytes())==bytes(out)
+          sha=lambda x:hashlib.sha256(x).hexdigest()
+          proof=dict(cpu=count,original_compressed_sha=sha(orig),candidate_compressed_sha=sha(p.read_bytes()),original_raw_sha=sha(raw),candidate_raw_sha=sha(out),changed_raw_offsets=changes,members=members)
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(proof,indent=2)+'\n');print(proof)
+          PY
+          data="$d/control/game.raw"; scratch="$d/scratch.raw"
+          sha256sum "$data" > "$d/evidence/control.sha256"
+
+
+          cat "$d/trusted-direct.bin" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/boot.cpio.gz"
+          cmp "$d/trusted-direct.bin" <(head -c 36994324 "$d/boot.cpio.gz")
+          cmp "$d/control/direct-config.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip=36994324 count="$(stat -c %s "$d/control/direct-config.cpio.gz")" status=none)
+          delta_offset=$((36994324+$(stat -c %s "$d/control/direct-config.cpio.gz")))
+          cmp "$d/screen-delta.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip="$delta_offset" count=19062 status=none)
+          sha256sum "$d/boot.cpio.gz" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/evidence/new-boot.sha256"
+          truncate -s 3221225472 "$scratch"
+          mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          rc=0
+          timeout -k 10 850 xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PF430_WIRE="$mode" PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" python3 -u research/pf446-cpu-pacing/host446.py "$d" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp "$cpus" -m 4096 -nodefaults -device virtio-vga-gl,xres=1280,yres=720 -display sdl,gl=core -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 | tee "$d/evidence/host-live.txt" || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -110 "$d/evidence/guest.log"
+          test "$rc" = 0
+          grep -F PF446_AUTHENTICATED_PFA4_ALL_FRAMES_NATURAL_CPU_EXIT_NO_INPUT_PASS "$d/evidence/host-live.txt"
+          python3 research/pf446-cpu-pacing/verify446.py "$d" 50
+          python3 - "$d" "$cpus" <<'PY'
+          import pathlib,json,re,sys
+          d=pathlib.Path(sys.argv[1])/'evidence';cpus=int(sys.argv[2]);s=(d/'guest.log').read_text()
+          assert re.findall(r'smp: Brought up 1 node, (\d+) CPUs',s)==[str(cpus)]
+          assert re.findall(r'smpboot: Total of (\d+) processors activated',s)==[str(cpus)]
+          assert s.splitlines().count('PF309_GUEST_PROFILE_OK')==1
+          f=d/'pacing446-result.json';r=json.loads(f.read_text());cfg=json.loads((d/'cpu-config.json').read_text());assert cfg['cpu']==cpus
+          r.update(vcpu=cpus,cpu_config=cfg,scope='One exact synthetic CPU PE, guest kernel verified actual vCPU and unchanged profile guard, host-only QEMU and not game or tablet FPS')
+          f.write_text(json.dumps(r,indent=2)+'\n')
+          print('PF449_ACTUAL_KERNEL_VCPU_AND_UNCHANGED_GUEST_PROFILE_PASS',cpus)
+          PY0
+          test "$(grep -c '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log")" = 1
+          grep -E '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log"
+          grep -Fx 'direct rendering: Yes' "$d/evidence/guest.log"
+          grep -Ex ' +Accelerated: yes' "$d/evidence/guest.log"
+          grep -Fx 'OpenGL core profile version string: 4.3 (Core Profile) Mesa 22.3.6' "$d/evidence/guest.log"
+          grep -Fx 'PF353_NATIVE_X11_WINDOW mapped=1 child=1 root_blue=1' "$d/evidence/guest.log"
+          wait "$server"
+          cat "$d/evidence/host.log"
+          grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF "$d/evidence/host.log"
+          (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256"; test "$(find . -type f | wc -l)" = 3)
+          sha256sum -c "$d/evidence/control.sha256"
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          test "$(od -An -tx1 -j1080 -N2 "$scratch" | tr -d ' \n')" = 53ef
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          sha256sum -c "$d/evidence/exact-source-inputs.sha256"
+          test -d "$d/fixtures/user" && test ! -L "$d/fixtures/user" && test -z "$(find "$d/fixtures/user" -mindepth 1 -print -quit)"
+          stat -Lc "%d:%i:%f" "$d/fixtures/user" > "$d/evidence/empty-user-after.txt"
+          cmp "$d/evidence/empty-user-before.txt" "$d/evidence/empty-user-after.txt"
+          echo PF438_PHYSICAL_EMPTY_SOURCE_USER_DIRECTORY_UNCHANGED | tee "$d/evidence/empty-user-validation.txt"
+          echo PF446_ACTUAL_CPU_SOURCE_AND_CLEANUP_PASS
+          printf '%s\n' 'Host CPU-only exact PE, no scripted input, same quiet PF443 guest engine. No game/tablet/physical FPS claim; fixture untimed warmup excluded.' > "$d/evidence/SCOPE.txt"
+      - name: Retain trial 2 and reset disposable session
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mv "$d/evidence" "$d/evidence-trial2"
+          cp -a "$d/evidence-shared" "$d/evidence"
+          rm -rf "$d/control" "$d/xdg"
+          rm -f "$d/scratch.raw" "$d/private.sock" "$d/boot.cpio.gz"
+          rmdir "$d/fixtures/user"
+          mkdir -m700 "$d/control"
+          sha256sum -c "$d/evidence/capsules446.sha256"
+          (cd "$d/fixtures";sha256sum -c "$d/evidence/original.sha256")
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+      - name: Actual ABBA trial 3 vCPU 4
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mode=PFA4; capsule="$d/pace50.cpio.gz"; cpus=4
+          # Physical empty source directory is intentional; exact files-only writer omits it.
+          mkdir -m 0555 "$d/fixtures/user"
+          test -d "$d/fixtures/user" && test ! -L "$d/fixtures/user" && test -z "$(find "$d/fixtures/user" -mindepth 1 -print -quit)"
+          stat -Lc "%d:%i:%f" "$d/fixtures/user" > "$d/evidence/empty-user-before.txt"
+          java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost355Kt "$d/fixtures" "$d/private.sock" "$d/control" "$d/control.exe" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          cleanup(){ rc=$?; kill "$server" 2>/dev/null || true; if ! test -d "$d/fixtures/user" || test -L "$d/fixtures/user" || test -n "$(find "$d/fixtures/user" -mindepth 1 -print -quit)" || ! stat -Lc "%d:%i:%f" "$d/fixtures/user" | cmp - "$d/evidence/empty-user-before.txt"; then rc=1; fi; (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256") >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; if test -f "$d/evidence/control.sha256"; then sha256sum -c "$d/evidence/control.sha256" >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; fi; exit "$rc"; }
+          trap cleanup EXIT
+          for i in $(seq 1 120); do
+            if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz" && grep -Fxq PF355_INTEGRATED_HOST_READY "$d/evidence/host.log"; then break; fi
+            kill -0 "$server"; sleep 1
+          done
+          test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"
+          grep -Fx 'PF355_INTEGRATED_HOST_READY' "$d/evidence/host.log"
+          # Exact original writer first. Research-only admission changes one CPU byte in config.
+          python3 - "$d/control/direct-config.cpio.gz" "$d/evidence/cpu-config.json" "$cpus" <<'PY'
+          import gzip,hashlib,json,pathlib,sys
+          p=pathlib.Path(sys.argv[1]);orig=p.read_bytes();raw=gzip.decompress(orig);out=bytearray(raw)
+          count=int(sys.argv[3]);assert count in (4,8)
+          at=0;members=[];offsets=[]
+          while at<len(raw):
+              h=raw[at:at+110];assert len(h)==110 and h[:6]==b'070701'
+              size=int(h[54:62],16);ns=int(h[94:102],16)
+              assert 2<=ns<=128 and raw[at+110+ns-1]==0
+              name=raw[at+110:at+110+ns-1].decode('ascii');data=(at+110+ns+3)&~3
+              assert data+size<=len(raw);members.append(name)
+              if name=='cpu':
+                  assert raw[data:data+size]==b'8\n';offsets.append(data);out[data]=ord(str(count))
+              if name=='ram': assert raw[data:data+size]==b'4096\n'
+              at=(data+size+3)&~3
+              if name=='TRAILER!!!':
+                  assert size==0 and not any(raw[at:]);break
+          assert members==['entry','cpu','ram','disk.bytes','disk.sha256','scratch.bytes','expected.sha256','TRAILER!!!'] and len(offsets)==1
+          changes=[i for i,(a,b) in enumerate(zip(raw,out)) if a!=b]
+          assert changes==(offsets if count==4 else [])
+          if count==4: p.write_bytes(gzip.compress(bytes(out),mtime=0))
+          assert gzip.decompress(p.read_bytes())==bytes(out)
+          sha=lambda x:hashlib.sha256(x).hexdigest()
+          proof=dict(cpu=count,original_compressed_sha=sha(orig),candidate_compressed_sha=sha(p.read_bytes()),original_raw_sha=sha(raw),candidate_raw_sha=sha(out),changed_raw_offsets=changes,members=members)
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(proof,indent=2)+'\n');print(proof)
+          PY
+          data="$d/control/game.raw"; scratch="$d/scratch.raw"
+          sha256sum "$data" > "$d/evidence/control.sha256"
+
+
+          cat "$d/trusted-direct.bin" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/boot.cpio.gz"
+          cmp "$d/trusted-direct.bin" <(head -c 36994324 "$d/boot.cpio.gz")
+          cmp "$d/control/direct-config.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip=36994324 count="$(stat -c %s "$d/control/direct-config.cpio.gz")" status=none)
+          delta_offset=$((36994324+$(stat -c %s "$d/control/direct-config.cpio.gz")))
+          cmp "$d/screen-delta.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip="$delta_offset" count=19062 status=none)
+          sha256sum "$d/boot.cpio.gz" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/evidence/new-boot.sha256"
+          truncate -s 3221225472 "$scratch"
+          mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          rc=0
+          timeout -k 10 850 xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PF430_WIRE="$mode" PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" python3 -u research/pf446-cpu-pacing/host446.py "$d" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp "$cpus" -m 4096 -nodefaults -device virtio-vga-gl,xres=1280,yres=720 -display sdl,gl=core -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 | tee "$d/evidence/host-live.txt" || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -110 "$d/evidence/guest.log"
+          test "$rc" = 0
+          grep -F PF446_AUTHENTICATED_PFA4_ALL_FRAMES_NATURAL_CPU_EXIT_NO_INPUT_PASS "$d/evidence/host-live.txt"
+          python3 research/pf446-cpu-pacing/verify446.py "$d" 50
+          python3 - "$d" "$cpus" <<'PY'
+          import pathlib,json,re,sys
+          d=pathlib.Path(sys.argv[1])/'evidence';cpus=int(sys.argv[2]);s=(d/'guest.log').read_text()
+          assert re.findall(r'smp: Brought up 1 node, (\d+) CPUs',s)==[str(cpus)]
+          assert re.findall(r'smpboot: Total of (\d+) processors activated',s)==[str(cpus)]
+          assert s.splitlines().count('PF309_GUEST_PROFILE_OK')==1
+          f=d/'pacing446-result.json';r=json.loads(f.read_text());cfg=json.loads((d/'cpu-config.json').read_text());assert cfg['cpu']==cpus
+          r.update(vcpu=cpus,cpu_config=cfg,scope='One exact synthetic CPU PE, guest kernel verified actual vCPU and unchanged profile guard, host-only QEMU and not game or tablet FPS')
+          f.write_text(json.dumps(r,indent=2)+'\n')
+          print('PF449_ACTUAL_KERNEL_VCPU_AND_UNCHANGED_GUEST_PROFILE_PASS',cpus)
+          PY0
+          test "$(grep -c '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log")" = 1
+          grep -E '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log"
+          grep -Fx 'direct rendering: Yes' "$d/evidence/guest.log"
+          grep -Ex ' +Accelerated: yes' "$d/evidence/guest.log"
+          grep -Fx 'OpenGL core profile version string: 4.3 (Core Profile) Mesa 22.3.6' "$d/evidence/guest.log"
+          grep -Fx 'PF353_NATIVE_X11_WINDOW mapped=1 child=1 root_blue=1' "$d/evidence/guest.log"
+          wait "$server"
+          cat "$d/evidence/host.log"
+          grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF "$d/evidence/host.log"
+          (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256"; test "$(find . -type f | wc -l)" = 3)
+          sha256sum -c "$d/evidence/control.sha256"
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          test "$(od -An -tx1 -j1080 -N2 "$scratch" | tr -d ' \n')" = 53ef
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          sha256sum -c "$d/evidence/exact-source-inputs.sha256"
+          test -d "$d/fixtures/user" && test ! -L "$d/fixtures/user" && test -z "$(find "$d/fixtures/user" -mindepth 1 -print -quit)"
+          stat -Lc "%d:%i:%f" "$d/fixtures/user" > "$d/evidence/empty-user-after.txt"
+          cmp "$d/evidence/empty-user-before.txt" "$d/evidence/empty-user-after.txt"
+          echo PF438_PHYSICAL_EMPTY_SOURCE_USER_DIRECTORY_UNCHANGED | tee "$d/evidence/empty-user-validation.txt"
+          echo PF446_ACTUAL_CPU_SOURCE_AND_CLEANUP_PASS
+          printf '%s\n' 'Host CPU-only exact PE, no scripted input, same quiet PF443 guest engine. No game/tablet/physical FPS claim; fixture untimed warmup excluded.' > "$d/evidence/SCOPE.txt"
+      - name: Retain trial 3 and reset disposable session
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mv "$d/evidence" "$d/evidence-trial3"
+          cp -a "$d/evidence-shared" "$d/evidence"
+          rm -rf "$d/control" "$d/xdg"
+          rm -f "$d/scratch.raw" "$d/private.sock" "$d/boot.cpio.gz"
+          rmdir "$d/fixtures/user"
+          mkdir -m700 "$d/control"
+          sha256sum -c "$d/evidence/capsules446.sha256"
+          (cd "$d/fixtures";sha256sum -c "$d/evidence/original.sha256")
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+      - name: Actual ABBA trial 4 vCPU 8
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mode=PFA4; capsule="$d/pace50.cpio.gz"; cpus=8
+          # Physical empty source directory is intentional; exact files-only writer omits it.
+          mkdir -m 0555 "$d/fixtures/user"
+          test -d "$d/fixtures/user" && test ! -L "$d/fixtures/user" && test -z "$(find "$d/fixtures/user" -mindepth 1 -print -quit)"
+          stat -Lc "%d:%i:%f" "$d/fixtures/user" > "$d/evidence/empty-user-before.txt"
+          java -cp "$d/host.jar:$d/classes" com.playforge.playforge.IntegratedHost355Kt "$d/fixtures" "$d/private.sock" "$d/control" "$d/control.exe" > "$d/evidence/host.log" 2>&1 &
+          server=$!
+          cleanup(){ rc=$?; kill "$server" 2>/dev/null || true; if ! test -d "$d/fixtures/user" || test -L "$d/fixtures/user" || test -n "$(find "$d/fixtures/user" -mindepth 1 -print -quit)" || ! stat -Lc "%d:%i:%f" "$d/fixtures/user" | cmp - "$d/evidence/empty-user-before.txt"; then rc=1; fi; (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256") >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c - >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; if test -f "$d/evidence/control.sha256"; then sha256sum -c "$d/evidence/control.sha256" >> "$d/evidence/cleanup.txt" 2>&1 || rc=1; fi; exit "$rc"; }
+          trap cleanup EXIT
+          for i in $(seq 1 120); do
+            if test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz" && grep -Fxq PF355_INTEGRATED_HOST_READY "$d/evidence/host.log"; then break; fi
+            kill -0 "$server"; sleep 1
+          done
+          test -S "$d/private.sock" && test -s "$d/control/direct-config.cpio.gz"
+          grep -Fx 'PF355_INTEGRATED_HOST_READY' "$d/evidence/host.log"
+          # Exact original writer first. Research-only admission changes one CPU byte in config.
+          python3 - "$d/control/direct-config.cpio.gz" "$d/evidence/cpu-config.json" "$cpus" <<'PY'
+          import gzip,hashlib,json,pathlib,sys
+          p=pathlib.Path(sys.argv[1]);orig=p.read_bytes();raw=gzip.decompress(orig);out=bytearray(raw)
+          count=int(sys.argv[3]);assert count in (4,8)
+          at=0;members=[];offsets=[]
+          while at<len(raw):
+              h=raw[at:at+110];assert len(h)==110 and h[:6]==b'070701'
+              size=int(h[54:62],16);ns=int(h[94:102],16)
+              assert 2<=ns<=128 and raw[at+110+ns-1]==0
+              name=raw[at+110:at+110+ns-1].decode('ascii');data=(at+110+ns+3)&~3
+              assert data+size<=len(raw);members.append(name)
+              if name=='cpu':
+                  assert raw[data:data+size]==b'8\n';offsets.append(data);out[data]=ord(str(count))
+              if name=='ram': assert raw[data:data+size]==b'4096\n'
+              at=(data+size+3)&~3
+              if name=='TRAILER!!!':
+                  assert size==0 and not any(raw[at:]);break
+          assert members==['entry','cpu','ram','disk.bytes','disk.sha256','scratch.bytes','expected.sha256','TRAILER!!!'] and len(offsets)==1
+          changes=[i for i,(a,b) in enumerate(zip(raw,out)) if a!=b]
+          assert changes==(offsets if count==4 else [])
+          if count==4: p.write_bytes(gzip.compress(bytes(out),mtime=0))
+          assert gzip.decompress(p.read_bytes())==bytes(out)
+          sha=lambda x:hashlib.sha256(x).hexdigest()
+          proof=dict(cpu=count,original_compressed_sha=sha(orig),candidate_compressed_sha=sha(p.read_bytes()),original_raw_sha=sha(raw),candidate_raw_sha=sha(out),changed_raw_offsets=changes,members=members)
+          pathlib.Path(sys.argv[2]).write_text(json.dumps(proof,indent=2)+'\n');print(proof)
+          PY
+          data="$d/control/game.raw"; scratch="$d/scratch.raw"
+          sha256sum "$data" > "$d/evidence/control.sha256"
+
+
+          cat "$d/trusted-direct.bin" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/boot.cpio.gz"
+          cmp "$d/trusted-direct.bin" <(head -c 36994324 "$d/boot.cpio.gz")
+          cmp "$d/control/direct-config.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip=36994324 count="$(stat -c %s "$d/control/direct-config.cpio.gz")" status=none)
+          delta_offset=$((36994324+$(stat -c %s "$d/control/direct-config.cpio.gz")))
+          cmp "$d/screen-delta.cpio.gz" <(dd if="$d/boot.cpio.gz" iflag=skip_bytes,count_bytes skip="$delta_offset" count=19062 status=none)
+          sha256sum "$d/boot.cpio.gz" "$d/control/direct-config.cpio.gz" "$d/screen-delta.cpio.gz" "$capsule" > "$d/evidence/new-boot.sha256"
+          truncate -s 3221225472 "$scratch"
+          mkdir -m 700 "$d/xdg"
+          icd=$(find /usr/share/vulkan/icd.d -maxdepth 1 -type f -name 'lvp_icd*.json' | sort | head -1);test -n "$icd"
+          rc=0
+          timeout -k 10 850 xvfb-run -a -s '-screen 0 1280x720x24 +extension GLX' env LD_LIBRARY_PATH="$d/host" LIBGL_ALWAYS_SOFTWARE=1 MESA_LOADER_DRIVER_OVERRIDE=zink GALLIUM_DRIVER=zink VK_DRIVER_FILES="$icd" XDG_RUNTIME_DIR="$d/xdg" SDL_VIDEODRIVER=x11 PF430_WIRE="$mode" PLAYFORGE_FIXED_SYNC_IO=1 PLAYFORGE_LARGE_DISK_PATH="$d/root.ext4" PLAYFORGE_DATA_DISK_PATH="$data" PLAYFORGE_DATA_DISK_BYTES="$(stat -c %s "$data")" PLAYFORGE_SCRATCH_DISK_PATH="$scratch" python3 -u research/pf446-cpu-pacing/host446.py "$d" "$d/host/qemu-system-x86_64" -no-user-config -L "$d/boots/firmware" -bios "$d/boots/firmware/bios-256k.bin" -machine pc -accel tcg,thread=multi -cpu Nehalem,-vmx -smp "$cpus" -m 4096 -nodefaults -device virtio-vga-gl,xres=1280,yres=720 -display sdl,gl=core -monitor none -serial stdio -nic none -no-reboot -global apic.vapic=off -kernel "$d/boots/bzImage" -initrd "$d/boot.cpio.gz" -append 'console=ttyS0 rdinit=/init panic=1' -drive "file=$d/root.ext4,format=raw,if=ide,index=0,snapshot=on" -drive "file=$data,format=raw,if=ide,index=1,discard=ignore,detect-zeroes=off" -drive "file=$scratch,format=raw,if=ide,index=2,discard=ignore,detect-zeroes=off" -device virtio-serial-pci,id=pf355files -chardev "socket,id=pf355read,path=$d/private.sock,server=off" -device virtserialport,bus=pf355files.0,chardev=pf355read,name=playforge.read355 | tee "$d/evidence/host-live.txt" || rc=$?
+          tr -d '\r' < "$d/evidence/guest.raw" > "$d/evidence/guest.log"
+          tail -110 "$d/evidence/guest.log"
+          test "$rc" = 0
+          grep -F PF446_AUTHENTICATED_PFA4_ALL_FRAMES_NATURAL_CPU_EXIT_NO_INPUT_PASS "$d/evidence/host-live.txt"
+          python3 research/pf446-cpu-pacing/verify446.py "$d" 50
+          python3 - "$d" "$cpus" <<'PY'
+          import pathlib,json,re,sys
+          d=pathlib.Path(sys.argv[1])/'evidence';cpus=int(sys.argv[2]);s=(d/'guest.log').read_text()
+          assert re.findall(r'smp: Brought up 1 node, (\d+) CPUs',s)==[str(cpus)]
+          assert re.findall(r'smpboot: Total of (\d+) processors activated',s)==[str(cpus)]
+          assert s.splitlines().count('PF309_GUEST_PROFILE_OK')==1
+          f=d/'pacing446-result.json';r=json.loads(f.read_text());cfg=json.loads((d/'cpu-config.json').read_text());assert cfg['cpu']==cpus
+          r.update(vcpu=cpus,cpu_config=cfg,scope='One exact synthetic CPU PE, guest kernel verified actual vCPU and unchanged profile guard, host-only QEMU and not game or tablet FPS')
+          f.write_text(json.dumps(r,indent=2)+'\n')
+          print('PF449_ACTUAL_KERNEL_VCPU_AND_UNCHANGED_GUEST_PROFILE_PASS',cpus)
+          PY
+          test "$(grep -c '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log")" = 1
+          grep -E '^OpenGL renderer string:.*virgl.*[Zz]ink.*[Ll][Ll][Vv][Mm][Pp][Ii][Pp][Ee]' "$d/evidence/guest.log"
+          grep -Fx 'direct rendering: Yes' "$d/evidence/guest.log"
+          grep -Ex ' +Accelerated: yes' "$d/evidence/guest.log"
+          grep -Fx 'OpenGL core profile version string: 4.3 (Core Profile) Mesa 22.3.6' "$d/evidence/guest.log"
+          grep -Fx 'PF353_NATIVE_X11_WINDOW mapped=1 child=1 root_blue=1' "$d/evidence/guest.log"
+          wait "$server"
+          cat "$d/evidence/host.log"
+          grep -Fx PF355_INTEGRATED_HOST_CLEAN_EOF "$d/evidence/host.log"
+          (cd "$d/fixtures"; sha256sum -c "$d/evidence/original.sha256"; test "$(find . -type f | wc -l)" = 3)
+          sha256sum -c "$d/evidence/control.sha256"
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+          test "$(od -An -tx1 -j1080 -N2 "$scratch" | tr -d ' \n')" = 53ef
+          echo "d7ee2d6d4b60407c6e1b81d52ade6c4070ba4946941ccd024e0456c18509f586  $d/trusted-direct.bin" | sha256sum -c -
+          sha256sum -c "$d/evidence/exact-source-inputs.sha256"
+          test -d "$d/fixtures/user" && test ! -L "$d/fixtures/user" && test -z "$(find "$d/fixtures/user" -mindepth 1 -print -quit)"
+          stat -Lc "%d:%i:%f" "$d/fixtures/user" > "$d/evidence/empty-user-after.txt"
+          cmp "$d/evidence/empty-user-before.txt" "$d/evidence/empty-user-after.txt"
+          echo PF438_PHYSICAL_EMPTY_SOURCE_USER_DIRECTORY_UNCHANGED | tee "$d/evidence/empty-user-validation.txt"
+          echo PF446_ACTUAL_CPU_SOURCE_AND_CLEANUP_PASS
+          printf '%s\n' 'Host CPU-only exact PE, no scripted input, same quiet PF443 guest engine. No game/tablet/physical FPS claim; fixture untimed warmup excluded.' > "$d/evidence/SCOPE.txt"
+      - name: Retain trial 4 and reset disposable session
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          mv "$d/evidence" "$d/evidence-trial4"
+          cp -a "$d/evidence-shared" "$d/evidence"
+          rm -rf "$d/control" "$d/xdg"
+          rm -f "$d/scratch.raw" "$d/private.sock" "$d/boot.cpio.gz"
+          rmdir "$d/fixtures/user"
+          mkdir -m700 "$d/control"
+          sha256sum -c "$d/evidence/capsules446.sha256"
+          (cd "$d/fixtures";sha256sum -c "$d/evidence/original.sha256")
+          echo "c61c431ac58d4a821e16e5a50e148a1c3c814fad501ddf24ebe5b19bfa6e7e64  $d/root.ext4" | sha256sum -c -
+      - name: ABBA exact vCPU measured medians and observed variation
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf395-direct-desktop"
+          python3 - "$d" <<'PY'
+          import pathlib,json,sys,statistics
+          d=pathlib.Path(sys.argv[1]);r=[json.loads((d/f'evidence-trial{i}/pacing446-result.json').read_text()) for i in range(1,5)]
+          assert [x['vcpu'] for x in r]==[8,4,4,8] and all(x['pace_ms']==50 for x in r)
+          a=[r[0]['median_ns'],r[3]['median_ns']];b=[r[1]['median_ns'],r[2]['median_ns']]
+          report=dict(trials=r,medians_8_ns=a,medians_4_ns=b,median8_ns=statistics.median(a),median4_ns=statistics.median(b),within8_spread_ns=max(a)-min(a),within4_spread_ns=max(b)-min(b),nonoverlap_4_faster=max(b)<min(a),nonoverlap_8_faster=max(a)<min(b),scope='One ABBA same host runner, each PE excluded verified untimed warmup; no tablet speed claim; possible oversubscription on this actual hosted runner; no tablet or game claim')
+          (d/'evidence-shared/comparison449.json').write_text(json.dumps(report,indent=2)+'\n');print(json.dumps(report))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf449-exact-cpu-abba-vcpu-proof
+          path: ${{ runner.temp }}/pf395-direct-desktop/evidence*/
+          if-no-files-found: warn
+          retention-days: 14
