@@ -609,7 +609,7 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
 
   Future<void> openFixedDiagnostics() async {
     if (!mounted || _busy) return;
-    final operation = await showDialog<Future<void> Function()>(
+    final route = DialogRoute<Future<void> Function()>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(t('فحوصات ثابتة للمطوّر', 'Fixed developer diagnostics')),
@@ -728,13 +728,15 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('إغلاق', 'Close')))],
       ),
     );
+    final operation = await Navigator.of(context, rootNavigator: true).push(route);
+    await route.completed;
     if (mounted && !_busy && operation != null) await _run(operation);
   }
 
   Future<void> _details(Map<String, dynamic> game) async {
     Widget row(String label, IconData icon, Future<void> Function() action, BuildContext ctx) =>
         ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(ctx, action));
-    final action = await showDialog<Future<void> Function()>(
+    final route = DialogRoute<Future<void> Function()>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(game['name'] as String),
@@ -767,6 +769,8 @@ class GameLibraryScreenState extends State<GameLibraryScreen> {
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('إغلاق', 'Close')))],
       ),
     );
+    final action = await Navigator.of(context, rootNavigator: true).push(route);
+    await route.completed;
     if (mounted && !_busy && action != null) await _run(action);
   }
 
