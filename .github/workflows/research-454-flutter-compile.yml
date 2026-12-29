@@ -1,0 +1,196 @@
+name: PF454 exact reviewed profile source, full widget gate and single Flutter compile
+on:
+  push:
+    branches: [research-pf454-reviewed-profile-ui]
+    paths: ['.github/workflows/research-454-flutter-compile.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compile:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 61769cc1741aa584339620b0e190a48eeca24c05
+          path: app-config
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+      - name: Verify exact previous Flutter source and apply only allowed UI paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf454"
+          mkdir -p "$d/base" "$d/old" "$d/evidence" "$d/compiled453" "$d/signed453"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17867205347 51832439742 899810 a9940843ec12ef973b3bff885c2e96084bb38ff5d8c5eb157ce66b357c73064e "$d/base.zip"
+          fetch 18060109644 52323465982 1104502 25957b57652ac37fe82532b9ab5d75dfa2669c687f5307e096cb0302aa1e7700 "$d/old.zip"
+          unzip -q "$d/base.zip" -d "$d/base"
+          unzip -q "$d/old.zip" -d "$d/old"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52408961791" | jq -e '.conclusion=="success" and .head_sha=="8672ad96d40d3ca2a5e7271140c030dcb30f8b7b"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52409838121" | jq -e '.conclusion=="success" and .head_sha=="d0c4f98f02259db32685c8d45d8e3eb16b892626"'
+          fetch 18098246421 52408961791 6170 a5b0422c198ba635dfbd86eff569b07766872d5974042ba0fc6b0dbb5e7526b6 "$d/compiled453.zip"
+          fetch 18099090154 52409838121 43043 f5b12a20f7e65fc511075a832c562b08e153f691a962bbb8a76b6143f738e391 "$d/signed453.zip"
+          unzip -q "$d/compiled453.zip" -d "$d/compiled453"
+          unzip -q "$d/signed453.zip" -d "$d/signed453"
+          (cd "$d/base/replayed-flutter";sha256sum -c ../replayed-flutter.sha256)
+          cp -a "$d/base/replayed-flutter" "$d/app"
+          python3 - "$d" <<'PY'
+          import hashlib,json,pathlib,shutil,sys,tarfile
+          d=pathlib.Path(sys.argv[1]);app=d/'app'; old=d/'old'
+          paths=["lib/features/home/presentation/home_screen.dart","lib/features/library/presentation/game_library_screen.dart","lib/features/settings/presentation/settings_screen.dart","lib/features/settings/presentation/about_screen.dart","lib/features/runtime/presentation/engine_center_screen.dart","test/game_library301_test.dart","test/game_library353_viewport_test.dart","test/game_library355_direct_test.dart","test/pf395_home_about_test.dart"]
+          exact={"lib/features/home/presentation/home_screen.dart","lib/features/library/presentation/game_library_screen.dart","lib/features/settings/presentation/settings_screen.dart","test/pf395_home_about_test.dart"}
+          with tarfile.open(old/'flutter-ui-source/selected-dart.tar.gz') as t:
+              assert set(t.getnames())==exact and all(m.isfile() for m in t.getmembers())
+              for m in t.getmembers():
+                  p=app/m.name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(t.extractfile(m).read())
+          def inventory():
+              return {str(f.relative_to(app)):hashlib.sha256(f.read_bytes()).hexdigest() for group in ('lib','test','assets') for f in (app/group).rglob('*') if f.is_file()}|{n:hashlib.sha256((app/n).read_bytes()).hexdigest() for n in ('pubspec.yaml','pubspec.lock','analysis_options.yaml')}
+          prior=json.loads((old/'flutter-input-ui-pins.json').read_text())['new']
+          assert inventory()==prior
+          overlay=pathlib.Path('research/pf453-unified-ui/overlay')
+          assert {str(f.relative_to(overlay)) for f in overlay.rglob('*') if f.is_file()}==set(paths)
+          for n in paths:
+              p=app/n;p.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(overlay/n,p)
+          current=inventory()
+          assert {k for k,v in current.items() if prior.get(k)!=v}==set(paths)
+          assert set(prior)<=set(current)
+          signed_input=json.loads((d/'compiled453/flutter-pf453-pins.json').read_text())['new']
+          assert current==signed_input and len(current)==36
+          compiled=json.loads((d/'compiled453/flutter-compiled-ui-delta453.json').read_text())
+          signed=json.loads((d/'signed453/all-entry-pins.json').read_text())
+          assert set(compiled['new'])=={n for n in signed if n.startswith('assets/flutter_assets/')}
+          assert all(compiled['new'][n]['sha256']==signed[n]['sha256'] for n in compiled['new'])
+          assert signed['assets/flutter_assets/kernel_blob.bin']['sha256']=='e9480ef8bcb3fc8f817287060cbbe86dad0c35e5e164d53bf0c22dc86d9af74c'
+          overlay=pathlib.Path('research/pf453-reviewed-profile-ui/overlay')
+          changed=["lib/features/library/presentation/game_library_screen.dart","test/game_library301_test.dart","test/game_library355_direct_test.dart"]
+          assert {str(f.relative_to(overlay)) for f in overlay.rglob('*') if f.is_file()}==set(changed)
+          for n in changed: shutil.copyfile(overlay/n,app/n)
+          updated=inventory()
+          assert set(current)==set(updated)
+          assert {k for k,v in updated.items() if current.get(k)!=v}==set(changed)
+          (d/'evidence/reviewed-profile-ui-pins.json').write_text(json.dumps({'old':current,'new':updated},indent=2,sort_keys=True)+'\n')
+          print('PF453_EXACT_SIGNED_UI_BASE_THREE_ORDINARY_PROFILE_UI_TEST_PATHS_ONLY')
+          PY
+          (cd "$d/app";flutter pub get)
+          cmp "$d/app/pubspec.lock" "$d/base/replayed-flutter/pubspec.lock"
+      - name: Authenticate successful source test gate and exact Flutter Gradle configuration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf454"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52418642579" | jq -e '.conclusion=="success" and .head_sha=="32ef9cc397b8965b163c3f9989210466afc7cebc"'
+          fetch 18099869388 52418642579 4790 175bebac198641fd4f7f203f959f820a9f49930994b325aa05e19d8865de1a56 "$d/test-proof.zip"
+          mkdir "$d/test-proof"; unzip -q "$d/test-proof.zip" -d "$d/test-proof"
+          cmp "$d/evidence/reviewed-profile-ui-pins.json" "$d/test-proof/reviewed-profile-ui-pins.json"
+          grep -F 'No issues found!' "$d/test-proof/analyze.txt"
+          python3 - "$d/test-proof" <<'PY'
+          import pathlib,sys,json
+          p=pathlib.Path(sys.argv[1])
+          items=[]
+          for row in (p/'affected.jsonl').read_text().splitlines():
+              try: e=json.loads(row)
+              except ValueError:continue
+              if isinstance(e,dict):items.append(e)
+          done=[e for e in items if e.get('type')=='testDone' and not e.get('hidden')]
+          assert len(done)==25 and all(e['result']=='success' and not e['skipped'] for e in done)
+          assert any(e.get('type')=='done' and e.get('success') for e in items)
+          PY
+          # Full suite must succeed before the only Flutter compilation.
+          (cd "$d/app";flutter analyze 2>&1 | tee "$d/evidence/analyze.txt")
+          (cd "$d/app";flutter test --machine 2>&1 | tee "$d/evidence/widgets.jsonl")
+          python3 - "$d/evidence/widgets.jsonl" <<'PY'
+          import pathlib,sys,json
+          items=[]
+          for row in pathlib.Path(sys.argv[1]).read_text().splitlines():
+              try: e=json.loads(row)
+              except ValueError:continue
+              if isinstance(e,dict):items.append(e)
+          done=[e for e in items if e.get('type')=='testDone' and not e.get('hidden')]
+          assert len(done)==45 and all(e['result']=='success' and not e['skipped'] for e in done),(len(done),[(e['testID'],e['result']) for e in done if e['result']!='success'])
+          assert any(e.get('type')=='done' and e.get('success') for e in items)
+          PY
+          cp -a app-config/android "$d/app/android"
+          fetch 17811291750 51688934205 909773 1a5348168140ee8afca51904272555bdd3511b9e735314643ff40695744466ea "$d/source356.zip"
+          fetch 17805243145 51678200775 1079 afb71e84ca5a6658329fea0cecfc3e5f5ee0626f293d23933afee7ff048e33a4 "$d/wrapper.zip"
+          for f in android/app/build.gradle.kts android/settings.gradle.kts android/gradle/wrapper/gradle-wrapper.properties; do
+            unzip -p "$d/source356.zip" "$f" > "$d/app/$f"
+          done
+          cp "$d/old/AndroidManifest.xml" "$d/app/android/app/src/main/AndroidManifest.xml"
+          # Match the previous compiler debug configuration; no Android assemble or native task will run.
+          printf '\n// PF445 retained shell: explicitly unsigned.\nandroid { buildTypes.getByName("debug").signingConfig = null; packaging { jniLibs.keepDebugSymbols += "**/libplayforge_memory_policy444.so" } }\n' >> "$d/app/android/app/build.gradle.kts"
+          flutter create --no-pub --platforms=android --org=com.playforge --project-name=pf355_wrapper_probe "$d/scaffold"
+          install -m 755 "$d/scaffold/android/gradlew" "$d/app/android/gradlew"
+          install -m 644 "$d/scaffold/android/gradle/wrapper/gradle-wrapper.jar" "$d/app/android/gradle/wrapper/gradle-wrapper.jar"
+          unzip -p "$d/wrapper.zip" wrapper.sha256 > "$d/wrapper.sha256"
+          (cd "$d/app";sha256sum -c "$d/wrapper.sha256")
+          flutter_bin="$(readlink -f "$(command -v flutter)")"
+          flutter_root="$(dirname "$(dirname "$flutter_bin")")"
+          printf 'sdk.dir=%s\nflutter.sdk=%s\nflutter.versionCode=454\nflutter.versionName=0.1.0\n' "$ANDROID_HOME" "$flutter_root" > "$d/app/android/local.properties"
+          flutter --version --machine > "$d/evidence/flutter-version.json"
+          (cd "$d/app";sha256sum android/{build.gradle.kts,settings.gradle.kts,gradle.properties,app/build.gradle.kts,gradle/wrapper/gradle-wrapper.properties} > "$d/evidence/gradle-config.sha256")
+          cp -a "$d/signed453" "$d/signed-proof"
+      - name: Compile Flutter debug exactly once (no Android Kotlin, native, or APK assembly)
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf454"
+          (cd "$d/app/android";bash ./gradlew :app:compileFlutterBuildDebug --no-daemon --console=plain) 2>&1 | tee "$d/evidence/flutter-compile.log"
+          grep -F 'BUILD SUCCESSFUL' "$d/evidence/flutter-compile.log"
+          test "$(grep -Ec '^> Task :app:compileFlutterBuildDebug$' "$d/evidence/flutter-compile.log")" = 1
+          ! grep -E '^> Task :app:.*(compileDebugKotlin|compileDebugJava|externalNativeBuild|configureCMake|buildCMake|assembleDebug|packageDebug)' "$d/evidence/flutter-compile.log"
+          python3 - "$d" <<'PY'
+          import pathlib,sys,hashlib,shutil,json
+          d=pathlib.Path(sys.argv[1]); app=d/'app'
+          candidates=[p.parent for p in app.rglob('kernel_blob.bin') if p.parent.name=='flutter_assets']
+          assert len(candidates)==1,candidates
+          bundle=candidates[0]
+          p=d/'signed-proof/all-entry-pins.json'
+          assert p.is_file()
+          old=json.loads(p.read_text());old={n:v for n,v in old.items() if n.startswith('assets/flutter_assets/')}
+          actual={'assets/flutter_assets/'+str(f.relative_to(bundle)):{'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()} for f in bundle.rglob('*') if f.is_file()}
+          assert set(actual)==set(old) and len(old)==12,(sorted(set(actual)-set(old)),sorted(set(old)-set(actual)))
+          changes={n for n in old if actual[n]['sha256']!=old[n]['sha256']}
+          assert changes=={'assets/flutter_assets/kernel_blob.bin'},changes
+          assert old['assets/flutter_assets/kernel_blob.bin']['sha256']=='e9480ef8bcb3fc8f817287060cbbe86dad0c35e5e164d53bf0c22dc86d9af74c'
+          (d/'evidence/flutter-compiled-ui-delta454.json').write_text(json.dumps({'old':old,'new':actual},indent=2,sort_keys=True)+'\n')
+          shutil.copytree(bundle,d/'bundle')
+          print('PF454_SINGLE_DEBUG_DART_KERNEL_CHANGED_OTHER_11_FLUTTER_ASSETS_MATCH_SIGNED_PF453')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pf454-reviewed-compiled-flutter-bundle
+          path: ${{ runner.temp }}/pf454/bundle/
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf454-single-flutter-compile-proof
+          path: ${{ runner.temp }}/pf454/evidence/
+          retention-days: 14
