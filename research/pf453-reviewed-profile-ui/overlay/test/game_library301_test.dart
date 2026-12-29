@@ -144,6 +144,8 @@ void main() {
   Future<void> details(WidgetTester tester) async {
     final button = find.text('Advanced & details');
     await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    expect(button.hitTestable(),findsOneWidget);
     await tester.tap(button);
     await tester.pumpAndSettle();
   }
@@ -456,6 +458,9 @@ void main() {
     expect(records.single['path'],'bin/game.exe');
     expect(records.single['folder'],true);
     expect(calls.any((m)=>m.startsWith('launch')||['prepare','buildGuestDisk','discardPrepared','remove','validatePreparedSession'].contains(m)),isFalse);
+    expect(find.textContaining('Reviewed profile saved. Recreate an incompatible prepared disk manually'),findsOneWidget);
+    await tester.pump(const Duration(seconds:5));
+    await tester.pumpAndSettle();
     await details(tester);
     expect(find.byKey(const ValueKey('prepared-incompatible-details')),findsNothing);
     final verify=tester.widget<ListTile>(find.ancestor(of:find.text('Verify prepared session'),matching:find.byType(ListTile)));
