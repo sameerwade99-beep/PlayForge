@@ -1,0 +1,78 @@
+name: PF454 reviewed Flutter kernel and manifest-only repack (unsigned)
+on:
+  push:
+    branches: [research-pf454-reviewed-profile-ui]
+    paths: ['.github/workflows/research-454-ui-repack.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  repack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retrieve exact signed PF453 and authenticated successful single-compile bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          p="$RUNNER_TEMP/pf454repack";mkdir -p "$p"/{evidence,proof,bundle,prior,approved}
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha' >/dev/null
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --connect-timeout 20 --max-time 900 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            test "$(stat -c %s "$dst")" = "$size";echo "$sha  $dst" | sha256sum -c -
+          }
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52409838121" | jq -e '.conclusion=="success" and .head_sha=="d0c4f98f02259db32685c8d45d8e3eb16b892626"'
+          fetch 18099030259 52409838121 1342839897 8ef0c3c8046040e3687802eac64a0eae80c605c586177c76863e9c7c7e65ead0 "$p/base.apk"
+          fetch 18099090154 52409838121 43043 f5b12a20f7e65fc511075a832c562b08e153f691a962bbb8a76b6143f738e391 "$p/prior.zip"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52519234338" | jq -e '.conclusion=="success" and .head_sha=="b7749884a453673422f26a234af9e556aa98d70d"'
+          fetch 18144286024 52519234338 27636148 eb02d611d8eb90a400e992899c21670dac1926ca05c73cedd77ece78ded682d8 "$p/bundle.zip"
+          fetch 18143841838 52519234338 10497 0719e41698f4f393c0080308eb77bae93f52c3799addc055cdf8491295657e2c "$p/proof.zip"
+          unzip -q "$p/prior.zip" -d "$p/prior";unzip -q "$p/bundle.zip" -d "$p/bundle";unzip -q "$p/proof.zip" -d "$p/proof"
+          grep -F 'PF454_SINGLE_DEBUG_DART_KERNEL_CHANGED_OTHER_11_FLUTTER_ASSETS_MATCH_SIGNED_PF453' "$p/proof/flutter-compile.log" || test -s "$p/proof/flutter-compiled-ui-delta454.json"
+          python3 - "$p" <<'PY'
+          import pathlib,sys,hashlib,json
+          p=pathlib.Path(sys.argv[1]);pin=json.loads((p/'proof/flutter-compiled-ui-delta454.json').read_text())
+          prior=json.loads((p/'prior/all-entry-pins.json').read_text())
+          assert pin['old']=={n:v for n,v in prior.items() if n.startswith('assets/flutter_assets/')}
+          files={'assets/flutter_assets/'+str(f.relative_to(p/'bundle')):{'bytes':f.stat().st_size,'sha256':hashlib.sha256(f.read_bytes()).hexdigest()} for f in (p/'bundle').rglob('*') if f.is_file()}
+          assert files==pin['new']
+          assert {n for n in pin['old'] if pin['old'][n]['sha256']!=files[n]['sha256']}=={'assets/flutter_assets/kernel_blob.bin'}
+          PY
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$sdk/apksigner" verify --verbose --print-certs "$p/base.apk" > "$p/evidence/base-signer.txt"
+          grep -Fx 'V2 Signer: certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "$p/evidence/base-signer.txt"
+          grep -Fx 'Number of signers: 1' "$p/evidence/base-signer.txt"
+          "$sdk/aapt" dump badging "$p/base.apk" > "$p/evidence/base-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='453'" "$p/evidence/base-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$p/evidence/base-badging.txt"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/base.apk" > "$p/evidence/base-alignment.txt"
+          python3 -B research/pf454-reviewed-profile-ui/repack454.py repack "$p/base.apk" "$p/bundle" "$p/candidate.apk" "$p/evidence" "$sdk/aapt2" "$p/prior/all-entry-pins.json"
+          "$sdk/zipalign" -f -P 16 4 "$p/candidate.apk" "$p/approved/PF454-UNSIGNED-DO-NOT-INSTALL.apk"
+          python3 -B research/pf454-reviewed-profile-ui/repack454.py verify "$p/base.apk" "$p/bundle" "$p/approved/PF454-UNSIGNED-DO-NOT-INSTALL.apk" "$p/evidence" "$sdk/aapt2" "$p/prior/all-entry-pins.json"
+          if "$sdk/apksigner" verify "$p/approved/PF454-UNSIGNED-DO-NOT-INSTALL.apk" >/dev/null 2>&1;then exit 1;fi
+          "$sdk/aapt" dump badging "$p/approved/PF454-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/new-badging.txt"
+          grep -E "^package: name='com.playforge.playforge' versionCode='454'" "$p/evidence/new-badging.txt"
+          grep -Fx "targetSdkVersion:'36'" "$p/evidence/new-badging.txt"
+          "$sdk/zipalign" -c -P 16 -v 4 "$p/approved/PF454-UNSIGNED-DO-NOT-INSTALL.apk" > "$p/evidence/unsigned-alignment.txt"
+          cp "$p/proof/flutter-compiled-ui-delta454.json" "$p/evidence/"
+          (cd "$p/approved";sha256sum PF454-UNSIGNED-DO-NOT-INSTALL.apk | tee "$p/evidence/unsigned-apk.sha256")
+          jq -c . "$p/evidence/retained-payload-proof.json"
+          stat -c 'PF454_UNSIGNED_APK_BYTES %s' "$p/approved/PF454-UNSIGNED-DO-NOT-INSTALL.apk"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf454-retained-unsigned-repack-proof
+          path: ${{ runner.temp }}/pf454repack/evidence/
+          retention-days: 14
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          path: ${{ runner.temp }}/pf454repack/approved/PF454-UNSIGNED-DO-NOT-INSTALL.apk
+          archive: false
+          if-no-files-found: error
+          retention-days: 7
