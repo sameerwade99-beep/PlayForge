@@ -1,0 +1,99 @@
+name: PF453 reviewed ordinary-route profile UI source and focused regression (no APK)
+on:
+  push:
+    branches: [research-pf453-reviewed-profile-ui]
+    paths: ['.github/workflows/research-453-reviewed-profile-ui-source.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  widget:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.2'
+          cache: true
+      - name: Verify exact previous Flutter source and apply only allowed UI paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf453"
+          mkdir -p "$d/base" "$d/old" "$d/evidence" "$d/compiled453" "$d/signed453"
+          fetch() {
+            id="$1" run="$2" size="$3" sha="$4" dst="$5"
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" | jq -e --argjson run "$run" --argjson size "$size" --arg sha "sha256:$sha" '.workflow_run.id==$run and .expired==false and .size_in_bytes==$size and .digest==$sha'
+            curl -fsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 120 --max-filesize "$size" -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" -o "$dst"
+            echo "$sha  $dst" | sha256sum -c -
+          }
+          fetch 17867205347 51832439742 899810 a9940843ec12ef973b3bff885c2e96084bb38ff5d8c5eb157ce66b357c73064e "$d/base.zip"
+          fetch 18060109644 52323465982 1104502 25957b57652ac37fe82532b9ab5d75dfa2669c687f5307e096cb0302aa1e7700 "$d/old.zip"
+          unzip -q "$d/base.zip" -d "$d/base"
+          unzip -q "$d/old.zip" -d "$d/old"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52408961791" | jq -e '.conclusion=="success" and .head_sha=="8672ad96d40d3ca2a5e7271140c030dcb30f8b7b"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52409838121" | jq -e '.conclusion=="success" and .head_sha=="d0c4f98f02259db32685c8d45d8e3eb16b892626"'
+          fetch 18098246421 52408961791 6170 a5b0422c198ba635dfbd86eff569b07766872d5974042ba0fc6b0dbb5e7526b6 "$d/compiled453.zip"
+          fetch 18099090154 52409838121 43043 f5b12a20f7e65fc511075a832c562b08e153f691a962bbb8a76b6143f738e391 "$d/signed453.zip"
+          unzip -q "$d/compiled453.zip" -d "$d/compiled453"
+          unzip -q "$d/signed453.zip" -d "$d/signed453"
+          (cd "$d/base/replayed-flutter";sha256sum -c ../replayed-flutter.sha256)
+          cp -a "$d/base/replayed-flutter" "$d/app"
+          python3 - "$d" <<'PY'
+          import hashlib,json,pathlib,shutil,sys,tarfile
+          d=pathlib.Path(sys.argv[1]);app=d/'app'; old=d/'old'
+          paths=["lib/features/home/presentation/home_screen.dart","lib/features/library/presentation/game_library_screen.dart","lib/features/settings/presentation/settings_screen.dart","lib/features/settings/presentation/about_screen.dart","lib/features/runtime/presentation/engine_center_screen.dart","test/game_library301_test.dart","test/game_library353_viewport_test.dart","test/game_library355_direct_test.dart","test/pf395_home_about_test.dart"]
+          exact={"lib/features/home/presentation/home_screen.dart","lib/features/library/presentation/game_library_screen.dart","lib/features/settings/presentation/settings_screen.dart","test/pf395_home_about_test.dart"}
+          with tarfile.open(old/'flutter-ui-source/selected-dart.tar.gz') as t:
+              assert set(t.getnames())==exact and all(m.isfile() for m in t.getmembers())
+              for m in t.getmembers():
+                  p=app/m.name;p.parent.mkdir(parents=True,exist_ok=True);p.write_bytes(t.extractfile(m).read())
+          def inventory():
+              return {str(f.relative_to(app)):hashlib.sha256(f.read_bytes()).hexdigest() for group in ('lib','test','assets') for f in (app/group).rglob('*') if f.is_file()}|{n:hashlib.sha256((app/n).read_bytes()).hexdigest() for n in ('pubspec.yaml','pubspec.lock','analysis_options.yaml')}
+          prior=json.loads((old/'flutter-input-ui-pins.json').read_text())['new']
+          assert inventory()==prior
+          overlay=pathlib.Path('research/pf453-unified-ui/overlay')
+          assert {str(f.relative_to(overlay)) for f in overlay.rglob('*') if f.is_file()}==set(paths)
+          for n in paths:
+              p=app/n;p.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(overlay/n,p)
+          current=inventory()
+          assert {k for k,v in current.items() if prior.get(k)!=v}==set(paths)
+          assert set(prior)<=set(current)
+          signed_input=json.loads((d/'compiled453/flutter-pf453-pins.json').read_text())['new']
+          assert current==signed_input and len(current)==36
+          compiled=json.loads((d/'compiled453/flutter-compiled-ui-delta453.json').read_text())
+          signed=json.loads((d/'signed453/all-entry-pins.json').read_text())
+          assert set(compiled['new'])=={n for n in signed if n.startswith('assets/flutter_assets/')}
+          assert all(compiled['new'][n]['sha256']==signed[n]['sha256'] for n in compiled['new'])
+          assert signed['assets/flutter_assets/kernel_blob.bin']['sha256']=='e9480ef8bcb3fc8f817287060cbbe86dad0c35e5e164d53bf0c22dc86d9af74c'
+          overlay=pathlib.Path('research/pf453-reviewed-profile-ui/overlay')
+          changed=["lib/features/library/presentation/game_library_screen.dart","test/game_library301_test.dart","test/game_library355_direct_test.dart"]
+          assert {str(f.relative_to(overlay)) for f in overlay.rglob('*') if f.is_file()}==set(changed)
+          for n in changed: shutil.copyfile(overlay/n,app/n)
+          updated=inventory()
+          assert set(current)==set(updated)
+          assert {k for k,v in updated.items() if current.get(k)!=v}==set(changed)
+          (d/'evidence/reviewed-profile-ui-pins.json').write_text(json.dumps({'old':current,'new':updated},indent=2,sort_keys=True)+'\n')
+          print('PF453_EXACT_SIGNED_UI_BASE_THREE_ORDINARY_PROFILE_UI_TEST_PATHS_ONLY')
+          PY
+          (cd "$d/app";flutter pub get)
+          cmp "$d/app/pubspec.lock" "$d/base/replayed-flutter/pubspec.lock"
+      - name: Analyze UI and run focused ordinary-route widget regressions
+        run: |
+          set -euo pipefail
+          d="$RUNNER_TEMP/pf453"
+          cd "$d/app"
+          flutter analyze 2>&1 | tee "$d/evidence/analyze.txt"
+          flutter test --machine test/game_library301_test.dart test/game_library353_viewport_test.dart test/game_library355_direct_test.dart test/pf395_home_about_test.dart 2>&1 | tee "$d/evidence/affected.jsonl"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pf453-reviewed-profile-ui-source-proof
+          path: ${{ runner.temp }}/pf453/evidence/
+          retention-days: 14
