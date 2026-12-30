@@ -105,7 +105,7 @@ class MainActivity : FlutterActivity() {
             val report = if (reader.isAlive) "" else output.toString("UTF-8").replace("\r", "")
             val unchanged = disk.inputStream().use { candidateComponentHash(it, 1048576L) } == diskPin &&
                 ramdisk.inputStream().use { candidateComponentHash(it, ramBytes) } == ramPin &&
-                verifyLinuxGuestStage(root) == 15731354L
+                verifyLinuxGuestStage(root) == 15731174L
             val exit = if (finished) child.exitValue() else -1
             val complete = finished && !reader.isAlive && !incomplete.get()
             val expected = listOf("PLAYFORGE_LINUX_DISK_PID1_OK", "PLAYFORGE_LINUX_DISK_DEVICE_OK",
@@ -1279,12 +1279,12 @@ class MainActivity : FlutterActivity() {
     }
 
     // Exact GitHub research artifact, stored inertly. No unpacking or execution.
-    private val linuxGuestReviewSha = "435bbf3e05d5d7f48a38b0e7bfb084816d5679afbd67f718d7d039ce828792a9"
-    private val linuxGuestReviewBytes = 15353818L
+    private val linuxGuestReviewSha = "e7e6db7dc2eba6f80c23778c20ccc5e78e5cc40a8b8773eaf6ebb9e7e6c97744"
+    private val linuxGuestReviewBytes = 15353954L
 
     private fun linuxGuestPins(): Map<String, String> = mapOf(
             "guest/bzImage" to "83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd",
-            "guest/initramfs.cpio.gz" to "bc6ff688c2c39364b3cdf2b19fc9f29559ae20cb0fcf2dd4126fa76664dbc537",
+            "guest/initramfs.cpio.gz" to "bcdeda37af0820f6a6e15e8b82536c5dad74fd112237ddde24ce034be95cfefd",
             "firmware/bios-256k.bin" to "ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650",
             "firmware/linuxboot.bin" to "1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce",
             "firmware/linuxboot_dma.bin" to "9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950")
@@ -1418,7 +1418,7 @@ class MainActivity : FlutterActivity() {
         verifyLinuxGuestReview(archive)
         val root = File(base, "verified-inert-linux-v1")
         val bytes = verifyLinuxGuestStage(root)
-        check(bytes == 15731354L) { "Unexpected staged byte count" }
+        check(bytes == 15731174L) { "Unexpected staged byte count" }
         check(Build.VERSION.SDK_INT >= 34) { "QEMU 11.1.4 requires Android 14 (API 34) or newer" }
         val executable = File(applicationInfo.nativeLibraryDir, "libplayforge_qemu_tci.so")
         check(executable.isFile && executable.canonicalPath == executable.absolutePath && executable.length() == 67391712L)
@@ -2748,7 +2748,7 @@ class MainActivity : FlutterActivity() {
             reader.join(1500)
             val report = if (reader.isAlive) "" else output.toString("UTF-8").replace("\r", "")
             val elapsed = android.os.SystemClock.elapsedRealtime() - startedAt
-            val unchanged = verifyLinuxGuestStage(root) == 15731354L
+            val unchanged = verifyLinuxGuestStage(root) == 15731174L
             verifyLinuxGuestReview(File(root.parentFile!!, "android-linux-guest-review.zip"))
             val exit = if (finished) child.exitValue() else -1
             val ok = finished && !reader.isAlive && !overflow.get() && !readFailed.get() && exit == 0 && unchanged &&
