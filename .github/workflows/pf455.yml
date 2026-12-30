@@ -1,0 +1,88 @@
+name: PF455 recovered Linux pins (experimental)
+on:
+  push:
+    branches: [pf455-linux-recovery]
+    paths: ['.github/workflows/pf455.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Fetch exact signed PF454 and dex tool
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18144397892/zip" > base.apk
+          echo "bd80c6d9f6f12fb841070b27e78e2f4c72e9696cdcf5c5ec098b89692e03afc1  base.apk" | sha256sum -c -
+          curl -fsSL -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar
+          echo "66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa  apktool.jar" | sha256sum -c -
+      - name: Change only the four Linux pins in dex
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          cat > patch.py <<'PY'
+          import pathlib, re, subprocess, zipfile
+          strings = {
+              "435bbf3e05d5d7f48a38b0e7bfb084816d5679afbd67f718d7d039ce828792a9": "e7e6db7dc2eba6f80c23778c20ccc5e78e5cc40a8b8773eaf6ebb9e7e6c97744",
+              "bc6ff688c2c39364b3cdf2b19fc9f29559ae20cb0fcf2dd4126fa76664dbc537": "bcdeda37af0820f6a6e15e8b82536c5dad74fd112237ddde24ce034be95cfefd",
+          }
+          numbers = {15353818: 15353954, 15731354: 15731174}
+          def run(*a): subprocess.run(["java", "-jar", "apktool.jar", *a], check=True)
+          base = zipfile.ZipFile("base.apk")
+          dex = sorted(n for n in base.namelist() if re.fullmatch(r"classes\d*\.dex", n))
+          with zipfile.ZipFile("mini.apk", "w") as m:
+              for n in ["AndroidManifest.xml", *dex]:
+                  m.writestr(n, base.read(n))
+          run("d", "-r", "-f", "-o", "dec", "mini.apk")
+          count, touched = {}, set()
+          for f in pathlib.Path("dec").rglob("*.smali"):
+              s = t = f.read_text()
+              for old, new in strings.items():
+                  count[old] = count.get(old, 0) + t.count(old)
+                  t = t.replace(old, new)
+              for old, new in numbers.items():
+                  t, k = re.subn(r"(?<![\w])0x%x(?![0-9a-f])" % old, "0x%x" % new, t)
+                  count[old] = count.get(old, 0) + k
+              if t != s:
+                  f.write_text(t)
+                  top = f.relative_to("dec").parts[0]
+                  touched.add("classes.dex" if top == "smali" else top[len("smali_"):] + ".dex")
+                  print("patched", f)
+          print(count)
+          assert all(count.get(k, 0) > 0 for k in [*strings, *numbers]), "a pin was not found"
+          run("b", "-f", "-o", "rebuilt.apk", "dec")
+          out = pathlib.Path("dexout"); out.mkdir()
+          with zipfile.ZipFile("rebuilt.apk") as z:
+              for n in touched:
+                  (out / n).write_bytes(z.read(n))
+          PY
+          python3 patch.py
+          cp base.apk work.apk
+          (cd dexout && zip -q -X ../work.apk classes*.dex)
+          zip -q -d work.apk 'META-INF/*.SF' 'META-INF/*.RSA' 'META-INF/MANIFEST.MF' || true
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          echo "SDK=$sdk" >> "$GITHUB_ENV"
+          "$sdk/zipalign" -P 16 4 work.apk aligned.apk
+      - name: Sign with the original key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PLAYFORGE_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.PLAYFORGE_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"; umask 077
+          trap 'rm -f key.p12' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > key.p12
+          "$SDK/apksigner" sign --ks key.p12 --ks-type PKCS12 --ks-key-alias playforge --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false --out PlayForge-pf455-experimental.apk aligned.apk
+          "$SDK/apksigner" verify --print-certs PlayForge-pf455-experimental.apk | tee signer.txt
+          grep -F 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477 signer.txt
+          sha256sum PlayForge-pf455-experimental.apk
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          path: ${{ runner.temp }}/PlayForge-pf455-experimental.apk
+          archive: false
+          retention-days: 14
