@@ -1,0 +1,54 @@
+name: PF454 Linux recovery audit
+on:
+  push:
+    branches: [repair-pf454-linux-archive-audit]
+    paths: [.github/workflows/linux-archive-audit.yml]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Inspect verified APKs and retained archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired==false and (.size_in_bytes==15353818 or (.name|test("linux-guest-review")))) | [.id,.digest,.size_in_bytes] | @tsv' > candidates
+          cat candidates
+          cat > inspect.py <<'PY'
+          import hashlib,zipfile,sys,pathlib
+          pins={"guest/bzImage":"83c9ad01c3198d234cdf451e416bb10f969c369b04855be1b5bcf9133b0c13cd","guest/initramfs.cpio.gz":"bc6ff688c2c39364b3cdf2b19fc9f29559ae20cb0fcf2dd4126fa76664dbc537","firmware/bios-256k.bin":"ae6f6aa973aaccc143f57aa960fb035fd9de4daee4ad0cd713322f8c259e7650","firmware/linuxboot.bin":"1ecfb26c19da9dc00cdec0d0d738db69aeea4f1231c0c0ffc483ff69b3cda6ce","firmware/linuxboot_dma.bin":"9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950"}
+          archive='435bbf3e05d5d7f48a38b0e7bfb084816d5679afbd67f718d7d039ce828792a9'
+          h=lambda b:hashlib.sha256(b).hexdigest()
+          p=pathlib.Path('input')
+          with zipfile.ZipFile(p) as z:
+              print(sys.argv[1],len(z.infolist()))
+              for f in z.infolist():
+                  if 'linux' in f.filename.lower() or 'bzImage' in f.filename: print(f.filename,f.file_size)
+                  if 0<f.file_size<=33554432:
+                      d=h(z.read(f))
+                      if d in pins.values(): print('PIN_MATCH',f.filename,d)
+                      if d==archive: pathlib.Path('found').write_bytes(z.read(f))
+          if p.stat().st_size==15353818 and h(p.read_bytes())==archive: p.rename('found')
+          if pathlib.Path('found').exists():
+              with zipfile.ZipFile('found') as z:
+                  assert all(h(z.read(n))==d for n,d in pins.items())
+              pathlib.Path('found').rename('android-linux-guest-review.zip')
+              print('EXACT_RECOVERY_OK')
+          PY
+          echo '18099030259 8ef0c3c8046040e3687802eac64a0eae80c605c586177c76863e9c7c7e65ead0 1342839897' >> candidates
+          echo '18144397892 bd80c6d9f6f12fb841070b27e78e2f4c72e9696cdcf5c5ec098b89692e03afc1 1342848089' >> candidates
+          while read -r id digest size; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > input
+            echo "${digest#sha256:}  input" | sha256sum -c -
+            python3 inspect.py "$id"
+            rm -f input
+          done < candidates
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('android-linux-guest-review.zip') != ''
+        with:
+          name: pf454-exact-linux-recovery
+          path: android-linux-guest-review.zip
