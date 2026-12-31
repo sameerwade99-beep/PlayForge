@@ -1290,8 +1290,10 @@ class MainActivity : FlutterActivity() {
             "firmware/linuxboot_dma.bin" to "9c49e255340c78fc12e54ed043462bca02fb7fca29b7cfab62ff88a5344b6950")
 
     private fun verifyLinuxGuestReview(file: File): String {
-        check(file.isFile && file.canonicalPath == file.absolutePath && file.length() == linuxGuestReviewBytes) { "Reviewed ZIP missing or size mismatch" }
-        check(file.inputStream().use { candidateComponentHash(it, linuxGuestReviewBytes) } == linuxGuestReviewSha) { "Reviewed ZIP SHA256 mismatch" }
+        check(file.isFile) { "PF456_LINUX_ARCHIVE_MISSING: reviewed ZIP is not a regular file" }
+        check(file.canonicalPath == file.absolutePath) { "PF456_LINUX_ARCHIVE_PATH_REJECTED: reviewed ZIP path redirected" }
+        check(file.length() == linuxGuestReviewBytes) { "PF456_LINUX_ARCHIVE_SIZE_MISMATCH: expected " + linuxGuestReviewBytes + ", got " + file.length() }
+        check(file.inputStream().use { candidateComponentHash(it, linuxGuestReviewBytes) } == linuxGuestReviewSha) { "PF456_LINUX_ARCHIVE_SHA256_MISMATCH: original reviewed ZIP required" }
         val pins = linuxGuestPins()
         java.util.zip.ZipFile(file).use { zip ->
             for ((name, sha) in pins) {
@@ -1313,7 +1315,17 @@ class MainActivity : FlutterActivity() {
 
     private fun importLinuxGuestReview(uri: android.net.Uri): Map<String, Any> {
         val dest = linuxGuestReviewFile()
-        if (dest.exists()) return mapOf("status" to "linux_guest_review", "message" to verifyLinuxGuestReview(dest))
+        if (dest.exists()) {
+            val report = try {
+                verifyLinuxGuestReview(dest)
+            } catch (failure: Exception) {
+                throw IllegalStateException(
+                    "PF456_LINUX_RETAINED_ARCHIVE_REJECTED: " +
+                        (failure.message ?: failure.javaClass.simpleName) +
+                        "; retained archive unchanged; verified recovery required", failure)
+            }
+            return mapOf("status" to "linux_guest_review", "message" to report)
+        }
         val temp = File.createTempFile("linux-review-", ".partial", dest.parentFile!!)
         try {
             val input = contentResolver.openInputStream(uri) ?: error("Cannot open reviewed archive")
@@ -1328,7 +1340,7 @@ class MainActivity : FlutterActivity() {
                         check(total <= linuxGuestReviewBytes) { "Archive too large" }
                         out.write(buffer, 0, n)
                     }
-                    check(total == linuxGuestReviewBytes)
+                    check(total == linuxGuestReviewBytes) { "PF456_LINUX_IMPORT_LENGTH_MISMATCH: expected " + linuxGuestReviewBytes + ", got " + total }
                     out.fd.sync()
                 }
             }
@@ -1342,18 +1354,18 @@ class MainActivity : FlutterActivity() {
 
     // Inert private data only. Never interpret archive paths, use fixed member names.
     private fun verifyLinuxGuestStage(root: File): Long {
-        check(root.isDirectory && root.canonicalPath == root.absolutePath) { "Staged root invalid" }
+        check(root.isDirectory && root.canonicalPath == root.absolutePath) { "PF456_LINUX_STAGE_ROOT_REJECTED: missing or redirected" }
         val pins = linuxGuestPins()
-        check(root.list()?.toSet() == setOf("guest", "firmware"))
+        check(root.list()?.toSet() == setOf("guest", "firmware")) { "PF456_LINUX_STAGE_LAYOUT_MISMATCH" }
         for (name in listOf("guest", "firmware")) {
             val dir = File(root, name)
-            check(dir.isDirectory && dir.canonicalPath == dir.absolutePath)
-            check(dir.list()?.toSet() == pins.keys.filter { it.startsWith(name + "/") }.map { it.substringAfter("/") }.toSet())
+            check(dir.isDirectory && dir.canonicalPath == dir.absolutePath) { "PF456_LINUX_STAGE_DIRECTORY_REJECTED: " + name }
+            check(dir.list()?.toSet() == pins.keys.filter { it.startsWith(name + "/") }.map { it.substringAfter("/") }.toSet()) { "PF456_LINUX_STAGE_MEMBERS_MISMATCH: " + name }
         }
         var total = 0L
         for ((name, sha) in pins) {
             val file = File(root, name)
-            check(file.isFile && file.canonicalPath == file.absolutePath && file.length() in 1L..33554432L)
+            check(file.isFile && file.canonicalPath == file.absolutePath && file.length() in 1L..33554432L) { "PF456_LINUX_STAGE_MEMBER_REJECTED: " + name }
             check(!file.canExecute()) { "Staged member must remain non-executable: " + name }
             check(file.inputStream().use { candidateComponentHash(it, file.length()) } == sha) { "Staged SHA256 mismatch: " + name }
             total += file.length()
