@@ -35,7 +35,24 @@ jobs:
           sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
           for v in 454 455; do
             "$sdk/apksigner" verify --print-certs "pf$v.apk" | tee "report/signer-$v.txt"
-            grep -Fx 'Signer #1 certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "report/signer-$v.txt"
+            python3 - "report/signer-$v.txt" <<'PY'
+          import pathlib,re,sys
+          expected='6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477'
+          def verify(text):
+              lines=[line.strip() for line in text.splitlines() if 'certificate SHA-256 digest:' in line]
+              assert lines, 'missing signer digest'
+              for line in lines:
+                  m=re.fullmatch(r'(?:Signer #1|V[1-4] Signer):? certificate SHA-256 digest: ([0-9a-fA-F]{64})',line)
+                  assert m and m.group(1).lower()==expected, 'unexpected signer digest: '+line
+          verify('V2 Signer: certificate SHA-256 digest: '+expected)
+          verify('Signer #1 certificate SHA-256 digest: '+expected)
+          for invalid in ['', 'V2 Signer: certificate SHA-256 digest: '+'0'*64, 'Signer #2 certificate SHA-256 digest: '+expected, 'V2 Signer: certificate SHA-256 digest: '+expected+'\nSigner #2 certificate SHA-256 digest: '+'0'*64]:
+              try: verify(invalid)
+              except AssertionError: pass
+              else: raise AssertionError('negative control accepted')
+          verify(pathlib.Path(sys.argv[1]).read_text())
+          print('PF456_EXACT_ORIGINAL_CERTIFICATE_OK')
+          PY
             "$sdk/aapt" dump badging "pf$v.apk" > "report/badging-$v.txt"
           done
           diff -u report/badging-454.txt report/badging-455.txt
