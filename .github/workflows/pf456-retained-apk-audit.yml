@@ -1,0 +1,125 @@
+name: PF456 — retained signed APK and Linux pin regression audit
+on:
+  push:
+    branches: [pf455-linux-recovery]
+    paths: ['.github/workflows/pf456-retained-apk-audit.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pf456-retained-apk-audit
+  cancel-in-progress: false
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Fetch exact existing signed APKs and pinned disassembler
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          mkdir -p report
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18144397892/zip" > pf454.apk
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18288672362/zip" > pf455.apk
+          test "$(stat -c %s pf454.apk)" = 1342848089
+          test "$(stat -c %s pf455.apk)" = 1342663769
+          printf '%s\n' 'bd80c6d9f6f12fb841070b27e78e2f4c72e9696cdcf5c5ec098b89692e03afc1  pf454.apk' '0a8c7cd1134bee7e24da3c38a3c054e8243d948167587edb79776f5008a7e60c  pf455.apk' | tee report/apk-sha256.txt | sha256sum -c -
+          curl -fsSL --retry 3 -o apktool.jar https://github.com/iBotPeaches/Apktool/releases/download/v2.12.1/apktool_2.12.1.jar
+          echo "66cf4524a4a45a7f56567d08b2c9b6ec237bcdd78cee69fd4a59c8a0243aeafa  apktool.jar" | sha256sum -c -
+      - name: Verify original certificate and package metadata on both retained APKs
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          sdk=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          for v in 454 455; do
+            "$sdk/apksigner" verify --print-certs "pf$v.apk" | tee "report/signer-$v.txt"
+            grep -Fx 'Signer #1 certificate SHA-256 digest: 6c75641d145a77a8f044322f4a1691df12deda16adfc655c8f19ad95c9e01477' "report/signer-$v.txt"
+            "$sdk/aapt" dump badging "pf$v.apk" > "report/badging-$v.txt"
+          done
+          diff -u report/badging-454.txt report/badging-455.txt
+          grep '^package:' report/badging-455.txt
+          echo PF456_RETAINED_APK_SIGNER_AND_PACKAGE_OK
+      - name: Compare protected APK entries and prepare exact DEX disassembly
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          python3 - <<'PY'
+          import hashlib, pathlib, re, zipfile
+          def inventory(z):
+              names=z.namelist()
+              assert len(names)==len(set(names)), 'duplicate entry'
+              result={}
+              for name in names:
+                  if name.endswith('/') or re.fullmatch(r'META-INF/(?:MANIFEST\.MF|[^/]+\.(?:SF|RSA|DSA|EC))',name,re.I): continue
+                  h=hashlib.sha256()
+                  with z.open(name) as f:
+                      for block in iter(lambda:f.read(1048576),b''): h.update(block)
+                  result[name]=h.hexdigest()
+              return result
+          with zipfile.ZipFile('pf454.apk') as a, zipfile.ZipFile('pf455.apk') as b:
+              x,y=inventory(a),inventory(b)
+              assert x.keys()==y.keys(),'entry set differs'
+              changed=sorted(n for n in x if x[n]!=y[n])
+              pathlib.Path('report/changed-entries.txt').write_text('\n'.join(changed)+'\n')
+              print('Changed entries:',changed)
+              assert changed==['classes5.dex'],changed
+              for version,z in [(454,a),(455,b)]:
+                  with zipfile.ZipFile(f'mini{version}.apk','w') as m:
+                      for name in ['AndroidManifest.xml',*sorted(n for n in x if re.fullmatch(r'classes\d*\.dex',n))]:
+                          m.writestr(name,z.read(name))
+              print('PF456_PROTECTED_NON_DEX_PAYLOAD_UNCHANGED',len(x)-1)
+          PY
+          for v in 454 455; do
+            java -jar apktool.jar d -r -f -o "dec$v" "mini$v.apk"
+          done
+      - name: Verify exact smali delta and document the 13 repeated size literals
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          python3 - <<'PY'
+          import collections,difflib,pathlib,re
+          old,new=pathlib.Path('dec454'),pathlib.Path('dec455')
+          def smali(root): return {p.relative_to(root).as_posix():p for p in root.rglob('*.smali')}
+          a,b=smali(old),smali(new)
+          assert a.keys()==b.keys(),'class set differs'
+          strings={
+              '435bbf3e05d5d7f48a38b0e7bfb084816d5679afbd67f718d7d039ce828792a9':'e7e6db7dc2eba6f80c23778c20ccc5e78e5cc40a8b8773eaf6ebb9e7e6c97744',
+              'bc6ff688c2c39364b3cdf2b19fc9f29559ae20cb0fcf2dd4126fa76664dbc537':'bcdeda37af0820f6a6e15e8b82536c5dad74fd112237ddde24ce034be95cfefd',
+          }
+          numbers={15353818:15353954,15731354:15731174}
+          count=collections.Counter()
+          changed=[]
+          context=[]
+          for key in sorted(a):
+              s=a[key].read_text(); actual=b[key].read_text(); expected=s
+              for x,y in strings.items():
+                  count[x]+=expected.count(x); expected=expected.replace(x,y)
+              for x,y in numbers.items():
+                  pattern=r'(?<![\w])0x%x(?![0-9a-f])'%x
+                  expected,n=re.subn(pattern,'0x%x'%y,expected);count[x]+=n
+              if s!=actual:
+                  changed.append(key)
+                  method=''
+                  for i,line in enumerate(s.splitlines(),1):
+                      if line.startswith('.method '): method=line
+                      if any(x in line for x in strings) or any(re.search(r'(?<![\w])0x%x(?![0-9a-f])'%x,line) for x in numbers):
+                          context.append(f'{key}:{i}: {method}\n  {line}')
+              if expected!=actual:
+                  pathlib.Path('report/unexpected-smali-diff.txt').write_text(''.join(difflib.unified_diff(expected.splitlines(True),actual.splitlines(True),fromfile=key+' expected',tofile=key+' actual'))[:500000])
+                  raise SystemExit('unexpected smali delta: '+key)
+          pathlib.Path('report/pin-literal-context.txt').write_text('\n'.join(context)+'\n')
+          print('\n'.join(context))
+          assert changed==['smali_classes5/com/playforge/playforge/MainActivity.smali'],changed
+          assert count=={**{k:1 for k in strings},15353818:1,15731354:13},count
+          print('PF456_EXACT_RETAINED_SMALI_DELTA_OK')
+          PY
+          printf '%s\n' 'Audit of existing signed PF455 versus PF454 only.' 'Runtime Linux/Wine host proof is separate: PlayForge-Runtimes run 53054074908.' 'Repeated size literals require semantic review; this job does not approve trust-pin changes.' 'Android 64/64: NOT RUN. No new APK or signing.' | tee report/scope.txt
+      - name: Retain audit reports only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf456-retained-apk-audit
+          path: ${{ runner.temp }}/report/
+          retention-days: 14
